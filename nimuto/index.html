@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>ニムト</title>
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.75rem; }
+      * { box-sizing: border-box; }
+      :root{
+        --bg:#5d8f46; --bg2:#47743a; --pasture:#6fa055;
+        --panel:#fff8e9; --panel2:#f7ecd2; --ink:#33261a; --ink-soft:#6b5844;
+        --wood:#7c4b22; --wood-dark:#5b3515; --wood-line:#4a2a0e;
+        --accent:#b23a2e; --accent-dark:#8f2b21;
+        --gold:#d9a441; --grass:#4c7a3c; --grass-dark:#3a6130;
+        --card:#fffdf4; --card-line:#d8c9a3; --felt:#527f43;
+        --shadow:0 4px 14px rgba(30,40,15,.28);
+        --choice:#ffb03a;
+      }
+      @media (prefers-color-scheme: dark){
+        :root{
+          --bg:#22351d; --bg2:#182615; --pasture:#2c4526;
+          --panel:#2e2718; --panel2:#3a3120; --ink:#f3e9d2;
+          --ink-soft:#c9b894;
+          --wood:#8a5a2b; --wood-dark:#6e451f; --wood-line:#54350f;
+          --accent:#d05545; --accent-dark:#b23a2e;
+          --card:#3d3626; --card-line:#6b5b39; --felt:#2c4526;
+          --shadow:0 4px 14px rgba(0,0,0,.5);
+        }
+      }
+      html,body{ margin:0; padding:0; }
+      body{
+        font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
+        background:linear-gradient(180deg,var(--bg) 0%,var(--bg2) 100%);
+        background-attachment:fixed;
+        color:var(--ink);
+        min-height:100vh;
+      }
+      #app{ max-width:760px; margin:0 auto; padding:14px 12px 40px; }
+      h1,h2,h3{ margin:0; }
+      /* ---------- wooden sign header ---------- */
+      .sign{
+        background:linear-gradient(180deg,var(--wood) 0%,var(--wood-dark) 100%);
+        border:3px solid var(--wood-line); border-radius:14px;
+        color:#fdf3da; text-align:center; padding:14px 12px 12px;
+        box-shadow:var(--shadow); position:relative;
+      }
+      .sign::before,.sign::after{
+        content:""; position:absolute; top:8px; width:9px; height:9px; border-radius:50%;
+        background:radial-gradient(circle at 35% 35%,#e8c877,#8a6420);
+      }
+      .sign::before{ left:10px; } .sign::after{ right:10px; }
+      .sign h1{ font-size:30px; letter-spacing:.14em; font-weight:900; display:flex; align-items:center; justify-content:center; gap:10px; }
+      .sign p{ margin:4px 0 0; font-size:13px; color:#efdcb2; }
+      .bull-logo{ width:40px; height:40px; flex:none; }
+      /* ---------- generic panels & buttons ---------- */
+      .panel{
+        background:var(--panel); border:2px solid var(--card-line); border-radius:14px;
+        box-shadow:var(--shadow); padding:16px; margin-top:14px;
+      }
+      .panel h2{ font-size:19px; margin-bottom:8px; }
+      .panel h3{ font-size:15px; margin:12px 0 6px; }
+      .btn{
+        display:inline-flex; align-items:center; justify-content:center; gap:8px;
+        border:none; border-radius:10px; padding:10px 20px; min-height:48px;
+        font-size:16px; font-weight:800; cursor:pointer; font-family:inherit;
+        background:var(--grass); color:#fff; box-shadow:0 3px 0 var(--grass-dark);
+      }
+      .btn:active{ transform:translateY(2px); box-shadow:0 1px 0 var(--grass-dark); }
+      .btn.primary{ background:var(--accent); box-shadow:0 3px 0 var(--accent-dark); font-size:18px; padding:12px 28px; }
+      .btn.primary:active{ box-shadow:0 1px 0 var(--accent-dark); }
+      .btn.ghost{ background:var(--panel2); color:var(--ink); box-shadow:0 3px 0 var(--card-line); border:2px solid var(--card-line); }
+      .btn:disabled{ opacity:.45; cursor:not-allowed; transform:none; }
+      .btn-row{ display:flex; flex-wrap:wrap; gap:10px; margin-top:14px; }
+      .btn-row.center{ justify-content:center; }
+      .note{ font-size:13px; color:var(--ink-soft); line-height:1.6; }
+      /* ---------- setup ---------- */
+      .stepper{ display:flex; align-items:center; gap:12px; margin:10px 0; }
+      .stepper .val{ font-size:24px; font-weight:900; min-width:36px; text-align:center; flex:none; }
+      .stepper button{
+        flex:none; width:48px; height:48px; border-radius:50%; border:2px solid var(--card-line);
+        background:var(--panel2); color:var(--ink); font-size:22px; font-weight:900; cursor:pointer; font-family:inherit; padding:0; line-height:1;
+      }
+      .stepper label{ font-size:15px; font-weight:700; min-width:96px; flex:none; }
+      .stepper .note{ flex:1 1 auto; }
+      .name-grid{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px; }
+      @media (max-width:480px){ .name-grid{ grid-template-columns:1fr; } }
+      .name-grid input{
+        width:100%; padding:10px 12px; border-radius:8px; border:2px solid var(--card-line);
+        background:var(--card); color:var(--ink); font-size:16px; font-family:inherit;
+      }
+      /* ---------- top bar in game ---------- */
+      .topbar{
+        display:flex; flex-wrap:wrap; align-items:center; gap:8px;
+        background:var(--panel); border:2px solid var(--card-line); border-radius:12px;
+        padding:8px 12px; box-shadow:var(--shadow);
+      }
+      .topbar .meta{ font-weight:800; font-size:14px; }
+      .topbar .spacer{ flex:1; }
+      .rules-btn{
+        border:2px solid var(--wood); background:var(--panel2); color:var(--ink);
+        border-radius:8px; padding:6px 14px; font-weight:800; font-size:14px; cursor:pointer; font-family:inherit; min-height:40px;
+      }
+      .scoreboard{ display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+      .score-chip{
+        background:var(--panel); border:2px solid var(--card-line); border-radius:999px;
+        padding:5px 12px; font-size:13px; font-weight:700; display:inline-flex; gap:6px; align-items:center;
+      }
+      .score-chip.me{ border-color:var(--accent); }
+      .score-chip .pen{ color:var(--accent); font-weight:900; }
+      .score-chip .deal-pen{ color:var(--ink-soft); font-weight:700; }
+      /* ---------- board rows ---------- */
+      .board{
+        background:var(--felt); border:3px solid var(--wood-line); border-radius:14px;
+        padding:12px 10px; margin-top:12px; box-shadow:var(--shadow);
+      }
+      .board-title{ color:#fdf3da; font-weight:900; font-size:14px; letter-spacing:.08em; margin:0 2px 8px; display:flex; justify-content:space-between; }
+      .brow{
+        display:flex; align-items:center; gap:6px; padding:7px 6px; border-radius:10px;
+        background:rgba(255,255,255,.08); margin-bottom:8px; min-height:76px;
+      }
+      .brow:last-child{ margin-bottom:0; }
+      .brow .row-tag{
+        flex:none; width:52px; text-align:center; color:#fdf3da; font-size:11px; font-weight:800; line-height:1.35;
+      }
+      .brow .row-tag .rh{ display:block; font-size:12px; color:#ffd9d2; }
+      .brow.choice{ outline:3px solid var(--choice); cursor:pointer; animation:pulse 1s infinite; }
+      @keyframes pulse{ 0%,100%{ outline-offset:0; } 50%{ outline-offset:3px; } }
+      @media (prefers-reduced-motion: reduce){ .brow.choice{ animation:none; } }
+      .slots{ display:flex; gap:5px; flex-wrap:nowrap; }
+      .slot-empty{
+        width:46px; height:64px; border-radius:7px; border:2px dashed rgba(255,255,255,.35); flex:none;
+      }
+      /* ---------- playing card ---------- */
+      .pcard{
+        width:46px; height:64px; border-radius:7px; background:var(--card); border:2px solid var(--card-line);
+        flex:none; position:relative; display:flex; flex-direction:column; align-items:center;
+        box-shadow:0 2px 4px rgba(0,0,0,.25); color:var(--ink);
+      }
+      .pcard .num{ font-size:19px; font-weight:900; line-height:1; margin-top:9px; }
+      .pcard .heads{ display:flex; flex-wrap:wrap; justify-content:center; gap:0; margin-top:4px; padding:0 3px; }
+      .pcard .heads svg{ width:11px; height:11px; }
+      .pcard.big{ width:60px; height:84px; border-radius:9px; }
+      .pcard.big .num{ font-size:26px; margin-top:12px; }
+      .pcard.big .heads svg{ width:14px; height:14px; }
+      .pcard.danger{ border-color:var(--accent); }
+      .pcard.facedown{
+        background:repeating-linear-gradient(45deg,var(--wood) 0 8px,var(--wood-dark) 8px 16px);
+        border-color:var(--wood-line);
+      }
+      button.pcard{ cursor:pointer; font-family:inherit; padding:0; }
+      button.pcard.selected{ outline:3px solid var(--accent); transform:translateY(-8px); }
+      /* ---------- hand ---------- */
+      .hand-wrap{ margin-top:12px; }
+      .hand{ display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
+      /* ---------- handoff ---------- */
+      .handoff{ text-align:center; padding:34px 16px; }
+      .handoff .who{ font-size:26px; font-weight:900; margin:10px 0 4px; }
+      .handoff .bull-logo{ width:64px; height:64px; }
+      /* ---------- reveal ---------- */
+      .reveal-strip{ display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+      .reveal-item{ text-align:center; }
+      .reveal-item .owner{ font-size:11px; font-weight:800; margin-top:3px; max-width:64px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+      .reveal-item.done{ opacity:.45; }
+      .reveal-item.now .pcard{ outline:3px solid var(--choice); }
+      .log{
+        background:var(--panel2); border:2px solid var(--card-line); border-radius:10px;
+        padding:10px 12px; margin-top:12px; font-size:14px; line-height:1.7; max-height:220px; overflow-y:auto;
+      }
+      .log .bad{ color:var(--accent); font-weight:800; }
+      .banner{
+        background:var(--accent); color:#fff; border-radius:10px; padding:12px 14px;
+        font-weight:800; font-size:16px; margin-top:12px; text-align:center; box-shadow:var(--shadow);
+      }
+      .banner.info{ background:var(--wood); }
+      /* ---------- tables ---------- */
+      table.score{ width:100%; border-collapse:collapse; font-size:15px; }
+      table.score th, table.score td{ padding:8px 6px; border-bottom:1px solid var(--card-line); text-align:left; }
+      table.score td.n, table.score th.n{ text-align:right; font-variant-numeric:tabular-nums; }
+      table.score tr.winner td{ font-weight:900; color:var(--accent); }
+      .heads-table td .heads-cell{ display:inline-flex; gap:1px; vertical-align:middle; }
+      .heads-table td .heads-cell svg{ width:15px; height:15px; }
+      /* ---------- rules modal ---------- */
+      #rules-overlay{
+        position:fixed; inset:0; background:rgba(15,20,8,.62); display:none;
+        align-items:flex-start; justify-content:center; z-index:50; overflow-y:auto; padding:16px 10px;
+      }
+      #rules-overlay.open{ display:flex; }
+      .rules-box{
+        background:var(--panel); color:var(--ink); border-radius:14px; max-width:640px; width:100%;
+        padding:20px 18px 24px; box-shadow:var(--shadow); border:2px solid var(--card-line);
+      }
+      .rules-box h2{ font-size:21px; margin-bottom:6px; }
+      .rules-box h3{ font-size:16px; margin:16px 0 4px; color:var(--accent-dark); }
+      @media (prefers-color-scheme: dark){ .rules-box h3{ color:var(--gold); } }
+      .rules-box p, .rules-box li{ font-size:14px; line-height:1.75; }
+      .rules-box ul{ margin:4px 0; padding-left:20px; }
+      .rules-box table{ width:100%; border-collapse:collapse; font-size:14px; margin-top:6px; }
+      .rules-box th,.rules-box td{ border-bottom:1px solid var(--card-line); padding:6px 4px; text-align:left; }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <div id="rules-overlay" role="dialog" aria-modal="true" aria-label="ルール">
+      <div class="rules-box">
+        <h2>ニムトのルール</h2>
+        <p>1〜104の数字カードを場の4つの列に置いていくゲームです。列に6枚目を置いてしまったり、どの列にも置けないカードを出したりすると、その列のカードを全部引き取らなければなりません。引き取ったカードに描かれた「牛の頭」がペナルティ点になります。牛の頭は少ないほど良い点数です。</p>
+        <h3>準備</h3>
+        <ul>
+          <li>カードをよく混ぜ、場に4枚を表向きに並べて4つの列の先頭にします。</li>
+          <li>各プレイヤーに10枚ずつ配ります。これが手札です。</li>
+        </ul>
+        <h3>ターンの進め方</h3>
+        <ul>
+          <li>全員が手札から1枚を選び、伏せて出します。全員そろったら一斉に表向きにします。</li>
+          <li>表向きになったカードは、数字の小さいものから順に1枚ずつ列へ置いていきます。</li>
+        </ul>
+        <h3>カードの置き方（列のルール）</h3>
+        <ul>
+          <li>カードは、その数字より小さくて、いちばん近い数字が末尾にある列の後ろに置きます。たとえば末尾が 18・42・57・90 の列があるとき、33 は 18 の列、65 は 57 の列に置きます。</li>
+          <li><strong>6枚目のルール：</strong>置こうとした列にすでに5枚ある場合、その5枚を全部引き取り、自分のカードがその列の新しい先頭になります。</li>
+          <li><strong>どの列にも置けない場合：</strong>出したカードが4つの列すべての末尾より小さいときは、好きな列を1つ選んで、その列のカードを全部引き取り、自分のカードをその列の先頭にします。引き取る列は、牛の頭が少ない列を選ぶのがコツです。</li>
+        </ul>
+        <h3>牛の頭（ペナルティ）</h3>
+        <p>カードごとに牛の頭の数が決まっています。</p>
+        <table>
+          <tr><th>カード</th><th>牛の頭</th></tr>
+          <tr><td>55</td><td>7個</td></tr>
+          <tr><td>11の倍数（11・22・33・44・66・77・88・99）</td><td>5個</td></tr>
+          <tr><td>10の倍数（10・20・…・100）</td><td>3個</td></tr>
+          <tr><td>5の倍数（5・15・25・…・95、ただし55を除く）</td><td>2個</td></tr>
+          <tr><td>それ以外</td><td>1個</td></tr>
+        </table>
+        <h3>ディールの終わりと勝敗</h3>
+        <ul>
+          <li>手札の10枚をすべて出し終えたら1ディール終了です。引き取ったカードの牛の頭を数えて合計に加えます。</li>
+          <li>誰かの合計が66個以上になったらゲーム終了です。その時点で牛の頭の合計が最も少ないプレイヤーの勝ちです。</li>
+          <li>まだ誰も66個に届いていなければ、カードを全部集めて混ぜ直し、次のディールを始めます。</li>
+        </ul>
+        <div class="btn-row center">
+          <button class="btn primary" id="rules-close" type="button">閉じる</button>
+        </div>
+      </div>
+    </div>
+
+    <script id="core">
+    // ===== ニムト コアロジック（DOM非依存・テスト対象） =====
+    // 牛の頭の数：55=7、11の倍数=5、10の倍数=3、5の倍数=2、それ以外=1
+    function bullHeads(n){
+      if(n===55) return 7;
+      if(n%11===0) return 5;
+      if(n%10===0) return 3;
+      if(n%5===0) return 2;
+      return 1;
+    }
+    function rowHeads(row){ var s=0; for(var i=0;i<row.length;i++) s+=bullHeads(row[i]); return s; }
+    function makeDeck(){
+      var d=[]; for(var i=1;i<=104;i++) d.push(i); return d;
+    }
+    function shuffle(deck, rng){
+      rng = rng || Math.random;
+      var a = deck.slice();
+      for(var i=a.length-1;i>0;i--){
+        var j = Math.floor(rng()*(i+1));
+        var t=a[i]; a[i]=a[j]; a[j]=t;
+      }
+      return a;
+    }
+    // カードを置ける列：末尾がカードより小さく、その中で最大の列。なければ -1
+    function findTargetRow(rows, card){
+      var best=-1, bestLast=-Infinity;
+      for(var i=0;i<rows.length;i++){
+        var last = rows[i][rows[i].length-1];
+        if(last < card && last > bestLast){ bestLast = last; best = i; }
+      }
+      return best;
+    }
+    // カード配置。state = { rows:[[..]x4], taken:{playerIdx:[cards]} }
+    // 戻り値 event: {type:'place'|'sixth'|'take'|'needChoice', row, took:[], heads}
+    // needChoice のときは chosenRow を渡して再呼び出しする。
+    function takeInto(state, playerIdx, cards){
+      if(!state.taken[playerIdx]) state.taken[playerIdx] = [];
+      for(var i=0;i<cards.length;i++) state.taken[playerIdx].push(cards[i]);
+    }
+    function placeCard(state, playerIdx, card, chosenRow){
+      var target = findTargetRow(state.rows, card);
+      if(target >= 0){
+        if(state.rows[target].length === 5){
+          var took5 = state.rows[target].slice();
+          takeInto(state, playerIdx, took5);
+          state.rows[target] = [card];
+          return { type:'sixth', row:target, took:took5, heads:rowHeads(took5), card:card, player:playerIdx };
+        }
+        state.rows[target].push(card);
+        return { type:'place', row:target, took:[], heads:0, card:card, player:playerIdx };
+      }
+      if(chosenRow === null || chosenRow === undefined){
+        return { type:'needChoice', row:-1, took:[], heads:0, card:card, player:playerIdx };
+      }
+      var took = state.rows[chosenRow].slice();
+      takeInto(state, playerIdx, took);
+      state.rows[chosenRow] = [card];
+      return { type:'take', row:chosenRow, took:took, heads:rowHeads(took), card:card, player:playerIdx };
+    }
+    // CPUの列選択：牛の頭が最小の列（同点なら枚数が多い列＝再び埋まりにくい）
+    function cpuChooseRow(rows){
+      var best=0, bestHeads=Infinity, bestLen=-1;
+      for(var i=0;i<rows.length;i++){
+        var h = rowHeads(rows[i]);
+        if(h < bestHeads || (h===bestHeads && rows[i].length > bestLen)){
+          bestHeads = h; bestLen = rows[i].length; best = i;
+        }
+      }
+      return best;
+    }
+    // CPUのカード選択：想定ペナルティと危険度で評価し、最も安全な1枚を選ぶ
+    function cpuPickCard(hand, rows){
+      var bestCard = hand[0], bestScore = Infinity;
+      for(var k=0;k<hand.length;k++){
+        var card = hand[k];
+        var target = findTargetRow(rows, card);
+        var score;
+        if(target >= 0){
+          if(rows[target].length === 5){
+            score = 1000 + rowHeads(rows[target]); // 6枚目：その列を全部引き取る
+          } else {
+            // 末尾に近いほど、後から小さいカードに割り込まれにくい。列が長いほど危険
+            var gap = card - rows[target][rows[target].length-1];
+            score = rows[target].length * 10 + Math.min(gap, 40) * 0.1;
+          }
+        } else {
+          score = 1000 + rowHeads(rows[cpuChooseRow(rows)]); // どの列にも置けない
+        }
+        // 同点なら小さいカードを優先して温存バランスを取る
+        score += card * 0.001;
+        if(score < bestScore){ bestScore = score; bestCard = card; }
+      }
+      return bestCard;
+    }
+    </script>
+
+    <script>
+    // ===== UI =====
+    var CPU_NAMES = ["モー太","ハナ","サクラ","コムギ","ミルク","ダイズ","ソラ","タロウ","ムギ","リン"];
+    var app = document.getElementById('app');
+    var rulesOverlay = document.getElementById('rules-overlay');
+    document.getElementById('rules-close').addEventListener('click', function(){ rulesOverlay.classList.remove('open'); });
+    rulesOverlay.addEventListener('click', function(e){ if(e.target === rulesOverlay) rulesOverlay.classList.remove('open'); });
+    function openRules(){ rulesOverlay.classList.add('open'); }
+
+    var BULL_SVG = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 3C3 5 1.8 8.4 2.8 12l3.2-1.2C5.4 8.2 5.6 5.4 6 3z" fill="#e8ddc4"/><path d="M26 3c3 2 4.2 5.4 3.2 9l-3.2-1.2c.6-2.6.4-5.4 0-7.8z" fill="#e8ddc4"/><ellipse cx="6.6" cy="13.5" rx="3.1" ry="2.1" fill="#8a5a33"/><ellipse cx="25.4" cy="13.5" rx="3.1" ry="2.1" fill="#8a5a33"/><rect x="8.6" y="5.6" width="14.8" height="19" rx="6.4" fill="#a9743f"/><ellipse cx="16" cy="21" rx="5.2" ry="3.6" fill="#e3b98a"/><circle cx="13.7" cy="21.2" r="1" fill="#5b3a1e"/><circle cx="18.3" cy="21.2" r="1" fill="#5b3a1e"/><circle cx="12.4" cy="13" r="1.25" fill="#2b1c0e"/><circle cx="19.6" cy="13" r="1.25" fill="#2b1c0e"/></svg>';
+    function headsIcons(n, cls){
+      var s = '<span class="heads '+(cls||'')+'" aria-label="牛の頭'+n+'個">';
+      for(var i=0;i<n;i++) s += BULL_SVG;
+      return s + '</span>';
+    }
+    function cardHTML(card, opts){
+      opts = opts || {};
+      var h = bullHeads(card);
+      var cls = 'pcard' + (opts.big ? ' big' : '') + (h >= 5 ? ' danger' : '');
+      var inner = '<span class="num">'+card+'</span>' + headsIcons(h);
+      if(opts.asButton){
+        return '<button type="button" class="'+cls+(opts.selected?' selected':'')+'" data-pick="'+card+'" aria-label="カード'+card+'（牛の頭'+h+'個）">'+inner+'</button>';
+      }
+      return '<div class="'+cls+'">'+inner+'</div>';
+    }
+    function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+    var S = null;
+    function freshSetup(){
+      return { screen:'setup', totalPlayers:4, humans:1, names:['','','',''] };
+    }
+    var setup = freshSetup();
+
+    function dealHeads(p){ return rowHeads(p.takenDeal); }
+
+    function scoreboardHTML(currentIdx){
+      var s = '<div class="scoreboard">';
+      S.players.forEach(function(p, i){
+        s += '<span class="score-chip'+(i===currentIdx?' me':'')+'">' + esc(p.name)
+          + ' <span class="pen">牛 ' + (p.total + dealHeads(p)) + '</span>'
+          + (dealHeads(p) > 0 ? '<span class="deal-pen">（このディール +' + dealHeads(p) + '）</span>' : '')
+          + '</span>';
+      });
+      return s + '</div>';
+    }
+    function topbarHTML(){
+      return '<div class="topbar"><span class="meta">ディール ' + S.deal + ' ／ ターン ' + S.turn + ' / 10</span>'
+        + '<span class="spacer"></span>'
+        + '<button type="button" class="rules-btn" id="btn-rules-game">ルール</button></div>';
+    }
+    function boardHTML(choiceMode){
+      var s = '<div class="board"><p class="board-title"><span>場の列</span><span>末尾に近い列へ置かれます</span></p>';
+      S.rows.forEach(function(row, i){
+        s += '<div class="brow'+(choiceMode ? ' choice' : '')+'" '+(choiceMode ? 'data-row="'+i+'" role="button" tabindex="0" aria-label="列'+(i+1)+'を引き取る"' : '')+'>'
+          + '<span class="row-tag">列 '+(i+1)+'<span class="rh">牛 '+rowHeads(row)+'個</span></span>'
+          + '<span class="slots">';
+        row.forEach(function(c){ s += cardHTML(c); });
+        for(var k=row.length;k<5;k++) s += '<span class="slot-empty"></span>';
+        s += '</span></div>';
+      });
+      return s + '</div>';
+    }
+    function bindRulesButtons(){
+      var b1 = document.getElementById('btn-rules-setup');
+      if(b1) b1.addEventListener('click', openRules);
+      var b2 = document.getElementById('btn-rules-game');
+      if(b2) b2.addEventListener('click', openRules);
+    }
+
+    // ---------- セットアップ画面 ----------
+    function renderSetup(){
+      var h = '<div class="sign"><h1><span class="bull-logo">'+BULL_SVG+'</span>ニムト<span class="bull-logo">'+BULL_SVG+'</span></h1>'
+        + '<p>6枚目はダメよ。牛の頭を集めないカードゲーム</p></div>';
+      h += '<div class="panel"><h2>対戦設定</h2>'
+        + '<div class="stepper"><label>合計人数</label><button type="button" id="tp-minus" aria-label="合計人数を減らす">−</button><span class="val">'+setup.totalPlayers+'</span><button type="button" id="tp-plus" aria-label="合計人数を増やす">＋</button><span class="note">2〜10人</span></div>'
+        + '<div class="stepper"><label>人間の人数</label><button type="button" id="hu-minus" aria-label="人間の人数を減らす">−</button><span class="val">'+setup.humans+'</span><button type="button" id="hu-plus" aria-label="人間の人数を増やす">＋</button><span class="note">残りはCPUが入ります</span></div>'
+        + '<h3>プレイヤーの名前</h3><div class="name-grid">';
+      for(var i=0;i<setup.humans;i++){
+        h += '<input type="text" id="name-'+i+'" maxlength="8" placeholder="プレイヤー'+(i+1)+'" value="'+esc(setup.names[i]||'')+'">';
+      }
+      h += '</div>'
+        + '<div class="btn-row"><button type="button" class="btn primary" id="btn-start">ゲームスタート</button>'
+        + '<button type="button" class="btn ghost" id="btn-rules-setup">ルールを見る</button></div>'
+        + '<p class="note" style="margin-top:12px">1台のスマホを回して遊ぶ形式です。カードを選ぶ番では受け渡し画面をはさむので、他の人に手札は見えません。誰かの牛の頭が66個以上になったディールでゲーム終了、いちばん少ない人の勝ちです。</p>'
+        + '</div>';
+      app.innerHTML = h;
+      bindRulesButtons();
+      function clampSetup(){
+        if(setup.humans > setup.totalPlayers) setup.humans = setup.totalPlayers;
+        if(setup.humans < 1) setup.humans = 1;
+      }
+      document.getElementById('tp-minus').addEventListener('click', function(){ if(setup.totalPlayers>2){ setup.totalPlayers--; clampSetup(); renderSetup(); } });
+      document.getElementById('tp-plus').addEventListener('click', function(){ if(setup.totalPlayers<10){ setup.totalPlayers++; clampSetup(); renderSetup(); } });
+      document.getElementById('hu-minus').addEventListener('click', function(){ if(setup.humans>1){ setup.humans--; renderSetup(); } });
+      document.getElementById('hu-plus').addEventListener('click', function(){ if(setup.humans<setup.totalPlayers){ setup.humans++; renderSetup(); } });
+      for(var j=0;j<setup.humans;j++){
+        (function(idx){
+          document.getElementById('name-'+idx).addEventListener('input', function(e){ setup.names[idx] = e.target.value; });
+        })(j);
+      }
+      document.getElementById('btn-start').addEventListener('click', startGame);
+    }
+
+    // ---------- ゲーム進行 ----------
+    function startGame(){
+      var players = [];
+      for(var i=0;i<setup.totalPlayers;i++){
+        var isCPU = i >= setup.humans;
+        var name = isCPU ? CPU_NAMES[(i - setup.humans) % CPU_NAMES.length]
+                         : (setup.names[i] && setup.names[i].trim() ? setup.names[i].trim() : 'プレイヤー'+(i+1));
+        players.push({ name:name, isCPU:isCPU, hand:[], takenDeal:[], total:0 });
+      }
+      S = { players:players, rows:[], deal:1, turn:1, picks:{}, pickList:[], pickPos:0,
+            currentPicker:-1, selected:null, revealQueue:[], revealPos:0, log:[], awaitingChoice:null, lastEvents:[] };
+      newDeal();
+    }
+    function newDeal(){
+      var deck = shuffle(makeDeck());
+      S.rows = [[deck.pop()],[deck.pop()],[deck.pop()],[deck.pop()]];
+      S.players.forEach(function(p){
+        p.hand = []; p.takenDeal = [];
+        for(var i=0;i<10;i++) p.hand.push(deck.pop());
+        p.hand.sort(function(a,b){ return a-b; });
+      });
+      S.turn = 1;
+      startTurn();
+    }
+    function startTurn(){
+      S.picks = {}; S.pickList = []; S.revealQueue = []; S.revealPos = 0; S.log = []; S.awaitingChoice = null;
+      S.players.forEach(function(p, i){ if(p.isCPU){ var c = cpuPickCard(p.hand, S.rows); S.picks[i] = c; } });
+      S.pickPos = 0;
+      advancePick();
+    }
+    function nextHumanPicker(){
+      while(S.pickPos < S.players.length && S.players[S.pickPos].isCPU) S.pickPos++;
+      return S.pickPos < S.players.length ? S.pickPos : -1;
+    }
+    function advancePick(){
+      var idx = nextHumanPicker();
+      if(idx === -1){ beginReveal(); return; }
+      S.currentPicker = idx; S.selected = null; S.screen = 'handoff';
+      render();
+    }
+    function beginReveal(){
+      // 手札から選んだカードを取り除き、小さい順に並べる
+      S.revealQueue = S.players.map(function(p, i){
+        var c = S.picks[i];
+        p.hand.splice(p.hand.indexOf(c), 1);
+        return { player:i, card:c };
+      }).sort(function(a,b){ return a.card - b.card; });
+      S.revealPos = 0; S.screen = 'reveal';
+      render();
+    }
+    function placementState(){
+      var taken = {};
+      S.players.forEach(function(p, i){ taken[i] = p.takenDeal; });
+      return { rows:S.rows, taken:taken };
+    }
+    function stepReveal(){
+      if(S.awaitingChoice) return;
+      if(S.revealPos >= S.revealQueue.length) return;
+      var item = S.revealQueue[S.revealPos];
+      var p = S.players[item.player];
+      var ev = placeCard(placementState(), item.player, item.card, null);
+      if(ev.type === 'needChoice'){
+        if(p.isCPU){
+          var row = cpuChooseRow(S.rows);
+          ev = placeCard(placementState(), item.player, item.card, row);
+          pushLog(ev);
+          S.revealPos++;
+        } else {
+          S.awaitingChoice = item;
+        }
+      } else {
+        pushLog(ev);
+        S.revealPos++;
+      }
+      render();
+    }
+    function chooseRowForHuman(rowIdx){
+      if(!S.awaitingChoice) return;
+      var item = S.awaitingChoice;
+      var ev = placeCard(placementState(), item.player, item.card, rowIdx);
+      pushLog(ev);
+      S.awaitingChoice = null;
+      S.revealPos++;
+      render();
+    }
+    function pushLog(ev){
+      var p = S.players[ev.player];
+      var msg;
+      if(ev.type === 'place'){
+        msg = esc(p.name) + ' の ' + ev.card + ' → 列' + (ev.row+1) + ' に置いた';
+      } else if(ev.type === 'sixth'){
+        msg = '<span class="bad">' + esc(p.name) + ' の ' + ev.card + ' は列' + (ev.row+1) + ' の6枚目！ その列の5枚（牛 ' + ev.heads + '個）を引き取った</span>';
+      } else if(ev.type === 'take'){
+        msg = '<span class="bad">' + esc(p.name) + ' の ' + ev.card + ' はどの列にも置けず、列' + (ev.row+1) + '（牛 ' + ev.heads + '個）を引き取った</span>';
+      }
+      S.log.unshift(msg);
+    }
+    function finishTurn(){
+      if(S.players[0].hand.length === 0){
+        S.players.forEach(function(p){ p.total += dealHeads(p); });
+        var over = S.players.some(function(p){ return p.total >= 66; });
+        S.screen = over ? 'final' : 'dealEnd';
+        render();
+      } else {
+        S.turn++;
+        startTurn();
+      }
+    }
+
+    // ---------- 画面描画 ----------
+    function render(){
+      if(!S){ renderSetup(); return; }
+      if(S.screen === 'handoff') renderHandoff();
+      else if(S.screen === 'pick') renderPick();
+      else if(S.screen === 'reveal') renderReveal();
+      else if(S.screen === 'dealEnd') renderDealEnd(false);
+      else if(S.screen === 'final') renderDealEnd(true);
+      bindRulesButtons();
+    }
+    function renderHandoff(){
+      var p = S.players[S.currentPicker];
+      app.innerHTML = topbarHTML() + scoreboardHTML(S.currentPicker)
+        + '<div class="panel handoff"><span class="bull-logo">'+BULL_SVG+'</span>'
+        + '<p class="who">' + esc(p.name) + ' さんの番です</p>'
+        + '<p class="note">スマホを渡してください。他の人は画面を見ないでね。<br>ターン ' + S.turn + ' / 10：出すカードを1枚選びます。</p>'
+        + '<div class="btn-row center"><button type="button" class="btn primary" id="btn-show-hand">手札を見る</button></div></div>';
+      document.getElementById('btn-show-hand').addEventListener('click', function(){ S.screen = 'pick'; render(); });
+    }
+    function renderPick(){
+      var p = S.players[S.currentPicker];
+      var h = topbarHTML() + scoreboardHTML(S.currentPicker) + boardHTML(false)
+        + '<div class="panel hand-wrap"><h2>' + esc(p.name) + ' さんの手札</h2>'
+        + '<p class="note">出すカードを1枚タップして選んでください。場の列を見て、6枚目にならないか・どの列にも置けない数字でないか考えましょう。</p>'
+        + '<div class="hand">';
+      p.hand.forEach(function(c){ h += cardHTML(c, { big:true, asButton:true, selected: S.selected === c }); });
+      h += '</div><div class="btn-row center"><button type="button" class="btn primary" id="btn-confirm-pick" '+(S.selected===null?'disabled':'')+'>このカードを出す</button></div></div>';
+      app.innerHTML = h;
+      Array.prototype.forEach.call(app.querySelectorAll('[data-pick]'), function(btn){
+        btn.addEventListener('click', function(){ S.selected = parseInt(btn.getAttribute('data-pick'), 10); renderPick(); bindRulesButtons(); });
+      });
+      var conf = document.getElementById('btn-confirm-pick');
+      if(conf) conf.addEventListener('click', function(){
+        if(S.selected === null) return;
+        S.picks[S.currentPicker] = S.selected;
+        S.pickPos++;
+        advancePick();
+      });
+    }
+    function renderReveal(){
+      var choiceItem = S.awaitingChoice;
+      var h = topbarHTML() + scoreboardHTML(choiceItem ? choiceItem.player : -1);
+      if(choiceItem){
+        var p = S.players[choiceItem.player];
+        h += '<div class="banner">' + esc(p.name) + ' さんの ' + choiceItem.card + ' は、どの列の末尾よりも小さいカードです。引き取る列をタップしてください（牛の頭が少ない列がおすすめ）</div>';
+      } else if(S.revealPos < S.revealQueue.length) {
+        h += '<div class="banner info">全員のカードが出そろいました。小さい順に列へ置いていきます。</div>';
+      } else {
+        h += '<div class="banner info">全員のカードを置き終えました。</div>';
+      }
+      h += boardHTML(!!choiceItem);
+      h += '<div class="panel"><h2>出されたカード（小さい順）</h2><div class="reveal-strip">';
+      S.revealQueue.forEach(function(item, i){
+        var cls = i < S.revealPos ? 'done' : (i === S.revealPos ? 'now' : '');
+        h += '<div class="reveal-item '+cls+'">' + cardHTML(item.card) + '<div class="owner">' + esc(S.players[item.player].name) + '</div></div>';
+      });
+      h += '</div>';
+      if(S.log.length){
+        h += '<div class="log">' + S.log.map(function(m){ return '<div>' + m + '</div>'; }).join('') + '</div>';
+      }
+      if(!choiceItem){
+        if(S.revealPos < S.revealQueue.length){
+          h += '<div class="btn-row center"><button type="button" class="btn primary" id="btn-step">カードを置く（' + S.revealQueue[S.revealPos].card + '）</button></div>';
+        } else {
+          var last = S.players[0].hand.length === 0;
+          h += '<div class="btn-row center"><button type="button" class="btn primary" id="btn-next-turn">' + (last ? 'ディールの結果へ' : '次のターンへ') + '</button></div>';
+        }
+      }
+      h += '</div>';
+      app.innerHTML = h;
+      if(choiceItem){
+        Array.prototype.forEach.call(app.querySelectorAll('.brow.choice'), function(el){
+          el.addEventListener('click', function(){ chooseRowForHuman(parseInt(el.getAttribute('data-row'), 10)); });
+        });
+      }
+      var step = document.getElementById('btn-step');
+      if(step) step.addEventListener('click', stepReveal);
+      var nt = document.getElementById('btn-next-turn');
+      if(nt) nt.addEventListener('click', finishTurn);
+    }
+    function renderDealEnd(isFinal){
+      var sorted = S.players.map(function(p, i){ return { p:p, i:i }; })
+        .sort(function(a, b){ return a.p.total - b.p.total; });
+      var h = '<div class="sign"><h1>' + (isFinal ? 'ゲーム終了' : 'ディール ' + S.deal + ' 終了') + '</h1>'
+        + '<p>' + (isFinal ? 'おつかれさまでした。牛の頭がいちばん少ない人の勝ちです' : '誰も66個に届かなかったので、次のディールへ進みます') + '</p></div>';
+      h += '<div class="panel"><h2>' + (isFinal ? '最終結果' : '現在の順位') + '</h2><table class="score">'
+        + '<tr><th>順位</th><th>プレイヤー</th><th class="n">このディール</th><th class="n">合計（牛の頭）</th></tr>';
+      sorted.forEach(function(row, rank){
+        h += '<tr class="'+(isFinal && rank === 0 ? 'winner' : '')+'"><td>' + (rank+1) + '位</td><td>' + esc(row.p.name) + (row.p.isCPU ? '（CPU）' : '') + '</td>'
+          + '<td class="n">+' + dealHeads(row.p) + '</td><td class="n">' + row.p.total + '</td></tr>';
+      });
+      h += '</table>';
+      if(isFinal){
+        h += '<p style="font-size:18px;font-weight:900;margin-top:14px">勝者：' + esc(sorted[0].p.name) + '（牛の頭 ' + sorted[0].p.total + '個）</p>'
+          + '<div class="btn-row"><button type="button" class="btn primary" id="btn-again">もう一度あそぶ</button>'
+          + '<button type="button" class="btn ghost" id="btn-rules-setup">ルールを見る</button></div>';
+      } else {
+        h += '<div class="btn-row"><button type="button" class="btn primary" id="btn-next-deal">ディール ' + (S.deal+1) + ' を始める</button>'
+          + '<button type="button" class="btn ghost" id="btn-rules-setup">ルールを見る</button></div>';
+      }
+      h += '</div>';
+      app.innerHTML = h;
+      var nd = document.getElementById('btn-next-deal');
+      if(nd) nd.addEventListener('click', function(){ S.deal++; S.players.forEach(function(p){ p.takenDeal = []; }); newDeal(); });
+      var ag = document.getElementById('btn-again');
+      if(ag) ag.addEventListener('click', function(){ S = null; setup = freshSetup(); renderSetup(); });
+    }
+
+    renderSetup();
+    </script>
+  </body>
+</html>
