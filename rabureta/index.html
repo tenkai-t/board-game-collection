@@ -96,7 +96,7 @@
         background: linear-gradient(180deg, var(--panel), var(--bg-deep));
         border: 1px solid var(--panel-line);
         border-radius: 14px; padding: 18px 16px;
-        box-shadow: 0 10px 24px var(--shadow);
+        box-shadow: 0 10px 24px var(--shadow), inset 0 0 0 1px rgba(212, 175, 55, 0.16), inset 0 0 22px rgba(0, 0, 0, 0.22);
       }
       .btn {
         display: block; width: 100%; border-radius: 12px; border: 1px solid var(--gold-deep);
@@ -119,6 +119,8 @@
       }
       .subtitle { text-align: center; color: var(--paper-dim); font-size: 0.88rem; margin: 0 0 16px; line-height: 1.7; }
       .orn { text-align: center; color: var(--gold); letter-spacing: 0.6em; font-size: 0.8rem; margin: 6px 0; }
+      .hero-env { display: grid; place-items: center; color: var(--gold); margin-top: 6px; }
+      .hero-env svg { width: 76px; height: 76px; filter: drop-shadow(0 4px 10px rgba(0,0,0,0.45)); }
 
       label.f-label { display: block; font-weight: 700; font-size: 0.9rem; margin: 14px 0 6px; color: var(--paper); }
       .seg { display: flex; gap: 8px; }
@@ -135,7 +137,22 @@
       .note { font-size: 0.82rem; color: var(--paper-dim); line-height: 1.7; }
 
       /* ---------- board ---------- */
-      .round-head { text-align: center; margin: 2px 0 10px; }
+      .board-top { display: flex; align-items: center; gap: 14px; margin: 2px 0 10px; }
+      .deck-visual { flex: 0 0 auto; text-align: center; }
+      .deck-card {
+        width: 48px; height: 66px; margin: 0 auto; border-radius: 7px;
+        background: repeating-linear-gradient(45deg, #8f2438 0 8px, #7c1d30 8px 16px);
+        border: 1.5px solid var(--gold-deep); display: grid; place-items: center;
+        box-shadow: 3px 3px 0 rgba(0,0,0,0.3), 6px 6px 0 rgba(0,0,0,0.16);
+      }
+      .deck-card span {
+        width: 26px; height: 26px; border: 1.5px solid var(--gold); border-radius: 5px;
+        display: grid; place-items: center; color: var(--gold); background: rgba(0,0,0,0.25);
+        font-family: "Shippori Mincho", serif; font-weight: 800; font-size: 0.85rem; line-height: 1;
+      }
+      .deck-count { font-size: 0.72rem; color: var(--paper-dim); margin-top: 7px; letter-spacing: 0.06em; }
+      .round-head { text-align: center; margin: 2px 0 10px; flex: 1; }
+      .board-top .round-head { margin: 0; }
       .round-head .r-label { font-family: "Shippori Mincho", serif; font-size: 1.15rem; font-weight: 700; letter-spacing: 0.1em; }
       .round-head .r-sub { font-size: 0.8rem; color: var(--paper-dim); margin-top: 2px; }
       .players { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
@@ -242,6 +259,11 @@
         border-radius: 14px; padding: 20px 18px 24px; box-shadow: 0 16px 40px rgba(0,0,0,0.5);
       }
       .rules-sheet h2 { font-family: "Shippori Mincho", serif; font-size: 1.35rem; margin: 0 0 4px; letter-spacing: 0.08em; }
+      .rules-seal {
+        display: inline-grid; place-items: center; width: 30px; height: 30px; margin-right: 8px;
+        border: 1.5px solid #8f2438; border-radius: 6px; color: #8f2438;
+        font-size: 0.95rem; vertical-align: -7px;
+      }
       .rules-sheet h3 { font-family: "Shippori Mincho", serif; font-size: 1.02rem; margin: 20px 0 6px; border-bottom: 2px solid var(--card-line); padding-bottom: 4px; }
       .rules-sheet p, .rules-sheet li { font-size: 0.88rem; line-height: 1.85; }
       .rules-sheet ul, .rules-sheet ol { padding-left: 1.25em; margin: 6px 0; }
@@ -271,7 +293,7 @@
     <!-- ルール画面（設定画面・ゲーム中のどちらからでも開ける） -->
     <div class="overlay" id="rulesOverlay" role="dialog" aria-label="ルール・遊び方">
       <div class="rules-sheet">
-        <h2>ラブレター 遊び方</h2>
+        <h2><span class="rules-seal">恋</span>ラブレター 遊び方</h2>
         <p>姫に恋の手紙を届けようとするゲームです。手札の人物カードを使ってライバルを脱落させ、最後まで残るか、山札が尽きたときに一番位の高い人物を手元に残した人が、そのラウンドで姫の好意を得ます。</p>
 
         <h3>勝敗条件</h3>
@@ -383,7 +405,7 @@
       /* ================= 描画ユーティリティ ================= */
       var app = document.getElementById("app");
       function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
-      function tokenStr(n) { var s = ""; for (var i = 0; i < n; i++) s += "●"; return s || "—"; }
+      function tokenStr(n) { var s = ""; for (var i = 0; i < n; i++) s += "♥"; return s || "—"; }
       function cardHTML(v, opts) {
         opts = opts || {};
         var c = CARDS[v];
@@ -415,8 +437,10 @@
           removed = '<div class="removed-row">場外の札（公開）：' + S.removedOpen.map(function (v) { return v + " " + CARDS[v].name; }).join("、") + '</div>';
         }
         var log = S.log.map(function (m) { return "<div>" + esc(m) + "</div>"; }).join("");
-        return '<div class="round-head"><div class="r-label">第' + S.round + 'ラウンド</div>' +
-          '<div class="r-sub">山札のこり ' + S.deck.length + '枚 ／ 好意トークン ' + TOKEN_TARGET[S.numPlayers] + '個で優勝</div></div>' +
+        return '<div class="board-top"><div class="deck-visual"><div class="deck-card"><span>恋</span></div>' +
+          '<div class="deck-count">山札 ' + S.deck.length + '枚</div></div>' +
+          '<div class="round-head"><div class="r-label">第' + S.round + 'ラウンド</div>' +
+          '<div class="r-sub">好意トークン ' + TOKEN_TARGET[S.numPlayers] + '個で優勝</div></div></div>' +
           removed +
           '<div class="players">' + boxes + '</div>' +
           '<div class="log"><div class="log-title">これまでの出来事</div>' + (log || "<div>まだ何も起きていません。</div>") + '</div>';
@@ -435,6 +459,7 @@
           names += '<input class="name-input" id="name' + i + '" type="text" maxlength="10" value="' + esc(setupNames[i]) + '" aria-label="プレイヤー' + (i + 1) + 'の名前" />';
         }
         app.innerHTML =
+          '<div class="hero-env">' + ICONS.envelope + '</div>' +
           '<h1 class="title">ラブレター</h1>' +
           '<div class="orn">◆ ◆ ◆</div>' +
           '<p class="subtitle">姫への手紙を託す相手を競う、16枚だけのカードゲーム。<br />スマホを回して、1台で2〜4人で遊べます。</p>' +
@@ -633,7 +658,7 @@
           if (mine > theirs) { result = "あなたの勝ちで、" + S.players[target].name + " さんが脱落します。"; eliminate(target, "男爵の見せ合いで負けたため。"); }
           else if (mine < theirs) { result = "相手の勝ちで、あなたが脱落します。"; eliminate(S.current, "男爵の見せ合いで負けたため。"); }
           else result = "同点だったので、何も起きません。";
-          priv = { title: "男爵の効果（見せ合い）", body: "あなた： <b>" + mine + "「" + CARDS[mine].name + "」</b> ／ " + esc(S.players[target].name) + " さん： <b>" + theirs + "「" + CARDS[theirs].name + "」</b><br />" + result, card: null };
+          priv = { title: "男爵の効果（見せ合い）", body: "あなた： <b>" + mine + "「" + CARDS[mine].name + "」</b> ／ " + esc(S.players[target].name) + " さん： <b>" + theirs + "「" + CARDS[theirs].name + "」</b><br />" + result, card: null, together: true };
         } else if (v === 5) {
           var tp5 = S.players[target];
           var discarded = tp5.hand[0];
@@ -701,8 +726,9 @@
       function renderPrivate() {
         var pv = S.pendingPrivate;
         var card = pv.card !== null && pv.card !== undefined ? '<div class="reveal-row">' + cardHTML(pv.card, { small: true }) + '</div>' : "";
+        var together = pv.together ? '<p class="prompt-sub" style="margin-bottom:8px">見せ合いの結果は、対象のプレイヤーと2人で一緒に見てください。</p>' : "";
         app.innerHTML = boardHTML(true) +
-          '<div class="panel"><div class="prompt">' + esc(pv.title) + '</div>' + card +
+          '<div class="panel"><div class="prompt">' + esc(pv.title) + '</div>' + together + card +
           '<p class="msg-text">' + pv.body + '</p>' +
           '<div class="btn-row"><button class="btn" id="privOk" type="button">確認した（次の人へ）</button></div></div>';
         document.getElementById("privOk").addEventListener("click", function () {
