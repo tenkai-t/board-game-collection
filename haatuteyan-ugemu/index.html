@@ -1,0 +1,621 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>はぁって言うゲーム</title>
+<style>
+  :root{
+    --bg:#f7f0e4; --paper:#fffdf7; --ink:#262019; --sub:#7a6c58;
+    --curtain:#b3372e; --curtain-d:#8e2a23; --amber:#e9a13b; --amber-soft:#fbeed3;
+    --line:#e0d3ba; --chip:#f1e7d2; --ok:#2e7d4f; --bad:#c23a30;
+    --shadow:0 3px 0 rgba(38,32,25,.9);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#171310; --paper:#241e18; --ink:#f4ecdc; --sub:#a89880;
+      --curtain:#c4453a; --curtain-d:#a03429; --amber:#e9a13b; --amber-soft:#3a2c17;
+      --line:#453a2c; --chip:#322a20; --shadow:0 3px 0 rgba(0,0,0,.75);
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{ background:var(--bg); color:var(--ink); font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Yu Gothic",Meiryo,sans-serif; -webkit-tap-highlight-color:transparent; }
+  button,[role="button"],select,input{ min-height:44px; font-family:inherit; }
+  .wrap{ max-width:600px; margin:0 auto; padding:0 14px 44px; }
+  .hidden{ display:none !important; }
+
+  /* ===== curtain valance ===== */
+  .curtain{ height:26px; margin:0 -14px 14px; background:
+      radial-gradient(circle at 14px -4px, transparent 15px, var(--curtain) 16px);
+    background-size:28px 26px; background-repeat:repeat-x; background-color:transparent;
+    border-top:8px solid var(--curtain); }
+
+  /* ===== header ===== */
+  .topbar{ display:flex; align-items:flex-start; justify-content:space-between; gap:8px; margin-bottom:12px; }
+  .logo{ font-weight:900; font-size:21px; letter-spacing:.05em; line-height:1.25; }
+  .logo .haa{ color:var(--curtain); font-size:27px; }
+  .logo small{ display:block; font-size:10px; letter-spacing:.3em; color:var(--sub); font-weight:700; margin-top:2px; }
+  .btn{ border:2px solid var(--ink); background:var(--paper); color:var(--ink); border-radius:10px; padding:8px 14px; font-size:15px; font-weight:700; cursor:pointer; box-shadow:var(--shadow); }
+  .btn:active{ transform:translateY(2px); box-shadow:none; }
+  .btn.primary{ background:var(--curtain); border-color:var(--curtain-d); color:#fff; }
+  .btn.dark{ background:var(--ink); color:var(--paper); }
+  .btn.ghost{ box-shadow:none; }
+  .btn.big{ width:100%; font-size:18px; padding:14px; border-radius:12px; }
+  .btn:disabled{ opacity:.4; cursor:not-allowed; transform:none; box-shadow:var(--shadow); }
+  .btn.small{ min-height:38px; padding:4px 12px; font-size:13px; }
+
+  /* ===== speech bubble ===== */
+  .bubble{ background:var(--paper); border:3px solid var(--ink); border-radius:20px; box-shadow:var(--shadow); padding:20px 18px; position:relative; }
+  .bubble::after{ content:""; position:absolute; left:44px; bottom:-16px; width:24px; height:24px; background:var(--paper); border-right:3px solid var(--ink); border-bottom:3px solid var(--ink); transform:rotate(45deg) skew(12deg,12deg); border-bottom-right-radius:6px; }
+  .bubble.tail-none::after{ display:none; }
+  .cardlabel{ font-size:11px; font-weight:800; letter-spacing:.3em; color:var(--curtain); }
+  h1.title{ font-size:27px; margin:4px 0 8px; letter-spacing:.04em; line-height:1.4; }
+  .lead{ color:var(--sub); font-size:14px; line-height:1.8; margin:0; }
+
+  .panel{ background:var(--paper); border:2px solid var(--line); border-radius:12px; padding:14px; margin-top:14px; }
+  .panel h2{ font-size:15px; margin:0 0 10px; letter-spacing:.08em; }
+  .row{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .stepper{ display:flex; align-items:center; gap:10px; }
+  .stepper button{ width:48px; height:48px; border-radius:50%; border:2px solid var(--ink); background:var(--paper); color:var(--ink); font-size:22px; font-weight:900; cursor:pointer; }
+  .stepper .num{ font-size:26px; font-weight:900; min-width:2ch; text-align:center; }
+  .namegrid{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  @media (max-width:380px){ .namegrid{ grid-template-columns:1fr; } }
+  .namegrid input{ width:100%; border:2px solid var(--line); border-radius:8px; padding:8px 10px; font-size:15px; background:var(--bg); color:var(--ink); }
+  .seg{ display:flex; gap:6px; flex-wrap:wrap; }
+  .seg button{ border:2px solid var(--line); background:var(--paper); color:var(--ink); border-radius:999px; padding:6px 14px; font-weight:700; font-size:14px; cursor:pointer; min-height:40px; }
+  .seg button.on{ background:var(--ink); color:var(--paper); border-color:var(--ink); }
+  .hint{ font-size:12px; color:var(--sub); line-height:1.7; margin:8px 0 0; }
+
+  /* ===== score bar ===== */
+  .scorebar{ display:flex; gap:6px; flex-wrap:wrap; margin-top:12px; }
+  .pchip{ border:2px solid var(--line); background:var(--paper); border-radius:10px; padding:6px 10px; font-size:13px; font-weight:700; min-width:calc(50% - 3px); }
+  .pchip.cur{ border-color:var(--curtain); background:color-mix(in srgb, var(--curtain) 7%, var(--paper)); }
+  .pchip .pts{ color:var(--sub); font-weight:800; float:right; }
+
+  /* ===== pass / center ===== */
+  .center-card{ text-align:center; padding:30px 18px 26px; }
+  .center-card .big{ font-size:24px; font-weight:900; line-height:1.55; }
+  .center-card .big .who{ color:var(--curtain); }
+  .center-card .sub{ color:var(--sub); font-size:14px; line-height:1.8; margin:10px 0 18px; }
+  .mask-note{ display:inline-block; background:var(--chip); border-radius:999px; padding:5px 14px; font-size:12px; font-weight:800; letter-spacing:.08em; color:var(--sub); margin-bottom:14px; }
+
+  /* ===== actor stage ===== */
+  .stage{ text-align:center; padding:26px 16px 22px; }
+  .letter-badge{ display:inline-flex; align-items:center; justify-content:center; width:64px; height:64px; border-radius:50%; background:var(--amber); border:3px solid var(--ink); font-size:34px; font-weight:900; color:#262019; box-shadow:var(--shadow); }
+  .stage .act{ font-size:19px; font-weight:900; margin:14px 0 4px; line-height:1.5; }
+  .stage .act .how{ color:var(--curtain); }
+  .stage-word{ font-size:52px; font-weight:900; letter-spacing:.06em; line-height:1.2; margin:8px 0 2px; }
+  .stage .say{ font-size:13px; color:var(--sub); font-weight:700; letter-spacing:.14em; }
+
+  /* ===== card lists ===== */
+  .lists{ display:grid; grid-template-columns:1fr; gap:12px; margin-top:14px; }
+  @media (min-width:520px){ .lists{ grid-template-columns:1fr 1fr; } }
+  .listcard{ background:var(--paper); border:2px solid var(--ink); border-radius:12px; overflow:hidden; }
+  .listcard header{ padding:8px 12px; font-weight:900; font-size:14px; letter-spacing:.1em; color:#fff; }
+  .listcard.word header{ background:var(--curtain); }
+  .listcard.act header{ background:var(--ink); }
+  @media (prefers-color-scheme: dark){ .listcard.act header{ background:#4a3f30; } }
+  .listcard ul{ list-style:none; margin:0; padding:6px; }
+  .listcard li{ display:flex; align-items:center; gap:9px; padding:6px 8px; border-radius:8px; font-size:15px; font-weight:700; line-height:1.35; }
+  .listcard li .L{ flex:none; width:26px; height:26px; border-radius:50%; border:2px solid var(--ink); display:inline-flex; align-items:center; justify-content:center; font-size:13px; font-weight:900; background:var(--paper); color:var(--ink); }
+  .listcard li.hit{ background:var(--amber-soft); outline:2px solid var(--amber); }
+  .listcard li.hit .L{ background:var(--amber); }
+
+  /* ===== guess ===== */
+  .turn-banner{ text-align:center; font-size:17px; font-weight:900; margin:16px 0 2px; }
+  .turn-banner .who{ color:var(--curtain); font-size:21px; }
+  .turn-sub{ text-align:center; color:var(--sub); font-size:13px; line-height:1.7; }
+  .lettergrid{ display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:14px; }
+  .lettergrid button{ border:2.5px solid var(--ink); background:var(--paper); color:var(--ink); border-radius:12px; font-size:24px; font-weight:900; min-height:60px; cursor:pointer; box-shadow:var(--shadow); }
+  .lettergrid button:active{ transform:translateY(2px); box-shadow:none; }
+  .lettergrid button.on{ background:var(--amber); color:#262019; }
+  .guess-echo{ text-align:center; font-size:15px; font-weight:800; min-height:24px; margin-top:12px; }
+  .guess-echo .w{ color:var(--curtain); }
+
+  /* ===== reveal ===== */
+  .stamp{ display:inline-block; border:3.5px solid var(--curtain); color:var(--curtain); font-weight:900; font-size:19px; letter-spacing:.14em; padding:5px 16px; border-radius:8px; transform:rotate(-3deg); margin-bottom:10px; }
+  .reveal-word{ font-size:42px; font-weight:900; letter-spacing:.05em; line-height:1.25; }
+  .reveal-act{ font-size:17px; font-weight:900; margin-top:6px; }
+  .reveal-act .how{ color:var(--curtain); }
+  .grow{ display:flex; align-items:center; gap:10px; border:2px solid var(--line); border-radius:10px; padding:9px 12px; margin-top:8px; background:var(--paper); font-weight:800; font-size:15px; }
+  .grow .pick{ flex:none; width:30px; height:30px; border-radius:50%; border:2px solid var(--ink); display:inline-flex; align-items:center; justify-content:center; font-weight:900; font-size:14px; }
+  .grow.right{ border-color:var(--ok); }
+  .grow.right .pick{ background:var(--ok); border-color:var(--ok); color:#fff; }
+  .grow .verdict{ margin-left:auto; font-size:13px; font-weight:900; }
+  .grow .verdict.ok{ color:var(--ok); }
+  .grow .verdict.ng{ color:var(--sub); }
+  .grow .gain{ font-size:13px; color:var(--amber); font-weight:900; }
+  @media (prefers-color-scheme: dark){ .grow .gain{ color:var(--amber); } }
+
+  .rankrow{ display:flex; align-items:center; gap:10px; border:2px solid var(--line); border-radius:10px; padding:10px 12px; margin-top:8px; background:var(--paper); font-weight:800; }
+  .rankrow.first{ border-color:var(--amber); background:color-mix(in srgb, var(--amber) 12%, var(--paper)); }
+  .ranknum{ font-size:20px; font-weight:900; width:2ch; text-align:center; }
+  .rankrow .pts{ margin-left:auto; color:var(--sub); font-size:13px; }
+
+  /* ===== modal ===== */
+  .overlay{ position:fixed; inset:0; background:rgba(20,16,12,.55); display:flex; align-items:flex-end; justify-content:center; z-index:50; }
+  @media (min-width:600px){ .overlay{ align-items:center; } }
+  .sheet{ background:var(--paper); color:var(--ink); width:100%; max-width:600px; max-height:88vh; overflow-y:auto; border-radius:16px 16px 0 0; padding:20px 18px 28px; border-top:3px solid var(--ink); }
+  @media (min-width:600px){ .sheet{ border-radius:16px; border:3px solid var(--ink); } }
+  .sheet h2{ margin:0 0 10px; font-size:20px; letter-spacing:.05em; }
+  .sheet h3{ margin:16px 0 6px; font-size:15px; color:var(--curtain); letter-spacing:.06em; }
+  .sheet p,.sheet li{ font-size:14px; line-height:1.85; }
+  .sheet ul,.sheet ol{ padding-left:20px; margin:4px 0; }
+  .note-box{ background:var(--chip); border-radius:8px; padding:10px 12px; font-size:13px; line-height:1.75; }
+  footer.note{ text-align:center; color:var(--sub); font-size:11px; margin-top:20px; line-height:1.7; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="curtain" aria-hidden="true"></div>
+
+  <div class="topbar">
+    <div class="logo"><span class="haa">「はぁ」</span>って言うゲーム<small>HAA TTE IU GAME</small></div>
+    <button class="btn small" id="btnRulesTop">ルール</button>
+  </div>
+
+  <!-- ============ SETUP ============ -->
+  <section id="scrSetup">
+    <div class="bubble">
+      <div class="cardlabel">えんぎりょく パーティーゲーム</div>
+      <h1 class="title">「はぁ」を、どう言うか。</h1>
+      <p class="lead">お題カードの言葉と、アクトカードの演技の組み合わせを、声と表情だけで演じるゲーム。まわりは「どの組み合わせだったか」を当てます。たった一言でも、言い方しだいで伝わり方がまるで変わります。</p>
+    </div>
+
+    <div class="panel">
+      <h2>プレイヤー人数</h2>
+      <div class="stepper">
+        <button id="pMinus" aria-label="人数を減らす">−</button>
+        <div class="num" id="pCount">4</div>
+        <button id="pPlus" aria-label="人数を増やす">＋</button>
+        <span style="font-weight:700">人（3〜8人）</span>
+      </div>
+      <div class="namegrid" id="nameGrid" style="margin-top:12px"></div>
+    </div>
+
+    <div class="panel">
+      <h2>ゲームの長さ（全員が演技者になる回数）</h2>
+      <div class="seg" id="segRounds">
+        <button data-v="1">1周</button>
+        <button data-v="2" class="on">2周</button>
+        <button data-v="3">3周</button>
+      </div>
+      <p class="hint">1周＝全員が1回ずつ演技者になります。得点は、正解した回答者が1点、演技者は「当てた人の数×1点」です。くわしくはルールをご覧ください。</p>
+    </div>
+
+    <button class="btn primary big" id="btnStart" style="margin-top:16px">ゲームスタート</button>
+    <footer class="note">スマホを1台、みんなで回して遊ぶゲームです。演技の組み合わせは演技者だけが画面で確認します。</footer>
+  </section>
+
+  <!-- ============ PASS TO ACTOR ============ -->
+  <section id="scrPassActor" class="hidden">
+    <div class="bubble tail-none center-card">
+      <div class="mask-note">ここからは演技者だけが見てください</div>
+      <div class="big">演技者は <span class="who" id="passActorName">あなた</span> さんです</div>
+      <p class="sub" id="passActorSub">スマホを受け取ったら、下のボタンを押して<br>お題と演技の組み合わせを確認してください。</p>
+      <button class="btn primary big" id="btnPassActorOk">組み合わせを見る</button>
+    </div>
+    <div class="scorebar" id="scorebarPass"></div>
+  </section>
+
+  <!-- ============ ACTOR SECRET ============ -->
+  <section id="scrActor" class="hidden">
+    <div class="bubble stage">
+      <div class="cardlabel">あなたのお題は この組み合わせ</div>
+      <div style="margin-top:12px"><span class="letter-badge" id="actorLetter">A</span></div>
+      <div class="stage-word" id="actorWord">はぁ</div>
+      <div class="say">を</div>
+      <div class="act"><span class="how" id="actorAct">怒って</span> 言ってください</div>
+      <p class="lead" style="margin-top:10px">声と表情だけで演じてください。言葉そのものを変えたり、身ぶりで文字を示したりするのは反則です。</p>
+    </div>
+
+    <div class="lists">
+      <div class="listcard word">
+        <header>お題カード（言葉）</header>
+        <ul id="actorWordList"></ul>
+      </div>
+      <div class="listcard act">
+        <header>アクトカード（演技）</header>
+        <ul id="actorActList"></ul>
+      </div>
+    </div>
+    <p class="hint">みんなには、この2枚のカードの一覧だけが見えます。あなたの文字は秘密です。演技の準備ができたら、みんなの前で演じてください。</p>
+
+    <button class="btn primary big" id="btnActed" style="margin-top:14px">演技した！ みんなの回答へ</button>
+    <div class="row" style="margin-top:10px">
+      <button class="btn ghost small" id="btnQuit1">やめる</button>
+    </div>
+  </section>
+
+  <!-- ============ PASS TO GUESSER ============ -->
+  <section id="scrPassGuess" class="hidden">
+    <div class="bubble tail-none center-card">
+      <div class="mask-note">回答は秘密です</div>
+      <div class="big"><span class="who" id="passGuessName">あなた</span> さんの回答です</div>
+      <p class="sub">さっきの演技は、どの文字の組み合わせだったでしょう。<br>スマホを受け取ったら、下のボタンを押して回答してください。</p>
+      <button class="btn primary big" id="btnPassGuessOk">回答する</button>
+    </div>
+  </section>
+
+  <!-- ============ GUESS ============ -->
+  <section id="scrGuess" class="hidden">
+    <div class="turn-banner"><span class="who" id="guessWho">あなた</span> さんの回答</div>
+    <p class="turn-sub"><span id="guessActorName">演技者</span> さんの演技は、どの文字の組み合わせでしたか？<br>文字を1つ選んでください（言葉と演技は同じ文字でセットです）。</p>
+
+    <div class="lists">
+      <div class="listcard word">
+        <header>お題カード（言葉）</header>
+        <ul id="guessWordList"></ul>
+      </div>
+      <div class="listcard act">
+        <header>アクトカード（演技）</header>
+        <ul id="guessActList"></ul>
+      </div>
+    </div>
+
+    <div class="lettergrid" id="letterGrid"></div>
+    <div class="guess-echo" id="guessEcho"></div>
+    <button class="btn primary big" id="btnGuessOk" disabled>この文字で決定</button>
+    <div class="row" style="margin-top:10px">
+      <button class="btn ghost small" id="btnQuit2">やめる</button>
+    </div>
+  </section>
+
+  <!-- ============ REVEAL ============ -->
+  <section id="scrReveal" class="hidden">
+    <div class="bubble tail-none center-card">
+      <div class="stamp">正解発表</div>
+      <div><span class="letter-badge" id="revealLetter">A</span></div>
+      <div class="reveal-word" id="revealWord">はぁ</div>
+      <div class="reveal-act">を <span class="how" id="revealAct">怒って</span> 言う</div>
+      <p class="sub" id="revealActorLine">演技者：あなた さん</p>
+    </div>
+    <div id="guessResults" style="margin-top:14px"></div>
+    <div class="panel" style="margin-top:14px">
+      <h2>このターンの得点</h2>
+      <div id="turnGains" style="font-size:14px; line-height:1.9; font-weight:700"></div>
+    </div>
+    <div class="scorebar" id="scorebarReveal"></div>
+    <button class="btn primary big" id="btnRevealNext" style="margin-top:16px">つぎの手番へ</button>
+  </section>
+
+  <!-- ============ RESULT ============ -->
+  <section id="scrResult" class="hidden">
+    <div class="bubble tail-none center-card">
+      <div class="cardlabel">結果発表</div>
+      <div class="big" id="winnerText">優勝</div>
+      <p class="sub" id="resultSub"></p>
+    </div>
+    <div id="rankList"></div>
+    <button class="btn primary big" id="btnAgain" style="margin-top:16px">もう一度遊ぶ</button>
+    <button class="btn big" id="btnBackTitle" style="margin-top:8px">設定に戻る</button>
+  </section>
+</div>
+
+<!-- ============ RULES MODAL ============ -->
+<div class="overlay hidden" id="rulesModal">
+  <div class="sheet">
+    <h2>ルール：「はぁ」って言うゲーム</h2>
+    <h3>ゲームの目的</h3>
+    <p>言葉と演技の組み合わせを声と表情だけで演じ、まわりの人に当ててもらうゲームです。全員が決まった回数だけ演技者をしたら、得点が一番高い人の勝ちです。</p>
+    <h3>カードについて</h3>
+    <ul>
+      <li><strong>お題カード</strong>：A〜Hの8つの「言葉」（はぁ、えー、あっ など）が書かれています。</li>
+      <li><strong>アクトカード</strong>：A〜Hの8つの「演技」（怒って、笑って、告白するように など）が書かれています。</li>
+      <li>言葉と演技は<strong>同じ文字でセット</strong>です。たとえば文字がCなら、「お題カードのCの言葉」を「アクトカードのCの演技」で言います。</li>
+    </ul>
+    <h3>遊び方</h3>
+    <ol>
+      <li>演技者はスマホを受け取り、他の人に見られないよう、お題カード・アクトカードと、指定された文字（A〜H）を確認します。</li>
+      <li>演技者は、指定された言葉を指定された演技で、声と表情だけで演じます。みんなには2枚のカードの一覧（A〜H）だけが見えています。</li>
+      <li>演技が終わったら、演技者以外の全員が、スマホを順番に回して「どの文字だったか」を秘密に回答します。</li>
+      <li>全員が回答したら正解を発表します。</li>
+      <li>演技者を次の人に代えて、同じ流れを繰り返します。</li>
+    </ol>
+    <h3>演技のルール</h3>
+    <ul>
+      <li>言ってよいのは、お題の言葉だけです。言葉を変えたり、文にしたり、別の言葉を足したりしてはいけません。</li>
+      <li>文字や言葉を、身ぶり・指文字などで示してはいけません。使えるのは声と表情だけです。</li>
+      <li>何度言い直してもかまいません。みんなが聞き取れるまで、繰り返し演じてください。</li>
+    </ul>
+    <h3>得点</h3>
+    <ul>
+      <li>正解した回答者：<strong>1点</strong></li>
+      <li>演技者：<strong>当てた人の数 × 1点</strong>（3人に当てられたら3点）</li>
+      <li>誰も当てられなかった場合、そのターンは誰にも得点が入りません。</li>
+    </ul>
+    <h3>勝敗</h3>
+    <ul>
+      <li>設定した周回数だけ全員が演技者をしたらゲーム終了です。</li>
+      <li>合計得点が一番高い人の優勝です。同点の場合は同点優勝として発表します。</li>
+    </ul>
+    <div class="note-box">このスマホ版では、お題カードとアクトカードの組み合わせ（文字）はアプリが自動で決めます。カードの言葉と演技の一覧は、このゲーム用に用意したオリジナルの内容です。</div>
+    <button class="btn primary big" id="btnRulesClose" style="margin-top:16px">閉じる</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var LETTERS = ["A","B","C","D","E","F","G","H"];
+
+  var WORD_CARDS = [
+    ["はぁ","えー","あっ","ん？","うーん","おー","えっ","あーん"],
+    ["わーい","きゃー","うわっ","やったー","うおー","ひゃっ","わっ","きゃっ"],
+    ["ふーん","へぇ","ほー","ふんっ","へーっ","ほぉ","ふー","へぇーっ"],
+    ["あーあ","やれやれ","ふぅ","ちぇっ","あちゃー","うーん","はぁ…","ふんっ"],
+    ["おっ","おおっ","おーっ","お？","おぉ","おーい","おわっ","おっおっ"],
+    ["んー","んっ","ん？","んん","んーっ","んふ","んが","んもー"],
+    ["あー","ああっ","あーっ","あぁ","あーん","あわわ","あれー","あっあっ"],
+    ["えーっ","え？","えへ","えーん","えへへ","えーい","えぇ","えっえっ"],
+    ["うー","うっ","うぅ","うーっ","うおっ","うへ","うむ","うーん"],
+    ["わぁ","わー","わっ","わぁー","わわっ","わーん","わひゃー","わっわっ"],
+    ["きゃーっ","ぎゃー","きゃっ","ぎゃっ","きゃーん","ぎゃーっ","きゃわ","ぎゃふん"],
+    ["すごーい","まじで","うそー","ほんとー","やばーい","なにー","ええー","うわー"]
+  ];
+  var ACT_CARDS = [
+    ["怒って","笑って","泣きながら","照れながら","驚いて","眠そうに","慌てて","自信たっぷりに"],
+    ["告白するように","謝るように","頼み込むように","威張って","ささやいて","叫んで","独り言のように","歌うように"],
+    ["宝くじが当たって","幽霊を見て","お化け屋敷で","ジェットコースターで","サプライズで","卒業式で","結婚式で","試合に勝って"],
+    ["赤ちゃんのように","おじいさんのように","ヒーローのように","悪役のように","ロボットのように","猫のように","王様のように","探偵のように"],
+    ["風邪をひいて","お腹が空いて","酔っぱらって","寝起きで","走った直後で","寒くて震えながら","暑くてぐったり","くしゃみの直前で"],
+    ["電話で話しながら","テレビを見ながら","勉強しながら","料理をしながら","運転しながら","歯を磨きながら","重い荷物を持ちながら","傘をさしながら"],
+    ["恋人に言うように","先生に言うように","赤ちゃんに言うように","ペットに言うように","上司に言うように","友達に言うように","お客さんに言うように","自分に言い聞かせるように"],
+    ["痛いところをぶつけて","美味しいものを食べて","まずいものを食べて","かゆいところをかいて","重いものを持って","ストレッチをしながら","ヨガのポーズで","蚊に刺されて"],
+    ["内緒話のように","大声で遠くに","早口で","ゆっくりと","ため息まじりに","笑いをこらえて","涙をこらえて","鼻歌まじりに"],
+    ["プロポーズされて","指名手配の写真を見て","テストで満点を取って","財布を落として","推しに会えて","虫が目の前にいて","雨に降られて","虹を見て"],
+    ["昔を思い出して","未来を想像して","夢の中で","おとぎ話の世界で","無人島で","宇宙で","海の底で","空を飛びながら"],
+    ["疑いながら","感動して","あきれて","ほっとして","がっかりして","ドキドキしながら","イライラして","ぼーっとしながら"]
+  ];
+
+  var state = {
+    players: [],       // {name, score}
+    roundsTotal: 2,
+    turn: 0,           // 0-based global turn
+    totalTurns: 0,
+    actor: 0,
+    wordCard: null, actCard: null, letter: 0,
+    usedPairs: {},     // "wi-ai" -> true (avoid repeats within a game)
+    guessQueue: [],    // player indices to guess, in order
+    guessPos: 0,
+    guesses: {},       // playerIdx -> letter idx
+    picked: -1         // currently selected letter in guess screen
+  };
+
+  function $(id){ return document.getElementById(id); }
+  var SCREENS = ["scrSetup","scrPassActor","scrActor","scrPassGuess","scrGuess","scrReveal","scrResult"];
+  function show(id){
+    SCREENS.forEach(function(s){ $(s).classList.toggle("hidden", s!==id); });
+    window.scrollTo(0,0);
+  }
+  function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t; } return a; }
+  function escapeHtml(s){ return String(s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+
+  /* ---------- setup ---------- */
+  var pCount = 4;
+  function renderNames(){
+    var g = $("nameGrid"); g.innerHTML = "";
+    for(var i=0;i<pCount;i++){
+      var inp = document.createElement("input");
+      inp.type = "text"; inp.maxLength = 8; inp.value = (i+1) + "人目";
+      inp.setAttribute("aria-label", (i+1) + "人目の名前");
+      inp.id = "name" + i;
+      g.appendChild(inp);
+    }
+  }
+  $("pMinus").onclick = function(){ if(pCount>3){ pCount--; $("pCount").textContent=pCount; renderNames(); } };
+  $("pPlus").onclick = function(){ if(pCount<8){ pCount++; $("pCount").textContent=pCount; renderNames(); } };
+  $("segRounds").addEventListener("click", function(e){
+    var b = e.target.closest("button"); if(!b) return;
+    $("segRounds").querySelectorAll("button").forEach(function(x){ x.classList.remove("on"); });
+    b.classList.add("on");
+    state.roundsTotal = parseInt(b.dataset.v,10);
+  });
+  renderNames();
+
+  $("btnStart").onclick = function(){
+    state.players = [];
+    for(var i=0;i<pCount;i++){
+      var nm = ($("name"+i).value || "").trim() || ((i+1)+"人目");
+      state.players.push({ name: nm, score: 0 });
+    }
+    state.totalTurns = state.players.length * state.roundsTotal;
+    state.turn = 0;
+    state.usedPairs = {};
+    startTurn();
+  };
+
+  /* ---------- score bar ---------- */
+  function scoreHTML(el){
+    el.innerHTML = state.players.map(function(p,i){
+      return '<div class="pchip' + (i===state.actor ? " cur":"") + '">' +
+        escapeHtml(p.name) + '<span class="pts">' + p.score + '点</span></div>';
+    }).join("");
+  }
+
+  /* ---------- card lists ---------- */
+  function listHTML(items, hitIdx){
+    return items.map(function(t,i){
+      return '<li' + (i===hitIdx ? ' class="hit"' : "") + '><span class="L">' + LETTERS[i] + '</span>' + escapeHtml(t) + '</li>';
+    }).join("");
+  }
+
+  /* ---------- turn flow ---------- */
+  function drawCards(){
+    // avoid repeating the same card pair within one game when possible
+    var wi, ai, tries = 0;
+    do {
+      wi = Math.floor(Math.random()*WORD_CARDS.length);
+      ai = Math.floor(Math.random()*ACT_CARDS.length);
+      tries++;
+    } while (state.usedPairs[wi+"-"+ai] && tries < 30);
+    state.usedPairs[wi+"-"+ai] = true;
+    state.wordCard = WORD_CARDS[wi];
+    state.actCard = ACT_CARDS[ai];
+    state.letter = Math.floor(Math.random()*8);
+  }
+
+  function startTurn(){
+    state.actor = state.turn % state.players.length;
+    drawCards();
+    state.guesses = {};
+    $("passActorName").textContent = state.players[state.actor].name;
+    $("passActorSub").innerHTML = "第" + (state.turn+1) + "ターン / 全" + state.totalTurns + "ターン<br>スマホを受け取ったら、下のボタンを押して<br>お題と演技の組み合わせを確認してください。";
+    scoreHTML($("scorebarPass"));
+    show("scrPassActor");
+  }
+
+  $("btnPassActorOk").onclick = function(){
+    $("actorLetter").textContent = LETTERS[state.letter];
+    $("actorWord").textContent = state.wordCard[state.letter];
+    $("actorAct").textContent = state.actCard[state.letter];
+    $("actorWordList").innerHTML = listHTML(state.wordCard, state.letter);
+    $("actorActList").innerHTML = listHTML(state.actCard, state.letter);
+    show("scrActor");
+  };
+
+  $("btnActed").onclick = function(){
+    state.guessQueue = [];
+    for(var k=1;k<state.players.length;k++){
+      state.guessQueue.push((state.actor + k) % state.players.length);
+    }
+    state.guessPos = 0;
+    nextGuesser();
+  };
+
+  function nextGuesser(){
+    if(state.guessPos >= state.guessQueue.length){ reveal(); return; }
+    var gi = state.guessQueue[state.guessPos];
+    $("passGuessName").textContent = state.players[gi].name;
+    show("scrPassGuess");
+  }
+
+  $("btnPassGuessOk").onclick = function(){
+    var gi = state.guessQueue[state.guessPos];
+    state.picked = -1;
+    $("guessWho").textContent = state.players[gi].name;
+    $("guessActorName").textContent = state.players[state.actor].name;
+    $("guessWordList").innerHTML = listHTML(state.wordCard, -1);
+    $("guessActList").innerHTML = listHTML(state.actCard, -1);
+    buildLetterGrid();
+    $("guessEcho").textContent = "";
+    $("btnGuessOk").disabled = true;
+    show("scrGuess");
+  };
+
+  function buildLetterGrid(){
+    var grid = $("letterGrid"); grid.innerHTML = "";
+    LETTERS.forEach(function(L, i){
+      var b = document.createElement("button");
+      b.textContent = L;
+      b.setAttribute("data-l", i);
+      b.setAttribute("aria-label", "文字 " + L);
+      b.onclick = function(){ pickLetter(i); };
+      grid.appendChild(b);
+    });
+  }
+
+  function pickLetter(i){
+    state.picked = i;
+    $("letterGrid").querySelectorAll("button").forEach(function(b, bi){
+      b.classList.toggle("on", bi === i);
+    });
+    // highlight the pair in both lists
+    $("guessWordList").innerHTML = listHTML(state.wordCard, i);
+    $("guessActList").innerHTML = listHTML(state.actCard, i);
+    $("guessEcho").innerHTML = "あなたの回答： <span class='w'>" + LETTERS[i] + "「" + escapeHtml(state.wordCard[i]) + "」を " + escapeHtml(state.actCard[i]) + "</span>";
+    $("btnGuessOk").disabled = false;
+  }
+
+  $("btnGuessOk").onclick = function(){
+    if(state.picked < 0) return;
+    var gi = state.guessQueue[state.guessPos];
+    state.guesses[gi] = state.picked;
+    state.guessPos++;
+    nextGuesser();
+  };
+
+  /* ---------- reveal & scoring ---------- */
+  function reveal(){
+    var correct = 0;
+    state.guessQueue.forEach(function(gi){
+      if(state.guesses[gi] === state.letter) correct++;
+    });
+    // apply points
+    state.guessQueue.forEach(function(gi){
+      if(state.guesses[gi] === state.letter) state.players[gi].score += 1;
+    });
+    state.players[state.actor].score += correct;
+
+    $("revealLetter").textContent = LETTERS[state.letter];
+    $("revealWord").textContent = state.wordCard[state.letter];
+    $("revealAct").textContent = state.actCard[state.letter];
+    $("revealActorLine").textContent = "演技者：" + state.players[state.actor].name + " さん";
+
+    $("guessResults").innerHTML = state.guessQueue.map(function(gi){
+      var g = state.guesses[gi];
+      var ok = g === state.letter;
+      return '<div class="grow' + (ok ? " right":"") + '"><span class="pick">' + LETTERS[g] + '</span>' +
+        '<span>' + escapeHtml(state.players[gi].name) + ' さん</span>' +
+        (ok ? '<span class="gain">+1点</span>' : '') +
+        '<span class="verdict ' + (ok ? "ok":"ng") + '">' + (ok ? "正解" : "はずれ") + '</span></div>';
+    }).join("");
+
+    var gains = [];
+    gains.push(escapeHtml(state.players[state.actor].name) + " さん（演技者）：" + (correct > 0 ? "+" + correct + "点（" + correct + "人が正解）" : "0点（正解者なし）"));
+    state.guessQueue.forEach(function(gi){
+      if(state.guesses[gi] === state.letter) gains.push(escapeHtml(state.players[gi].name) + " さん：+1点（正解）");
+    });
+    if(correct === 0) gains.push("正解者はいませんでした");
+    $("turnGains").innerHTML = gains.join("<br>");
+
+    scoreHTML($("scorebarReveal"));
+    $("btnRevealNext").textContent = (state.turn + 1 >= state.totalTurns) ? "結果発表へ" : "つぎの手番へ";
+    show("scrReveal");
+  }
+
+  $("btnRevealNext").onclick = function(){
+    state.turn++;
+    if(state.turn >= state.totalTurns){ finishGame(); }
+    else { startTurn(); }
+  };
+
+  /* ---------- finish ---------- */
+  function finishGame(){
+    var sorted = state.players.map(function(p,i){ return { name:p.name, score:p.score, idx:i }; })
+      .sort(function(a,b){ return b.score - a.score || a.idx - b.idx; });
+    // shared ranks for ties
+    var html = "", lastScore = null, lastRank = 0;
+    sorted.forEach(function(p, i){
+      var rank = (p.score === lastScore) ? lastRank : i + 1;
+      lastScore = p.score; lastRank = rank;
+      html += '<div class="rankrow' + (rank===1 ? " first":"") + '"><div class="ranknum">' + rank + '</div><div>' +
+        escapeHtml(p.name) + ' さん</div><div class="pts">' + p.score + '点</div></div>';
+    });
+    $("rankList").innerHTML = html;
+    var topScore = sorted[0].score;
+    var winners = sorted.filter(function(p){ return p.score === topScore; });
+    if(winners.length === 1){
+      $("winnerText").textContent = "優勝は " + winners[0].name + " さん！";
+    } else {
+      $("winnerText").textContent = "優勝は " + winners.map(function(w){ return w.name; }).join(" さん・") + " さん（同点優勝）";
+    }
+    $("resultSub").textContent = "全" + state.totalTurns + "ターンが終了しました。おつかれさまでした。";
+    show("scrResult");
+  }
+  $("btnAgain").onclick = function(){ show("scrSetup"); };
+  $("btnBackTitle").onclick = function(){ show("scrSetup"); };
+  $("btnQuit1").onclick = function(){ show("scrSetup"); };
+  $("btnQuit2").onclick = function(){ show("scrSetup"); };
+
+  /* ---------- rules modal ---------- */
+  $("btnRulesTop").onclick = function(){ $("rulesModal").classList.remove("hidden"); };
+  $("btnRulesClose").onclick = function(){ $("rulesModal").classList.add("hidden"); };
+  $("rulesModal").addEventListener("click", function(e){ if(e.target === this) this.classList.add("hidden"); });
+})();
+</script>
+</body>
+</html>
