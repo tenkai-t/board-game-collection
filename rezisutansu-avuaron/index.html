@@ -1,0 +1,803 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>レジスタンス：アヴァロン</title>
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
+
+      :root{
+        --bg:#f4efe4; --bg2:#ece4d0; --surface:#fffdf6; --surface2:#f7f1de;
+        --ink:#2b2418; --ink-soft:#5c5340; --line:#d8cba6;
+        --gold:#9a7414; --gold-soft:#c9a83c;
+        --good:#1d5fa8; --good-bg:#e3eefb;
+        --evil:#b02a30; --evil-bg:#fbe7e4;
+        --ok:#2e7d43; --ok-bg:#e4f3e7;
+        --shadow:0 2px 10px rgba(60,45,10,.14);
+        --radius:14px;
+      }
+      @media (prefers-color-scheme: dark){
+        :root{
+          --bg:#14161f; --bg2:#0f1118; --surface:#1e212e; --surface2:#262a3a;
+          --ink:#ece7d8; --ink-soft:#a89f88; --line:#3a3f55;
+          --gold:#d9b84a; --gold-soft:#b3922e;
+          --good:#7db3ec; --good-bg:#1d2f47;
+          --evil:#ef8f8a; --evil-bg:#472226;
+          --ok:#8fd39e; --ok-bg:#1e3a28;
+          --shadow:0 2px 10px rgba(0,0,0,.5);
+        }
+      }
+      *{ box-sizing:border-box; }
+      html,body{ margin:0; padding:0; }
+      body{
+        background:linear-gradient(180deg,var(--bg) 0%,var(--bg2) 100%);
+        color:var(--ink);
+        font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Yu Gothic",Meiryo,sans-serif;
+        line-height:1.65; min-height:100vh;
+        -webkit-tap-highlight-color:transparent;
+      }
+      .serif{ font-family:"Hiragino Mincho ProN","Yu Mincho","YuMincho",serif; }
+      #app{ max-width:560px; margin:0 auto; padding:16px 16px 48px; }
+      h1{ font-size:1.55rem; margin:.2em 0 .1em; letter-spacing:.04em; }
+      h2{ font-size:1.2rem; margin:0 0 .5em; }
+      h3{ font-size:1.02rem; margin:1.1em 0 .4em; }
+      p{ margin:.45em 0; }
+      .soft{ color:var(--ink-soft); }
+      .small{ font-size:.86rem; }
+      .center{ text-align:center; }
+      .card{
+        background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);
+        padding:16px; margin:12px 0; box-shadow:var(--shadow);
+      }
+      .btn{
+        display:block; width:100%; padding:12px 16px; margin:10px 0;
+        font-size:1.02rem; font-weight:700; color:var(--ink);
+        background:var(--surface2); border:1.5px solid var(--line); border-radius:12px;
+        cursor:pointer; font-family:inherit;
+      }
+      .btn:active{ transform:scale(.985); }
+      .btn.primary{ background:var(--gold); border-color:var(--gold); color:#fff8e6; }
+      @media (prefers-color-scheme: dark){ .btn.primary{ color:#1c1808; } }
+      .btn.good{ background:var(--good); border-color:var(--good); color:#fff; }
+      .btn.evil{ background:var(--evil); border-color:var(--evil); color:#fff; }
+      .btn:disabled{ opacity:.38; cursor:not-allowed; transform:none; }
+      .btn.ghost{ background:transparent; }
+      .row{ display:flex; gap:8px; }
+      .row .btn{ flex:1; }
+      .shield-mark{ display:flex; justify-content:center; margin:10px 0 2px; }
+      /* player count stepper */
+      .stepper{ display:flex; align-items:center; justify-content:center; gap:18px; margin:8px 0; }
+      .stepper button{
+        width:52px; height:52px; border-radius:50%; font-size:1.5rem; font-weight:700;
+        background:var(--surface2); border:1.5px solid var(--line); color:var(--ink); cursor:pointer;
+      }
+      .stepper .num{ font-size:2rem; font-weight:800; min-width:2.2em; text-align:center; }
+      /* name inputs */
+      .name-grid{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+      .name-grid label{ font-size:.82rem; color:var(--ink-soft); display:block; }
+      .name-grid input{
+        width:100%; padding:9px 10px; font-size:1rem; border:1.5px solid var(--line);
+        border-radius:9px; background:var(--surface); color:var(--ink); font-family:inherit;
+      }
+      /* toggle options */
+      .opt{
+        display:flex; align-items:flex-start; gap:10px; padding:10px 4px;
+        border-bottom:1px dashed var(--line); cursor:pointer; min-height:44px;
+      }
+      .opt:last-child{ border-bottom:none; }
+      .opt input{ width:22px; height:22px; margin-top:3px; flex:none; accent-color:var(--gold); }
+      .opt .t{ font-weight:700; }
+      /* quest track */
+      .track{ display:flex; gap:8px; justify-content:center; margin:10px 0 4px; }
+      .qslot{
+        width:52px; height:52px; border-radius:50%; border:2px solid var(--line);
+        background:var(--surface); display:flex; flex-direction:column; align-items:center; justify-content:center;
+        font-weight:800; position:relative;
+      }
+      .qslot .n{ font-size:1.05rem; line-height:1; }
+      .qslot .cap{ font-size:.58rem; color:var(--ink-soft); line-height:1.2; }
+      .qslot.now{ border-color:var(--gold); box-shadow:0 0 0 3px color-mix(in srgb, var(--gold) 30%, transparent); }
+      .qslot.success{ background:var(--good); border-color:var(--good); color:#fff; }
+      .qslot.success .cap{ color:#dcecfb; }
+      .qslot.fail{ background:var(--evil); border-color:var(--evil); color:#fff; }
+      .qslot.fail .cap{ color:#fbdcdc; }
+      .qslot .two{ position:absolute; top:-7px; right:-7px; background:var(--evil); color:#fff;
+        font-size:.6rem; font-weight:800; border-radius:8px; padding:1px 5px; }
+      .votetrack{ display:flex; gap:6px; justify-content:center; align-items:center; margin:6px 0; }
+      .vdot{ width:14px; height:14px; border-radius:50%; border:2px solid var(--line); background:var(--surface); }
+      .vdot.used{ background:var(--evil); border-color:var(--evil); }
+      /* player chips */
+      .chips{ display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
+      .chip{
+        padding:10px 14px; border-radius:999px; border:1.5px solid var(--line);
+        background:var(--surface); font-size:.98rem; font-weight:600; cursor:pointer; color:var(--ink);
+        min-height:44px; font-family:inherit;
+      }
+      .chip.sel{ background:var(--gold); border-color:var(--gold); color:#fff8e6; }
+      @media (prefers-color-scheme: dark){ .chip.sel{ color:#1c1808; } }
+      .chip.leader{ border-color:var(--gold); box-shadow:inset 0 0 0 1px var(--gold); }
+      .chip:disabled{ opacity:.45; cursor:not-allowed; }
+      /* role card */
+      .rolecard{ text-align:center; padding:26px 18px; }
+      .rolecard .rname{ font-size:1.7rem; font-weight:800; margin:.15em 0; }
+      .side-badge{
+        display:inline-block; padding:3px 14px; border-radius:999px; font-weight:800; font-size:.9rem;
+      }
+      .side-good{ background:var(--good-bg); color:var(--good); }
+      .side-evil{ background:var(--evil-bg); color:var(--evil); }
+      .knowledge{
+        text-align:left; background:var(--surface2); border:1px solid var(--line);
+        border-radius:10px; padding:12px 14px; margin:14px 0;
+      }
+      .knowledge ul{ margin:.3em 0; padding-left:1.2em; }
+      /* pass screen */
+      .pass{ text-align:center; padding:38px 16px; }
+      .pass .who{ font-size:1.45rem; font-weight:800; margin:.3em 0; }
+      /* vote / quest result cards */
+      .mini-cards{ display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin:14px 0; }
+      .mini{
+        width:74px; height:104px; border-radius:10px; display:flex; align-items:center; justify-content:center;
+        font-weight:800; font-size:.95rem; border:2px solid var(--line); background:var(--surface2);
+        writing-mode:vertical-rl; letter-spacing:.3em;
+      }
+      .mini.s{ background:var(--good); border-color:var(--good); color:#fff; }
+      .mini.f{ background:var(--evil); border-color:var(--evil); color:#fff; }
+      .vlist{ list-style:none; margin:8px 0; padding:0; }
+      .vlist li{
+        display:flex; justify-content:space-between; align-items:center; gap:8px;
+        padding:8px 4px; border-bottom:1px dashed var(--line);
+      }
+      .vlist li:last-child{ border-bottom:none; }
+      .tag{ font-weight:800; font-size:.86rem; padding:2px 10px; border-radius:999px; white-space:nowrap; }
+      .tag.ok{ background:var(--ok-bg); color:var(--ok); }
+      .tag.ng{ background:var(--evil-bg); color:var(--evil); }
+      /* header bar during game */
+      .gamebar{
+        display:flex; justify-content:space-between; align-items:center; gap:8px;
+        padding:8px 2px; border-bottom:1px solid var(--line); margin-bottom:6px;
+      }
+      .gamebar .st{ font-size:.86rem; color:var(--ink-soft); font-weight:600; }
+      .rules-btn{
+        flex:none; padding:8px 14px; border-radius:999px; border:1.5px solid var(--gold);
+        background:transparent; color:var(--gold); font-weight:800; font-size:.9rem; cursor:pointer;
+        min-height:40px; font-family:inherit;
+      }
+      /* rules overlay */
+      #rulesOverlay{
+        position:fixed; inset:0; background:var(--bg); z-index:50; overflow-y:auto;
+        padding:18px 16px 60px; display:none;
+      }
+      #rulesOverlay.open{ display:block; }
+      #rulesOverlay .inner{ max-width:560px; margin:0 auto; }
+      .role-table{ width:100%; border-collapse:collapse; margin:8px 0; font-size:.92rem; }
+      .role-table th,.role-table td{ border:1px solid var(--line); padding:8px; text-align:left; vertical-align:top; }
+      .role-table th{ background:var(--surface2); }
+      .banner{
+        text-align:center; padding:22px 14px; border-radius:var(--radius); margin:12px 0;
+        font-size:1.35rem; font-weight:800;
+      }
+      .banner.good{ background:var(--good-bg); color:var(--good); }
+      .banner.evil{ background:var(--evil-bg); color:var(--evil); }
+      .timer-disp{ font-size:2rem; font-weight:800; text-align:center; font-variant-numeric:tabular-nums; }
+      .hidden{ display:none !important; }
+      .note{ background:var(--surface2); border:1px solid var(--line); border-radius:10px; padding:10px 14px; font-size:.9rem; }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <!-- ルール画面（設定・ゲーム中どちらからでも開ける） -->
+    <div id="rulesOverlay" role="dialog" aria-label="ルール・遊び方">
+      <div class="inner">
+        <div class="row" style="align-items:center;">
+          <h2 class="serif" style="flex:1; margin:0;">ルール・遊び方</h2>
+          <button class="rules-btn" id="rulesClose">閉じる</button>
+        </div>
+
+        <h3>このゲームについて</h3>
+        <p>円卓の騎士たちのなかに、邪悪な者たちが紛れ込んでいます。善の陣営は正体を隠した邪悪な者たちを見抜きながら「クエスト（冒険）」を3回成功させることが目的です。邪悪な陣営はクエストを3回失敗させるか、最後に大魔法使いマーリンを暗殺できれば勝ちます。</p>
+
+        <h3>勝敗条件</h3>
+        <p><strong>善の陣営の勝利：</strong>クエストを3回成功させ、かつアサシンの暗殺からマーリンを守り切る。</p>
+        <p><strong>邪悪な陣営の勝利：</strong>クエストを3回失敗させる／チーム案が5回連続で否決される／クエスト3回成功のあと、アサシンがマーリンを正しく言い当てる。</p>
+
+        <h3>役職一覧</h3>
+        <table class="role-table">
+          <tr><th style="width:28%;">役職</th><th>陣営と能力</th></tr>
+          <tr><td><strong>マーリン</strong></td><td>善。ゲーム開始時、モードレッド以外の邪悪な者全員が誰か分かります。ただし正体がアサシンにばれると暗殺されて負けるので、知っていることを露骨に態度へ出さないのが大切です。</td></tr>
+          <tr><td><strong>パーシヴァル</strong></td><td>善。ゲーム開始時、「マーリンかもしれない2人」（本物のマーリンとモルガーナ）が分かります。どちらが本物かは分かりません。マーリンを守る盾の役目です。</td></tr>
+          <tr><td><strong>忠実な家臣</strong></td><td>善。特別な情報はありません。話し合いの内容と投票・クエスト結果から邪悪な者を推理します。クエストでは必ず「成功」しか出せません。</td></tr>
+          <tr><td><strong>モルガーナ</strong></td><td>邪悪。パーシヴァルには「マーリンかもしれない人」として見えます。マーリンのふりをして混乱させるのが役目です。</td></tr>
+          <tr><td><strong>アサシン</strong></td><td>邪悪。仲間の邪悪な者が誰か分かります。クエストが3回成功してしまった場合、最後に「マーリンだと思う人」を1人指名でき、正解すれば邪悪陣営の逆転勝利になります。</td></tr>
+          <tr><td><strong>モードレッド</strong></td><td>邪悪。マーリンにだけ正体が見えません。仲間の邪悪な者とは互いに分かります。</td></tr>
+          <tr><td><strong>オベロン</strong></td><td>邪悪。仲間が誰か分からず、仲間からも分かりません（マーリンにだけ見えます）。孤独ですが、その分疑われにくい役職です。</td></tr>
+          <tr><td><strong>邪悪な家臣</strong></td><td>邪悪。仲間の邪悪な者が誰か分かります（オベロンだけは分かりません）。クエストで「失敗」を出して妨害できます。</td></tr>
+        </table>
+        <p class="small soft">※役職の組み合わせは人数ごとに自動で決まります。設定画面でモルガーナ＆パーシヴァル、モードレッド、オベロンの使用・不使用を切り替えられます。</p>
+
+        <h3>ゲームの流れ</h3>
+        <p><strong>1. 夜（正体の確認）：</strong>スマホを1人ずつ回し、自分の役職と、自分だけが見られる情報を確認します。他の人に画面を見せないでください。</p>
+        <p><strong>2. チーム編成：</strong>リーダーが、そのクエストに出発する人数分のメンバーを選びます。メンバー表は画面上部の丸いマスに表示されます（数字が必要人数）。</p>
+        <p><strong>3. チーム投票：</strong>全員で「このメンバーで出発してよいか」を秘密投票します。過半数が賛成で承認、否決されるとリーダーが次の人に移り、否決カウントが1つ増えます。5回連続で否決されると、その時点で邪悪陣営の勝利です。投票結果は全員分公開されます。</p>
+        <p><strong>4. クエスト：</strong>承認されたメンバーだけが秘密裏に「成功」か「失敗」のカードを出します。善の陣営は「成功」しか出せません。失敗カードが1枚でもあればクエスト失敗です。ただし7人以上の場合、第4クエストだけは失敗カード2枚で初めて失敗になります（画面に「失敗2枚必要」と表示されます）。</p>
+        <p><strong>5. 暗殺：</strong>クエストが3回成功したら、アサシンがマーリンだと思う人を1人指名します。当たれば邪悪陣営の逆転勝利、外れれば善陣営の勝利です。</p>
+
+        <h3>人数ごとのクエスト人数</h3>
+        <table class="role-table">
+          <tr><th>人数</th><th>第1</th><th>第2</th><th>第3</th><th>第4</th><th>第5</th><th>善／邪悪</th></tr>
+          <tr><td>5人</td><td>2</td><td>3</td><td>2</td><td>3</td><td>3</td><td>3／2</td></tr>
+          <tr><td>6人</td><td>2</td><td>3</td><td>4</td><td>3</td><td>4</td><td>4／2</td></tr>
+          <tr><td>7人</td><td>2</td><td>3</td><td>3</td><td>4※</td><td>4</td><td>4／3</td></tr>
+          <tr><td>8人</td><td>3</td><td>4</td><td>4</td><td>5※</td><td>5</td><td>5／3</td></tr>
+          <tr><td>9人</td><td>3</td><td>4</td><td>4</td><td>5※</td><td>5</td><td>6／3</td></tr>
+          <tr><td>10人</td><td>3</td><td>4</td><td>4</td><td>5※</td><td>5</td><td>6／4</td></tr>
+        </table>
+        <p class="small soft">※7人以上の第4クエストは、失敗カード2枚以上で失敗になります。</p>
+
+        <h3>はじめての人へのコツ</h3>
+        <p>・投票は公開されるので、「誰が・どのチームに・どう投票したか」が最大の推理材料です。<br>
+        ・マーリンは知りすぎています。全ての正解を知っている人の発言には要注意です（善の人はマーリンを守り、邪悪な人は探しましょう）。<br>
+        ・邪悪な人は、序盤はあえて「成功」を出して信用を得るのも強い作戦です。</p>
+
+        <button class="btn primary" id="rulesClose2">閉じる</button>
+      </div>
+    </div>
+
+    <script>
+      "use strict";
+      // ============ データ ============
+      var QUEST_SIZES = {
+        5:[2,3,2,3,3], 6:[2,3,4,3,4], 7:[2,3,3,4,4],
+        8:[3,4,4,5,5], 9:[3,4,4,5,5], 10:[3,4,4,5,5]
+      };
+      var GOOD_EVIL = {5:[3,2],6:[4,2],7:[4,3],8:[5,3],9:[6,3],10:[6,4]};
+      var ROLE_INFO = {
+        merlin:  {name:"マーリン", side:"good", desc:"モードレッド以外の邪悪な者を全て知っています。正体がばれると暗殺されるので、知っている様子を見せすぎないように。"},
+        percival:{name:"パーシヴァル", side:"good", desc:"「マーリンかもしれない2人」が分かります。本物のマーリンを守りましょう。"},
+        loyal:   {name:"忠実な家臣", side:"good", desc:"特別な情報はありません。投票と話し合いで推理しましょう。クエストでは成功しか出せません。"},
+        morgana: {name:"モルガーナ", side:"evil", desc:"パーシヴァルにはマーリン候補として見えます。マーリンのふりをして混乱させましょう。"},
+        assassin:{name:"アサシン", side:"evil", desc:"クエスト3回成功のあと、マーリンを指名して暗殺できます。当たれば逆転勝利です。"},
+        mordred: {name:"モードレッド", side:"evil", desc:"マーリンにだけ正体が見えません。"},
+        oberon:  {name:"オベロン", side:"evil", desc:"仲間が誰か分からず、仲間からも分かりません。マーリンにだけ見えています。"},
+        minion:  {name:"邪悪な家臣", side:"evil", desc:"仲間の邪悪な者が分かります。クエストで失敗を出して妨害しましょう。"}
+      };
+
+      // ============ 状態 ============
+      var S = null;
+      function newState(){
+        return {
+          screen:"setup",
+          playerCount:7,
+          names:[],
+          optPercival:true, optMordred:true, optOberon:true,
+          players:[], // {name, role}
+          leader:0,
+          questIdx:0,
+          questResults:[], // true=成功
+          voteTrack:0,
+          proposals:0,
+          nightIdx:0,
+          team:[],
+          voteIdx:0, votes:[],
+          questPlayIdx:0, questCards:[],
+          lastVote:null, lastQuest:null,
+          winner:null, winReason:"",
+          assassinIdx:-1, assassinPick:-1,
+          timerSec:180, timerLeft:180, timerOn:false, timerId:null
+        };
+      }
+      S = newState();
+
+      var app = document.getElementById("app");
+      function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+      function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t; } return a; }
+
+      // ============ ルール画面 ============
+      var overlay = document.getElementById("rulesOverlay");
+      function openRules(){ overlay.classList.add("open"); overlay.scrollTop = 0; }
+      function closeRules(){ overlay.classList.remove("open"); }
+      document.getElementById("rulesClose").addEventListener("click", closeRules);
+      document.getElementById("rulesClose2").addEventListener("click", closeRules);
+
+      // ============ 盾のイラスト（自作SVG） ============
+      function shieldSVG(color){
+        return '<svg width="64" height="74" viewBox="0 0 64 74" aria-hidden="true">'
+          + '<path d="M32 3 L58 11 V36 C58 55 47 66 32 71 C17 66 6 55 6 36 V11 Z" fill="'+color+'" stroke="var(--gold)" stroke-width="2.5"/>'
+          + '<path d="M32 12 V62 M14 24 H50" stroke="var(--gold)" stroke-width="3" opacity="0.75"/>'
+          + '<circle cx="32" cy="24" r="5" fill="var(--gold)"/>'
+          + '</svg>';
+      }
+
+      // ============ 共通部品 ============
+      function gameBar(){
+        if(!S.players.length) return "";
+        var st = "第" + (S.questIdx+1) + "クエスト ／ リーダー：" + esc(S.players[S.leader].name);
+        return '<div class="gamebar"><span class="st">' + st + '</span>'
+          + '<button class="rules-btn" data-act="rules">ルール</button></div>';
+      }
+      function trackHTML(){
+        var sizes = QUEST_SIZES[S.playerCount];
+        var h = '<div class="track">';
+        for(var i=0;i<5;i++){
+          var cls = "qslot";
+          if(S.questResults[i] === true) cls += " success";
+          else if(S.questResults[i] === false) cls += " fail";
+          else if(i === S.questIdx && !S.winner) cls += " now";
+          var label = S.questResults[i] === true ? "成功" : (S.questResults[i] === false ? "失敗" : "クエスト");
+          h += '<div class="'+cls+'"><span class="n">'+sizes[i]+'</span><span class="cap">'+label+'</span>'
+            + (i===3 && S.playerCount>=7 ? '<span class="two">失敗2枚</span>' : '')
+            + '</div>';
+        }
+        h += '</div>';
+        h += '<div class="votetrack"><span class="small soft">否決カウント</span>';
+        for(var v=0;v<5;v++){ h += '<span class="vdot'+(v<S.voteTrack?' used':'')+'"></span>'; }
+        h += '<span class="small soft">（5回連続で否決されると邪悪陣営の勝利）</span></div>';
+        return h;
+      }
+      function passScreen(whoIdx, title, sub, btnLabel, next){
+        return '<div class="card pass">'
+          + '<div class="shield-mark">' + shieldSVG("var(--surface2)") + '</div>'
+          + '<p class="soft">' + esc(title) + '</p>'
+          + '<p class="who">' + esc(S.players[whoIdx].name) + ' さん</p>'
+          + (sub ? '<p class="soft small">' + esc(sub) + '</p>' : '')
+          + '<p class="small soft">まわりの人に画面が見えないようにしてください。</p>'
+          + '<button class="btn primary" data-act="'+next+'">' + esc(btnLabel) + '</button>'
+          + '</div>';
+      }
+
+      // ============ 役職の割り当て ============
+      function buildRoles(){
+        var n = S.playerCount;
+        var ge = GOOD_EVIL[n], goodN = ge[0], evilN = ge[1];
+        var goods = ["merlin"];
+        if(S.optPercival) goods.push("percival");
+        while(goods.length < goodN) goods.push("loyal");
+        var evils = ["assassin"];
+        if(S.optPercival && evils.length < evilN) evils.push("morgana");
+        if(S.optMordred && evils.length < evilN) evils.push("mordred");
+        if(S.optOberon && evils.length < evilN) evils.push("oberon");
+        while(evils.length < evilN) evils.push("minion");
+        return shuffle(goods.concat(evils));
+      }
+      function knowledgeFor(idx){
+        var me = S.players[idx];
+        var lines = [];
+        function namesWhere(fn){
+          var arr = [];
+          S.players.forEach(function(p,i){ if(i!==idx && fn(p)) arr.push(p.name); });
+          return arr;
+        }
+        if(me.role === "merlin"){
+          var seen = namesWhere(function(p){ return ROLE_INFO[p.role].side==="evil" && p.role!=="mordred"; });
+          lines.push("あなたにだけ見える邪悪な者たち：" + (seen.length ? seen.join("、") : "なし"));
+          lines.push("モードレッドがいる場合、その人だけは見えません。");
+        } else if(me.role === "percival"){
+          var cand = shuffle(namesWhere(function(p){ return p.role==="merlin" || p.role==="morgana"; }));
+          lines.push("マーリンかもしれない人：" + cand.join("、"));
+          lines.push("この2人のどちらかが本物のマーリン、もう一方がモルガーナです（モルガーナ不使用の場合は本物だけが表示されます）。");
+        } else if(ROLE_INFO[me.role].side === "evil" && me.role !== "oberon"){
+          var mates = namesWhere(function(p){ return ROLE_INFO[p.role].side==="evil" && p.role!=="oberon"; });
+          lines.push("仲間の邪悪な者：" + (mates.length ? mates.join("、") : "なし（他はオベロンのみ）"));
+          lines.push("オベロンは仲間でも分かりません。");
+        } else if(me.role === "oberon"){
+          lines.push("あなたは仲間が誰か分かりません。仲間もあなたのことを知りません。");
+        } else {
+          lines.push("あなたが見られる特別な情報はありません。");
+        }
+        return lines;
+      }
+
+      // ============ 画面描画 ============
+      function render(){
+        stopTimer();
+        var h = "";
+        switch(S.screen){
+          case "setup": h = vSetup(); break;
+          case "nightPass": h = gameBar() + trackHTML() + passScreen(S.nightIdx, "スマホを渡してください", "夜：正体の確認", "私は " + S.players[S.nightIdx].name + " です", "nightShow"); break;
+          case "nightShow": h = gameBar() + vNightShow(); break;
+          case "nightDone": h = gameBar() + trackHTML() + vNightDone(); break;
+          case "propose": h = gameBar() + trackHTML() + vPropose(); break;
+          case "votePass": h = gameBar() + trackHTML() + passScreen(S.voteIdx, "投票：スマホを渡してください", "チーム承認の投票", "私は " + S.players[S.voteIdx].name + " です", "voteShow"); break;
+          case "voteShow": h = gameBar() + trackHTML() + vVoteShow(); break;
+          case "voteResult": h = gameBar() + trackHTML() + vVoteResult(); break;
+          case "questPass": h = gameBar() + trackHTML() + passScreen(S.team[S.questPlayIdx], "クエスト：スマホを渡してください", "クエストカードの提出", "私は " + S.players[S.team[S.questPlayIdx]].name + " です", "questShow"); break;
+          case "questShow": h = gameBar() + trackHTML() + vQuestShow(); break;
+          case "questResult": h = gameBar() + trackHTML() + vQuestResult(); break;
+          case "assassinPass": h = gameBar() + trackHTML() + passScreen(S.assassinIdx, "暗殺：スマホを渡してください", "アサシンの最終指名", "私は " + S.players[S.assassinIdx].name + " です", "assassinShow"); break;
+          case "assassinShow": h = gameBar() + trackHTML() + vAssassinShow(); break;
+          case "gameEnd": h = vGameEnd(); break;
+        }
+        app.innerHTML = h;
+        bind();
+        window.scrollTo(0,0);
+      }
+
+      // ---- 設定画面 ----
+      function vSetup(){
+        var h = '<div class="center"><div class="shield-mark">' + shieldSVG("var(--good-bg)") + '</div>'
+          + '<h1 class="serif">レジスタンス：アヴァロン</h1>'
+          + '<p class="soft">正体隠匿の推理ゲーム ／ スマホ1台を回して遊びます</p></div>';
+        h += '<div class="card"><h2>はじめての人へ</h2>'
+          + '<p class="small">善と邪悪、2つの陣営に分かれてクエストの成否を争います。はじめて遊ぶ人は、まずルールを確認してください。ゲームの途中でも右上の「ルール」ボタンからいつでも開けます。</p>'
+          + '<button class="btn" data-act="rules">ルール・遊び方を見る</button></div>';
+        h += '<div class="card"><h2>人数</h2><div class="stepper">'
+          + '<button data-act="pminus" aria-label="人数を減らす">−</button>'
+          + '<span class="num">' + S.playerCount + '人</span>'
+          + '<button data-act="pplus" aria-label="人数を増やす">＋</button></div>'
+          + '<p class="center small soft">5〜10人 ／ 善 ' + GOOD_EVIL[S.playerCount][0] + '人・邪悪 ' + GOOD_EVIL[S.playerCount][1] + '人</p></div>';
+        // 名前入力
+        h += '<div class="card"><h2>プレイヤーの名前</h2><div class="name-grid">';
+        for(var i=0;i<S.playerCount;i++){
+          var nm = S.names[i] || ("プレイヤー" + (i+1));
+          h += '<div><label>プレイヤー' + (i+1) + '<input type="text" data-name="' + i + '" value="' + esc(nm) + '" maxlength="10"></label></div>';
+        }
+        h += '</div></div>';
+        // 役職オプション
+        h += '<div class="card"><h2>役職オプション</h2>'
+          + '<label class="opt"><input type="checkbox" data-opt="percival"' + (S.optPercival?' checked':'') + '><span><span class="t">パーシヴァル＆モルガーナ</span><br><span class="small soft">マーリン候補が見える善と、マーリンのふりをする邪悪のペアを追加します。</span></span></label>'
+          + '<label class="opt"><input type="checkbox" data-opt="mordred"' + (S.optMordred?' checked':'') + '><span><span class="t">モードレッド</span><br><span class="small soft">マーリンに正体が見えない邪悪を追加します（空きがある場合）。</span></span></label>'
+          + '<label class="opt"><input type="checkbox" data-opt="oberon"' + (S.optOberon?' checked':'') + '><span><span class="t">オベロン</span><br><span class="small soft">仲間と互いに分からない孤独な邪悪を追加します（空きがある場合）。</span></span></label>'
+          + '<p class="small soft">編成プレビュー：' + esc(previewComp()) + '</p></div>';
+        h += '<button class="btn primary" data-act="start">ゲームをはじめる</button>';
+        return h;
+      }
+      function previewComp(){
+        var roles = buildRolesPreview();
+        return roles.map(function(r){ return ROLE_INFO[r].name; }).join("、");
+      }
+      function buildRolesPreview(){
+        var keep = S.players; // 副作用防止
+        var roles = buildRoles();
+        S.players = keep;
+        return roles.slice().sort();
+      }
+
+      // ---- 夜 ----
+      function vNightShow(){
+        var me = S.players[S.nightIdx];
+        var info = ROLE_INFO[me.role];
+        var kn = knowledgeFor(S.nightIdx);
+        var h = '<div class="card rolecard">'
+          + '<span class="side-badge ' + (info.side==="good" ? "side-good" : "side-evil") + '">' + (info.side==="good" ? "善の陣営" : "邪悪な陣営") + '</span>'
+          + '<p class="rname serif">' + esc(info.name) + '</p>'
+          + '<p>' + esc(info.desc) + '</p>'
+          + '<div class="knowledge"><strong>あなただけの情報</strong><ul>'
+          + kn.map(function(l){ return '<li>' + esc(l) + '</li>'; }).join("")
+          + '</ul></div>'
+          + '<p class="small soft">覚えたら下のボタンを押して、スマホを次の人へ渡してください。</p>'
+          + '<button class="btn primary" data-act="nightNext">確認した</button></div>';
+        return h;
+      }
+      function vNightDone(){
+        return '<div class="card center"><h2>夜が明けました</h2>'
+          + '<p>全員が正体を確認しました。これから第1クエストです。</p>'
+          + '<p>最初のリーダーは <strong>' + esc(S.players[S.leader].name) + '</strong> さんです。</p>'
+          + '<button class="btn primary" data-act="toPropose">チーム編成へ</button></div>';
+      }
+
+      // ---- チーム編成 ----
+      function vPropose(){
+        var need = QUEST_SIZES[S.playerCount][S.questIdx];
+        var h = '<div class="card"><h2>第' + (S.questIdx+1) + 'クエスト：チーム編成</h2>'
+          + '<p>リーダーの <strong>' + esc(S.players[S.leader].name) + '</strong> さんは、出発メンバーを <strong>' + need + '人</strong> 選んでください。</p>'
+          + (S.questIdx===3 && S.playerCount>=7 ? '<p class="note">このクエストは失敗カード2枚以上で初めて失敗になります。</p>' : '')
+          + '<div class="chips">';
+        S.players.forEach(function(p,i){
+          var sel = S.team.indexOf(i) >= 0;
+          h += '<button class="chip' + (sel?' sel':'') + (i===S.leader?' leader':'') + '" data-team="' + i + '">' + esc(p.name) + (i===S.leader ? '（リーダー）' : '') + '</button>';
+        });
+        h += '</div>'
+          + '<p class="small soft">選択中：' + S.team.length + ' / ' + need + '人</p>'
+          + '<button class="btn primary" data-act="proposeDone" ' + (S.team.length===need?'':'disabled') + '>このメンバーで投票へ</button></div>';
+        // 話し合いタイマー
+        h += '<div class="card"><h2>話し合いタイマー</h2>'
+          + '<p class="timer-disp" id="timerDisp">' + fmtTime(S.timerLeft) + '</p>'
+          + '<div class="row">'
+          + '<button class="btn" data-act="timerToggle" id="timerBtn">スタート</button>'
+          + '<button class="btn" data-act="timerReset">リセット</button>'
+          + '</div>'
+          + '<div class="row">'
+          + '<button class="btn ghost" data-act="timerSet" data-sec="60">1分</button>'
+          + '<button class="btn ghost" data-act="timerSet" data-sec="180">3分</button>'
+          + '<button class="btn ghost" data-act="timerSet" data-sec="300">5分</button>'
+          + '</div></div>';
+        return h;
+      }
+      function fmtTime(sec){ var m = Math.floor(sec/60), s = sec%60; return m + ":" + (s<10?"0":"") + s; }
+      function stopTimer(){ if(S.timerId){ clearInterval(S.timerId); S.timerId = null; S.timerOn = false; } }
+
+      // ---- 投票 ----
+      function vVoteShow(){
+        var teamNames = S.team.map(function(i){ return S.players[i].name; }).join("、");
+        return '<div class="card center"><h2>チーム承認の投票</h2>'
+          + '<p>第' + (S.questIdx+1) + 'クエストのメンバー</p>'
+          + '<p><strong>' + esc(teamNames) + '</strong></p>'
+          + '<p class="small soft">リーダー：' + esc(S.players[S.leader].name) + ' さん。このメンバーで出発してよいですか？</p>'
+          + '<button class="btn good" data-act="voteYes">賛成</button>'
+          + '<button class="btn evil" data-act="voteNo">反対</button>'
+          + '<p class="small soft">投票はあとで全員分が公開されます。</p></div>';
+      }
+      function vVoteResult(){
+        var yes = S.votes.filter(function(v){ return v; }).length;
+        var no = S.votes.length - yes;
+        var approved = yes > no;
+        var h = '<div class="card"><h2>投票結果</h2>'
+          + '<p class="center" style="font-size:1.15rem;">賛成 ' + yes + ' ／ 反対 ' + no + ' → <strong>' + (approved ? '承認されました' : '否決されました') + '</strong></p>'
+          + '<ul class="vlist">';
+        S.players.forEach(function(p,i){
+          h += '<li><span>' + esc(p.name) + (i===S.leader ? '（リーダー）' : '') + '</span><span class="tag ' + (S.votes[i] ? 'ok' : 'ng') + '">' + (S.votes[i] ? '賛成' : '反対') + '</span></li>';
+        });
+        h += '</ul>';
+        if(approved){
+          h += '<button class="btn primary" data-act="toQuest">クエストへ出発する</button>';
+        } else if(S.winner){
+          h += '<button class="btn primary" data-act="toEnd">結果を見る</button>';
+        } else {
+          h += '<p class="small soft">否決カウントが ' + S.voteTrack + ' になりました。リーダーは ' + esc(S.players[S.leader].name) + ' さんに移ります。</p>'
+            + '<button class="btn primary" data-act="toPropose">次のチーム編成へ</button>';
+        }
+        h += '</div>';
+        return h;
+      }
+
+      // ---- クエスト ----
+      function vQuestShow(){
+        var meIdx = S.team[S.questPlayIdx];
+        var me = S.players[meIdx];
+        var isEvil = ROLE_INFO[me.role].side === "evil";
+        var h = '<div class="card center"><h2>クエストカードの提出</h2>'
+          + '<p>' + esc(me.name) + ' さん、クエストの結果カードを秘密裏に選んでください。</p>';
+        if(isEvil){
+          h += '<button class="btn good" data-act="questSuccess">成功を出す</button>'
+            + '<button class="btn evil" data-act="questFail">失敗を出す</button>'
+            + '<p class="small soft">邪悪な陣営は失敗を出すことができます。あえて成功を出して信用を得る作戦もあります。</p>';
+        } else {
+          h += '<button class="btn good" data-act="questSuccess">成功を出す</button>'
+            + '<p class="small soft">善の陣営は成功しか出すことができません。</p>';
+        }
+        h += '</div>';
+        return h;
+      }
+      function vQuestResult(){
+        var fails = S.questCards.filter(function(c){ return !c; }).length;
+        var succs = S.questCards.length - fails;
+        var needFail = S.lastNeedFail || 1;
+        var doneIdx = S.questResults.length - 1;
+        var success = S.questResults[doneIdx];
+        var cards = shuffle(S.questCards.slice());
+        var h = '<div class="card center"><h2>第' + (doneIdx+1) + 'クエストの結果</h2>'
+          + '<div class="mini-cards">'
+          + cards.map(function(c){ return '<div class="mini ' + (c?'s':'f') + '">' + (c?'成功':'失敗') + '</div>'; }).join("")
+          + '</div>'
+          + '<p>成功 ' + succs + '枚 ／ 失敗 ' + fails + '枚（失敗には' + needFail + '枚必要）</p>'
+          + '<p style="font-size:1.2rem;"><strong>クエストは' + (success ? '成功' : '失敗') + 'しました</strong></p>';
+        if(S.winner){
+          h += '<button class="btn primary" data-act="toEnd">結果を見る</button>';
+        } else if(S.screen === "questResult" && needAssassin()){
+          h += '<p class="small soft">クエストが3回成功しました。最後にアサシンの暗殺があります。</p>'
+            + '<button class="btn primary" data-act="toAssassin">暗殺へ進む</button>';
+        } else {
+          h += '<p class="small soft">次のリーダーは ' + esc(S.players[S.leader].name) + ' さんです。</p>'
+            + '<button class="btn primary" data-act="toPropose">次のクエストへ</button>';
+        }
+        h += '</div>';
+        return h;
+      }
+      function needAssassin(){
+        var succ = S.questResults.filter(function(r){ return r; }).length;
+        return succ >= 3 && S.assassinIdx >= 0;
+      }
+
+      // ---- 暗殺 ----
+      function vAssassinShow(){
+        var h = '<div class="card"><h2>アサシンの暗殺</h2>'
+          + '<p>' + esc(S.players[S.assassinIdx].name) + ' さん、マーリンだと思う人を1人選んでください。当たれば邪悪陣営の逆転勝利です。</p>'
+          + '<div class="chips">';
+        S.players.forEach(function(p,i){
+          if(i === S.assassinIdx) return;
+          h += '<button class="chip' + (S.assassinPick===i?' sel':'') + '" data-pick="' + i + '">' + esc(p.name) + '</button>';
+        });
+        h += '</div>'
+          + '<button class="btn evil" data-act="assassinDone" ' + (S.assassinPick>=0?'':'disabled') + '>この人を暗殺する</button></div>';
+        return h;
+      }
+
+      // ---- 結果 ----
+      function vGameEnd(){
+        var goodWin = S.winner === "good";
+        var h = '<div class="banner ' + (goodWin ? 'good' : 'evil') + '">' + (goodWin ? '善の陣営の勝利' : '邪悪な陣営の勝利') + '</div>'
+          + '<div class="card"><p>' + esc(S.winReason) + '</p>'
+          + '<h3>全員の正体</h3><ul class="vlist">';
+        S.players.forEach(function(p,i){
+          var info = ROLE_INFO[p.role];
+          h += '<li><span>' + esc(p.name) + '</span><span class="tag ' + (info.side==="good" ? 'ok' : 'ng') + '">' + esc(info.name) + '</span></li>';
+        });
+        h += '</ul><h3>クエストの経過</h3><p class="small">';
+        var parts = [];
+        for(var i=0;i<S.questResults.length;i++){
+          parts.push('第' + (i+1) + 'クエスト：' + (S.questResults[i] ? '成功' : '失敗'));
+        }
+        h += esc(parts.length ? parts.join(' ／ ') : 'クエストは行われませんでした') + '</p></div>'
+          + '<button class="btn primary" data-act="again">同じメンバーでもう一度</button>'
+          + '<button class="btn" data-act="resetup">設定に戻る</button>';
+        return h;
+      }
+
+      // ============ イベント ============
+      function bind(){
+        app.querySelectorAll("[data-act]").forEach(function(el){
+          el.addEventListener("click", function(){ act(el.getAttribute("data-act"), el); });
+        });
+        app.querySelectorAll("[data-name]").forEach(function(inp){
+          inp.addEventListener("input", function(){
+            S.names[parseInt(inp.getAttribute("data-name"),10)] = inp.value;
+          });
+          inp.addEventListener("change", function(){ render(); });
+        });
+        app.querySelectorAll("[data-opt]").forEach(function(cb){
+          cb.addEventListener("change", function(){
+            var k = cb.getAttribute("data-opt");
+            if(k==="percival") S.optPercival = cb.checked;
+            if(k==="mordred") S.optMordred = cb.checked;
+            if(k==="oberon") S.optOberon = cb.checked;
+            render();
+          });
+        });
+        app.querySelectorAll("[data-team]").forEach(function(ch){
+          ch.addEventListener("click", function(){
+            var i = parseInt(ch.getAttribute("data-team"),10);
+            var pos = S.team.indexOf(i);
+            var need = QUEST_SIZES[S.playerCount][S.questIdx];
+            if(pos>=0) S.team.splice(pos,1);
+            else if(S.team.length < need) S.team.push(i);
+            render();
+          });
+        });
+        app.querySelectorAll("[data-pick]").forEach(function(ch){
+          ch.addEventListener("click", function(){
+            S.assassinPick = parseInt(ch.getAttribute("data-pick"),10);
+            render();
+          });
+        });
+      }
+
+      function endGame(winner, reason){
+        S.winner = winner;
+        S.winReason = reason;
+      }
+
+      function act(a, el){
+        switch(a){
+          case "rules": openRules(); break;
+          case "pminus": if(S.playerCount>5){ S.playerCount--; } render(); break;
+          case "pplus": if(S.playerCount<10){ S.playerCount++; } render(); break;
+          case "start": {
+            for(var i=0;i<S.playerCount;i++){
+              if(!S.names[i] || !S.names[i].trim()) S.names[i] = "プレイヤー" + (i+1);
+            }
+            var roles = buildRoles();
+            S.players = roles.map(function(r,i){ return { name:S.names[i], role:r }; });
+            S.assassinIdx = roles.indexOf("assassin");
+            S.leader = Math.floor(Math.random()*S.playerCount);
+            S.questIdx = 0; S.questResults = []; S.voteTrack = 0; S.team = [];
+            S.nightIdx = 0; S.winner = null;
+            S.screen = "nightPass";
+            render(); break;
+          }
+          case "nightShow": S.screen = "nightShow"; render(); break;
+          case "nightNext": {
+            S.nightIdx++;
+            if(S.nightIdx >= S.playerCount){ S.screen = "nightDone"; }
+            else S.screen = "nightPass";
+            render(); break;
+          }
+          case "toPropose": S.team = []; S.screen = "propose"; render(); break;
+          case "timerToggle": {
+            var disp = document.getElementById("timerDisp");
+            var btn = document.getElementById("timerBtn");
+            if(S.timerOn){
+              stopTimer(); if(btn) btn.textContent = "スタート";
+            } else {
+              S.timerOn = true; if(btn) btn.textContent = "一時停止";
+              S.timerId = setInterval(function(){
+                S.timerLeft--;
+                if(S.timerLeft <= 0){ S.timerLeft = 0; stopTimer(); if(btn) btn.textContent = "スタート"; }
+                if(disp) disp.textContent = fmtTime(S.timerLeft);
+              }, 1000);
+            }
+            break;
+          }
+          case "timerReset": stopTimer(); S.timerLeft = S.timerSec; render(); break;
+          case "timerSet": stopTimer(); S.timerSec = parseInt(el.getAttribute("data-sec"),10); S.timerLeft = S.timerSec; render(); break;
+          case "proposeDone": {
+            S.votes = []; S.voteIdx = 0;
+            S.screen = "votePass"; render(); break;
+          }
+          case "voteShow": S.screen = "voteShow"; render(); break;
+          case "voteYes": case "voteNo": {
+            S.votes[S.voteIdx] = (a === "voteYes");
+            S.voteIdx++;
+            if(S.voteIdx >= S.playerCount){
+              var yes = S.votes.filter(function(v){ return v; }).length;
+              var approved = yes > S.votes.length - yes;
+              if(approved){
+                S.voteTrack = 0;
+              } else {
+                S.voteTrack++;
+                S.leader = (S.leader + 1) % S.playerCount;
+                if(S.voteTrack >= 5){
+                  endGame("evil", "チーム案が5回連続で否決されたため、邪悪な陣営の勝利です。");
+                }
+              }
+              S.screen = "voteResult";
+            } else {
+              S.screen = "votePass";
+            }
+            render(); break;
+          }
+          case "toQuest": S.questCards = []; S.questPlayIdx = 0; S.screen = "questPass"; render(); break;
+          case "questShow": S.screen = "questShow"; render(); break;
+          case "questSuccess": case "questFail": {
+            S.questCards.push(a === "questSuccess");
+            S.questPlayIdx++;
+            if(S.questPlayIdx >= S.team.length){
+              var fails = S.questCards.filter(function(c){ return !c; }).length;
+              var needFail = (S.questIdx===3 && S.playerCount>=7) ? 2 : 1;
+              S.lastNeedFail = needFail;
+              var success = fails < needFail;
+              S.questResults.push(success);
+              var succN = S.questResults.filter(function(r){ return r; }).length;
+              var failN = S.questResults.filter(function(r){ return !r; }).length;
+              if(failN >= 3){
+                endGame("evil", "クエストが3回失敗したため、邪悪な陣営の勝利です。");
+              } else if(succN >= 3 && S.assassinIdx < 0){
+                endGame("good", "クエストが3回成功し、アサシンがいなかったため善の陣営の勝利です。");
+              }
+              S.questIdx++;
+              S.leader = (S.leader + 1) % S.playerCount;
+              S.screen = "questResult";
+            } else {
+              S.screen = "questPass";
+            }
+            render(); break;
+          }
+          case "toAssassin": S.assassinPick = -1; S.screen = "assassinPass"; render(); break;
+          case "assassinShow": S.screen = "assassinShow"; render(); break;
+          case "assassinDone": {
+            var target = S.players[S.assassinPick];
+            if(target.role === "merlin"){
+              endGame("evil", "アサシンがマーリン（" + target.name + " さん）を言い当て、暗殺に成功しました。邪悪な陣営の逆転勝利です。");
+            } else {
+              endGame("good", "アサシンの指名は " + target.name + " さんでしたが、マーリンは " + S.players[roleIndex("merlin")].name + " さんでした。マーリンは守り切られ、善の陣営の勝利です。");
+            }
+            S.screen = "gameEnd"; render(); break;
+          }
+          case "toEnd": S.screen = "gameEnd"; render(); break;
+          case "again": {
+            var roles2 = buildRoles();
+            S.players = roles2.map(function(r,i){ return { name:S.names[i], role:r }; });
+            S.assassinIdx = roles2.indexOf("assassin");
+            S.leader = Math.floor(Math.random()*S.playerCount);
+            S.questIdx = 0; S.questResults = []; S.voteTrack = 0; S.team = [];
+            S.nightIdx = 0; S.winner = null; S.winReason = "";
+            S.screen = "nightPass"; render(); break;
+          }
+          case "resetup": {
+            var keepNames = S.names, keepCount = S.playerCount;
+            var o1=S.optPercival, o2=S.optMordred, o3=S.optOberon;
+            S = newState();
+            S.names = keepNames; S.playerCount = keepCount;
+            S.optPercival=o1; S.optMordred=o2; S.optOberon=o3;
+            render(); break;
+          }
+        }
+      }
+      function roleIndex(r){ for(var i=0;i<S.players.length;i++){ if(S.players[i].role===r) return i; } return -1; }
+
+      render();
+    </script>
+  </body>
+</html>

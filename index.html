@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>ボードゲームコレクション</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet" />
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
+
+      :root {
+        --bg: #f4f6f3;
+        --surface: #ffffff;
+        --surface-2: #e9efe9;
+        --ink: #1d2a24;
+        --ink-soft: #4c5d54;
+        --line: #cfd9d1;
+        --accent: #c8402a;
+        --accent-ink: #ffffff;
+        --teal: #14707e;
+        --gold: #a97b12;
+        --chip: #e9efe9;
+        --shadow: 0 2px 10px rgba(29, 42, 36, .08);
+        --bar-track: #dde5dd;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #12181a;
+          --surface: #1c2426;
+          --surface-2: #242f31;
+          --ink: #e8efe9;
+          --ink-soft: #a9bab0;
+          --line: #35413f;
+          --accent: #e05a41;
+          --accent-ink: #ffffff;
+          --teal: #4db3c2;
+          --gold: #d9ab3c;
+          --chip: #242f31;
+          --shadow: 0 2px 10px rgba(0, 0, 0, .35);
+          --bar-track: #2c383a;
+        }
+      }
+
+      * { box-sizing: border-box; }
+      html { -webkit-text-size-adjust: 100%; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Noto Sans JP", "Hiragino Kaku Gothic ProN", sans-serif;
+        line-height: 1.6;
+      }
+      .wrap { max-width: 1020px; margin: 0 auto; padding: 20px 16px 56px; }
+
+      h1, h2, .game-title { font-family: "Zen Maru Gothic", "Noto Sans JP", sans-serif; }
+
+      /* ---------- header / progress ---------- */
+      .lead { margin: 6px 0 4px; font-size: 15px; color: var(--ink-soft); }
+      .progress-head {
+        display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+        margin-top: 14px;
+      }
+      .progress-num { font-family: "Zen Maru Gothic", sans-serif; font-weight: 900; font-size: 34px; line-height: 1; }
+      .progress-num small { font-size: 17px; font-weight: 700; color: var(--ink-soft); }
+      .progress-note { font-size: 13px; color: var(--ink-soft); }
+      .bar {
+        margin-top: 10px; height: 12px; border-radius: 6px;
+        background: var(--bar-track); overflow: hidden;
+      }
+      .bar > div {
+        height: 100%; width: 8.51%;
+        background: repeating-linear-gradient(45deg, var(--teal) 0 10px, #0f5a66 10px 20px);
+        border-radius: 6px;
+      }
+      @media (prefers-color-scheme: dark) {
+        .bar > div { background: repeating-linear-gradient(45deg, var(--teal) 0 10px, #2b7f8d 10px 20px); }
+      }
+
+      /* ---------- controls ---------- */
+      .controls {
+        margin-top: 26px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        box-shadow: var(--shadow);
+        padding: 14px 14px 12px;
+      }
+      .controls-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+      .controls-row + .controls-row { margin-top: 10px; }
+      .ctl-label { font-size: 13px; font-weight: 700; color: var(--ink-soft); min-width: 4.5em; }
+      .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+      .seg button {
+        appearance: none; cursor: pointer;
+        border: 1px solid var(--line); background: var(--chip); color: var(--ink);
+        border-radius: 999px; padding: 6px 14px;
+        font: inherit; font-size: 14px; font-weight: 500;
+      }
+      .seg button[aria-pressed="true"] {
+        background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700;
+      }
+      .search-box { flex: 1 1 180px; }
+      .search-box input {
+        width: 100%; font: inherit; font-size: 15px;
+        padding: 7px 12px; border-radius: 8px;
+        border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+      }
+      .played-note { font-size: 12px; color: var(--ink-soft); margin: 8px 0 0; }
+      .result-count { font-size: 13px; color: var(--ink-soft); margin: 16px 2px 10px; }
+
+      /* ---------- cards ---------- */
+      .grid {
+        display: grid; gap: 14px;
+        grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        box-shadow: var(--shadow);
+        padding: 16px;
+        display: flex; flex-direction: column; gap: 10px;
+      }
+      .card-top { display: flex; gap: 12px; align-items: flex-start; }
+      .art {
+        flex: 0 0 64px; width: 64px; height: 64px;
+        border-radius: 8px; display: grid; place-items: center;
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+      }
+      .art svg { width: 44px; height: 44px; }
+      .no {
+        font-size: 12px; font-weight: 700; color: var(--teal);
+        letter-spacing: .04em;
+      }
+      .game-title { font-size: 19px; font-weight: 900; line-height: 1.35; margin: 1px 0 0; }
+      .done-date { font-size: 12px; color: var(--ink-soft); }
+      .desc { font-size: 14px; margin: 0; }
+      .meta { display: flex; flex-wrap: wrap; gap: 6px; }
+      .tag {
+        font-size: 12px; font-weight: 700;
+        border: 1px solid var(--line); border-radius: 999px;
+        padding: 2px 10px; background: var(--chip); color: var(--ink);
+      }
+      .tag.genre { color: var(--teal); border-color: var(--teal); background: transparent; }
+      .points { margin: 0; padding-left: 1.15em; font-size: 13px; color: var(--ink-soft); }
+      .points li { margin: 2px 0; }
+      .card-foot {
+        margin-top: auto; padding-top: 10px;
+        border-top: 1px dashed var(--line);
+        display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      }
+      .play-link {
+        display: inline-flex; align-items: center;
+        background: var(--accent); color: var(--accent-ink);
+        border-radius: 8px; padding: 6px 16px; min-height: 2.25rem;
+        font-size: 14px; font-weight: 700; text-decoration: none;
+      }
+      .play-btn {
+        appearance: none; cursor: pointer;
+        border: 1px solid var(--teal); color: var(--teal);
+        background: transparent; border-radius: 8px;
+        padding: 6px 14px; font: inherit; font-size: 14px; font-weight: 700;
+      }
+      .play-btn.played { background: var(--teal); color: #fff; }
+      .play-info { font-size: 12px; color: var(--ink-soft); }
+      .rank-badge {
+        margin-left: auto; font-size: 12px; font-weight: 700; color: var(--gold);
+      }
+
+      .empty {
+        border: 1px dashed var(--line); border-radius: 10px;
+        padding: 28px 16px; text-align: center; color: var(--ink-soft); font-size: 14px;
+        background: var(--surface);
+      }
+
+      /* ---------- next / rules ---------- */
+      .section { margin-top: 34px; }
+      .section h2 { font-size: 20px; font-weight: 900; margin: 0 0 10px; }
+      .next-card {
+        background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+        box-shadow: var(--shadow); padding: 16px;
+        display: flex; gap: 12px; align-items: flex-start;
+      }
+      .next-card p { margin: 2px 0 0; font-size: 14px; color: var(--ink-soft); }
+      .status-pill {
+        display: inline-block; font-size: 12px; font-weight: 700;
+        color: var(--gold); border: 1px solid var(--gold); border-radius: 999px; padding: 1px 10px;
+      }
+      .rules-box {
+        background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+        box-shadow: var(--shadow); padding: 6px 18px;
+      }
+      .rules-box li { font-size: 14px; margin: 8px 0; }
+      footer { margin-top: 40px; font-size: 12px; color: var(--ink-soft); text-align: center; }
+
+      @media (max-width: 480px) {
+        .grid { grid-template-columns: 1fr; }
+        .progress-num { font-size: 29px; }
+        .ctl-label { min-width: 100%; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <p class="lead">スマホ1台を回して遊べる、既存ボードゲームの再現コレクション。再現対象94作のうち、完成したものから順に並んでいます。</p>
+
+      <div class="progress-head">
+        <div class="progress-num">12<small> / 94作 完成</small></div>
+        <div class="progress-note">対象は「そのまま完全再現」62作＋「一部簡略化で可能」32作。掲載順（ジャンルA→J）の順に1作ずつ作っています。</div>
+      </div>
+      <div class="bar" role="img" aria-label="進捗 94作中12作完成"><div style="width:12.77%"></div></div>
+
+      <div class="controls">
+        <div class="controls-row">
+          <span class="ctl-label" id="sort-label">並び替え</span>
+          <div class="seg" role="group" aria-labelledby="sort-label" id="sort-seg">
+            <button type="button" data-sort="played" aria-pressed="false">あそんだ順</button>
+            <button type="button" data-sort="new" aria-pressed="true">新着順</button>
+            <button type="button" data-sort="old" aria-pressed="false">完成順</button>
+            <button type="button" data-sort="name" aria-pressed="false">名前順</button>
+            <button type="button" data-sort="playersAsc" aria-pressed="false">人数が少ない順</button>
+            <button type="button" data-sort="playersDesc" aria-pressed="false">人数が多い順</button>
+          </div>
+        </div>
+        <div class="controls-row">
+          <span class="ctl-label" id="genre-label">ジャンル</span>
+          <div class="seg" role="group" aria-labelledby="genre-label" id="genre-seg">
+            <button type="button" data-genre="all" aria-pressed="true">すべて</button>
+            <button type="button" data-genre="正体隠匿・推理" aria-pressed="false">正体隠匿・推理</button>
+            <button type="button" data-genre="正体隠匿・推理・ブラフ" aria-pressed="false">正体隠匿・推理・ブラフ</button>
+            <button type="button" data-genre="ワード・表現" aria-pressed="false">ワード・表現</button>
+          </div>
+        </div>
+        <div class="controls-row">
+          <span class="ctl-label">さがす</span>
+          <div class="search-box">
+            <input type="search" id="search" placeholder="ゲーム名で検索" aria-label="ゲーム名で検索" />
+          </div>
+        </div>
+        <p class="played-note">「あそんだ」ボタンを押すと、このページを開いている間だけ遊んだ順番を記録します（端末には保存されません）。</p>
+      </div>
+
+      <p class="result-count" id="result-count"></p>
+      <div class="grid" id="grid"></div>
+      <div class="empty" id="empty" hidden>条件に合うゲームはまだありません。</div>
+
+      <section class="section">
+        <h2>制作の進み具合</h2>
+        <div class="next-card">
+          <div>
+            <span class="status-pill">制作中</span>
+            <p>第13作を、掲載順（ジャンルA→J）の順番どおりに制作しています。完成したゲームはこのコレクションへ順次追加されます。各ゲームは個別のページとして公開され、カードの「あそぶ」から開けます。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>このコレクションのルール</h2>
+        <div class="rules-box">
+          <ul>
+            <li>どのゲームにも、はじめて遊ぶ人向けのルール確認画面（遊び方・勝敗条件・役職やカードの説明）が入っています。</li>
+            <li>遊び方は再現しますが、公式の絵・文章はコピーせず、イラストと文言はすべてオリジナルです。</li>
+            <li>画面の表現に絵文字は使わず、ドット絵・イラストや記号で表します。</li>
+          </ul>
+        </div>
+      </section>
+
+      <footer>ボードゲームコレクション ― 完成 12 / 94作</footer>
+    </div>
+
+    <script>
+      var GAMES = [
+        {
+          id: "one-night-werewolf",
+          slug: "wannaitoren-lang",
+          no: 1,
+          title: "ワンナイト人狼",
+          date: "2026年12月4日",
+          genre: "正体隠匿・推理",
+          players: "3〜10人",
+          minPlayers: 3, maxPlayers: 10,
+          desc: "1夜だけの人狼。夜に役職を確認・交換したら、朝の話し合いで人狼だと思う1人に投票します。全20役職に対応。",
+          points: ["カードは人数＋2枚、余り2枚は中央に置く", "夜は受け渡し画面をはさんで本人のみ確認", "議論タイマー・秘密投票・結果表示まで自動"],
+          art: '<svg viewBox="0 0 48 48"><path d="M31 6a15 15 0 1 0 11 20A17 17 0 0 1 31 6z" fill="#a97b12"/><circle cx="17" cy="17" r="2" fill="#1d2a24"/><circle cx="24" cy="11" r="1.6" fill="#1d2a24"/><circle cx="12" cy="26" r="1.6" fill="#1d2a24"/></svg>'
+        },
+        {
+          id: "ese-geijutsuka",
+          slug: "eseyun-shu-jia-niyuyokuhexing-ku",
+          no: 2,
+          title: "エセ芸術家ニューヨークへ行く",
+          date: "2026年12月5日",
+          genre: "ワード・表現",
+          players: "5人で通し確認済み",
+          minPlayers: 5, maxPlayers: 10,
+          desc: "お題を知らない「エセ」が1人混ざったまま、全員で一筆ずつ絵を描きます。エセを見抜くか、エセがお題を当てて逆転するか。",
+          points: ["お題は15テーマ・308題から出題", "指を離すと確認パネルが出て、自分の今の一筆だけ描き直せる", "話し合いタイマー・秘密投票・エセの逆転当てつき"],
+          art: '<svg viewBox="0 0 48 48"><path d="M8 38 L30 16l6 6L14 44l-8 2z" fill="#c8402a"/><path d="M33 9l6 6-4 4-6-6z" fill="#a97b12"/><path d="M10 34c4-1 7 1 8 4" fill="none" stroke="#14707e" stroke-width="3" stroke-linecap="round"/></svg>'
+        },
+        {
+          id: "jinro-game",
+          slug: "ren-lang-gemu",
+          no: 3,
+          title: "人狼ゲーム",
+          date: "2026年12月5日",
+          genre: "正体隠匿・推理",
+          players: "5〜15人",
+          minPlayers: 5, maxPlayers: 15,
+          desc: "夜と昼を繰り返す定番の人狼。推奨編成が自動でセットされ、夜の行動から投票・処刑まで全自動で進行します。",
+          points: ["役職は人狼・占い師・狩人・霊媒師・狂人・村人", "狩人は同じ人を連続で守れない", "同票は決選投票、それでも同票ならランダムで決定"],
+          art: '<svg viewBox="0 0 48 48"><path d="M10 34V20l6 4v-8l8 6 8-6v8l6-4v14z" fill="#14707e"/><rect x="10" y="34" width="28" height="5" fill="#1d2a24"/><circle cx="24" cy="13" r="4" fill="#a97b12"/></svg>'
+        },
+        {
+          id: "millers-hollow",
+          slug: "mirazuhorounoren-lang",
+          no: 4,
+          title: "ミラーズホロウの人狼",
+          date: "2026年12月5日",
+          genre: "正体隠匿・推理",
+          players: "4〜16人",
+          minPlayers: 4, maxPlayers: 16,
+          desc: "魔女が加わった村の人狼。命の薬と毒薬を各1回だけ使える魔女の判断が、村の運命を左右します。",
+          points: ["役職は人狼・村人・占い師・狩人・魔女", "魔女の薬と毒薬は各1回だけ", "結果では全員の正体と経過を表示"],
+          art: '<svg viewBox="0 0 48 48"><path d="M24 6l4 10h11l-9 7 3 11-9-7-9 7 3-11-9-7h11z" fill="#a97b12"/><circle cx="24" cy="24" r="3" fill="#c8402a"/></svg>'
+        },
+        {
+          id: "resistance",
+          slug: "rezisutansu",
+          no: 5,
+          title: "レジスタンス",
+          date: "2026年12月5日",
+          genre: "正体隠匿・推理",
+          players: "5〜10人",
+          minPlayers: 5, maxPlayers: 10,
+          desc: "ミッションの成功と失敗をめぐるスパイ探し。チーム編成の承認投票と、秘密のミッション投票で読み合います。",
+          points: ["スパイには仲間が表示される秘密確認つき", "7人以上は第4ミッションが失敗2枚制", "チーム案が5回否決されるとスパイの勝利"],
+          art: '<svg viewBox="0 0 48 48"><path d="M24 5l15 5v12c0 10-6 17-15 21C15 39 9 32 9 22V10z" fill="#14707e"/><path d="M17 24l5 5 9-10" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+        },
+        {
+          id: "avalon",
+          slug: "rezisutansu-avuaron",
+          no: 6,
+          title: "レジスタンス：アヴァロン",
+          date: "2026年12月5日",
+          genre: "正体隠匿・推理",
+          players: "5〜10人",
+          minPlayers: 5, maxPlayers: 10,
+          desc: "レジスタンスに特殊役職が加わった版。マーリンの正体を守りながらクエストを3回成功させるのが善陣営の使命です。",
+          points: ["役職はマーリン／パーシヴァル／モルガーナ／アサシン／モードレッド／オベロン／家臣", "マーリンにはモードレッドだけ見えない", "クエスト3回成功のあと、アサシンの暗殺で逆転も"],
+          art: '<svg viewBox="0 0 48 48"><path d="M24 4v26" stroke="#1d2a24" stroke-width="4" stroke-linecap="round"/><path d="M14 12h20l-3 8H17z" fill="#a97b12"/><path d="M18 30h12l-2 10h-8z" fill="#c8402a"/><circle cx="24" cy="42" r="2.6" fill="#14707e"/></svg>'
+        },
+        {
+          id: "insider",
+          slug: "insaidagemu",
+          no: 7,
+          title: "インサイダーゲーム",
+          date: "2026年12月5日",
+          genre: "正体隠匿・推理",
+          players: "4〜8人",
+          minPlayers: 4, maxPlayers: 8,
+          desc: "お題を知っているインサイダーが混ざっています。質問を重ねてお題を当てたあと、誰がインサイダーかを話し合って投票します。",
+          points: ["マスター／インサイダー／コモンを自動配役", "質問タイマーと質問カウントつき", "お題は61語"],
+          art: '<svg viewBox="0 0 48 48"><circle cx="21" cy="21" r="12" fill="none" stroke="#14707e" stroke-width="4"/><path d="M30 30l10 10" stroke="#c8402a" stroke-width="5" stroke-linecap="round"/><path d="M17 17c1-2 3-3 5-2 2 1 3 3 2 5-.7 1.4-2 2-3 2v2" fill="none" stroke="#1d2a24" stroke-width="3" stroke-linecap="round"/><circle cx="21" cy="29" r="1.8" fill="#1d2a24"/></svg>'
+        },
+        {
+          id: "word-wolf",
+          slug: "wadouruhu",
+          no: 8,
+          title: "ワードウルフ",
+          date: "2026年12月5日",
+          genre: "ワード・表現",
+          players: "2〜8人",
+          minPlayers: 2, maxPlayers: 8,
+          desc: "全員に同じお題が配られますが、1人だけ少し違うお題を見ています。会話のズレから、その1人「ウルフ」を話し合いで探します。",
+          points: ["お題は受け渡し式で本人だけが秘密に確認", "話し合いタイマーと秘密投票つき", "ゲーム内にルール確認画面あり"],
+          art: '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="17" fill="none" stroke="#14707e" stroke-width="3"/><path d="M17 19c2-3 5-4 7-4s5 1 7 4" fill="none" stroke="#c8402a" stroke-width="3" stroke-linecap="round"/><circle cx="18" cy="26" r="2.4" fill="#1d2a24"/><circle cx="30" cy="26" r="2.4" fill="#1d2a24"/><path d="M18 33c2 2 4 3 6 3s4-1 6-3" fill="none" stroke="#1d2a24" stroke-width="3" stroke-linecap="round"/></svg>'
+        },
+        {
+          id: "skull",
+          slug: "sukaru",
+          no: 9,
+          title: "スカル",
+          date: "2026年12月5日",
+          genre: "正体隠匿・推理・ブラフ",
+          players: "3〜6人",
+          minPlayers: 3, maxPlayers: 6,
+          desc: "バラとドクロのディスクを伏せて置き合い、「何枚めくれるか」を宣言して競り合うブラフゲーム。ドクロをめくれば自分のディスクを失います。",
+          points: ["各自バラ3枚・ドクロ1枚のディスクを持つ", "置く代わりにチャレンジ宣言もでき、競りで宣言数が上がっていく", "ドクロをめくると自分のディスクを1枚失い、全て失うと脱落"],
+          art: '<svg viewBox="0 0 48 48"><path d="M24 7c-7 0-12 5.4-12 12.4 0 4.4 2 7.7 4.8 9.6V36h14.4v-7c2.8-1.9 4.8-5.2 4.8-9.6C36 12.4 31 7 24 7z" fill="#e9e4da"/><circle cx="18.6" cy="20" r="3.1" fill="#1d2a24"/><circle cx="29.4" cy="20" r="3.1" fill="#1d2a24"/><path d="M24 24.5l-2.2 3.6h4.4z" fill="#1d2a24"/><path d="M20 36v-3.4M24 36v-3.4M28 36v-3.4" stroke="#1d2a24" stroke-width="1.8" stroke-linecap="round"/></svg>'
+        },
+        {
+          id: "cockroach-poker",
+          slug: "gokiburipoka",
+          no: 10,
+          title: "ゴキブリポーカー",
+          date: "2026年12月5日",
+          genre: "正体隠匿・推理・ブラフ",
+          players: "2〜6人",
+          minPlayers: 2, maxPlayers: 6,
+          desc: "生き物カードを伏せて「これは○○」と宣言しながら渡し合うブラフゲーム。宣言が本当か嘘かを見抜き、いやなカードを押し付け合います。",
+          points: ["生き物カードは8種類・各8枚の64枚", "受け取った人は中身を見て、別の人へさらに渡すこともできる", "同じ生き物を4枚、または8種類すべて集めた人が負け"],
+          art: '<svg viewBox="0 0 48 48"><path d="M18 12c-2-3-5-4-8-4M30 12c2-3 5-4 8-4" fill="none" stroke="#1d2a24" stroke-width="2.4" stroke-linecap="round"/><ellipse cx="24" cy="27" rx="11" ry="14" fill="#8a5a2b"/><path d="M24 15v24" stroke="#5d3c1a" stroke-width="2.4"/><circle cx="24" cy="13" r="4.4" fill="#5d3c1a"/><path d="M14 20l-7-3M13.5 27H6M14 34l-7 3M34 20l7-3M34.5 27H42M34 34l7 3" stroke="#1d2a24" stroke-width="2.4" stroke-linecap="round"/></svg>'
+        },
+        {
+          id: "love-letter",
+          slug: "rabureta",
+          no: 11,
+          title: "ラブレター",
+          date: "2026年12月5日",
+          genre: "正体隠匿・推理・ブラフ",
+          players: "2〜4人",
+          minPlayers: 2, maxPlayers: 4,
+          desc: "手札はたった1枚。1枚引いて1枚出すだけの読み合いで、相手の手札を当てたり脱落させたりしながら、最後まで残るか一番強いカードを持つ人を目指します。",
+          points: ["カードは全16枚・8種類、効果は出すたびに発動する", "相手の手札を当てられたり効果で手札を捨てさせられたりすると脱落", "ラウンドを重ねて、決めた数だけ勝利トークンを集めた人が優勝"],
+          art: '<svg viewBox="0 0 48 48"><rect x="6" y="12" width="36" height="26" rx="3" fill="#e9e4da" stroke="#1d2a24" stroke-width="2"/><path d="M7 14l17 13L41 14" fill="none" stroke="#14707e" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 30.5c-1.1-1.7-3.9-2.1-3.9.2 0 1.7 2.1 2.9 3.9 4.2 1.8-1.3 3.9-2.5 3.9-4.2 0-2.3-2.8-1.9-3.9-.2z" fill="#c8402a"/></svg>'
+        },
+        {
+          id: "hannin-wa-odoru",
+          slug: "fan-ren-hayong-ru",
+          no: 12,
+          title: "犯人は踊る",
+          date: "2026年12月5日",
+          genre: "正体隠匿・推理・ブラフ",
+          players: "3〜6人",
+          minPlayers: 3, maxPlayers: 6,
+          desc: "「犯人」カードがカードの効果で手札から手札へ渡り歩く推理カードゲーム。誰の手に犯人カードがあるかを見抜き、探偵カードで言い当てることを目指します。",
+          points: ["出すカードの効果で手札が入れ替わり、犯人カードの居場所が変わっていく", "探偵カードで犯人カードを持っている人を当てれば勝ち", "ゲーム内にルール確認画面あり"],
+          art: '<svg viewBox="0 0 48 48"><ellipse cx="24" cy="10" rx="11" ry="3" fill="#1d2a24"/><path d="M15 10a9 6 0 0 1 18 0z" fill="#1d2a24"/><circle cx="24" cy="19" r="5" fill="#e9e4da" stroke="#1d2a24" stroke-width="2"/><path d="M24 24l-7 12M24 24l8 9M17 29l10-3" stroke="#14707e" stroke-width="3.4" stroke-linecap="round" fill="none"/><path d="M13 40c3-1.4 6-1.4 9 0M27 40c3-1.4 6-1.4 9 0" stroke="#c8402a" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg>'
+        }
+      ];
+
+      var state = {
+        sort: "new",
+        genre: "all",
+        query: "",
+        playedSeq: {},   /* id -> 押された順番(大きいほど最近) */
+        playCount: {},   /* id -> 押した回数 */
+        seqCounter: 0
+      };
+
+      var grid = document.getElementById("grid");
+      var empty = document.getElementById("empty");
+      var resultCount = document.getElementById("result-count");
+
+      function compare(a, b) {
+        switch (state.sort) {
+          case "new": return b.no - a.no;
+          case "old": return a.no - b.no;
+          case "name": return a.title.localeCompare(b.title, "ja");
+          case "playersAsc": return (a.minPlayers - b.minPlayers) || (a.maxPlayers - b.maxPlayers) || (a.no - b.no);
+          case "playersDesc": return (b.maxPlayers - a.maxPlayers) || (b.minPlayers - a.minPlayers) || (a.no - b.no);
+          case "played": {
+            var pa = state.playedSeq[a.id] || 0;
+            var pb = state.playedSeq[b.id] || 0;
+            if (pa !== pb) return pb - pa;
+            if (pa === 0) return a.no - b.no;
+            return 0;
+          }
+        }
+        return 0;
+      }
+
+      function playedRank(id) {
+        if (!state.playedSeq[id]) return 0;
+        var seqs = Object.keys(state.playedSeq).map(function (k) { return state.playedSeq[k]; });
+        seqs.sort(function (x, y) { return y - x; });
+        return seqs.indexOf(state.playedSeq[id]) + 1;
+      }
+
+      function render() {
+        var list = GAMES.filter(function (g) {
+          if (state.genre !== "all" && g.genre !== state.genre) return false;
+          if (state.query && g.title.indexOf(state.query) === -1 && g.desc.indexOf(state.query) === -1) return false;
+          return true;
+        });
+        list.sort(compare);
+
+        grid.innerHTML = "";
+        list.forEach(function (g) {
+          var card = document.createElement("article");
+          card.className = "card";
+
+          var played = !!state.playedSeq[g.id];
+          var rankHtml = "";
+          if (state.sort === "played" && played) {
+            rankHtml = '<span class="rank-badge">あそんだ順 ' + playedRank(g.id) + '番目</span>';
+          }
+          var playInfo = played
+            ? "このページで " + state.playCount[g.id] + " 回マーク"
+            : "まだマークなし";
+
+          card.innerHTML =
+            '<div class="card-top">' +
+              '<div class="art" aria-hidden="true">' + g.art + "</div>" +
+              "<div>" +
+                '<div class="no">第' + g.no + "作</div>" +
+                '<h3 class="game-title">' + g.title + "</h3>" +
+                '<div class="done-date">' + g.date + " 完成</div>" +
+              "</div>" +
+            "</div>" +
+            '<p class="desc">' + g.desc + "</p>" +
+            '<div class="meta">' +
+              '<span class="tag genre">' + g.genre + "</span>" +
+              '<span class="tag">' + g.players + "</span>" +
+              '<span class="tag">スマホ1台</span>' +
+            "</div>" +
+            '<ul class="points">' + g.points.map(function (p) { return "<li>" + p + "</li>"; }).join("") + "</ul>" +
+            '<div class="card-foot">' +
+              '<a class="play-link" href="../' + g.slug + '/">あそぶ</a>' +
+              '<button type="button" class="play-btn' + (played ? " played" : "") + '" data-play="' + g.id + '">' + (played ? "あそんだ（記録ずみ）" : "あそんだ") + "</button>" +
+              '<span class="play-info">' + playInfo + "</span>" +
+              rankHtml +
+            "</div>";
+          grid.appendChild(card);
+        });
+
+        empty.hidden = list.length !== 0;
+        resultCount.textContent = "完成したゲーム " + list.length + " 作を表示中（全 " + GAMES.length + " 作）";
+      }
+
+      document.getElementById("sort-seg").addEventListener("click", function (e) {
+        var btn = e.target.closest("button[data-sort]");
+        if (!btn) return;
+        state.sort = btn.getAttribute("data-sort");
+        this.querySelectorAll("button").forEach(function (b) {
+          b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+        });
+        render();
+      });
+
+      document.getElementById("genre-seg").addEventListener("click", function (e) {
+        var btn = e.target.closest("button[data-genre]");
+        if (!btn) return;
+        state.genre = btn.getAttribute("data-genre");
+        this.querySelectorAll("button").forEach(function (b) {
+          b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+        });
+        render();
+      });
+
+      document.getElementById("search").addEventListener("input", function () {
+        state.query = this.value.trim();
+        render();
+      });
+
+      grid.addEventListener("click", function (e) {
+        var btn = e.target.closest("button[data-play]");
+        if (!btn) return;
+        var id = btn.getAttribute("data-play");
+        state.seqCounter += 1;
+        state.playedSeq[id] = state.seqCounter;
+        state.playCount[id] = (state.playCount[id] || 0) + 1;
+        render();
+      });
+
+      render();
+    </script>
+  </body>
+</html>

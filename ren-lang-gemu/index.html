@@ -1,0 +1,796 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>人狼ゲーム</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@600;800&family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet" />
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2rem; }
+    </style>
+    <style>
+      :root {
+        --bg: #f3eee1;
+        --bg2: #e9e1cd;
+        --card: #fffdf4;
+        --card-line: #d8cdb2;
+        --ink: #2b2536;
+        --ink-soft: #5d5570;
+        --accent: #b06f1f;
+        --accent-ink: #ffffff;
+        --wolf: #a02c2c;
+        --wolf-bg: #f9e8e4;
+        --village: #22705c;
+        --village-bg: #e2f0e9;
+        --night: #232946;
+        --night-ink: #f0ead6;
+        --danger: #a02c2c;
+        --ok: #22705c;
+        --shadow: 0 2px 10px rgba(43, 37, 54, .10);
+        --radius: 14px;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #12141d;
+          --bg2: #0c0e15;
+          --card: #1d2029;
+          --card-line: #383d4f;
+          --ink: #ece7d8;
+          --ink-soft: #a49fb2;
+          --accent: #d99a3d;
+          --accent-ink: #1d1710;
+          --wolf: #e07070;
+          --wolf-bg: #3a2226;
+          --village: #5cbfa5;
+          --village-bg: #1d2f2a;
+          --night: #0d0f18;
+          --night-ink: #f0ead6;
+          --danger: #e07070;
+          --ok: #5cbfa5;
+          --shadow: 0 2px 12px rgba(0, 0, 0, .45);
+        }
+      }
+      * { box-sizing: border-box; }
+      html { -webkit-text-size-adjust: 100%; }
+      body {
+        margin: 0;
+        font-family: "Zen Kaku Gothic New", "Hiragino Kaku Gothic ProN", -apple-system, sans-serif;
+        background: linear-gradient(180deg, var(--bg) 0%, var(--bg2) 100%);
+        background-attachment: fixed;
+        color: var(--ink);
+        line-height: 1.6;
+      }
+      main { max-width: 560px; margin: 0 auto; padding: 20px 16px 56px; }
+      h1, h2, h3 { font-family: "Shippori Mincho B1", "Hiragino Mincho ProN", serif; line-height: 1.35; }
+      h1 { font-size: 1.9rem; margin: 0 0 4px; letter-spacing: .04em; }
+      h2 { font-size: 1.35rem; margin: 0 0 10px; }
+      h3 { font-size: 1.05rem; margin: 0 0 6px; }
+      p { margin: 0 0 10px; }
+      .sub { color: var(--ink-soft); font-size: .92rem; }
+      .screen { display: none; }
+      .screen.active { display: block; animation: fadein .25s ease; }
+      @keyframes fadein { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+      @media (prefers-reduced-motion: reduce) { .screen.active { animation: none; } }
+
+      .card {
+        background: var(--card);
+        border: 1px solid var(--card-line);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow);
+        padding: 18px;
+        margin: 0 0 16px;
+      }
+      .btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        width: 100%; min-height: 52px; padding: 12px 18px;
+        border: none; border-radius: 12px; cursor: pointer;
+        background: var(--accent); color: var(--accent-ink);
+        font: inherit; font-weight: 700; font-size: 1.05rem;
+        transition: transform .08s ease, opacity .15s ease;
+      }
+      .btn:active { transform: scale(.98); }
+      .btn.secondary { background: var(--card); color: var(--ink); border: 1.5px solid var(--card-line); }
+      .btn.danger { background: var(--danger); color: #fff; }
+      .btn:disabled { opacity: .45; cursor: not-allowed; }
+      .btn-row { display: flex; gap: 10px; }
+      .btn-row .btn { flex: 1; }
+      .btn + .btn { margin-top: 10px; }
+      .btn-row .btn + .btn { margin-top: 0; }
+
+      /* 設定のステッパー */
+      .stepper-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px dashed var(--card-line); }
+      .stepper-row:last-child { border-bottom: none; }
+      .stepper-row .label { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+      .stepper-row .desc { font-size: .8rem; color: var(--ink-soft); font-weight: 400; }
+      .stepper { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+      .stepper button {
+        width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid var(--card-line);
+        background: var(--card); color: var(--ink); font-size: 1.3rem; font-weight: 700; cursor: pointer; line-height: 1;
+      }
+      .stepper button:disabled { opacity: .35; cursor: not-allowed; }
+      .stepper .val { min-width: 2ch; text-align: center; font-weight: 900; font-size: 1.15rem; }
+      .role-dot { width: 34px; height: 34px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+      .role-dot svg { width: 22px; height: 22px; }
+
+      .name-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      @media (max-width: 380px) { .name-grid { grid-template-columns: 1fr; } }
+      .name-grid input {
+        width: 100%; padding: 10px 12px; min-height: 44px;
+        border: 1.5px solid var(--card-line); border-radius: 10px;
+        background: var(--card); color: var(--ink); font: inherit; font-size: .95rem;
+      }
+      .name-grid label { font-size: .78rem; color: var(--ink-soft); display: block; }
+      .warn { color: var(--danger); font-weight: 700; font-size: .9rem; min-height: 1.4em; }
+
+      /* 受け渡し画面 */
+      .handoff { text-align: center; padding: 34px 18px; }
+      .handoff .moon { width: 74px; height: 74px; margin: 0 auto 14px; }
+      .handoff .to-name { font-size: 1.5rem; font-weight: 900; font-family: "Shippori Mincho B1", serif; margin-bottom: 6px; }
+      .handoff .privacy { font-size: .88rem; color: var(--ink-soft); margin-bottom: 22px; }
+
+      /* 役職カード */
+      .role-card { text-align: center; padding: 26px 18px; }
+      .role-card .icon-big { width: 96px; height: 96px; border-radius: 24px; margin: 0 auto 12px; display: flex; align-items: center; justify-content: center; }
+      .role-card .icon-big svg { width: 60px; height: 60px; }
+      .role-card .role-name { font-size: 1.7rem; font-weight: 800; font-family: "Shippori Mincho B1", serif; }
+      .side-tag { display: inline-block; padding: 2px 12px; border-radius: 999px; font-size: .8rem; font-weight: 700; margin-bottom: 10px; }
+      .side-wolf { background: var(--wolf-bg); color: var(--wolf); }
+      .side-village { background: var(--village-bg); color: var(--village); }
+      .role-desc { font-size: .93rem; color: var(--ink-soft); text-align: left; margin: 12px auto 0; max-width: 400px; }
+
+      /* 選択リスト */
+      .pick-list { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 16px; }
+      .pick {
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        width: 100%; min-height: 52px; padding: 10px 16px; text-align: left;
+        border: 1.5px solid var(--card-line); border-radius: 12px;
+        background: var(--card); color: var(--ink); font: inherit; font-weight: 700; cursor: pointer;
+      }
+      .pick.selected { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: -1px; }
+      .pick .tag { font-size: .75rem; font-weight: 700; color: var(--ink-soft); }
+
+      /* 夜・朝の演出 */
+      .night-band {
+        background: var(--night); color: var(--night-ink);
+        border-radius: var(--radius); padding: 22px 18px; margin-bottom: 16px; text-align: center;
+        position: relative; overflow: hidden;
+      }
+      .night-band::before {
+        content: ""; position: absolute; inset: 0; pointer-events: none;
+        background-image:
+          radial-gradient(1.5px 1.5px at 12% 22%, #fff 50%, transparent 51%),
+          radial-gradient(1px 1px at 32% 64%, #fff 50%, transparent 51%),
+          radial-gradient(1.5px 1.5px at 55% 18%, #fff 50%, transparent 51%),
+          radial-gradient(1px 1px at 74% 48%, #fff 50%, transparent 51%),
+          radial-gradient(1.5px 1.5px at 88% 26%, #fff 50%, transparent 51%),
+          radial-gradient(1px 1px at 44% 82%, #fff 50%, transparent 51%),
+          radial-gradient(1px 1px at 66% 78%, #fff 50%, transparent 51%);
+        opacity: .55;
+      }
+      .night-band > * { position: relative; }
+      .night-band h2 { color: var(--night-ink); }
+      .night-band .big { font-size: 1.25rem; font-weight: 700; }
+
+      /* タイマー */
+      .timer-display { font-size: 3.4rem; font-weight: 900; text-align: center; font-variant-numeric: tabular-nums; letter-spacing: .03em; margin: 6px 0 12px; font-family: "Shippori Mincho B1", serif; }
+      .timer-display.done { color: var(--danger); }
+      .chip-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 14px; }
+      .chip {
+        min-height: 40px; padding: 6px 16px; border-radius: 999px; cursor: pointer;
+        border: 1.5px solid var(--card-line); background: var(--card); color: var(--ink);
+        font: inherit; font-weight: 700; font-size: .9rem;
+      }
+      .chip.selected { border-color: var(--accent); color: var(--accent); }
+
+      /* プレイヤー状況 */
+      .players-status { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 16px; }
+      .pstat { border: 1px solid var(--card-line); border-radius: 10px; padding: 8px 12px; font-weight: 700; font-size: .95rem; display: flex; justify-content: space-between; align-items: center; background: var(--card); }
+      .pstat.dead { opacity: .5; text-decoration: line-through; }
+      .pstat .stat { font-size: .75rem; text-decoration: none; font-weight: 700; }
+
+      .tally-row { display: flex; justify-content: space-between; padding: 8px 2px; border-bottom: 1px dashed var(--card-line); font-weight: 700; }
+      .tally-row:last-child { border-bottom: none; }
+
+      .log-list { font-size: .92rem; }
+      .log-list li { margin-bottom: 6px; }
+      .reveal-table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+      .reveal-table td { padding: 8px 4px; border-bottom: 1px dashed var(--card-line); }
+      .reveal-table tr:last-child td { border-bottom: none; }
+      .reveal-table .rname { font-weight: 700; }
+      .winner-banner { text-align: center; padding: 26px 16px; }
+      .winner-banner .win-title { font-size: 1.8rem; font-family: "Shippori Mincho B1", serif; font-weight: 800; }
+      .day-badge { display: inline-block; background: var(--night); color: var(--night-ink); border-radius: 999px; padding: 2px 14px; font-size: .82rem; font-weight: 700; margin-bottom: 10px; }
+      .progress-note { text-align: center; color: var(--ink-soft); font-size: .88rem; margin-bottom: 12px; }
+      details.rules { margin-top: 4px; }
+      details.rules summary { cursor: pointer; font-weight: 700; padding: 8px 0; min-height: 36px; }
+      details.rules li { margin-bottom: 5px; font-size: .92rem; }
+      .small-note { font-size: .82rem; color: var(--ink-soft); }
+
+      /* ルール画面 */
+      .rules-cta { border: 1.5px solid var(--accent); }
+      .rules-cta h2 { margin-bottom: 6px; }
+      .flow-steps { list-style: none; margin: 0; padding: 0; }
+      .flow-steps li { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px dashed var(--card-line); }
+      .flow-steps li:last-child { border-bottom: none; }
+      .flow-num { flex-shrink: 0; width: 30px; height: 30px; border-radius: 50%; background: var(--night); color: var(--night-ink); display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: .9rem; margin-top: 2px; }
+      .flow-steps .ft { font-weight: 700; display: block; }
+      .flow-steps .fd { font-size: .9rem; color: var(--ink-soft); }
+      .role-guide-row { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px dashed var(--card-line); align-items: flex-start; }
+      .role-guide-row:last-child { border-bottom: none; }
+      .role-guide-row .rg-name { font-weight: 800; }
+      .role-guide-row .rg-desc { font-size: .9rem; color: var(--ink-soft); }
+      .role-guide-row .rg-tip { font-size: .88rem; margin-top: 4px; }
+      .win-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      @media (max-width: 420px) { .win-grid { grid-template-columns: 1fr; } }
+      .win-box { border-radius: 10px; padding: 12px 14px; font-size: .92rem; }
+      .win-box .wb-title { font-weight: 900; margin-bottom: 4px; font-size: 1rem; }
+      .rules-list { margin: 0; padding-left: 1.2em; }
+      .rules-list li { margin-bottom: 6px; font-size: .93rem; }
+      .rules-list li:last-child { margin-bottom: 0; }
+    </style>
+  </head>
+  <body>
+    <main id="stage"></main>
+
+    <script>
+      "use strict";
+      /* ============ 役職定義 ============ */
+      var ICONS = {
+        wolf: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20.6 14.5A8.5 8.5 0 1 1 9.5 3.4a7 7 0 1 0 11.1 11.1Z" fill="currentColor"/></svg>',
+        villager: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3.6" fill="currentColor"/><path d="M4.5 20c.8-3.9 3.8-6 7.5-6s6.7 2.1 7.5 6" fill="currentColor"/></svg>',
+        seer: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="2.4"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="11" cy="11" r="2.2" fill="currentColor"/></svg>',
+        knight: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 2.8l7 2.6v6c0 4.6-3 8-7 9.8C8 19.4 5 16 5 11.4v-6l7-2.6Z" fill="currentColor"/></svg>',
+        medium: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3c1.8 2.4 3 4.3 3 6.2A3 3 0 0 1 9 9.2C9 7.3 10.2 5.4 12 3Z" fill="currentColor"/><path d="M7 21h10M12 12v9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+        madman: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 5c3 2.4 5 2.4 8 0 3 2.4 5 2.4 8 0v6.5c0 4-3.6 7.5-8 7.5s-8-3.5-8-7.5V5Z" fill="currentColor"/><circle cx="9" cy="11" r="1.3" fill="var(--card)"/><circle cx="15" cy="11" r="1.3" fill="var(--card)"/><path d="M8.5 15.5c1.2 1 2.3 1 3.5 0s2.3-1 3.5 0" stroke="var(--card)" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>'
+      };
+      var ROLES = {
+        wolf:     { name: "人狼", side: "wolf", color: "var(--wolf)", bg: "var(--wolf-bg)",
+                    desc: "毎晩、仲間の人狼と相談して村人1人を襲います。占い師には「人狼」と分かります。村人陣営と同数以上になれば勝利です。" },
+        villager: { name: "村人", side: "village", color: "var(--village)", bg: "var(--village-bg)",
+                    desc: "特別な力はありません。昼の話し合いと投票で人狼を見つけ出し、全員を追放すれば勝利です。" },
+        seer:     { name: "占い師", side: "village", color: "var(--village)", bg: "var(--village-bg)",
+                    desc: "毎晩、1人を占って「人狼」か「人間」かを知ることができます。狂人は「人間」と出ます。" },
+        knight:   { name: "狩人", side: "village", color: "var(--village)", bg: "var(--village-bg)",
+                    desc: "毎晩、1人を選んで人狼の襲撃から守ることができます。同じ人を2晩続けて守ることはできません。" },
+        medium:   { name: "霊媒師", side: "village", color: "var(--village)", bg: "var(--village-bg)",
+                    desc: "毎晩、その日の昼に追放された人が「人狼」だったか「人間」だったかを知ることができます。" },
+        madman:   { name: "狂人", side: "wolf", color: "var(--wolf)", bg: "var(--wolf-bg)",
+                    desc: "人狼の味方です。占いでは「人間」と出て、人数の数え方でも村人として数えられます。人狼陣営が勝てば一緒に勝利です。能力はありません。" }
+      };
+      var ROLE_ORDER = ["wolf", "seer", "knight", "medium", "madman"];
+      var DEFAULTS = {
+        5:  { wolf: 1, seer: 1, knight: 0, medium: 0, madman: 0 },
+        6:  { wolf: 2, seer: 1, knight: 0, medium: 0, madman: 0 },
+        7:  { wolf: 2, seer: 1, knight: 1, medium: 0, madman: 0 },
+        8:  { wolf: 2, seer: 1, knight: 1, medium: 0, madman: 0 },
+        9:  { wolf: 2, seer: 1, knight: 1, medium: 1, madman: 0 },
+        10: { wolf: 3, seer: 1, knight: 1, medium: 1, madman: 0 },
+        11: { wolf: 3, seer: 1, knight: 1, medium: 1, madman: 1 },
+        12: { wolf: 3, seer: 1, knight: 1, medium: 1, madman: 1 },
+        13: { wolf: 3, seer: 1, knight: 1, medium: 1, madman: 1 },
+        14: { wolf: 4, seer: 1, knight: 1, medium: 1, madman: 1 },
+        15: { wolf: 4, seer: 1, knight: 1, medium: 1, madman: 1 }
+      };
+
+      /* ============ 状態 ============ */
+      var cfg = { count: 7, roles: null, discussMin: 3, names: [] };
+      cfg.roles = clone(DEFAULTS[7]);
+      var G = null; // ゲーム状態
+
+      var stage = document.getElementById("stage");
+      function clone(o) { return JSON.parse(JSON.stringify(o)); }
+      function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+      function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+      function show(html) { stage.innerHTML = html; window.scrollTo(0, 0); }
+      function roleIcon(key, color, bg) {
+        return '<span class="role-dot" style="color:' + color + ';background:' + bg + '">' + ICONS[key] + "</span>";
+      }
+
+      /* ============ 設定画面 ============ */
+      function villagerCount() {
+        var used = 0;
+        ROLE_ORDER.forEach(function (k) { used += cfg.roles[k]; });
+        return cfg.count - used;
+      }
+      function setupError() {
+        if (cfg.roles.wolf < 1) return "人狼は1人以上必要です。";
+        if (villagerCount() < 1) return "村人が1人以上になるよう調整してください。";
+        if (cfg.roles.wolf * 2 >= cfg.count) return "人狼が半数以上になっています。人数を増やすか人狼を減らしてください。";
+        return "";
+      }
+      function renderSetup() {
+        var rows = ROLE_ORDER.map(function (k) {
+          var r = ROLES[k];
+          return '<div class="stepper-row">' +
+            '<div class="label">' + roleIcon(k, r.color, r.bg) +
+            '<span>' + r.name + '<br><span class="desc">' + (k === "wolf" ? "毎晩1人を襲撃" : k === "seer" ? "毎晩1人を占う" : k === "knight" ? "毎晩1人を守る" : k === "medium" ? "追放者の正体を知る" : "人狼の味方・能力なし") + "</span></span></div>" +
+            '<div class="stepper">' +
+            '<button type="button" data-role="' + k + '" data-d="-1" aria-label="' + r.name + 'を減らす">−</button>' +
+            '<span class="val" id="val-' + k + '">' + cfg.roles[k] + "</span>" +
+            '<button type="button" data-role="' + k + '" data-d="1" aria-label="' + r.name + 'を増やす">＋</button>' +
+            "</div></div>";
+        }).join("");
+        var nameInputs = "";
+        for (var i = 0; i < cfg.count; i++) {
+          nameInputs += '<div><label for="nm' + i + '">' + (i + 1) + '人目</label><input id="nm' + i + '" type="text" maxlength="10" value="' + esc(cfg.names[i] || ("プレイヤー" + (i + 1))) + '" autocomplete="off"></div>';
+        }
+        var err = setupError();
+        show(
+          "<h1>人狼ゲーム</h1>" +
+          '<p class="sub">スマホ1台を回して遊ぶ、村人と人狼の正体隠匿ゲームです。役職はスマホが秘密に配り、夜の行動・投票の集計もスマホが自動で行います。</p>' +
+          '<div class="card rules-cta"><h2>はじめて遊ぶ人へ</h2>' +
+          '<p>遊び方・勝利条件・役職の能力・1日の流れを、ゲームを始める前に確認できます。遊んでいる途中でも、話し合いの画面からいつでも読み直せます。</p>' +
+          '<button class="btn" id="rules-btn-top">遊び方・ルールを確認する</button></div>' +
+          '<div class="card"><h2>人数</h2>' +
+          '<div class="stepper-row"><div class="label">プレイヤー人数<span class="desc">5〜15人</span></div>' +
+          '<div class="stepper"><button type="button" id="cnt-d" aria-label="人数を減らす">−</button><span class="val" id="cnt-val">' + cfg.count + '</span><button type="button" id="cnt-u" aria-label="人数を増やす">＋</button></div></div>' +
+          '<h2 style="margin-top:16px">役職の人数</h2>' + rows +
+          '<div class="stepper-row"><div class="label">' + roleIcon("villager", ROLES.villager.color, ROLES.villager.bg) +
+          '<span>村人<br><span class="desc">残りは自動で村人になります</span></span></div>' +
+          '<div class="stepper"><span class="val" id="val-villager">' + villagerCount() + "</span></div></div>" +
+          '<p class="warn" id="setup-err">' + esc(err) + "</p>" +
+          "</div>" +
+          '<div class="card"><h2>プレイヤーの名前</h2><div class="name-grid">' + nameInputs + "</div></div>" +
+          '<div class="card"><h2>話し合いの時間</h2>' +
+          '<div class="chip-row" id="disc-chips">' +
+          [1, 2, 3, 5, 8].map(function (m) { return '<button type="button" class="chip' + (cfg.discussMin === m ? " selected" : "") + '" data-min="' + m + '">' + m + "分</button>"; }).join("") +
+          "</div>" +
+          '<button class="btn" id="start-btn"' + (err ? " disabled" : "") + ">役職を配る</button>" +
+          '<button class="btn secondary" id="rules-btn-bottom" style="margin-top:10px">遊び方・ルールをくわしく見る</button></div>'
+        );
+        document.getElementById("cnt-d").addEventListener("click", function () { if (cfg.count > 5) { cfg.count--; cfg.roles = clone(DEFAULTS[cfg.count]); renderSetup(); } });
+        document.getElementById("cnt-u").addEventListener("click", function () { if (cfg.count < 15) { cfg.count++; cfg.roles = clone(DEFAULTS[cfg.count]); renderSetup(); } });
+        Array.prototype.forEach.call(stage.querySelectorAll(".stepper button[data-role]"), function (b) {
+          b.addEventListener("click", function () {
+            var k = b.getAttribute("data-role"), d = parseInt(b.getAttribute("data-d"), 10);
+            var next = cfg.roles[k] + d;
+            if (next < 0) return;
+            if (d > 0 && villagerCount() <= 0) return;
+            if (k !== "wolf" && d > 0 && cfg.roles[k] >= 1 && k !== "wolf") { /* 特殊役職は各1人まで（人狼以外） */ if (["seer","knight","medium","madman"].indexOf(k) >= 0 && cfg.roles[k] >= 2) return; }
+            cfg.roles[k] = next;
+            renderSetup();
+          });
+        });
+        Array.prototype.forEach.call(stage.querySelectorAll("#disc-chips .chip"), function (c) {
+          c.addEventListener("click", function () { cfg.discussMin = parseInt(c.getAttribute("data-min"), 10); renderSetup(); });
+        });
+        document.getElementById("start-btn").addEventListener("click", startGame);
+        document.getElementById("rules-btn-top").addEventListener("click", function () { renderRules("setup"); });
+        document.getElementById("rules-btn-bottom").addEventListener("click", function () { renderRules("setup"); });
+      }
+
+      /* ============ ルール画面 ============ */
+      var ROLE_TIPS = {
+        wolf: "昼は村人のふりをして話し合いに参加します。仲間をかばいすぎると目立つので、自然な発言を心がけましょう。",
+        seer: "占い結果をいつ公表するか（名乗り出るか）が勝敗を分けます。序盤は隠れて情報を集め、ここぞという場面で明かすのも有効です。",
+        knight: "占い師を名乗った人や、襲われそうな人を守るのが基本です。自分の正体はなるべく明かさないようにしましょう。",
+        medium: "追放された人の正体は、占い結果と組み合わせると強い推理の手がかりになります。",
+        madman: "占い師のふりをして村を混乱させたり、人狼を守るような発言をしたりして、人狼陣営を助けましょう。",
+        villager: "発言の矛盾や投票の動きをよく見て、怪しい人を絞り込みましょう。黙りすぎると疑われます。"
+      };
+      function renderRules(back) {
+        var order = ["wolf", "seer", "knight", "medium", "madman", "villager"];
+        var guide = order.map(function (k) {
+          var r = ROLES[k];
+          return '<div class="role-guide-row">' + roleIcon(k, r.color, r.bg) +
+            '<div><span class="rg-name">' + r.name + "</span> " +
+            '<span class="side-tag ' + (r.side === "wolf" ? "side-wolf" : "side-village") + '" style="margin:0 0 0 4px">' + (r.side === "wolf" ? "人狼陣営" : "村人陣営") + "</span>" +
+            '<p class="rg-desc" style="margin:4px 0 0">' + r.desc + "</p>" +
+            '<p class="rg-tip">遊び方のコツ：' + ROLE_TIPS[k] + "</p></div></div>";
+        }).join("");
+        var steps = [
+          ["役職の配布（ゲーム開始時だけ）", "スマホを1人ずつ回し、全員が自分の役職を秘密に確認します。他の人の役職は見てはいけません。"],
+          ["夜", "役職のある人が、狩人、人狼、占い師、霊媒師の順にスマホを受け取って秘密に行動します。呼ばれていない人は目を閉じて静かに待ちます。"],
+          ["朝", "昨晩の襲撃の結果が発表されます。狩人が守った人は助かり、犠牲者はいません。襲われた人は脱落します。"],
+          ["昼・話し合い", "生存者全員で話し合い、誰が人狼かを推理します。タイマーが計るので、時間内に意見を出し合いましょう。自分の役職を確認したいときは、この画面のボタンからいつでも見直せます。"],
+          ["昼・投票", "スマホを1人ずつ回し、全員が秘密に投票します。最も票を集めた1人が追放され、脱落します。"],
+          ["夜と昼の繰り返し", "どちらかの陣営が勝利条件を満たすまで、夜から昼の流れを繰り返します。"]
+        ];
+        var flow = steps.map(function (s, i) {
+          return '<li><span class="flow-num">' + (i + 1) + '</span><span><span class="ft">' + s[0] + '</span><span class="fd">' + s[1] + "</span></span></li>";
+        }).join("");
+        show(
+          "<h1>遊び方・ルール</h1>" +
+          '<p class="sub">人狼ゲームの進め方です。ゲーム中でも、話し合いの画面からいつでもこのページを開けます。</p>' +
+          '<div class="card"><h2>このゲームの目的</h2>' +
+          "<p>村の中に、人狼が村人のふりをして紛れ込んでいます。村人陣営は話し合いと投票で人狼を全員見つけ出して追放するのが目的です。人狼陣営は正体を隠したまま村人を減らし、村人陣営と同数以上になるのが目的です。</p>" +
+          '<div class="win-grid">' +
+          '<div class="win-box" style="background:var(--village-bg)"><div class="wb-title" style="color:var(--village)">村人陣営の勝ち</div>人狼を全員追放する。村人・占い師・狩人・霊媒師がこの陣営です。</div>' +
+          '<div class="win-box" style="background:var(--wolf-bg)"><div class="wb-title" style="color:var(--wolf)">人狼陣営の勝ち</div>生き残った人狼の数が、村人側の人数（狂人も村人側として数えます）と同数以上になる。人狼と狂人がこの陣営です。</div>' +
+          "</div></div>" +
+          '<div class="card"><h2>役職と能力</h2>' + guide + "</div>" +
+          '<div class="card"><h2>1日の流れ</h2><ol class="flow-steps">' + flow + "</ol></div>" +
+          '<div class="card"><h2>夜の行動について</h2><ul class="rules-list">' +
+          "<li>行動の順番は 狩人 → 人狼 → 占い師 → 霊媒師 です。死亡した人の番は自動で飛ばされます。</li>" +
+          "<li>スマホを受け取るのは呼ばれた本人だけです。他の人は画面を見ないでください。</li>" +
+          "<li>狩人は、同じ人を2晩続けて守ることはできません。</li>" +
+          "<li>人狼が複数いるときは、全員が順番に襲撃先を選びます。最後に選んだ人の選択が、その晩の襲撃先として決まります。</li>" +
+          "<li>霊媒師が結果を見られるのは、追放された人がいる場合だけです（最初の夜には見られません）。</li>" +
+          "</ul></div>" +
+          '<div class="card"><h2>投票のルール</h2><ul class="rules-list">' +
+          "<li>投票はスマホを1人ずつ回して秘密に行います。自分自身には投票できません。</li>" +
+          "<li>最も多く票を集めた1人が追放されます。</li>" +
+          "<li>同票の人が複数いたときは、その人たちだけを対象に決選投票を行います。</li>" +
+          "<li>決選投票でも同票のときは、その中からランダムで1人が追放されます。</li>" +
+          "<li>追放された人と夜に襲われた人は脱落し、それ以降の話し合いと投票には参加できません。役職はゲーム終了時の結果画面で全員分が公開されます。</li>" +
+          "</ul></div>" +
+          '<div class="card"><h2>知っておくと安心な決まり</h2><ul class="rules-list">' +
+          "<li>狂人は人狼陣営ですが、人数を数えるときは村人側として数えます。占い師に占われても「人間」と出ます。</li>" +
+          "<li>占い師と霊媒師が分かるのは「人狼か、人間か」だけです。狂人も「人間」と出るので注意してください。</li>" +
+          "<li>自分の役職を名乗り出る（カミングアウトする）かどうかは自由です。本物かどうかを見極めることも話し合いの大切な材料になります。</li>" +
+          "<li>受け渡し画面が出たら、必ず本人が自分の名前のボタンを押してから先に進んでください。他の人の役職や行動の画面は見ないのがルールです。</li>" +
+          "<li>脱落した人は、結果が分かるような発言や合図を残りの人に送ってはいけません。</li>" +
+          "</ul></div>" +
+          '<button class="btn" id="rules-back">' + (back === "discuss" ? "話し合いに戻る" : "設定に戻る") + "</button>"
+        );
+        document.getElementById("rules-back").addEventListener("click", function () {
+          if (back === "discuss") discussScreen(); else renderSetup();
+        });
+      }
+
+      /* ============ ゲーム開始・役職配布 ============ */
+      function startGame() {
+        var names = [];
+        for (var i = 0; i < cfg.count; i++) {
+          var v = document.getElementById("nm" + i).value.trim();
+          names.push(v || ("プレイヤー" + (i + 1)));
+        }
+        cfg.names = names.slice();
+        var deck = [];
+        ROLE_ORDER.forEach(function (k) { for (var j = 0; j < cfg.roles[k]; j++) deck.push(k); });
+        for (var v2 = 0; v2 < villagerCount(); v2++) deck.push("villager");
+        shuffle(deck);
+        G = {
+          players: names.map(function (n, idx) { return { name: n, role: deck[idx], alive: true }; }),
+          day: 1,
+          discussSec: cfg.discussMin * 60,
+          guardTarget: -1, guardLast: -1,
+          victim: -1,
+          lastExecuted: -1,
+          log: [],
+          over: false
+        };
+        dealStep(0);
+      }
+      function handoffHTML(name, note) {
+        return '<div class="card handoff">' +
+          '<svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.6 14.5A8.5 8.5 0 1 1 9.5 3.4a7 7 0 1 0 11.1 11.1Z" fill="var(--accent)"/></svg>' +
+          '<p class="sub">スマホを渡してください</p>' +
+          '<div class="to-name">' + esc(name) + " さん</div>" +
+          '<p class="privacy">' + esc(note || "他の人は画面を見ないでください。本人だけが次へ進んでください。") + "</p>" +
+          '<button class="btn" id="handoff-ok">' + esc(name) + " です</button></div>";
+      }
+      function dealStep(i) {
+        if (i >= G.players.length) { startNight(); return; }
+        var p = G.players[i];
+        show('<p class="progress-note">役職の配布 ' + (i + 1) + " / " + G.players.length + " 人目</p>" + handoffHTML(p.name));
+        document.getElementById("handoff-ok").addEventListener("click", function () {
+          var r = ROLES[p.role];
+          show('<div class="card role-card">' +
+            '<p class="sub">' + esc(p.name) + " さんの役職</p>" +
+            '<div class="icon-big" style="color:' + r.color + ";background:" + r.bg + '">' + ICONS[p.role] + "</div>" +
+            '<div class="role-name">' + r.name + "</div>" +
+            '<span class="side-tag ' + (r.side === "wolf" ? "side-wolf" : "side-village") + '">' + (r.side === "wolf" ? "人狼陣営" : "村人陣営") + "</span>" +
+            (p.role === "wolf" ? wolfMatesHTML(i) : "") +
+            '<p class="role-desc">' + r.desc + "</p></div>" +
+            '<button class="btn" id="deal-next">確認した（隠して次へ）</button>');
+          document.getElementById("deal-next").addEventListener("click", function () { dealStep(i + 1); });
+        });
+      }
+      function wolfMatesHTML(selfIdx) {
+        var mates = [];
+        G.players.forEach(function (q, j) { if (q.role === "wolf" && j !== selfIdx) mates.push(q.name); });
+        if (!mates.length) return "";
+        return '<p class="role-desc">仲間の人狼：' + mates.map(esc).join("、") + "</p>";
+      }
+
+      /* ============ 夜 ============ */
+      function aliveIdx() { var a = []; G.players.forEach(function (p, i) { if (p.alive) a.push(i); }); return a; }
+      function findAlive(role) { var a = []; G.players.forEach(function (p, i) { if (p.alive && p.role === role) a.push(i); }); return a; }
+      function startNight() {
+        G.victim = -1; G.guardTarget = -1;
+        var steps = [];
+        findAlive("knight").forEach(function (i) { steps.push({ type: "knight", who: i }); });
+        findAlive("wolf").forEach(function (i) { steps.push({ type: "wolf", who: i }); });
+        findAlive("seer").forEach(function (i) { steps.push({ type: "seer", who: i }); });
+        if (G.lastExecuted >= 0) findAlive("medium").forEach(function (i) { steps.push({ type: "medium", who: i }); });
+        show('<div class="night-band"><h2>' + G.day + '日目の夜</h2><p class="big">村人たちは眠りにつきました。</p><p>これから役職のある人が順番に目を覚まします。呼ばれた人だけがスマホを受け取ってください。</p></div>' +
+          '<button class="btn" id="night-start">夜の行動をはじめる</button>');
+        document.getElementById("night-start").addEventListener("click", function () { nightStep(steps, 0); });
+      }
+      function nightStep(steps, s) {
+        if (s >= steps.length) { morning(); return; }
+        var step = steps[s], p = G.players[step.who];
+        show('<div class="night-band"><h2>' + G.day + '日目の夜</h2><p>次は ' + ROLES[step.type === "wolf" ? "wolf" : step.type].name + " の番です</p></div>" + handoffHTML(p.name));
+        document.getElementById("handoff-ok").addEventListener("click", function () {
+          if (step.type === "knight") knightAction(step, function () { nightStep(steps, s + 1); });
+          else if (step.type === "wolf") wolfAction(step, steps, s);
+          else if (step.type === "seer") seerAction(step, function () { nightStep(steps, s + 1); });
+          else if (step.type === "medium") mediumAction(step, function () { nightStep(steps, s + 1); });
+        });
+      }
+      function pickListHTML(targets, selected, extra) {
+        return '<div class="pick-list">' + targets.map(function (i) {
+          var tag = extra && extra(i) ? '<span class="tag">' + esc(extra(i)) + "</span>" : "";
+          return '<button type="button" class="pick' + (i === selected ? " selected" : "") + '" data-i="' + i + '">' + esc(G.players[i].name) + tag + "</button>";
+        }).join("") + "</div>";
+      }
+      function bindPicks(onPick) {
+        Array.prototype.forEach.call(stage.querySelectorAll(".pick"), function (b) {
+          b.addEventListener("click", function () { onPick(parseInt(b.getAttribute("data-i"), 10)); });
+        });
+      }
+      function knightAction(step, done) {
+        var self = step.who;
+        var targets = aliveIdx().filter(function (i) { return i !== G.guardLast; });
+        var sel = -1;
+        function render() {
+          show('<div class="card"><h2>狩人の行動</h2><p class="sub">今夜、人狼の襲撃から守る人を1人選んでください。' + (G.guardLast >= 0 ? "昨晩守った " + esc(G.players[G.guardLast].name) + " さんは2晩続けて守れません。" : "") + '</p>' +
+            pickListHTML(targets, sel) +
+            '<button class="btn" id="act-ok" ' + (sel < 0 ? "disabled" : "") + ">この人を守る</button></div>");
+          bindPicks(function (i) { sel = i; render(); });
+          document.getElementById("act-ok").addEventListener("click", function () {
+            G.guardTarget = sel; G.guardLast = sel;
+            confirmDone("今夜は " + G.players[sel].name + " さんを守ります。", done);
+          });
+        }
+        render();
+      }
+      function wolfAction(step, steps, s) {
+        var targets = aliveIdx().filter(function (i) { return G.players[i].role !== "wolf"; });
+        var sel = G.victim;
+        var isFirst = steps.slice(0, s).every(function (x) { return x.type !== "wolf"; });
+        var mates = findAlive("wolf").filter(function (i) { return i !== step.who; }).map(function (i) { return G.players[i].name; });
+        function render() {
+          show('<div class="card"><h2>人狼の襲撃</h2><p class="sub">' +
+            (mates.length ? "仲間の人狼：" + mates.map(esc).join("、") + "。" : "") +
+            (isFirst ? "今夜襲う人を1人選んでください。" : "先に選ばれた襲撃先が表示されています。そのままでも、変えてもかまいません（最後の選択が決定です）。") +
+            "</p>" + pickListHTML(targets, sel) +
+            '<button class="btn danger" id="act-ok" ' + (sel < 0 ? "disabled" : "") + ">襲撃先を決める</button></div>");
+          bindPicks(function (i) { sel = i; render(); });
+          document.getElementById("act-ok").addEventListener("click", function () {
+            G.victim = sel;
+            confirmDone("今夜の襲撃先は " + G.players[sel].name + " さんです。", function () { nightStep(steps, s + 1); });
+          });
+        }
+        render();
+      }
+      function seerAction(step, done) {
+        var targets = aliveIdx().filter(function (i) { return i !== step.who; });
+        var sel = -1;
+        function render() {
+          show('<div class="card"><h2>占い師の占い</h2><p class="sub">占いたい人を1人選んでください。</p>' +
+            pickListHTML(targets, sel) +
+            '<button class="btn" id="act-ok" ' + (sel < 0 ? "disabled" : "") + ">占う</button></div>");
+          bindPicks(function (i) { sel = i; render(); });
+          document.getElementById("act-ok").addEventListener("click", function () {
+            var isWolf = G.players[sel].role === "wolf";
+            show('<div class="card role-card"><p class="sub">占い結果</p>' +
+              '<div class="icon-big" style="color:' + (isWolf ? "var(--wolf)" : "var(--village)") + ";background:" + (isWolf ? "var(--wolf-bg)" : "var(--village-bg)") + '">' + ICONS.seer + "</div>" +
+              '<div class="role-name">' + esc(G.players[sel].name) + " さんは</div>" +
+              '<p class="big" style="font-size:1.3rem;font-weight:900;color:' + (isWolf ? "var(--wolf)" : "var(--village)") + '">' + (isWolf ? "人狼です" : "人間です") + "</p></div>" +
+              '<button class="btn" id="seer-ok">確認した</button>');
+            document.getElementById("seer-ok").addEventListener("click", done);
+          });
+        }
+        render();
+      }
+      function mediumAction(step, done) {
+        var ex = G.players[G.lastExecuted];
+        var isWolf = ex.role === "wolf";
+        show('<div class="card role-card"><p class="sub">霊媒結果（昨日追放された人）</p>' +
+          '<div class="icon-big" style="color:' + (isWolf ? "var(--wolf)" : "var(--village)") + ";background:" + (isWolf ? "var(--wolf-bg)" : "var(--village-bg)") + '">' + ICONS.medium + "</div>" +
+          '<div class="role-name">' + esc(ex.name) + " さんは</div>" +
+          '<p style="font-size:1.3rem;font-weight:900;color:' + (isWolf ? "var(--wolf)" : "var(--village)") + '">' + (isWolf ? "人狼でした" : "人間でした") + "</p></div>" +
+          '<button class="btn" id="med-ok">確認した</button>');
+        document.getElementById("med-ok").addEventListener("click", done);
+      }
+      function confirmDone(msg, done) {
+        show('<div class="card" style="text-align:center;padding:30px 18px"><h2>決まりました</h2><p>' + esc(msg) + '</p><p class="sub">画面を隠して、スマホを置いてください。</p><button class="btn" id="cd-ok">次へ</button></div>');
+        document.getElementById("cd-ok").addEventListener("click", done);
+      }
+
+      /* ============ 朝 ============ */
+      function checkWin() {
+        var wolves = 0, others = 0;
+        G.players.forEach(function (p) { if (!p.alive) return; if (p.role === "wolf") wolves++; else others++; });
+        if (wolves === 0) return "village";
+        if (wolves >= others) return "wolf";
+        return null;
+      }
+      function morning() {
+        var died = -1;
+        if (G.victim >= 0 && G.victim !== G.guardTarget) died = G.victim;
+        var logLine;
+        if (died >= 0) {
+          G.players[died].alive = false;
+          logLine = G.day + "日目の朝：" + G.players[died].name + " さんが無残な姿で発見されました。";
+        } else if (G.victim >= 0) {
+          logLine = G.day + "日目の朝：襲撃がありましたが、狩人の守りで犠牲者はいませんでした。";
+        } else {
+          logLine = G.day + "日目の朝：犠牲者はいませんでした。";
+        }
+        G.log.push(logLine);
+        var win = checkWin();
+        show('<div class="night-band"><h2>' + G.day + '日目の朝</h2>' +
+          '<p class="big">' + (died >= 0 ? esc(G.players[died].name) + " さんが無残な姿で発見されました。" : "昨晩は平和な夜でした。犠牲者はいません。") + "</p>" +
+          "<p>全員でスマホの周りに集まってください。</p></div>" +
+          '<button class="btn" id="morn-ok">' + (win ? "結果を見る" : "話し合いへ進む") + "</button>");
+        document.getElementById("morn-ok").addEventListener("click", function () {
+          if (win) { gameOver(win); return; }
+          discussScreen();
+        });
+      }
+
+      /* ============ 昼：話し合い ============ */
+      var timerId = null, timerLeft = 0;
+      function stopTimer() { if (timerId) { clearInterval(timerId); timerId = null; } }
+      function beep() {
+        try {
+          var AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          var ctx = new AC();
+          [0, 0.35, 0.7].forEach(function (t) {
+            var o = ctx.createOscillator(), g = ctx.createGain();
+            o.frequency.value = 880; o.type = "sine";
+            g.gain.setValueAtTime(0.001, ctx.currentTime + t);
+            g.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + t + 0.03);
+            g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.3);
+            o.connect(g); g.connect(ctx.destination);
+            o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.32);
+          });
+        } catch (e) { /* 音が出なくても続行 */ }
+      }
+      function fmtTime(sec) { var m = Math.floor(sec / 60), s = sec % 60; return m + ":" + (s < 10 ? "0" : "") + s; }
+      function discussScreen() {
+        stopTimer();
+        timerLeft = G.discussSec;
+        var status = G.players.map(function (p, i) {
+          return '<div class="pstat' + (p.alive ? "" : " dead") + '"><span>' + esc(p.name) + '</span><span class="stat">' + (p.alive ? "生存" : "死亡") + "</span></div>";
+        }).join("");
+        show('<span class="day-badge">' + G.day + '日目・昼</span>' +
+          '<div class="card"><h2>話し合い</h2>' +
+          '<div class="players-status">' + status + "</div>" +
+          '<div class="timer-display" id="timer">' + fmtTime(timerLeft) + "</div>" +
+          '<div class="btn-row"><button class="btn" id="t-start">スタート</button><button class="btn secondary" id="t-reset">リセット</button></div>' +
+          '<p class="small-note" style="margin-top:10px">時間は上の設定（' + Math.round(G.discussSec / 60) + '分）です。話し合いが終わったら投票へ進んでください。</p></div>' +
+          '<button class="btn" id="to-vote">投票へ進む</button>' +
+          '<button class="btn secondary" id="to-check">自分の役職を確認する</button>' +
+          '<button class="btn secondary" id="to-rules">ルールを確認する</button>');
+        var disp = document.getElementById("timer");
+        document.getElementById("t-start").addEventListener("click", function () {
+          var btn = this;
+          if (timerId) { stopTimer(); btn.textContent = "スタート"; return; }
+          btn.textContent = "一時停止";
+          timerId = setInterval(function () {
+            timerLeft--;
+            if (timerLeft <= 0) {
+              timerLeft = 0; stopTimer();
+              disp.textContent = fmtTime(0); disp.classList.add("done");
+              btn.textContent = "スタート"; beep();
+              if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+            } else disp.textContent = fmtTime(timerLeft);
+          }, 1000);
+        });
+        document.getElementById("t-reset").addEventListener("click", function () {
+          stopTimer(); timerLeft = G.discussSec;
+          disp.textContent = fmtTime(timerLeft); disp.classList.remove("done");
+          document.getElementById("t-start").textContent = "スタート";
+        });
+        document.getElementById("to-vote").addEventListener("click", function () { stopTimer(); startVote(aliveIdx(), null); });
+        document.getElementById("to-check").addEventListener("click", function () { stopTimer(); roleCheckList(); });
+        document.getElementById("to-rules").addEventListener("click", function () { stopTimer(); renderRules("discuss"); });
+      }
+      function roleCheckList() {
+        var targets = aliveIdx();
+        show('<div class="card"><h2>役職の確認</h2><p class="sub">自分の名前を選んでください。スマホをその人に渡してから次へ進みます。</p>' +
+          pickListHTML(targets, -1) +
+          '<button class="btn secondary" id="rc-back">話し合いに戻る</button></div>');
+        bindPicks(function (i) {
+          show(handoffHTML(G.players[i].name));
+          document.getElementById("handoff-ok").addEventListener("click", function () {
+            var r = ROLES[G.players[i].role];
+            show('<div class="card role-card"><p class="sub">' + esc(G.players[i].name) + ' さんの役職</p>' +
+              '<div class="icon-big" style="color:' + r.color + ";background:" + r.bg + '">' + ICONS[G.players[i].role] + "</div>" +
+              '<div class="role-name">' + r.name + "</div>" +
+              '<span class="side-tag ' + (r.side === "wolf" ? "side-wolf" : "side-village") + '">' + (r.side === "wolf" ? "人狼陣営" : "村人陣営") + "</span>" +
+              '<p class="role-desc">' + r.desc + "</p></div>" +
+              '<button class="btn" id="rc-done">隠して話し合いに戻る</button>');
+            document.getElementById("rc-done").addEventListener("click", discussScreen);
+          });
+        });
+        document.getElementById("rc-back").addEventListener("click", discussScreen);
+      }
+
+      /* ============ 投票 ============ */
+      function startVote(voters, candidates) {
+        var votes = {}; // voterIdx -> targetIdx
+        var order = voters.slice();
+        voteStep(order, 0, votes, candidates);
+      }
+      function voteStep(order, v, votes, candidates) {
+        if (v >= order.length) { tallyVotes(votes, candidates); return; }
+        var voter = order[v];
+        var pool = (candidates || aliveIdx()).filter(function (i) { return i !== voter; });
+        show('<p class="progress-note">投票 ' + (v + 1) + " / " + order.length + " 人目" + (candidates ? "（決選投票）" : "") + "</p>" + handoffHTML(G.players[voter].name, "投票は秘密です。他の人は画面を見ないでください。"));
+        document.getElementById("handoff-ok").addEventListener("click", function () {
+          var sel = -1;
+          function render() {
+            show('<div class="card"><h2>' + (candidates ? "決選投票" : "投票") + '</h2><p class="sub">追放したい人を1人選んでください。</p>' +
+              pickListHTML(pool, sel) +
+              '<button class="btn" id="vote-ok" ' + (sel < 0 ? "disabled" : "") + ">この人に投票する</button></div>");
+            bindPicks(function (i) { sel = i; render(); });
+            document.getElementById("vote-ok").addEventListener("click", function () {
+              votes[voter] = sel;
+              voteStep(order, v + 1, votes, candidates);
+            });
+          }
+          render();
+        });
+      }
+      function tallyVotes(votes, candidates) {
+        var count = {};
+        Object.keys(votes).forEach(function (k) { var t = votes[k]; count[t] = (count[t] || 0) + 1; });
+        var max = 0;
+        Object.keys(count).forEach(function (k) { if (count[k] > max) max = count[k]; });
+        var top = Object.keys(count).filter(function (k) { return count[k] === max; }).map(Number);
+        var rows = Object.keys(count).map(Number).sort(function (a, b) { return count[b] - count[a]; }).map(function (i) {
+          return '<div class="tally-row"><span>' + esc(G.players[i].name) + " さん</span><span>" + count[i] + " 票</span></div>";
+        }).join("");
+        if (top.length > 1 && !candidates) {
+          show('<div class="card"><h2>投票結果</h2>' + rows +
+            '<p style="margin-top:10px">同票です：' + top.map(function (i) { return esc(G.players[i].name); }).join("、") + '。この中から決める決選投票を行います。</p></div>' +
+            '<button class="btn" id="runoff">決選投票をはじめる</button>');
+          document.getElementById("runoff").addEventListener("click", function () { startVote(aliveIdx(), top); });
+          return;
+        }
+        var executed;
+        var note = "";
+        if (top.length > 1) {
+          executed = top[Math.floor(Math.random() * top.length)];
+          note = "決選投票でも同票だったため、ランダムで決まりました。";
+        } else executed = top[0];
+        show('<div class="card"><h2>投票結果</h2>' + rows +
+          '<p style="margin-top:10px">' + esc(note) + "</p>" +
+          '<p class="big" style="font-size:1.2rem;font-weight:900">' + esc(G.players[executed].name) + " さんが追放されました。</p></div>" +
+          '<button class="btn" id="exec-ok">次へ</button>');
+        document.getElementById("exec-ok").addEventListener("click", function () {
+          G.players[executed].alive = false;
+          G.lastExecuted = executed;
+          G.log.push(G.day + "日目の投票：" + G.players[executed].name + " さんが追放されました。");
+          var win = checkWin();
+          if (win) { gameOver(win); return; }
+          G.day++;
+          startNight();
+        });
+      }
+
+      /* ============ 結果 ============ */
+      function gameOver(win) {
+        stopTimer();
+        G.over = true;
+        var wolfWin = win === "wolf";
+        var rows = G.players.map(function (p) {
+          var r = ROLES[p.role];
+          return '<tr><td class="rname">' + esc(p.name) + '</td><td><span class="side-tag ' + (r.side === "wolf" ? "side-wolf" : "side-village") + '" style="margin:0">' + r.name + "</span></td><td>" + (p.alive ? "生存" : "死亡") + "</td></tr>";
+        }).join("");
+        show('<div class="card winner-banner" style="border-color:' + (wolfWin ? "var(--wolf)" : "var(--village)") + '">' +
+          '<p class="sub">' + G.day + "日目で決着</p>" +
+          '<div class="win-title" style="color:' + (wolfWin ? "var(--wolf)" : "var(--village)") + '">' + (wolfWin ? "人狼陣営の勝利" : "村人陣営の勝利") + "</div>" +
+          "<p>" + (wolfWin ? "人狼が村人陣営と同数以上になりました。" : "人狼は全員追放されました。") + "</p></div>" +
+          '<div class="card"><h2>全員の役職</h2><table class="reveal-table">' + rows + "</table></div>" +
+          '<div class="card"><h2>ゲームの記録</h2><ul class="log-list">' + G.log.map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("") + "</ul></div>" +
+          '<button class="btn" id="again">同じ設定でもう一度</button>' +
+          '<button class="btn secondary" id="to-setup">設定に戻る</button>');
+        document.getElementById("again").addEventListener("click", function () { renderSetup(); });
+        document.getElementById("to-setup").addEventListener("click", function () { renderSetup(); });
+      }
+
+      renderSetup();
+    </script>
+  </body>
+</html>
