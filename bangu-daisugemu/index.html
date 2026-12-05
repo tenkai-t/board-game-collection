@@ -1,0 +1,1270 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>バング！ダイスゲーム</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Rye&display=swap" rel="stylesheet" />
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
+      * { box-sizing: border-box; }
+      :root{
+        --bg:#e8d5ae; --bg-deep:#d9bd85; --panel:#f6ead0; --panel2:#efe0bd; --ink:#33220f;
+        --ink-soft:#5d4426; --line:#a67c44; --wood:#6b4423; --wood-dark:#4a2c14;
+        --red:#9e2b1e; --red-bright:#c0392b; --gold:#b8862e; --gold-bright:#d9a441;
+        --green:#4d6b2f; --felt:#33523a; --chip:#fff8e7; --shadow:rgba(59,36,10,.35);
+        --danger-bg:#f3d9c8; --btn:#7a4a21; --btn-ink:#fdf3da;
+      }
+      @media (prefers-color-scheme: dark){
+        :root{
+          --bg:#221407; --bg-deep:#170d03; --panel:#3a2712; --panel2:#31200d; --ink:#f3e3c2;
+          --ink-soft:#d8bd8d; --line:#8a6535; --wood:#54341a; --wood-dark:#2e1a08;
+          --red:#c0452f; --red-bright:#d95b43; --gold:#c9973f; --gold-bright:#e3b356;
+          --green:#7ba24f; --felt:#274435; --chip:#463114; --shadow:rgba(0,0,0,.55);
+          --danger-bg:#4a2417; --btn:#8a5a28; --btn-ink:#fdf3da;
+        }
+      }
+      html{ -webkit-text-size-adjust:100%; }
+      body{
+        margin:0; color:var(--ink);
+        font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Noto Sans JP",system-ui,sans-serif;
+        background:
+          repeating-linear-gradient(90deg, rgba(90,55,20,.10) 0 2px, transparent 2px 92px),
+          linear-gradient(180deg, var(--bg), var(--bg-deep));
+        min-height:100vh;
+      }
+      .wrap{ max-width:760px; margin:0 auto; padding:10px 12px 40px; }
+      h1,h2,h3{ font-family:"Rye","Hiragino Mincho ProN","Yu Mincho",serif; letter-spacing:.02em; }
+      .sign{
+        text-align:center; margin:6px 0 4px; color:var(--wood-dark);
+      }
+      @media (prefers-color-scheme: dark){ .sign{ color:var(--gold-bright); } }
+      .sign .en{ font-family:"Rye",serif; font-size:clamp(26px,7vw,40px); line-height:1.1; }
+      .sign .jp{ font-size:15px; font-weight:700; letter-spacing:.35em; margin-top:2px; }
+      .toolbar{ display:flex; gap:8px; justify-content:flex-end; margin:4px 0 10px; flex-wrap:wrap; }
+      .btn{
+        appearance:none; border:2px solid var(--wood-dark); background:var(--btn); color:var(--btn-ink);
+        font:inherit; font-weight:700; border-radius:8px; padding:8px 16px; cursor:pointer;
+        box-shadow:0 2px 0 var(--wood-dark); min-height:44px;
+      }
+      .btn:active{ transform:translateY(2px); box-shadow:none; }
+      .btn.sub{ background:var(--panel); color:var(--ink); border-color:var(--line); box-shadow:0 2px 0 var(--line); }
+      .btn.gold{ background:var(--gold); border-color:#7c5a16; color:#2e1f04; box-shadow:0 2px 0 #7c5a16; }
+      .btn.red{ background:var(--red); border-color:#5f130b; box-shadow:0 2px 0 #5f130b; }
+      .btn:disabled{ opacity:.45; cursor:not-allowed; transform:none; }
+      .btn.big{ font-size:18px; padding:12px 22px; width:100%; }
+      .panel{
+        background:var(--panel); border:2px solid var(--line); border-radius:12px;
+        box-shadow:0 3px 10px var(--shadow); padding:14px; margin-bottom:12px;
+      }
+      .panel h2{ margin:0 0 10px; font-size:20px; color:var(--wood-dark); }
+      @media (prefers-color-scheme: dark){ .panel h2{ color:var(--gold-bright); } }
+      .hidden{ display:none !important; }
+
+      /* ---------- setup ---------- */
+      .count-row{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+      .count-row .num{ font-size:26px; font-weight:800; min-width:2ch; text-align:center; }
+      .stepper{ display:flex; gap:8px; }
+      .stepper button{ width:48px; height:48px; font-size:22px; }
+      .prow{
+        display:flex; gap:8px; align-items:center; padding:8px; border:1.5px solid var(--line);
+        border-radius:10px; margin-bottom:8px; background:var(--panel2); flex-wrap:wrap;
+      }
+      .prow .seat{ font-weight:800; color:var(--ink-soft); min-width:52px; }
+      .prow input[type="text"]{
+        flex:1 1 130px; font:inherit; padding:8px 10px; border-radius:8px; border:1.5px solid var(--line);
+        background:var(--chip); color:var(--ink); min-height:44px;
+      }
+      .seg{ display:flex; border:1.5px solid var(--line); border-radius:8px; overflow:hidden; }
+      .seg button{
+        font:inherit; font-weight:700; border:0; background:var(--chip); color:var(--ink-soft);
+        padding:8px 14px; cursor:pointer; min-height:44px;
+      }
+      .seg button.on{ background:var(--wood); color:var(--btn-ink); }
+      .note{ font-size:13px; color:var(--ink-soft); line-height:1.6; }
+      .err{ color:var(--red-bright); font-weight:700; font-size:14px; min-height:1.4em; }
+
+      /* ---------- handover / reveal ---------- */
+      .center-screen{ text-align:center; padding:28px 16px; }
+      .center-screen .big{ font-size:22px; font-weight:800; margin:8px 0; }
+      .role-card{
+        max-width:340px; margin:14px auto; border:3px solid var(--gold); border-radius:14px;
+        background:var(--panel2); padding:18px 14px; box-shadow:0 4px 14px var(--shadow);
+      }
+      .role-name{ font-size:28px; font-weight:900; margin:4px 0; }
+      .role-sheriff{ color:var(--gold); } .role-deputy{ color:var(--green); }
+      .role-outlaw{ color:var(--red-bright); } .role-renegade{ color:#6d4fa1; }
+      @media (prefers-color-scheme: dark){ .role-renegade{ color:#b79ae0; } }
+
+      /* ---------- game table ---------- */
+      .seats{ display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+      .seat-chip{
+        flex:1 1 150px; max-width:240px; border:2px solid var(--line); border-radius:10px;
+        background:var(--panel); padding:8px; position:relative; text-align:left; font:inherit; color:var(--ink);
+      }
+      .seat-chip.current{ border-color:var(--gold-bright); box-shadow:0 0 0 2px var(--gold-bright), 0 3px 8px var(--shadow); }
+      .seat-chip.dead{ opacity:.55; filter:grayscale(.6); }
+      .seat-chip.targetable{ cursor:pointer; border-color:var(--red-bright); box-shadow:0 0 0 3px var(--red-bright); background:var(--danger-bg); }
+      .seat-top{ display:flex; gap:8px; align-items:center; }
+      .seat-top .portrait{ width:44px; height:44px; flex:0 0 auto; border-radius:50%; overflow:hidden; border:2px solid var(--line); background:var(--panel2); }
+      .seat-name{ font-weight:800; font-size:14px; line-height:1.25; word-break:break-all; }
+      .seat-char{ font-size:11px; color:var(--ink-soft); }
+      .badges{ display:flex; gap:4px; flex-wrap:wrap; margin-top:5px; }
+      .badge{ font-size:11px; font-weight:700; border-radius:20px; padding:2px 8px; border:1.5px solid var(--line); background:var(--panel2); }
+      .badge.sheriff{ background:var(--gold); color:#2e1f04; border-color:#7c5a16; }
+      .badge.dist{ background:var(--felt); color:#eaf5e4; border-color:var(--felt); }
+      .badge.cpu{ background:var(--chip); color:var(--ink-soft); }
+      .hp-row{ display:flex; align-items:center; gap:2px; margin-top:5px; flex-wrap:wrap; }
+      .hp-label{ font-size:11px; font-weight:700; color:var(--ink-soft); margin-right:2px; }
+      .bullet{ width:9px; height:16px; border-radius:4px 4px 2px 2px; background:var(--gold-bright); border:1px solid #7c5a16; display:inline-block; }
+      .bullet.lost{ background:transparent; border-color:var(--line); opacity:.5; }
+      .arrow-ic{ width:16px; height:16px; display:inline-block; vertical-align:-3px; }
+
+      .table-center{
+        background:var(--felt); border:3px solid var(--wood-dark); border-radius:14px; color:#f2e8cd;
+        padding:12px; margin-bottom:12px; box-shadow:inset 0 0 0 2px rgba(255,240,200,.15), 0 3px 10px var(--shadow);
+      }
+      .table-center .tc-row{ display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:center; }
+      .pile{ display:flex; align-items:center; gap:6px; font-weight:800; }
+      .turn-banner{ font-size:17px; font-weight:900; }
+      .phase-msg{ margin-top:8px; font-size:14px; line-height:1.55; min-height:1.5em; }
+      .log{
+        margin-top:10px; background:rgba(0,0,0,.28); border-radius:8px; padding:8px 10px;
+        font-size:12.5px; line-height:1.65; max-height:132px; overflow-y:auto; white-space:pre-line;
+      }
+      .dice-zone{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin:14px 0 6px; }
+      .die{
+        width:64px; height:64px; border-radius:14px; border:3px solid var(--wood-dark);
+        background:linear-gradient(180deg,#fffaf0,#f1dfba); color:#33220f; padding:5px; cursor:pointer;
+        box-shadow:0 3px 0 var(--wood-dark); position:relative; flex:0 0 auto;
+      }
+      .die svg{ width:100%; height:100%; display:block; }
+      .die.held{ outline:3px solid var(--green); outline-offset:2px; }
+      .die.locked{ outline:3px solid var(--red); outline-offset:2px; cursor:not-allowed; }
+      .die.used{ opacity:.35; filter:grayscale(.7); }
+      .die.pickable{ outline:3px solid var(--gold-bright); outline-offset:2px; }
+      .die:disabled{ cursor:default; }
+      .die .tag{
+        position:absolute; left:50%; transform:translateX(-50%); bottom:-19px; font-size:10.5px; font-weight:800;
+        color:var(--ink); white-space:nowrap;
+      }
+      .dice-zone.has-tags{ margin-bottom:24px; }
+      .actions{ display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+      .actions .btn{ flex:1 1 150px; }
+      .me-card{ display:flex; gap:12px; align-items:flex-start; }
+      .me-card .portrait{ width:76px; height:76px; flex:0 0 auto; border-radius:12px; overflow:hidden; border:2px solid var(--line); background:var(--panel2); }
+      .me-card .portrait svg, .seat-top .portrait svg{ width:100%; height:100%; display:block; }
+      .ability{ font-size:13px; line-height:1.55; color:var(--ink-soft); }
+
+      /* ---------- modal ---------- */
+      .modal-back{
+        position:fixed; inset:0; background:rgba(15,8,2,.66); display:flex; align-items:flex-start;
+        justify-content:center; padding:14px; overflow-y:auto; z-index:50;
+      }
+      .modal{
+        background:var(--panel); color:var(--ink); border:2.5px solid var(--gold); border-radius:14px;
+        max-width:640px; width:100%; padding:18px; margin:auto 0; box-shadow:0 10px 30px rgba(0,0,0,.5);
+      }
+      .modal h2{ margin:0 0 6px; font-size:22px; }
+      .modal h3{ margin:16px 0 6px; font-size:16px; color:var(--wood-dark); border-bottom:2px solid var(--line); padding-bottom:3px; }
+      @media (prefers-color-scheme: dark){ .modal h3{ color:var(--gold-bright); } }
+      .modal p, .modal li{ font-size:14px; line-height:1.7; }
+      .modal ul{ margin:4px 0 8px; padding-left:20px; }
+      .face-table{ width:100%; border-collapse:collapse; font-size:13.5px; }
+      .face-table td{ border-bottom:1px solid var(--line); padding:6px 4px; vertical-align:top; line-height:1.55; }
+      .face-table td.ic{ width:44px; }
+      .face-table .dic{ width:38px; height:38px; border:2px solid var(--wood-dark); border-radius:9px; background:linear-gradient(180deg,#fffaf0,#f1dfba); padding:3px; }
+      .face-table .dic svg{ width:100%; height:100%; display:block; }
+      .char-list{ font-size:13.5px; line-height:1.6; }
+      .char-list dt{ font-weight:800; margin-top:8px; }
+      .char-list dd{ margin:0 0 2px 14px; color:var(--ink-soft); }
+
+      /* ---------- result ---------- */
+      .winner-banner{ text-align:center; padding:18px 10px; }
+      .winner-banner .w{ font-size:26px; font-weight:900; }
+      table.result{ width:100%; border-collapse:collapse; font-size:14px; }
+      table.result th, table.result td{ border-bottom:1px solid var(--line); padding:7px 6px; text-align:left; }
+      .footer-note{ text-align:center; font-size:12px; color:var(--ink-soft); margin-top:14px; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="sign" aria-hidden="true">
+        <div class="en">BANG!</div>
+        <div class="jp">ダイスゲーム</div>
+      </div>
+
+      <!-- ============ SETUP ============ -->
+      <section id="scr-setup">
+        <div class="panel">
+          <h2>対戦設定</h2>
+          <div class="count-row">
+            <span style="font-weight:700;">プレイヤー人数</span>
+            <div class="stepper">
+              <button type="button" class="btn sub" id="cnt-minus" aria-label="人数を減らす">−</button>
+              <span class="num" id="cnt-num">4</span>
+              <button type="button" class="btn sub" id="cnt-plus" aria-label="人数を増やす">＋</button>
+            </div>
+            <span class="note">3〜8人</span>
+          </div>
+          <p class="note" style="margin:10px 0 12px;">1台のスマホを回して遊ぶ対戦です。各プレイヤーを「人間」か「CPU」に設定できます（人間が1人以上必要です）。保安官だけが全員に公開され、ほかの役職は本人だけが知っています。</p>
+          <div id="prows"></div>
+          <div class="err" id="setup-err"></div>
+          <div class="actions">
+            <button type="button" class="btn sub" id="btn-rules-setup">ルールを見る</button>
+            <button type="button" class="btn gold" id="btn-start">ゲーム開始</button>
+          </div>
+        </div>
+        <div class="panel">
+          <h2>このゲームについて</h2>
+          <p class="note" style="font-size:14px;">西部劇のダイスゲームです。5個のダイスを振って、隣の相手を撃ち、ビールで回復し、ガトリングをそろえて一斉射撃。ただし矢の目が出るたびに矢トークンがたまり、山が尽きるとインディアンの襲撃で全員がダメージを受けます。ダイナマイトが3つそろうと自分のターンが爆発で終わります。保安官側・無法者・裏切り者、それぞれの勝利条件をめざしてください。</p>
+        </div>
+      </section>
+
+      <!-- ============ HANDOVER ============ -->
+      <section id="scr-handover" class="hidden">
+        <div class="panel center-screen">
+          <p class="note">スマホを次のプレイヤーに渡してください</p>
+          <div class="big" id="handover-name">―</div>
+          <p class="note" id="handover-sub">―</p>
+          <button type="button" class="btn gold big" id="btn-handover-ok">本人です・すすむ</button>
+        </div>
+      </section>
+
+      <!-- ============ REVEAL ============ -->
+      <section id="scr-reveal" class="hidden">
+        <div class="panel center-screen">
+          <p class="note" id="reveal-caption">あなたの役職とキャラクター</p>
+          <div class="role-card" id="reveal-card"></div>
+          <button type="button" class="btn gold big" id="btn-reveal-ok">確認した</button>
+        </div>
+      </section>
+
+      <!-- ============ GAME ============ -->
+      <section id="scr-game" class="hidden">
+        <div class="toolbar">
+          <button type="button" class="btn sub" id="btn-rules-game">ルール</button>
+          <button type="button" class="btn sub" id="btn-quit">タイトルに戻る</button>
+        </div>
+        <div class="seats" id="seats"></div>
+        <div class="table-center">
+          <div class="tc-row">
+            <div class="turn-banner" id="turn-banner">―</div>
+            <div class="pile" id="pile-view">―</div>
+          </div>
+          <div class="phase-msg" id="phase-msg"></div>
+          <div class="dice-zone" id="dice-zone"></div>
+          <div class="actions" id="actions"></div>
+          <div class="log" id="log"></div>
+        </div>
+        <div class="panel" id="me-panel"></div>
+      </section>
+
+      <!-- ============ RESULT ============ -->
+      <section id="scr-result" class="hidden">
+        <div class="panel winner-banner">
+          <div class="w" id="winner-text">―</div>
+          <p class="note" id="winner-sub" style="font-size:14px;">―</p>
+        </div>
+        <div class="panel">
+          <h2>全員の役職</h2>
+          <table class="result"><thead><tr><th>プレイヤー</th><th>キャラクター</th><th>役職</th><th>結果</th></tr></thead><tbody id="result-rows"></tbody></table>
+          <div class="actions" style="margin-top:14px;">
+            <button type="button" class="btn gold" id="btn-again">同じメンバーでもう一度</button>
+            <button type="button" class="btn sub" id="btn-totitle">タイトルに戻る</button>
+          </div>
+        </div>
+      </section>
+
+      <p class="footer-note">ダイスとキャラクターの絵はすべてこのページ専用のオリジナルです。</p>
+    </div>
+
+    <!-- ============ RULES MODAL ============ -->
+    <div class="modal-back hidden" id="rules-modal">
+      <div class="modal" role="dialog" aria-modal="true" aria-label="ルール">
+        <h2>ルール</h2>
+        <h3>遊び方</h3>
+        <p>保安官のプレイヤーから時計回りに手番が回ります。自分の手番では5個のダイスを振り、出た目を見て、好きなダイスを残して最大2回まで振り直せます（ラッキー・デュークは3回まで）。振り直しを終えるか回数を使い切ったら、目の効果を解決して手番終了です。</p>
+        <ul>
+          <li>ダイナマイトの目は振り直せません（ブラック・ジャックを除く）。</li>
+          <li>矢の目が出たら、その場で矢トークンを1つ取ります。振り直しても矢は戻りません。振り直して再び矢が出たら、また1つ取ります。</li>
+          <li>ダイナマイトが合計3つ以上そろうと、その場でライフを1失い、手番は即終了します（ほかの目は解決しません）。</li>
+        </ul>
+        <h3>ダイスの目と効果</h3>
+        <table class="face-table">
+          <tr><td class="ic"><div class="dic" data-face="b1"></div></td><td><strong>命中（距離1）</strong>：距離1の相手1人を撃ち、ライフを1失わせる。</td></tr>
+          <tr><td class="ic"><div class="dic" data-face="b2"></div></td><td><strong>命中（距離2）</strong>：距離2の相手1人を撃ち、ライフを1失わせる。</td></tr>
+          <tr><td class="ic"><div class="dic" data-face="beer"></div></td><td><strong>ビール</strong>：好きなプレイヤー1人のライフを1回復する（最大値を超えて回復はできない。全員全快なら無駄になる）。</td></tr>
+          <tr><td class="ic"><div class="dic" data-face="arrow"></div></td><td><strong>矢</strong>：出た瞬間に矢トークンを1つ取る。効果の解決には使わない。</td></tr>
+          <tr><td class="ic"><div class="dic" data-face="dynamite"></div></td><td><strong>ダイナマイト</strong>：振り直し不可。3つ以上そろうとライフを1失って手番終了。</td></tr>
+          <tr><td class="ic"><div class="dic" data-face="gatling"></div></td><td><strong>ガトリング</strong>：3つ以上そろうと、自分以外の全員がライフを1失い、自分の矢トークンをすべて捨てる（ウィリー・ザ・キッドは2つで発動）。</td></tr>
+        </table>
+        <p>距離は、生きているプレイヤーだけを数えて席の円の左右どちらか近い方で測ります。脱落したプレイヤーは距離に数えません。</p>
+        <h3>役職と勝利条件</h3>
+        <ul>
+          <li><strong>保安官</strong>（公開）：無法者と裏切り者を全員倒すと勝ち。保安官補と勝利を共有する。</li>
+          <li><strong>保安官補</strong>（秘密）：保安官を守る。保安官側が勝てば一緒に勝ち。</li>
+          <li><strong>無法者</strong>（秘密）：保安官を倒すと勝ち。ただし保安官が倒れた時点で最後の1人生き残っているのが裏切り者だけなら、勝つのは裏切り者。</li>
+          <li><strong>裏切り者</strong>（秘密）：最後の1人生き残れば勝ち。保安官を最後に倒すのが理想。</li>
+        </ul>
+        <p>人数ごとの役職構成：3人＝保安官1・無法者1・裏切り者1／4人＝保安官1・無法者2・裏切り者1／5人＝保安官1・保安官補1・無法者2・裏切り者1／6人＝保安官1・保安官補1・無法者3・裏切り者1／7人＝保安官1・保安官補2・無法者3・裏切り者1／8人＝保安官1・保安官補2・無法者3・裏切り者2。</p>
+        <h3>矢トークンとインディアンの襲撃</h3>
+        <p>矢トークンは全部で9つです。矢の目が出るたびに山から1つ取ります。山の最後の1つが取られたら、その手番の終わりにインディアンの襲撃が起きます：各プレイヤーは自分の矢トークンの数だけライフを失い、その後すべての矢は山に戻ります。脱落したプレイヤーの矢も山に戻ります。</p>
+        <h3>脱落</h3>
+        <p>ライフが0になったプレイヤーは脱落し、役職が全員に公開されます。脱落したプレイヤーは距離の計算から外れ、手番も回りません。誰かが脱落するたびに勝利条件を判定します。</p>
+        <h3>キャラクター能力</h3>
+        <dl class="char-list" id="rules-chars"></dl>
+        <div class="actions"><button type="button" class="btn gold big" id="btn-rules-close">閉じる</button></div>
+      </div>
+    </div>
+
+<script>
+"use strict";
+/* ================= SVG art (all original) ================= */
+function faceSVG(face){
+  var inner="";
+  if(face==="b1"||face==="b2"){
+    inner='<circle cx="24" cy="24" r="15" fill="none" stroke="#9e2b1e" stroke-width="3.4"/>'
+      +'<circle cx="24" cy="24" r="8.5" fill="none" stroke="#9e2b1e" stroke-width="3"/>'
+      +'<circle cx="24" cy="24" r="3" fill="#9e2b1e"/>'
+      +'<text x="24" y="15.5" text-anchor="middle" font-size="12.5" font-weight="900" fill="#33220f" font-family="sans-serif">'+(face==="b1"?"1":"2")+'</text>';
+  }else if(face==="beer"){
+    inner='<path d="M14 18 h17 v15 a4 4 0 0 1 -4 4 h-9 a4 4 0 0 1 -4 -4 z" fill="#d9a441" stroke="#7c5a16" stroke-width="2.2"/>'
+      +'<path d="M31 22 h3.6 a5 5 0 0 1 0 10 H31" fill="none" stroke="#7c5a16" stroke-width="2.4"/>'
+      +'<path d="M12.5 18 a4.5 4.5 0 0 1 4-4.6 a5.5 5.5 0 0 1 10.6-1.2 a4.6 4.6 0 0 1 5.4 4.4 a3.4 3.4 0 0 1 -1 1.4 z" fill="#fff6df" stroke="#cbb27a" stroke-width="1.4"/>'
+      +'<path d="M18.5 23 v9 M24 23 v9" stroke="#b8862e" stroke-width="2.4" stroke-linecap="round"/>';
+  }else if(face==="arrow"){
+    inner='<path d="M9 36 L33 12" stroke="#6b4423" stroke-width="3.4" stroke-linecap="round"/>'
+      +'<path d="M27 8 l9 1 -1 9 -3.4 -4.6 z" fill="#9e2b1e"/>'
+      +'<path d="M8 28 l-1 9 9 -1 -4.4 -3.4 z M13 33 l-1 7 7 -1 z" fill="#4d6b2f"/>';
+  }else if(face==="dynamite"){
+    inner='<g stroke="#7c1d12" stroke-width="1.6">'
+      +'<rect x="12" y="18" width="7" height="20" rx="2.5" fill="#c0392b" transform="rotate(-14 15 28)"/>'
+      +'<rect x="20.5" y="16" width="7" height="22" rx="2.5" fill="#d1453" transform="rotate(0 24 27)"/>'
+      +'<rect x="29" y="18" width="7" height="20" rx="2.5" fill="#c0392b" transform="rotate(14 32 28)"/></g>'
+      +'<path d="M24 16 q1 -6 6 -7" fill="none" stroke="#6b4423" stroke-width="2"/>'
+      +'<path d="M32 6 l1.6 3.4 L37 11 l-3.4 1.6 L32 16 l-1.6 -3.4 L27 11 l3.4 -1.6 z" fill="#e8a71c"/>';
+    inner=inner.replace('fill="#d1453"','fill="#d14536"');
+  }else if(face==="gatling"){
+    var dots="";
+    for(var i=0;i<6;i++){ var a=i*Math.PI/3; dots+='<circle cx="'+(24+8.2*Math.cos(a)).toFixed(1)+'" cy="'+(21+8.2*Math.sin(a)).toFixed(1)+'" r="3.1" fill="#5d4426"/>'; }
+    inner='<circle cx="24" cy="21" r="12.5" fill="#c9a86a" stroke="#6b4423" stroke-width="2.2"/>'+dots
+      +'<circle cx="24" cy="21" r="2.6" fill="#33220f"/>'
+      +'<path d="M17 33 h14 l3 7 h-20 z" fill="#6b4423"/>'
+      +'<path d="M24 33 v-4" stroke="#6b4423" stroke-width="2.4"/>';
+  }
+  return '<svg viewBox="0 0 48 48" aria-hidden="true">'+inner+'</svg>';
+}
+var ARROW_SVG='<svg class="arrow-ic" viewBox="0 0 48 48" aria-hidden="true"><path d="M9 36 L33 12" stroke="#b8862e" stroke-width="4" stroke-linecap="round"/><path d="M27 8 l9 1 -1 9 -3.4 -4.6 z" fill="#c0392b"/><path d="M8 28 l-1 9 9 -1 -4.4 -3.4 z" fill="#7ba24f"/></svg>';
+
+function portraitSVG(c){
+  var s=c.skin, hat=c.hat, hatCol=c.hatCol, hair=c.hair, shirt=c.shirt, acc=c.acc;
+  var out='<svg viewBox="0 0 80 80" aria-hidden="true">';
+  out+='<rect x="0" y="0" width="80" height="80" fill="'+c.bg+'"/>';
+  out+='<circle cx="40" cy="88" r="30" fill="'+shirt+'"/>'; /* shoulders */
+  out+='<rect x="33" y="52" width="14" height="12" fill="'+s+'"/>'; /* neck */
+  if(acc==="scarf"){ out+='<path d="M28 58 q12 8 24 0 l0 7 q-12 7 -24 0 z" fill="#9e2b1e"/>'; }
+  out+='<ellipse cx="40" cy="40" rx="15" ry="17" fill="'+s+'"/>'; /* face */
+  out+='<path d="M25 38 a15 15 0 0 1 30 0 l0 -6 a15 12 0 0 0 -30 0 z" fill="'+hair+'"/>'; /* hair top */
+  out+='<rect x="24" y="34" width="4.6" height="16" rx="2" fill="'+hair+'"/><rect x="51.4" y="34" width="4.6" height="16" rx="2" fill="'+hair+'"/>';
+  out+='<circle cx="34.5" cy="41" r="1.7" fill="#2b1a0c"/><circle cx="45.5" cy="41" r="1.7" fill="#2b1a0c"/>';
+  out+='<path d="M36 51 q4 2.6 8 0" stroke="#8a5a34" stroke-width="1.8" fill="none" stroke-linecap="round"/>';
+  if(acc==="mustache"){ out+='<path d="M32 49 q4 -3 8 0 q4 -3 8 0 q-2 3.4 -8 2.4 q-6 1 -8 -2.4z" fill="'+hair+'"/>'; }
+  if(acc==="glasses"){ out+='<g fill="none" stroke="#2b1a0c" stroke-width="1.7"><circle cx="34.5" cy="41" r="5"/><circle cx="45.5" cy="41" r="5"/><path d="M39.5 41 h1"/></g>'; }
+  if(acc==="bandana"){ out+='<path d="M24.5 33 a15.5 13 0 0 1 31 0 l0 4 -31 0 z" fill="#9e2b1e"/><circle cx="55" cy="36" r="2.4" fill="#7c1d12"/>'; }
+  if(hat==="cowboy"){
+    out+='<path d="M14 27 q26 -9 52 0 q-3 6 -13 4 q-13 -2.4 -26 0 q-10 2 -13 -4z" fill="'+hatCol+'"/>';
+    out+='<path d="M27 26 q1 -13 13 -13 q12 0 13 13 q-13 -3.4 -26 0z" fill="'+hatCol+'"/>';
+    out+='<path d="M27 22.6 q13 -3 26 0 l0 3.2 q-13 -3.2 -26 0 z" fill="#33220f" opacity=".45"/>';
+  }else if(hat==="bowler"){
+    out+='<ellipse cx="40" cy="26" rx="21" ry="4.6" fill="'+hatCol+'"/>';
+    out+='<path d="M27 25 a13 10 0 0 1 26 0 z" fill="'+hatCol+'"/>';
+  }else if(hat==="feather"){
+    out+='<path d="M15 28 q25 -8 50 0 q-3 5 -12 3.6 q-13 -2 -26 0 q-9 1.4 -12 -3.6z" fill="'+hatCol+'"/>';
+    out+='<path d="M28 27 q1 -11 12 -11 q11 0 12 11 q-12 -3 -24 0z" fill="'+hatCol+'"/>';
+    out+='<path d="M52 16 q7 -8 12 -7 q-1 8 -8 11 q-3 1 -4 -4z" fill="#c0392b"/>';
+  }
+  if(acc==="star"){ out+='<path d="M40 62 l2 4.2 4.6.6 -3.3 3.2.8 4.6 -4.1 -2.2 -4.1 2.2.8 -4.6 -3.3 -3.2 4.6 -.6 z" fill="#e8c766" stroke="#7c5a16" stroke-width="1"/>'; }
+  out+='</svg>';
+  return out;
+}
+
+/* ================= data ================= */
+var CHARACTERS=[
+  {id:"lucky", name:"ラッキー・デューク", hp:8, ability:"reroll", desc:"振り直しの回数が1回多い（最大3回まで振り直せる）。",
+   skin:"#e8b98d", hat:"cowboy", hatCol:"#5d3a1a", hair:"#3a2a18", shirt:"#33523a", acc:"none", bg:"#d9e4c8"},
+  {id:"paul", name:"ポール・リグレット", hp:9, ability:"gatlingImmune", desc:"ガトリングのダメージを受けない。",
+   skin:"#d99e66", hat:"cowboy", hatCol:"#2e2a26", hair:"#191919", shirt:"#54442c", acc:"mustache", bg:"#e4d3ae"},
+  {id:"jour", name:"ジュール・ドネ", hp:7, ability:"indianCap", desc:"インディアンの襲撃で失うライフは最大1まで。",
+   skin:"#f0c9a0", hat:"feather", hatCol:"#6b4423", hair:"#7a4a21", shirt:"#71563a", acc:"none", bg:"#d8e2da"},
+  {id:"pedro", name:"ペドロ・ラミレス", hp:8, ability:"pedro", desc:"ライフを失うたび、自分の矢トークンを1つ捨てる（自動）。",
+   skin:"#c98a54", hat:"cowboy", hatCol:"#8a2f23", hair:"#241407", shirt:"#7a4a21", acc:"mustache", bg:"#ecd9b8"},
+  {id:"gringo", name:"エル・グリンゴ", hp:7, ability:"gringo", desc:"ほかのプレイヤーの攻撃でライフを失うと、攻撃した相手が矢トークンを1つ取る。",
+   skin:"#e8b98d", hat:"bowler", hatCol:"#333333", hair:"#4a3421", shirt:"#3c4a56", acc:"glasses", bg:"#d5dde2"},
+  {id:"jesse", name:"ジェシー・ジョーンズ", hp:9, ability:"jesse", desc:"自分のライフが4以下のとき、自分へのビールでライフが2回復する。",
+   skin:"#f0c9a0", hat:"cowboy", hatCol:"#7a4a21", hair:"#a05a2c", shirt:"#6e2f28", acc:"none", bg:"#ecd9b8"},
+  {id:"kit", name:"キット・カールソン", hp:7, ability:"kit", desc:"ガトリングの目1つにつき、好きなプレイヤー（自分含む）の矢トークンを1つ捨てられる。",
+   skin:"#d99e66", hat:"cowboy", hatCol:"#41604a", hair:"#2e2013", shirt:"#4d6b2f", acc:"scarf", bg:"#dde6cf"},
+  {id:"sid", name:"シド・ケッチャム", hp:8, ability:"sid", desc:"自分の手番の開始時、矢トークンを2つ捨ててライフを1回復できる。",
+   skin:"#e8b98d", hat:"bowler", hatCol:"#5d3a1a", hair:"#8a8a8a", shirt:"#584a6e", acc:"none", bg:"#e0dcec"},
+  {id:"janet", name:"カラミティ・ジャネット", hp:8, ability:"janet", desc:"距離1の目と距離2の目を入れ替えて使える。",
+   skin:"#f4cfa8", hat:"cowboy", hatCol:"#9e2b1e", hair:"#c23b2a", shirt:"#31556e", acc:"none", bg:"#f0dcc0"},
+  {id:"jack", name:"ブラック・ジャック", hp:8, ability:"jack", desc:"ダイナマイトの目も振り直しできる。",
+   skin:"#b57a44", hat:"cowboy", hatCol:"#191919", hair:"#101010", shirt:"#22201e", acc:"bandana", bg:"#d8d2c4"},
+  {id:"willy", name:"ウィリー・ザ・キッド", hp:8, ability:"willy", desc:"ガトリングは2つそろえば発動する。",
+   skin:"#f0c9a0", hat:"feather", hatCol:"#33523a", hair:"#5d3a1a", shirt:"#8a5a28", acc:"none", bg:"#e6dfc2"}
+];
+var ROLE_NAMES={sheriff:"保安官", deputy:"保安官補", outlaw:"無法者", renegade:"裏切り者"};
+var ROLE_GOALS={
+  sheriff:"無法者と裏切り者を全員倒せば勝利。",
+  deputy:"保安官を守り抜く。保安官側が勝てば勝利。",
+  outlaw:"保安官を倒せば勝利。",
+  renegade:"最後の1人生き残れば勝利。"
+};
+function roleDist(n){
+  var t={3:["sheriff","outlaw","renegade"],
+         4:["sheriff","outlaw","outlaw","renegade"],
+         5:["sheriff","deputy","outlaw","outlaw","renegade"],
+         6:["sheriff","deputy","outlaw","outlaw","outlaw","renegade"],
+         7:["sheriff","deputy","deputy","outlaw","outlaw","outlaw","renegade"],
+         8:["sheriff","deputy","deputy","outlaw","outlaw","outlaw","renegade","renegade"]};
+  return (t[n]||t[4]).slice();
+}
+var FACES=["b1","b2","beer","arrow","dynamite","gatling"];
+var FACE_NAMES={b1:"命中（距離1）",b2:"命中（距離2）",beer:"ビール",arrow:"矢",dynamite:"ダイナマイト",gatling:"ガトリング"};
+
+/* ================= helpers ================= */
+function $(id){ return document.getElementById(id); }
+function shuffle(a){ a=a.slice(); for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i];a[i]=a[j];a[j]=t; } return a; }
+function charById(id){ for(var i=0;i<CHARACTERS.length;i++) if(CHARACTERS[i].id===id) return CHARACTERS[i]; return CHARACTERS[0]; }
+function esc(s){ return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+
+/* pure logic on an arbitrary state (used by engine and tests) */
+function aliveList(st){ return st.players.filter(function(p){return p.alive;}); }
+function distBetween(st, aId, bId){
+  var alive=aliveList(st); var ia=-1, ib=-1;
+  alive.forEach(function(p,i){ if(p.id===aId) ia=i; if(p.id===bId) ib=i; });
+  if(ia<0||ib<0||ia===ib) return 0;
+  var d=Math.abs(ia-ib); return Math.min(d, alive.length-d);
+}
+function gatlingNeed(p){ return p.charId==="willy"?2:3; }
+function indianDamage(p){ var d=p.arrows; if(p.charId==="jour") d=Math.min(d,1); return d; }
+function beerAmount(st, fromP, toP){
+  var amt=1;
+  if(toP.charId==="jesse" && fromP.id===toP.id && toP.hp<=4) amt=2;
+  return Math.min(amt, toP.maxHp-toP.hp);
+}
+function checkWinState(st){
+  var sheriff=null, i, p;
+  for(i=0;i<st.players.length;i++) if(st.players[i].role==="sheriff") sheriff=st.players[i];
+  if(!sheriff) return null;
+  if(!sheriff.alive){
+    var alive=aliveList(st);
+    if(alive.length===1 && alive[0].role==="renegade") return "renegade";
+    return "outlaw";
+  }
+  var badAlive=false;
+  for(i=0;i<st.players.length;i++){ p=st.players[i]; if(p.alive && (p.role==="outlaw"||p.role==="renegade")) badAlive=true; }
+  if(!badAlive) return "sheriff";
+  return null;
+}
+function bangTargets(st, fromP, dieFace){
+  var need = dieFace==="b1"?1:2;
+  return aliveList(st).filter(function(t){
+    if(t.id===fromP.id) return false;
+    var d=distBetween(st, fromP.id, t.id);
+    if(fromP.charId==="janet") return d===1||d===2;
+    return d===need;
+  });
+}
+
+/* ================= game state ================= */
+var G=null;
+var FAST=false; /* self-test mode: no timers */
+function newState(setup){
+  var roles=shuffle(roleDist(setup.length));
+  var chars=shuffle(CHARACTERS.map(function(c){return c.id;}));
+  var players=setup.map(function(s,i){
+    var c=charById(chars[i]);
+    return { id:i, name:s.name, isCPU:s.isCPU, role:roles[i], charId:c.id,
+             hp:c.hp, maxHp:c.hp, arrows:0, alive:true, lastAttacker:-1 };
+  });
+  var sheriffIdx=0; players.forEach(function(p,i){ if(p.role==="sheriff") sheriffIdx=i; });
+  return { players:players, pile:9, current:sheriffIdx, winner:null,
+           turn:null, pendingIndian:false, over:false, log:[] };
+}
+function logMsg(m){ if(!G) return; G.log.push(m); if(G.log.length>200) G.log.shift(); }
+function cur(){ return G.players[G.current]; }
+
+function takeArrow(p, silent){
+  if(G.pile<=0) return false;
+  G.pile--; p.arrows++;
+  if(!silent) logMsg(p.name+" は矢トークンを取った（残り山 "+G.pile+"）");
+  if(G.pile===0){ G.pendingIndian=true; logMsg("矢の山が尽きた。この手番の終わりにインディアンの襲撃が起きる。"); }
+  return true;
+}
+function killCheck(p){
+  if(p.alive && p.hp<=0){
+    p.hp=0; p.alive=false;
+    logMsg(p.name+"（"+charById(p.charId).name+"）が脱落。役職は「"+ROLE_NAMES[p.role]+"」だった。");
+    if(p.arrows>0){ G.pile+=p.arrows; p.arrows=0; }
+    return true;
+  }
+  return false;
+}
+function damage(target, amt, opts){
+  opts=opts||{};
+  if(!target.alive || amt<=0 || G.over) return;
+  var lost=0;
+  for(var i=0;i<amt;i++){
+    if(target.hp<=0) break;
+    target.hp--; lost++;
+    if(target.charId==="pedro" && target.arrows>0){ target.arrows--; G.pile++; }
+    if(opts.cause==="bang"||opts.cause==="gatling"){
+      if(opts.source && opts.source.id!==target.id) target.lastAttacker=opts.source.id;
+      if(target.charId==="gringo" && opts.source && opts.source.alive && opts.source.id!==target.id){
+        takeArrow(opts.source, true);
+        logMsg("エル・グリンゴの能力：攻撃した "+opts.source.name+" が矢トークンを取った。");
+      }
+    }
+  }
+  if(lost>0) logMsg(target.name+" はライフを "+lost+" 失った（残り "+target.hp+"）");
+  killCheck(target);
+  var w=checkWinState(G);
+  if(w && !G.over){ G.over=true; G.winner=w; }
+}
+function heal(target, amt){
+  if(!target.alive) return 0;
+  var real=Math.min(amt, target.maxHp-target.hp);
+  target.hp+=real;
+  if(real>0) logMsg(target.name+" はライフを "+real+" 回復した（"+target.hp+"/"+target.maxHp+"）");
+  return real;
+}
+function fireGatling(p, count){
+  logMsg(p.name+" のガトリングが発動（"+count+"個）。自分以外の全員に1ダメージ。");
+  G.players.forEach(function(t){
+    if(t.id===p.id || !t.alive) return;
+    if(t.charId==="paul"){ logMsg(t.name+" はポール・リグレットの能力でガトリングを回避。"); return; }
+    damage(t, 1, {cause:"gatling", source:p});
+  });
+  if(p.arrows>0){ G.pile+=p.arrows; logMsg(p.name+" は自分の矢トークン "+p.arrows+" 個をすべて捨てた。"); p.arrows=0; }
+}
+function indianAttack(){
+  logMsg("インディアンの襲撃。全員が自分の矢の数だけダメージを受ける。");
+  var counts=G.players.map(function(p){ return p.alive? indianDamage(p):0; });
+  G.players.forEach(function(p){ if(p.arrows>0){ G.pile+=p.arrows; p.arrows=0; } });
+  G.pendingIndian=false;
+  G.players.forEach(function(p,i){ if(p.alive && counts[i]>0) damage(p, counts[i], {cause:"indian"}); });
+  logMsg("襲撃が終わり、矢トークンは山に戻った（山 "+G.pile+"）。");
+}
+
+/* ================= UI ================= */
+var ui={ screen:"setup", setupCount:4, setupRows:[], revealQueue:[], revealCb:null,
+         handoverCb:null, targetMode:null /* {dieIdx, kind:'bang'|'beer'|'kit', left} */ };
+function show(id){
+  ["scr-setup","scr-handover","scr-reveal","scr-game","scr-result"].forEach(function(s){
+    $(s).classList.toggle("hidden", s!==id);
+  });
+  ui.screen=id.replace("scr-","");
+  window.scrollTo(0,0);
+}
+function openRules(){ $("rules-modal").classList.remove("hidden"); }
+function closeRules(){ $("rules-modal").classList.add("hidden"); }
+
+/* ---------- setup ---------- */
+function renderSetupRows(){
+  var box=$("prows"); box.innerHTML="";
+  for(var i=0;i<ui.setupCount;i++){
+    if(!ui.setupRows[i]) ui.setupRows[i]={name:"プレイヤー"+(i+1), isCPU:i>0};
+    (function(i){
+      var r=ui.setupRows[i];
+      var div=document.createElement("div"); div.className="prow";
+      div.innerHTML='<span class="seat">'+(i+1)+'番席</span>';
+      var inp=document.createElement("input"); inp.type="text"; inp.value=r.name; inp.maxLength=10;
+      inp.setAttribute("aria-label",(i+1)+"番席の名前");
+      inp.addEventListener("input",function(){ r.name=inp.value; });
+      div.appendChild(inp);
+      var seg=document.createElement("div"); seg.className="seg";
+      var bH=document.createElement("button"); bH.type="button"; bH.textContent="人間"; bH.className=r.isCPU?"":"on";
+      var bC=document.createElement("button"); bC.type="button"; bC.textContent="CPU"; bC.className=r.isCPU?"on":"";
+      bH.addEventListener("click",function(){ r.isCPU=false; renderSetupRows(); });
+      bC.addEventListener("click",function(){ r.isCPU=true; renderSetupRows(); });
+      seg.appendChild(bH); seg.appendChild(bC); div.appendChild(seg);
+      box.appendChild(div);
+    })(i);
+  }
+}
+function startGame(){
+  var setup=[];
+  var humans=0;
+  for(var i=0;i<ui.setupCount;i++){
+    var r=ui.setupRows[i]||{name:"プレイヤー"+(i+1), isCPU:i>0};
+    var nm=(r.name||"").trim()||("プレイヤー"+(i+1));
+    setup.push({name:nm, isCPU:!!r.isCPU});
+    if(!r.isCPU) humans++;
+  }
+  if(humans<1){ $("setup-err").textContent="人間プレイヤーが1人以上必要です。"; return; }
+  $("setup-err").textContent="";
+  G=newState(setup);
+  logMsg("ゲーム開始。保安官は "+cur().name+"（"+charById(cur().charId).name+"）。");
+  /* role reveal for humans in seat order */
+  ui.revealQueue=G.players.filter(function(p){return !p.isCPU;}).map(function(p){return p.id;});
+  nextReveal(function(){
+    beginTurn(true);
+  });
+}
+function handover(name, sub, cb){
+  $("handover-name").textContent=name+" さん";
+  $("handover-sub").textContent=sub||"";
+  ui.handoverCb=cb;
+  show("scr-handover");
+}
+function nextReveal(done){
+  if(ui.revealQueue.length===0){ done(); return; }
+  var pid=ui.revealQueue.shift();
+  var p=G.players[pid];
+  handover(p.name, "役職とキャラクターを確認します。ほかの人には見せないでください。", function(){
+    var c=charById(p.charId);
+    $("reveal-caption").textContent=p.name+" さんの役職とキャラクター";
+    $("reveal-card").innerHTML=
+      '<div style="width:96px;height:96px;margin:0 auto;border-radius:12px;overflow:hidden;border:2px solid var(--line);">'+portraitSVG(c)+'</div>'
+      +'<div class="role-name role-'+p.role+'">'+ROLE_NAMES[p.role]+'</div>'
+      +'<p class="note" style="font-size:14px;">'+ROLE_GOALS[p.role]+'</p>'
+      +'<p style="font-weight:800;margin:8px 0 2px;">キャラクター：'+esc(c.name)+'（ライフ '+c.hp+'）</p>'
+      +'<p class="ability">'+esc(c.desc)+'</p>'
+      +(p.role==="sheriff"?'<p class="note">保安官の役職は全員に公開されています。</p>':'<p class="note">この役職は秘密です。ほかの人に知られないようにしてください。</p>');
+    ui.revealCb=function(){ nextReveal(done); };
+    show("scr-reveal");
+  });
+}
+
+/* ---------- rendering game ---------- */
+function hpBullets(p){
+  var out='<span class="hp-row"><span class="hp-label">ライフ '+p.hp+'/'+p.maxHp+'</span>';
+  for(var i=0;i<p.maxHp;i++) out+='<span class="bullet'+(i<p.hp?"":" lost")+'"></span>';
+  out+='</span>';
+  return out;
+}
+function renderGame(){
+  if(!G) return;
+  var me=cur();
+  /* seats */
+  var seats=$("seats"); seats.innerHTML="";
+  G.players.forEach(function(p){
+    var c=charById(p.charId);
+    var chip=document.createElement("button"); chip.type="button";
+    chip.className="seat-chip"+(p.id===G.current?" current":"")+(p.alive?"":" dead");
+    chip.disabled=true;
+    var distTxt="";
+    if(p.alive && p.id!==G.current) distTxt='<span class="badge dist">距離 '+distBetween(G, G.current, p.id)+'</span>';
+    var roleBadge="";
+    if(p.role==="sheriff") roleBadge='<span class="badge sheriff">保安官</span>';
+    if(!p.alive) roleBadge='<span class="badge">'+ROLE_NAMES[p.role]+'・脱落</span>';
+    chip.innerHTML='<div class="seat-top"><span class="portrait">'+portraitSVG(c)+'</span>'
+      +'<span><span class="seat-name">'+esc(p.name)+'</span><br><span class="seat-char">'+esc(c.name)+'</span></span></div>'
+      + hpBullets(p)
+      +'<div class="badges">'+roleBadge+distTxt+(p.isCPU?'<span class="badge cpu">CPU</span>':'')
+      +'<span class="badge">'+ARROW_SVG+' × '+p.arrows+'</span></div>';
+    if(ui.targetMode && ui.targetMode.targets.indexOf(p.id)>=0){
+      chip.classList.add("targetable"); chip.disabled=false;
+      chip.addEventListener("click", function(){ onTargetPicked(p.id); });
+    }
+    seats.appendChild(chip);
+  });
+  $("turn-banner").textContent = G.over ? "ゲーム終了" : (me.name+" の手番");
+  $("pile-view").innerHTML = ARROW_SVG+" 矢の山：残り "+G.pile+" / 9"+(G.pendingIndian?"（襲撃が手番終わりに発生）":"");
+  $("log").innerHTML = G.log.slice(-40).map(esc).join("\n");
+  $("log").scrollTop=$("log").scrollHeight;
+  renderDice();
+  renderActions();
+  renderMe();
+}
+function renderMe(){
+  var p=cur(); if(!p) { $("me-panel").innerHTML=""; return; }
+  var c=charById(p.charId);
+  var isViewerTurn = !p.isCPU; /* after handover, the viewer is the current human */
+  $("me-panel").innerHTML='<div class="me-card"><span class="portrait">'+portraitSVG(c)+'</span><div>'
+    +'<div style="font-weight:900;font-size:17px;">'+esc(p.name)+'（'+esc(c.name)+'）</div>'
+    +(isViewerTurn?'<div style="font-weight:800;" class="role-'+p.role+'">あなたの役職：'+ROLE_NAMES[p.role]+'</div>':'<div class="note">CPUの手番です</div>')
+    + hpBullets(p)
+    +'<div class="badges" style="margin-top:4px;"><span class="badge">'+ARROW_SVG+' 矢 × '+p.arrows+'</span></div>'
+    +'<p class="ability" style="margin:6px 0 0;">能力：'+esc(c.desc)+'</p>'
+    +'</div></div>';
+}
+function dieTag(d, i){
+  if(G.turn.phase==="roll"){
+    if(d.locked) return "振り直し不可";
+    return d.held?"残す":"振り直す";
+  }
+  if(G.turn.phase==="resolve"){
+    if(d.face==="arrow") return "矢は取得済み";
+    if(d.face==="dynamite") return "ダイナマイト";
+    if(d.face==="gatling") return "ガトリング";
+    if(d.used) return "解決済み";
+    return "使う";
+  }
+  return "";
+}
+function renderDice(){
+  var zone=$("dice-zone"); zone.innerHTML="";
+  if(!G.turn){ zone.classList.remove("has-tags"); return; }
+  var anyTag=false;
+  G.turn.dice.forEach(function(d,i){
+    var b=document.createElement("button"); b.type="button";
+    b.className="die"+(d.held?" held":"")+(d.locked?" locked":"")+(d.used?" used":"");
+    b.innerHTML=faceSVG(d.face);
+    b.setAttribute("aria-label", FACE_NAMES[d.face]);
+    var tag=dieTag(d,i);
+    if(tag){ anyTag=true; var s=document.createElement("span"); s.className="tag"; s.textContent=tag; b.appendChild(s); }
+    if(G.turn.phase==="roll" && !cur().isCPU){
+      if(d.locked){ b.disabled=true; }
+      else b.addEventListener("click", function(){ d.held=!d.held; renderGame(); });
+    }else if(G.turn.phase==="resolve" && !cur().isCPU && !d.used && (d.face==="b1"||d.face==="b2"||d.face==="beer")){
+      b.classList.add("pickable");
+      b.addEventListener("click", function(){ startTargeting(i); });
+    }else{
+      b.disabled=true;
+    }
+    zone.appendChild(b);
+  });
+  zone.classList.toggle("has-tags", anyTag);
+}
+function setMsg(m){ $("phase-msg").textContent=m; }
+function renderActions(){
+  var box=$("actions"); box.innerHTML="";
+  if(!G || !G.turn || G.over) return;
+  var p=cur(), T=G.turn;
+  if(p.isCPU){ setMsg("CPUの "+p.name+" が考え中です。"); return; }
+  function addBtn(label, cls, fn, disabled){
+    var b=document.createElement("button"); b.type="button"; b.className="btn "+(cls||"");
+    b.textContent=label; b.disabled=!!disabled;
+    b.addEventListener("click", fn); box.appendChild(b); return b;
+  }
+  if(T.phase==="start"){
+    setMsg(p.name+" の手番です。ダイスを振ってください。");
+    if(p.charId==="sid" && p.arrows>=2 && p.hp<p.maxHp){
+      addBtn("シドの能力：矢2つを捨ててライフ1回復", "sub", function(){
+        p.arrows-=2; G.pile+=2; heal(p,1); logMsg(p.name+" はシドの能力で回復した。"); renderGame();
+      });
+    }
+    addBtn("ダイスを振る", "gold", function(){ doRoll(); });
+  }else if(T.phase==="roll"){
+    var left=T.maxRolls-T.rolls;
+    setMsg("振り直しはあと "+left+" 回。残したいダイスをタップで選んでください（緑の枠が「残す」）。ダイナマイトは振り直せません。");
+    addBtn("選んだ目で確定する", "gold", function(){ confirmDice(); });
+    addBtn("振り直す（あと"+left+"回）", "", function(){ doReroll(); }, left<=0 || T.dice.every(function(d){return d.held||d.locked;}));
+  }else if(T.phase==="resolve"){
+    if(ui.targetMode){
+      if(ui.targetMode.kind==="kit"){
+        setMsg("キットの能力：矢を捨てる相手を選んでください（あと "+ui.targetMode.left+" 回）。");
+        addBtn("能力を終わる", "sub", function(){ ui.targetMode=null; renderGame(); });
+      }else{
+        setMsg(ui.targetMode.kind==="bang" ? "撃つ相手を選んでください。" : "ビールで回復する相手を選んでください。");
+        addBtn("キャンセル", "sub", function(){ ui.targetMode=null; renderGame(); });
+      }
+    }else{
+      var remain=T.dice.filter(function(d){return !d.used && (d.face==="b1"||d.face==="b2"||d.face==="beer");}).length;
+      setMsg(remain>0 ? "ダイスをタップして効果を使ってください。残り "+remain+" 個。" : "すべての目を使いました。手番を終えてください。");
+      if(remain>0) addBtn("残りの目をすべて破棄する", "sub", function(){
+        T.dice.forEach(function(d){ if(d.face==="b1"||d.face==="b2"||d.face==="beer") d.used=true; });
+        renderGame();
+      });
+      addBtn("手番を終える", "gold", function(){ endTurn(); }, remain>0);
+    }
+  }
+}
+
+/* ---------- turn engine ---------- */
+function beginTurn(first){
+  if(G.over){ showResult(); return; }
+  var p=cur();
+  G.turn={ phase:"start", dice:[], rolls:0, maxRolls:(p.charId==="lucky"?4:3), dynamiteSeen:false };
+  ui.targetMode=null;
+  if(p.isCPU){
+    show("scr-game"); renderGame();
+    cpuTurn();
+  }else{
+    handover(p.name, first?"保安官の手番からゲーム開始です。":"あなたの手番です。ほかの人には画面を見せないでください。", function(){
+      show("scr-game"); renderGame();
+    });
+  }
+}
+function rollOne(){ return FACES[Math.floor(Math.random()*FACES.length)]; }
+function applyRollResults(rolledIdx){
+  var p=cur();
+  rolledIdx.forEach(function(i){
+    if(G.turn.dice[i].face==="arrow") takeArrow(p);
+  });
+  G.turn.dice.forEach(function(d){
+    d.locked = (d.face==="dynamite" && p.charId!=="jack");
+    if(d.face==="dynamite") d.held=true;
+  });
+  var dyn=G.turn.dice.filter(function(d){return d.face==="dynamite";}).length;
+  if(dyn>=3){
+    logMsg(p.name+" はダイナマイトが "+dyn+" 個そろって爆発。ライフを1失い、手番終了。");
+    damage(p,1,{cause:"dynamite"});
+    G.turn.phase="bust";
+    return false;
+  }
+  return true;
+}
+function doRoll(){
+  var p=cur();
+  G.turn.dice=[0,1,2,3,4].map(function(){ return {face:rollOne(), held:false, locked:false, used:false}; });
+  G.turn.rolls=1;
+  logMsg(p.name+" がダイスを振った："+G.turn.dice.map(function(d){return FACE_NAMES[d.face];}).join("、"));
+  if(!applyRollResults([0,1,2,3,4])){ renderGame(); if(!FAST) setTimeout(endTurn, 900); return; }
+  G.turn.phase="roll";
+  renderGame();
+}
+function doReroll(){
+  var T=G.turn, p=cur();
+  if(T.rolls>=T.maxRolls) return;
+  var idx=[];
+  T.dice.forEach(function(d,i){ if(!d.held && !d.locked){ d.face=rollOne(); idx.push(i); } });
+  T.rolls++;
+  logMsg(p.name+" が振り直した（"+T.rolls+"回目）："+T.dice.map(function(d){return FACE_NAMES[d.face];}).join("、"));
+  if(!applyRollResults(idx)){ renderGame(); if(!FAST) setTimeout(endTurn, 900); return; }
+  renderGame();
+}
+function confirmDice(){
+  var T=G.turn, p=cur();
+  T.phase="resolve";
+  logMsg(p.name+" の出目が確定："+T.dice.map(function(d){return FACE_NAMES[d.face];}).join("、"));
+  /* gatling first */
+  var gcount=T.dice.filter(function(d){return d.face==="gatling";}).length;
+  if(gcount>=gatlingNeed(p) && !G.over){
+    fireGatling(p, gcount);
+    T.dice.forEach(function(d){ if(d.face==="gatling") d.used=true; });
+  }
+  if(G.over){ renderGame(); setTimeout(showResult, FAST?0:1200); return; }
+  /* Kit Carlson: discard arrows per gatling die */
+  if(p.charId==="kit" && gcount>0 && !p.isCPU){
+    var anyArrows=G.players.some(function(t){return t.alive && t.arrows>0;});
+    if(anyArrows){
+      ui.targetMode={ kind:"kit", left:gcount,
+        targets:G.players.filter(function(t){return t.alive && t.arrows>0;}).map(function(t){return t.id;}) };
+    }
+  }
+  renderGame();
+}
+function startTargeting(dieIdx){
+  var T=G.turn, p=cur(), d=T.dice[dieIdx];
+  if(d.face==="beer"){
+    ui.targetMode={ kind:"beer", dieIdx:dieIdx, targets:aliveList(G).map(function(t){return t.id;}) };
+  }else{
+    var ts=bangTargets(G, p, d.face);
+    if(ts.length===0){ logMsg("その距離に撃てる相手がいないため、この目は使えなかった。"); d.used=true; renderGame(); return; }
+    ui.targetMode={ kind:"bang", dieIdx:dieIdx, targets:ts.map(function(t){return t.id;}) };
+  }
+  renderGame();
+}
+function onTargetPicked(pid){
+  var T=G.turn, p=cur(), mode=ui.targetMode;
+  if(!mode) return;
+  var t=G.players[pid];
+  if(mode.kind==="kit"){
+    if(t.arrows>0){ t.arrows--; G.pile++; logMsg(p.name+" はキットの能力で "+t.name+" の矢を1つ捨てた。"); }
+    mode.left--;
+    mode.targets=G.players.filter(function(x){return x.alive && x.arrows>0;}).map(function(x){return x.id;});
+    if(mode.left<=0 || mode.targets.length===0) ui.targetMode=null;
+    renderGame(); return;
+  }
+  var d=T.dice[mode.dieIdx];
+  if(mode.kind==="bang"){
+    logMsg(p.name+" は "+t.name+" を撃った。");
+    damage(t,1,{cause:"bang", source:p});
+    d.used=true;
+  }else if(mode.kind==="beer"){
+    var amt=beerAmount(G, p, t);
+    if(amt<=0) logMsg(p.name+" のビールは "+t.name+" に使われたが、全快で無駄になった。");
+    else heal(t, amt);
+    d.used=true;
+  }
+  ui.targetMode=null;
+  if(G.over){ renderGame(); setTimeout(showResult, FAST?0:1200); return; }
+  renderGame();
+}
+function endTurn(){
+  if(G.over){ showResult(); return; }
+  ui.targetMode=null;
+  if(G.pendingIndian){
+    indianAttack();
+    renderGame();
+    if(G.over){ showResult(); return; }
+  }
+  /* advance to next alive player */
+  var n=G.players.length, nxt=G.current;
+  do{ nxt=(nxt+1)%n; }while(!G.players[nxt].alive);
+  G.current=nxt;
+  if(FAST){ beginTurn(); return; }
+  setTimeout(beginTurn, 350);
+}
+function showResult(){
+  if(!G) return;
+  var w=G.winner;
+  var title = w==="sheriff" ? "保安官側の勝利" : w==="outlaw" ? "無法者の勝利" : "裏切り者の勝利";
+  $("winner-text").textContent=title;
+  $("winner-sub").textContent = w==="sheriff" ? "保安官と保安官補が町に平和を取り戻しました。"
+    : w==="outlaw" ? "保安官が倒れ、無法者たちが町を支配しました。"
+    : "裏切り者が最後の1人生き残りました。";
+  var rows=$("result-rows"); rows.innerHTML="";
+  G.players.forEach(function(p){
+    var won = (w==="sheriff" && (p.role==="sheriff"||p.role==="deputy"))
+           || (w==="outlaw" && p.role==="outlaw")
+           || (w==="renegade" && p.role==="renegade");
+    var tr=document.createElement("tr");
+    tr.innerHTML="<td>"+esc(p.name)+(p.isCPU?"（CPU）":"")+"</td><td>"+esc(charById(p.charId).name)+"</td>"
+      +'<td class="role-'+p.role+'" style="font-weight:800;">'+ROLE_NAMES[p.role]+"</td>"
+      +"<td>"+(won?"勝利":"敗北")+(p.alive?"":"・脱落")+"</td>";
+    rows.appendChild(tr);
+  });
+  show("scr-result");
+}
+</script>
+<script>
+"use strict";
+/* ================= CPU ================= */
+function cpuDelay(fn){ if(FAST){ fn(); } else { setTimeout(fn, 750); } }
+function cpuWantsHealTarget(p){
+  /* returns player to heal or null */
+  var cands=aliveList(G).filter(function(t){ return t.hp<t.maxHp; });
+  if(cands.length===0) return null;
+  function score(t){
+    var s=(t.maxHp-t.hp)*10;
+    if(t.id===p.id) s+=25;
+    if(p.role==="deputy" && t.role==="sheriff") s+=30;
+    if(p.role==="sheriff" && t.role==="deputy") s+=8;
+    if(p.role==="outlaw" && t.role==="sheriff") s-=40;
+    if(p.role==="renegade" && t.role==="sheriff") s+= (aliveList(G).length<=2 ? -40 : 5);
+    return s+Math.random()*4;
+  }
+  cands.sort(function(a,b){ return score(b)-score(a); });
+  return cands[0];
+}
+function cpuBangTarget(p, face){
+  var ts=bangTargets(G, p, face);
+  if(ts.length===0) return null;
+  function score(t){
+    var s=Math.random()*6;
+    if(t.role==="sheriff"){
+      if(p.role==="outlaw") s+=50;
+      if(p.role==="deputy"||p.role==="sheriff") s-=100;
+      if(p.role==="renegade") s+= (aliveList(G).length<=3 ? 45 : 6);
+    }
+    if(p.role==="sheriff"||p.role==="deputy"){
+      if(t.lastAttacker===p.id) s+=0;
+      if(t.id===lastSheriffAttacker()) s+=22; /* hit whoever shot the sheriff */
+      if(t.role==="sheriff") s-=100;
+    }
+    if(p.role==="renegade" && t.role!=="sheriff") s+= (10 - t.hp); /* thin the field, prefer weak */
+    if(p.role==="outlaw" && t.role!=="sheriff") s+=4;
+    s += (9 - t.hp)*1.5; /* prefer finishing weak targets a bit */
+    return s;
+  }
+  ts.sort(function(a,b){ return score(b)-score(a); });
+  return ts[0];
+}
+function lastSheriffAttacker(){
+  var sh=G.players.filter(function(x){return x.role==="sheriff";})[0];
+  return sh? sh.lastAttacker : -1;
+}
+function cpuKeepDice(p){
+  var T=G.turn;
+  var gcount=T.dice.filter(function(d){return d.face==="gatling";}).length;
+  T.dice.forEach(function(d){
+    if(d.locked){ d.held=true; return; }
+    if(d.face==="b1"||d.face==="b2"){ d.held = bangTargets(G,p,d.face).length>0; }
+    else if(d.face==="beer"){ d.held = !!cpuWantsHealTarget(p); }
+    else if(d.face==="gatling"){ d.held = gcount>=2 || Math.random()<0.6; }
+    else if(d.face==="arrow"){ d.held = false; }
+    else if(d.face==="dynamite"){ d.held = true; }
+  });
+}
+function cpuResolve(){
+  var T=G.turn, p=cur();
+  if(G.over) return;
+  /* Kit: discard own arrows first, then sheriff's if ally, else player with most arrows among allies (self only heuristic) */
+  if(p.charId==="kit"){
+    var gcount=T.dice.filter(function(d){return d.face==="gatling";}).length;
+    for(var k=0;k<gcount;k++){
+      var cand=null;
+      if(p.arrows>0) cand=p;
+      else {
+        var others=aliveList(G).filter(function(t){return t.arrows>0 && t.id!==p.id;});
+        others.sort(function(a,b){return b.arrows-a.arrows;});
+        cand=others[0]||null;
+      }
+      if(!cand) break;
+      cand.arrows--; G.pile++;
+      logMsg(p.name+" はキットの能力で "+cand.name+" の矢を1つ捨てた。");
+    }
+  }
+  T.dice.forEach(function(d){
+    if(G.over) return;
+    if(d.used) return;
+    if(d.face==="b1"||d.face==="b2"){
+      var t=cpuBangTarget(p, d.face);
+      if(t){ logMsg(p.name+" は "+t.name+" を撃った。"); damage(t,1,{cause:"bang", source:p}); }
+      else logMsg(p.name+" の命中（距離"+(d.face==="b1"?"1":"2")+"）は撃てる相手がおらず空振り。");
+      d.used=true;
+    }else if(d.face==="beer"){
+      var ht=cpuWantsHealTarget(p);
+      if(ht){ var amt=beerAmount(G,p,ht); if(amt>0) heal(ht,amt); else logMsg(p.name+" のビールは無駄になった。"); }
+      else logMsg(p.name+" のビールは全員全快で無駄になった。");
+      d.used=true;
+    }
+  });
+  renderGame();
+  cpuDelay(function(){ endTurn(); });
+}
+function cpuTurn(){
+  var p=cur();
+  if(G.over){ showResult(); return; }
+  /* Sid ability */
+  if(p.charId==="sid" && p.arrows>=2 && p.hp<p.maxHp){
+    p.arrows-=2; G.pile+=2; heal(p,1); logMsg(p.name+" はシドの能力で回復した。");
+  }
+  renderGame();
+  cpuDelay(function(){
+    if(G.over) return;
+    doRoll();
+    if(!G.turn || G.turn.phase==="bust") return; /* doRoll scheduled endTurn */
+    cpuDelay(function(){
+      var guard=0;
+      while(G.turn.phase==="roll" && G.turn.rolls<G.turn.maxRolls && guard<6){
+        guard++;
+        cpuKeepDice(p);
+        var allSet=G.turn.dice.every(function(d){return d.held||d.locked;});
+        if(allSet) break;
+        doReroll();
+        if(G.turn.phase==="bust") return;
+      }
+      if(G.turn.phase!=="roll") return;
+      confirmDice();
+      if(G.over) return;
+      cpuDelay(cpuResolve);
+    });
+  });
+}
+
+/* ================= wiring ================= */
+function init(){
+  document.querySelectorAll(".dic").forEach(function(el){ el.innerHTML=faceSVG(el.getAttribute("data-face")); });
+  var dl=$("rules-chars");
+  dl.innerHTML=CHARACTERS.map(function(c){
+    return "<dt>"+esc(c.name)+"（ライフ "+c.hp+"）</dt><dd>"+esc(c.desc)+"</dd>";
+  }).join("");
+  renderSetupRows();
+  $("cnt-minus").addEventListener("click", function(){ if(ui.setupCount>3){ ui.setupCount--; $("cnt-num").textContent=ui.setupCount; renderSetupRows(); } });
+  $("cnt-plus").addEventListener("click", function(){ if(ui.setupCount<8){ ui.setupCount++; $("cnt-num").textContent=ui.setupCount; renderSetupRows(); } });
+  $("btn-start").addEventListener("click", startGame);
+  $("btn-rules-setup").addEventListener("click", openRules);
+  $("btn-rules-game").addEventListener("click", openRules);
+  $("btn-rules-close").addEventListener("click", closeRules);
+  $("rules-modal").addEventListener("click", function(e){ if(e.target===this) closeRules(); });
+  $("btn-handover-ok").addEventListener("click", function(){ if(ui.handoverCb){ var cb=ui.handoverCb; ui.handoverCb=null; cb(); } });
+  $("btn-reveal-ok").addEventListener("click", function(){ if(ui.revealCb){ var cb=ui.revealCb; ui.revealCb=null; cb(); } });
+  $("btn-quit").addEventListener("click", function(){ G=null; show("scr-setup"); });
+  $("btn-totitle").addEventListener("click", function(){ G=null; show("scr-setup"); });
+  $("btn-again").addEventListener("click", function(){
+    if(!G) { show("scr-setup"); return; }
+    var setup=G.players.map(function(p){ return {name:p.name, isCPU:p.isCPU}; });
+    G=newState(setup);
+    logMsg("再戦開始。保安官は "+cur().name+"。");
+    ui.revealQueue=G.players.filter(function(p){return !p.isCPU;}).map(function(p){return p.id;});
+    nextReveal(function(){ beginTurn(true); });
+  });
+}
+document.addEventListener("DOMContentLoaded", init);
+
+/* ================= self tests ================= */
+function runSelfTests(){
+  var results=[]; var savedG=G, savedFAST=FAST;
+  function ok(name, cond){ results.push({name:name, pass:!!cond}); }
+  function mkState(n, rolesArr, charsArr){
+    var players=[];
+    for(var i=0;i<n;i++){
+      var c=charById(charsArr? charsArr[i] : CHARACTERS[i%CHARACTERS.length].id);
+      players.push({id:i, name:"T"+(i+1), isCPU:true, role:rolesArr[i], charId:c.id, hp:c.hp, maxHp:c.hp, arrows:0, alive:true, lastAttacker:-1});
+    }
+    var s=0; players.forEach(function(p,i){ if(p.role==="sheriff") s=i; });
+    return {players:players, pile:9, current:s, winner:null, turn:null, pendingIndian:false, over:false, log:[]};
+  }
+  /* 1 role distribution */
+  var counts={3:[1,0,1,1],4:[1,0,2,1],5:[1,1,2,1],6:[1,1,3,1],7:[1,2,3,1],8:[1,2,3,2]};
+  var allOk=true;
+  for(var n=3;n<=8;n++){
+    var r=roleDist(n), cnt={sheriff:0,deputy:0,outlaw:0,renegade:0};
+    r.forEach(function(x){ cnt[x]++; });
+    var exp=counts[n];
+    if(!(cnt.sheriff===exp[0]&&cnt.deputy===exp[1]&&cnt.outlaw===exp[2]&&cnt.renegade===exp[3]&&r.length===n)) allOk=false;
+  }
+  ok("役職構成 3〜8人", allOk);
+  /* 2 distance with dead players skipped */
+  var st=mkState(5, ["sheriff","outlaw","deputy","outlaw","renegade"]);
+  ok("距離：隣は1", distBetween(st,0,1)===1 && distBetween(st,0,4)===1);
+  ok("距離：向かいは2（5人）", distBetween(st,0,2)===2 && distBetween(st,0,3)===2);
+  st.players[1].alive=false;
+  ok("距離：脱落者を飛ばす", distBetween(st,0,2)===1 && distBetween(st,2,3)===1 && distBetween(st,4,0)===1 && distBetween(st,2,4)===2);
+  /* 3 win branches */
+  var w1=mkState(4, ["sheriff","outlaw","outlaw","renegade"]);
+  w1.players[1].alive=false; w1.players[2].alive=false; w1.players[3].alive=false;
+  ok("勝利：無法者と裏切り者全滅で保安官側", checkWinState(w1)==="sheriff");
+  var w2=mkState(4, ["sheriff","outlaw","outlaw","renegade"]);
+  w2.players[0].alive=false;
+  ok("勝利：保安官死亡で無法者（他も生存）", checkWinState(w2)==="outlaw");
+  var w3=mkState(4, ["sheriff","outlaw","outlaw","renegade"]);
+  w3.players[0].alive=false; w3.players[1].alive=false; w3.players[2].alive=false;
+  ok("勝利：保安官死亡時に最後の1人が裏切り者なら裏切り者", checkWinState(w3)==="renegade");
+  var w4=mkState(4, ["sheriff","outlaw","outlaw","renegade"]);
+  ok("勝利：進行中は null", checkWinState(w4)===null);
+  var w5=mkState(4, ["sheriff","outlaw","outlaw","renegade"]);
+  w5.players[1].alive=false; w5.players[2].alive=false;
+  ok("勝利：無法者全滅でも裏切り者生存中は継続", checkWinState(w5)===null);
+  /* 4 indian damage */
+  var ip={charId:"jour", arrows:5}; ok("ジュールは襲撃で最大1", indianDamage(ip)===1);
+  var ip2={charId:"lucky", arrows:4}; ok("通常は矢の数だけ", indianDamage(ip2)===4);
+  /* 5 gatling need */
+  ok("ガトリング通常3・ウィリー2", gatlingNeed({charId:"lucky"})===3 && gatlingNeed({charId:"willy"})===2);
+  /* 6 beer amount */
+  var bs=mkState(3, ["sheriff","outlaw","renegade"], ["jesse","lucky","paul"]);
+  bs.players[0].hp=3;
+  ok("ジェシー：ライフ4以下で自分ビール2回復", beerAmount(bs, bs.players[0], bs.players[0])===2);
+  bs.players[0].hp=5;
+  ok("ジェシー：ライフ5では通常1回復", beerAmount(bs, bs.players[0], bs.players[0])===1);
+  bs.players[0].hp=9;
+  ok("ビール：全快では0", beerAmount(bs, bs.players[0], bs.players[0])===0);
+  bs.players[0].hp=8;
+  ok("ビール：上限で止まる", beerAmount(bs, bs.players[0], bs.players[0])===1);
+  /* 7 engine: indian attack + arrow return */
+  FAST=true;
+  G=mkState(4, ["sheriff","outlaw","outlaw","renegade"], ["lucky","paul","kit","jour"]);
+  G.players[1].arrows=3; G.players[3].arrows=6; G.pile=0; G.pendingIndian=true;
+  indianAttack();
+  ok("襲撃：矢3で3ダメージ", G.players[1].hp===G.players[1].maxHp-3);
+  ok("襲撃：ジュールは矢6でも1ダメージ", G.players[3].hp===G.players[3].maxHp-1);
+  ok("襲撃：矢は全て山に戻る", G.pile===9 && G.players.every(function(p){return p.arrows===0;}));
+  /* 8 engine: gatling with Paul immune */
+  G=mkState(4, ["sheriff","outlaw","outlaw","renegade"], ["lucky","paul","kit","sid"]);
+  var hpBefore=G.players.map(function(p){return p.hp;});
+  G.players[0].arrows=2; G.pile=7;
+  fireGatling(G.players[0], 3);
+  ok("ガトリング：本人は無傷", G.players[0].hp===hpBefore[0]);
+  ok("ガトリング：ポールは無傷", G.players[1].hp===hpBefore[1]);
+  ok("ガトリング：他は1ダメージ", G.players[2].hp===hpBefore[2]-1 && G.players[3].hp===hpBefore[3]-1);
+  ok("ガトリング：自分の矢を全部捨てる", G.players[0].arrows===0 && G.pile===9);
+  /* 9 engine: Pedro + Gringo on bang damage */
+  G=mkState(4, ["sheriff","outlaw","outlaw","renegade"], ["lucky","pedro","gringo","sid"]);
+  G.players[1].arrows=2; G.pile=7;
+  damage(G.players[1], 1, {cause:"bang", source:G.players[0]});
+  ok("ペドロ：被弾で自分の矢を1つ捨てる", G.players[1].arrows===1 && G.pile===8);
+  var atkArrowsBefore=G.players[0].arrows;
+  damage(G.players[2], 1, {cause:"bang", source:G.players[0]});
+  ok("グリンゴ：攻撃者が矢を取る", G.players[0].arrows===atkArrowsBefore+1);
+  /* 10 engine: elimination reveals + win via damage */
+  G=mkState(3, ["sheriff","outlaw","renegade"], ["lucky","paul","kit"]);
+  G.players[1].hp=1;
+  damage(G.players[1], 1, {cause:"bang", source:G.players[0]});
+  ok("脱落：無法者死亡", !G.players[1].alive && !G.over);
+  G.players[2].hp=1;
+  damage(G.players[2], 1, {cause:"bang", source:G.players[0]});
+  ok("脱落：最後の敵を倒して保安官勝利で終了", G.over && G.winner==="sheriff");
+  /* 11 sheriff killed by outlaw while renegade alive -> outlaw wins */
+  G=mkState(4, ["sheriff","outlaw","outlaw","renegade"], ["lucky","paul","kit","sid"]);
+  G.players[0].hp=1;
+  damage(G.players[0], 1, {cause:"bang", source:G.players[1]});
+  ok("分岐：保安官死亡・裏切り者生存でも無法者勝利", G.over && G.winner==="outlaw");
+  /* 12 arrow pile empty sets pendingIndian */
+  G=mkState(4, ["sheriff","outlaw","outlaw","renegade"]);
+  G.pile=1;
+  takeArrow(G.players[2]);
+  ok("矢：最後の1つで襲撃フラグ", G.pendingIndian===true && G.pile===0);
+  /* 13 bang targets incl Janet */
+  var bt=mkState(5, ["sheriff","outlaw","deputy","outlaw","renegade"], ["janet","lucky","paul","kit","sid"]);
+  ok("命中1：通常は距離1のみ", bangTargets(bt, bt.players[1], "b1").map(function(t){return t.id;}).join(",")==="0,2");
+  ok("ジャネット：距離1の目で距離2も撃てる", bangTargets(bt, bt.players[0], "b1").length===4);
+  /* 14 full CPU simulations always finish with a valid winner */
+  var simOk=true, simDetail="";
+  try{
+    for(var s=0;s<300 && simOk;s++){
+      var nP=3+(s%6);
+      var setup=[]; for(var q=0;q<nP;q++) setup.push({name:"S"+q, isCPU:true});
+      G=newState(setup);
+      var turns=0;
+      while(!G.over && turns<3000){
+        turns++;
+        var p=cur();
+        G.turn={phase:"start", dice:[], rolls:0, maxRolls:(p.charId==="lucky"?4:3)};
+        if(p.charId==="sid" && p.arrows>=2 && p.hp<p.maxHp){ p.arrows-=2; G.pile+=2; heal(p,1); }
+        doRoll();
+        if(G.turn.phase==="bust"){ endTurnSync(); continue; }
+        var guard2=0;
+        while(G.turn.phase==="roll" && G.turn.rolls<G.turn.maxRolls && guard2<6){
+          guard2++; cpuKeepDice(p);
+          if(G.turn.dice.every(function(d){return d.held||d.locked;})) break;
+          doReroll();
+          if(G.turn.phase==="bust") break;
+        }
+        if(G.turn.phase==="bust"){ endTurnSync(); continue; }
+        if(G.turn.phase!=="roll"){ simOk=false; simDetail="phase="+G.turn.phase; break; }
+        confirmDice();
+        if(G.over) break;
+        cpuResolveSync();
+        if(G.over) break;
+        endTurnSync();
+      }
+      if(!G.over){ simOk=false; simDetail="3000手番で終わらず n="+nP; }
+      if(G.over && ["sheriff","outlaw","renegade"].indexOf(G.winner)<0){ simOk=false; simDetail="勝者不正"; }
+      /* arrow conservation: pile + held == 9 (dead players' arrows returned) */
+      var tot=G.pile + G.players.reduce(function(a,p2){return a+p2.arrows;},0);
+      if(tot!==9){ simOk=false; simDetail="矢の総数が "+tot; }
+    }
+  }catch(e){ simOk=false; simDetail="例外: "+(e && e.message); }
+  ok("全CPUシミュレーション300戦が必ず決着し矢総数=9 ("+simDetail+")", simOk);
+  function endTurnSync(){
+    if(G.over) return;
+    if(G.pendingIndian){ indianAttack(); if(G.over) return; }
+    var n=G.players.length, nxt=G.current;
+    do{ nxt=(nxt+1)%n; }while(!G.players[nxt].alive);
+    G.current=nxt;
+  }
+  function cpuResolveSync(){
+    var T=G.turn, p=cur();
+    if(p.charId==="kit"){
+      var gcount=T.dice.filter(function(d){return d.face==="gatling";}).length;
+      for(var k=0;k<gcount;k++){
+        var cand=null;
+        if(p.arrows>0) cand=p;
+        else { var os=aliveList(G).filter(function(t){return t.arrows>0 && t.id!==p.id;}); os.sort(function(a,b){return b.arrows-a.arrows;}); cand=os[0]||null; }
+        if(!cand) break;
+        cand.arrows--; G.pile++;
+      }
+    }
+    T.dice.forEach(function(d){
+      if(G.over || d.used) return;
+      if(d.face==="b1"||d.face==="b2"){
+        var t=cpuBangTarget(p,d.face);
+        if(t) damage(t,1,{cause:"bang", source:p});
+        d.used=true;
+      }else if(d.face==="beer"){
+        var ht=cpuWantsHealTarget(p);
+        if(ht) heal(ht, beerAmount(G,p,ht));
+        d.used=true;
+      }
+    });
+  }
+  G=savedG; FAST=savedFAST;
+  var passed=results.filter(function(r){return r.pass;}).length;
+  window.__BANG_TESTS__={total:results.length, passed:passed, results:results};
+  if(window.console) console.log("[BANG self-tests] "+passed+"/"+results.length+" passed", results);
+  return results;
+}
+document.addEventListener("DOMContentLoaded", function(){ runSelfTests(); });
+</script>
+</body>
+</html>
