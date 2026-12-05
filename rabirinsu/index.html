@@ -1,0 +1,1055 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>ラビリンス</title>
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
+      * { box-sizing: border-box; }
+      :root{
+        --bg:#131630; --bg-panel:#1e2142; --panel:#262a4e; --panel2:#2e3260;
+        --ink:#f3edd8; --muted:#b7bad4; --gold:#d9b45b; --gold2:#b8933d;
+        --line:#454a7d; --accent:#7fb069; --danger:#e0483e;
+        --page:#10122a;
+      }
+      @media (prefers-color-scheme: light){
+        :root{
+          --bg:#ece5cf; --bg-panel:#f7f1de; --panel:#fffaf0; --panel2:#f3ecd7;
+          --ink:#2b2545; --muted:#6d6884; --gold:#a87f24; --gold2:#8f6c1c;
+          --line:#cfc49e; --page:#e7dfc6;
+        }
+      }
+      html{ color-scheme: light dark; }
+      body{
+        margin:0; background:var(--page); color:var(--ink);
+        font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif;
+        -webkit-tap-highlight-color: transparent;
+      }
+      h1,h2,h3,.serif{ font-family:"Hiragino Mincho ProN","YuMincho","Yu Mincho","Noto Serif JP",serif; }
+      .wrap{ max-width:600px; margin:0 auto; padding:14px 12px 40px; }
+      .hidden{ display:none !important; }
+
+      /* ---------- common ---------- */
+      .btn{
+        appearance:none; border:1.5px solid var(--gold2); background:var(--panel2); color:var(--ink);
+        border-radius:8px; padding:9px 16px; font-size:15px; font-weight:700; cursor:pointer;
+        min-height:44px; display:inline-flex; align-items:center; justify-content:center; gap:6px;
+      }
+      .btn:active{ transform:translateY(1px); }
+      .btn.primary{ background:var(--gold); border-color:var(--gold2); color:#241c05; }
+      .btn.ghost{ background:transparent; }
+      .btn.small{ min-height:38px; padding:6px 12px; font-size:13px; }
+      .btn:disabled{ opacity:.38; cursor:not-allowed; }
+      .btn-row{ display:flex; gap:8px; flex-wrap:wrap; }
+      .card{
+        background:var(--bg-panel); border:1.5px solid var(--line); border-radius:12px; padding:14px;
+      }
+      .muted{ color:var(--muted); font-size:13px; line-height:1.6; }
+      .gold{ color:var(--gold); }
+
+      /* ---------- setup ---------- */
+      .hero{ text-align:center; padding:18px 6px 6px; }
+      .hero h1{ font-size:40px; letter-spacing:.35em; margin:0 0 2px; text-indent:.35em; color:var(--ink); }
+      .hero .sub{ color:var(--gold); font-size:13px; letter-spacing:.22em; margin:0 0 6px; }
+      .hero p.desc{ color:var(--muted); font-size:13.5px; line-height:1.75; margin:8px auto 0; max-width:480px; }
+      .maze-mark{ display:flex; justify-content:center; margin:6px 0 2px; }
+      .sec-title{ font-size:16px; margin:18px 0 8px; display:flex; align-items:center; gap:8px; }
+      .sec-title::after{ content:""; flex:1; border-top:1px solid var(--line); }
+      .count-row{ display:flex; gap:8px; }
+      .count-row .btn{ flex:1; }
+      .count-row .btn.sel{ background:var(--gold); color:#241c05; border-color:var(--gold2); }
+      .prow{
+        display:flex; align-items:center; gap:10px; padding:10px; margin-bottom:8px;
+        background:var(--panel); border:1.5px solid var(--line); border-radius:10px; flex-wrap:wrap;
+      }
+      .pdot{ width:22px; height:22px; border-radius:50%; border:2.5px solid #fff3; flex:none;
+        box-shadow:0 0 0 1.5px #0006, inset 0 -3px 5px #0005; }
+      .prow input[type="text"]{
+        flex:1; min-width:110px; background:var(--bg-panel); color:var(--ink);
+        border:1.5px solid var(--line); border-radius:7px; padding:8px 10px; font-size:15px; min-height:40px;
+      }
+      .seg{ display:flex; border:1.5px solid var(--line); border-radius:8px; overflow:hidden; }
+      .seg button{
+        border:0; background:transparent; color:var(--muted); padding:8px 14px; font-size:13.5px;
+        font-weight:700; cursor:pointer; min-height:40px;
+      }
+      .seg button.sel{ background:var(--gold); color:#241c05; }
+
+      /* ---------- handover ---------- */
+      .handover{ text-align:center; padding:34px 10px; }
+      .handover .big-dot{ width:64px; height:64px; border-radius:50%; margin:0 auto 14px;
+        border:3px solid #fff4; box-shadow:0 0 0 2px #0006, inset 0 -6px 10px #0005; }
+      .handover h2{ font-size:24px; margin:0 0 6px; }
+      .target-card{
+        display:flex; align-items:center; gap:14px; text-align:left;
+        background:var(--panel); border:1.5px solid var(--gold2); border-radius:12px; padding:12px 14px; margin:16px 0;
+      }
+      .target-icon{
+        width:64px; height:64px; flex:none; border-radius:50%; background:#f7efce;
+        border:2px solid var(--gold); display:flex; align-items:center; justify-content:center;
+      }
+      .target-icon svg{ width:44px; height:44px; }
+      .target-card .tname{ font-size:19px; font-weight:800; }
+      .target-card .tsub{ font-size:12.5px; color:var(--muted); margin-top:2px; line-height:1.5; }
+
+      /* ---------- game ---------- */
+      .topbar{ display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+      .topbar .turn-chip{
+        display:flex; align-items:center; gap:8px; font-weight:800; font-size:15px;
+        background:var(--bg-panel); border:1.5px solid var(--line); border-radius:999px; padding:6px 14px 6px 8px;
+      }
+      .topbar .spacer{ flex:1; }
+      .phase-banner{
+        border-radius:10px; padding:10px 12px; font-size:14px; line-height:1.6; margin-bottom:10px;
+        background:var(--bg-panel); border:1.5px solid var(--gold2);
+      }
+      .phase-banner b{ color:var(--gold); }
+      .mini-target{ display:flex; align-items:center; gap:10px; }
+      .mini-target .target-icon{ width:46px; height:46px; }
+      .mini-target .target-icon svg{ width:32px; height:32px; }
+      .mini-target .tname{ font-size:16px; font-weight:800; }
+      .mini-target .tsub{ font-size:12px; color:var(--muted); }
+
+      .board-frame{
+        background:#191c38; border:2px solid var(--gold2); border-radius:14px; padding:8px;
+        box-shadow:0 6px 22px #0007;
+      }
+      .board-grid{ display:grid; grid-template-columns:30px repeat(7,1fr) 30px; grid-template-rows:30px repeat(7,1fr) 30px; gap:2px; }
+      .arrow-btn{
+        appearance:none; border:1.5px solid var(--gold2); background:#3a3f6e; color:var(--gold);
+        border-radius:6px; cursor:pointer; display:flex; align-items:center; justify-content:center;
+        padding:0; min-height:0; width:100%; height:100%;
+      }
+      .arrow-btn svg{ width:16px; height:16px; }
+      .arrow-btn.active{ background:var(--gold); color:#241c05; animation:pulse 1.1s ease-in-out infinite; }
+      .arrow-btn:disabled{ opacity:.22; cursor:not-allowed; animation:none; }
+      @keyframes pulse{ 0%,100%{ filter:brightness(1);} 50%{ filter:brightness(1.3);} }
+      @media (prefers-reduced-motion: reduce){ .arrow-btn.active{ animation:none; } }
+      .corner-cell{ }
+      .tile{
+        position:relative; border-radius:5px; overflow:hidden; aspect-ratio:1/1;
+        background:#2b2f52; border:1px solid #12142a;
+      }
+      .tile.fixed{ border-color:#6d5a22; box-shadow:inset 0 0 0 1.5px #d9b45b55; }
+      .tile svg.walls{ position:absolute; inset:0; width:100%; height:100%; }
+      .tile .treasure{
+        position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+        width:58%; height:58%; border-radius:50%; background:#f7efce; border:1.5px solid #b8933d;
+        display:flex; align-items:center; justify-content:center; pointer-events:none;
+      }
+      .tile .treasure svg{ width:76%; height:76%; }
+      .tile .treasure.is-target{ border-color:#e0483e; border-width:2.5px; box-shadow:0 0 0 2.5px #e0483e66, 0 0 10px #e0483e88; }
+      .tile .start-mark{
+        position:absolute; inset:14%; border:2.5px dashed #ffffff55; border-radius:50%; pointer-events:none;
+      }
+      .tile.reachable{ cursor:pointer; }
+      .tile.reachable::after{
+        content:""; position:absolute; inset:0; background:#ffe98a3d; border:2.5px solid #ffe98a; border-radius:5px;
+      }
+      .tile.dest-hover::after{ background:#ffe98a66; }
+      .pawns{ position:absolute; inset:2px; display:flex; flex-wrap:wrap; align-content:flex-start; gap:1px; pointer-events:none; z-index:3; }
+      .pawn{
+        width:42%; aspect-ratio:1/1; border-radius:50%; border:2px solid #fff;
+        box-shadow:0 1px 4px #000a, inset 0 -3px 4px #0006;
+      }
+      .under-board{ display:flex; gap:10px; margin-top:12px; align-items:stretch; flex-wrap:wrap; }
+      .spare-box{
+        display:flex; align-items:center; gap:12px; background:var(--bg-panel);
+        border:1.5px solid var(--line); border-radius:12px; padding:10px 12px; flex:1; min-width:230px;
+      }
+      .spare-tile{ width:74px; height:74px; flex:none; cursor:pointer; }
+      .spare-tile .tile{ width:100%; height:100%; }
+      .spare-box .lbl{ font-size:12px; color:var(--muted); }
+      .spare-box .nm{ font-weight:800; font-size:14.5px; }
+      .standings{ display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:8px; margin-top:12px; }
+      .stand{
+        background:var(--bg-panel); border:1.5px solid var(--line); border-radius:10px; padding:8px 10px;
+        font-size:13px;
+      }
+      .stand.cur{ border-color:var(--gold); }
+      .stand .nm{ display:flex; align-items:center; gap:6px; font-weight:800; }
+      .stand .pdot{ width:14px; height:14px; border-width:2px; }
+      .stand .cnt{ color:var(--muted); margin-top:3px; font-size:12.5px; }
+      .stand .mini-icons{ display:flex; flex-wrap:wrap; gap:2px; margin-top:5px; }
+      .stand .mini-icons span{ width:20px; height:20px; border-radius:50%; background:#f7efce; border:1px solid #b8933d; display:flex; align-items:center; justify-content:center; }
+      .stand .mini-icons svg{ width:14px; height:14px; }
+      .stand .mini-icons span.dim{ opacity:.28; filter:grayscale(1); }
+      .log-line{ font-size:13px; color:var(--muted); margin-top:10px; min-height:20px; line-height:1.6; }
+
+      /* ---------- modal ---------- */
+      .modal-back{
+        position:fixed; inset:0; background:#06061add; z-index:50; display:flex; align-items:flex-end; justify-content:center;
+      }
+      @media (min-width:640px){ .modal-back{ align-items:center; } }
+      .modal{
+        background:var(--bg-panel); color:var(--ink); width:100%; max-width:600px; max-height:88vh; overflow-y:auto;
+        border-radius:16px 16px 0 0; padding:18px 18px 30px; border:1.5px solid var(--gold2);
+      }
+      @media (min-width:640px){ .modal{ border-radius:16px; } }
+      .modal h2{ margin:2px 0 10px; font-size:21px; }
+      .modal h3{ margin:16px 0 6px; font-size:15.5px; color:var(--gold); }
+      .modal p, .modal li{ font-size:14px; line-height:1.75; }
+      .modal ul{ margin:4px 0; padding-left:20px; }
+      .modal .close-row{ display:flex; justify-content:flex-end; margin-top:14px; }
+      .zukan{ display:grid; grid-template-columns:repeat(auto-fill,minmax(74px,1fr)); gap:8px; margin-top:8px; }
+      .zukan .z{ text-align:center; font-size:11.5px; }
+      .zukan .zi{ width:48px; height:48px; margin:0 auto 3px; border-radius:50%; background:#f7efce; border:1.5px solid #b8933d; display:flex; align-items:center; justify-content:center; }
+      .zukan .zi svg{ width:34px; height:34px; }
+
+      /* ---------- result ---------- */
+      .result{ text-align:center; padding:26px 8px; }
+      .result h2{ font-size:27px; margin:8px 0 4px; }
+      .result .win-dot{ width:70px; height:70px; border-radius:50%; margin:0 auto; border:3px solid #fff4; box-shadow:0 0 0 2px #0006, inset 0 -6px 10px #0005; }
+      table.rank{ width:100%; border-collapse:collapse; margin:16px 0; font-size:14.5px; }
+      table.rank th, table.rank td{ padding:9px 8px; border-bottom:1px solid var(--line); text-align:left; }
+      table.rank th{ color:var(--muted); font-size:12.5px; }
+      .toast{
+        position:fixed; left:50%; top:16px; transform:translateX(-50%); z-index:60;
+        background:#f7efce; color:#241c05; border:2px solid var(--gold2); border-radius:12px;
+        padding:12px 18px; font-weight:800; font-size:15px; box-shadow:0 8px 24px #0008; max-width:92vw; text-align:center;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+
+      <!-- ======= SETUP ======= -->
+      <section id="scr-setup">
+        <div class="hero">
+          <div class="maze-mark" aria-hidden="true">
+            <svg width="72" height="72" viewBox="0 0 72 72"><rect x="3" y="3" width="66" height="66" rx="8" fill="none" stroke="#d9b45b" stroke-width="3"/><path d="M12 36h16V20h16v32H28V36" fill="none" stroke="#d9b45b" stroke-width="4" stroke-linecap="square"/><circle cx="52" cy="52" r="4" fill="#d9b45b"/></svg>
+          </div>
+          <p class="sub">魔法の迷路の冒険</p>
+          <h1>ラビリンス</h1>
+          <p class="desc">迷路のタイルを1枚押し込んで通路をずらし、自分のコマを進めて宝物を集めるボードゲームです。スマホを順番に回して、2〜4人で遊べます（CPUとの対戦もできます）。</p>
+        </div>
+
+        <h3 class="sec-title">プレイヤーの人数</h3>
+        <div class="count-row" id="count-row">
+          <button type="button" class="btn" data-n="2">2人</button>
+          <button type="button" class="btn sel" data-n="3">3人</button>
+          <button type="button" class="btn" data-n="4">4人</button>
+        </div>
+
+        <h3 class="sec-title">プレイヤー設定</h3>
+        <div id="player-rows"></div>
+        <p class="muted">宝物カードは24枚を全員に均等に配ります（2人：12枚ずつ／3人：8枚ずつ／4人：6枚ずつ）。集める順番はカードの山の上から決まります。</p>
+
+        <div class="btn-row" style="margin-top:16px;">
+          <button type="button" class="btn primary" id="btn-start" style="flex:1;">ゲームをはじめる</button>
+          <button type="button" class="btn" id="btn-rules-setup">ルールを見る</button>
+        </div>
+      </section>
+
+      <!-- ======= HANDOVER ======= -->
+      <section id="scr-handover" class="hidden">
+        <div class="handover card">
+          <div class="big-dot" id="ho-dot"></div>
+          <h2 id="ho-title">さんの番です</h2>
+          <p class="muted" id="ho-note">スマホを渡してください。準備ができたら、下のボタンで自分の宝物を確認してください。</p>
+          <div class="target-card" id="ho-target"></div>
+          <button type="button" class="btn primary" id="btn-ho-ok" style="width:100%;">迷路へ進む</button>
+        </div>
+      </section>
+
+      <!-- ======= GAME ======= -->
+      <section id="scr-game" class="hidden">
+        <div class="topbar">
+          <div class="turn-chip"><span class="pdot" id="turn-dot"></span><span id="turn-name">—</span></div>
+          <div class="spacer"></div>
+          <button type="button" class="btn small ghost" id="btn-rules-game">ルール</button>
+          <button type="button" class="btn small ghost" id="btn-quit">やめる</button>
+        </div>
+
+        <div class="phase-banner" id="phase-banner"></div>
+
+        <div class="board-frame">
+          <div class="board-grid" id="board-grid"></div>
+        </div>
+
+        <div class="under-board">
+          <div class="spare-box">
+            <div class="spare-tile" id="spare-tile" role="button" aria-label="予備タイルを回転"></div>
+            <div>
+              <div class="lbl">押し込むタイル（予備）</div>
+              <div class="nm" id="spare-name">—</div>
+              <div class="lbl">タイルかボタンをタップで回転</div>
+            </div>
+            <button type="button" class="btn small" id="btn-rotate">回転</button>
+          </div>
+          <button type="button" class="btn" id="btn-stay" style="align-self:center;">うごかさない</button>
+        </div>
+
+        <div class="standings" id="standings"></div>
+        <p class="log-line" id="log-line"></p>
+      </section>
+
+      <!-- ======= RESULT ======= -->
+      <section id="scr-result" class="hidden">
+        <div class="result card">
+          <div class="win-dot" id="win-dot"></div>
+          <h2 id="win-title">優勝</h2>
+          <p class="muted" id="win-sub"></p>
+          <table class="rank"><thead><tr><th>順位</th><th>プレイヤー</th><th>集めた宝物</th></tr></thead><tbody id="rank-body"></tbody></table>
+          <div class="btn-row" style="justify-content:center;">
+            <button type="button" class="btn primary" id="btn-again">同じメンバーでもう一度</button>
+            <button type="button" class="btn" id="btn-back-setup">設定に戻る</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ======= RULES MODAL ======= -->
+    <div class="modal-back hidden" id="rules-modal">
+      <div class="modal" role="dialog" aria-modal="true" aria-label="ルール">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+          <h2 style="margin:2px 0;">ルール</h2>
+          <button type="button" class="btn small" id="btn-rules-close-top">閉じる</button>
+        </div>
+        <h3>ゲームの目的</h3>
+        <p>迷路の中にある宝物を、自分の宝物カードの順番どおりに全部集め、最後に自分のスタート地点（四隅の色のマス）へ戻ったプレイヤーの勝ちです。</p>
+        <h3>自分の番にすること（2ステップ）</h3>
+        <p><b>ステップ1：タイルを押し込む。</b>まず予備タイルを好きな向きに回転させ、盤の外側にある金色の矢印ボタンのどれかをタップします。その列（または行）のタイルが1マスずれて、はみ出したタイルが新しい予備タイルになります。ずれた列の上にいるコマはタイルと一緒に移動し、はみ出したタイルの上にいたコマは、反対側から入ってきたタイルの上に移ります。</p>
+        <p><b>ステップ2：コマを進める。</b>押し込んだあと、自分のコマと通路がつながっているマスが金色に光ります。行きたいマスをタップすると、どこまででも進めます。動きたくないときは「うごかさない」ボタンを押します（今いるマスにとどまることもできます）。</p>
+        <h3>宝物の集め方</h3>
+        <ul>
+          <li>自分の番のはじめに、今ねらう宝物が表示されます。宝物は秘密で、自分の番にだけ確認できます。</li>
+          <li>コマを進めたあと、ねらっている宝物のマスに止まっていれば、その宝物を手に入れます。次の番からは次の宝物が目標になります。</li>
+          <li>タイルを押し込んだ動きだけで宝物のマスに移った場合も、コマを進めるステップの終わりに止まっていれば手に入ります。</li>
+          <li>全部の宝物を集めたら、目標は自分のスタート地点になります。スタート地点に止まれば勝利です。</li>
+        </ul>
+        <h3>禁止事項</h3>
+        <ul>
+          <li>直前の番で押し出されたばかりのタイルを、そのまま押し戻すことはできません（同じ列・行の反対側の矢印は次の1回だけ使えません）。</li>
+          <li>通路がつながっていないマスへは進めません。壁を越えることはできません。</li>
+        </ul>
+        <h3>その他</h3>
+        <ul>
+          <li>ねらう宝物が予備タイルの上にあることがあります。その場合は、まずそのタイルを盤に押し込まないと取りに行けません。</li>
+          <li>CPUは自動で考えて動きます。人間が1人だけでも、CPUを相手に遊べます。</li>
+        </ul>
+        <h3>宝物ずかん（全24種・絵はすべてオリジナル）</h3>
+        <div class="zukan" id="zukan"></div>
+        <div class="close-row"><button type="button" class="btn primary" id="btn-rules-close">閉じる</button></div>
+      </div>
+    </div>
+
+    <div class="toast hidden" id="toast"></div>
+
+    <script>
+    "use strict";
+    /* ================= Core logic (pure, testable) ================= */
+    // Openings bitmask: N=1, E=2, S=4, W=8
+    var OPEN = {
+      I: [5, 10, 5, 10],        // vertical / horizontal
+      L: [3, 6, 12, 9],         // NE / ES / SW / WN
+      T: [11, 7, 14, 13]        // NEW / NES / ESW / NSW
+    };
+    var DIRS = [
+      { dr: -1, dc: 0, bit: 1, opp: 4 },
+      { dr: 0, dc: 1, bit: 2, opp: 8 },
+      { dr: 1, dc: 0, bit: 4, opp: 1 },
+      { dr: 0, dc: -1, bit: 8, opp: 2 }
+    ];
+    function openingsOf(tile) { return OPEN[tile.type][((tile.rot % 4) + 4) % 4]; }
+
+    var TREASURES = [
+      { id: "map", name: "ちず" }, { id: "book", name: "ほん" }, { id: "key", name: "かぎ" },
+      { id: "crown", name: "おうかん" }, { id: "gem", name: "ほうせき" }, { id: "ring", name: "ゆびわ" },
+      { id: "sword", name: "つるぎ" }, { id: "chest", name: "たからばこ" }, { id: "bag", name: "きんかぶくろ" },
+      { id: "helmet", name: "かぶと" }, { id: "candle", name: "ろうそく" }, { id: "lamp", name: "まほうのランプ" },
+      { id: "dragon", name: "ドラゴン" }, { id: "fairy", name: "ようせい" }, { id: "ghost", name: "ゆうれい" },
+      { id: "bat", name: "コウモリ" }, { id: "owl", name: "フクロウ" }, { id: "lizard", name: "トカゲ" },
+      { id: "spider", name: "クモ" }, { id: "beetle", name: "カブトムシ" }, { id: "butterfly", name: "チョウ" },
+      { id: "mouse", name: "ネズミ" }, { id: "scorpion", name: "サソリ" }, { id: "snake", name: "ヘビ" }
+    ];
+    function treasureName(id) { for (var i = 0; i < TREASURES.length; i++) if (TREASURES[i].id === id) return TREASURES[i].name; return id; }
+
+    // Fixed tiles: key "r,c" -> {type, rot, treasure, start}
+    var FIXED = {
+      "0,0": { type: "L", rot: 1, start: 0 }, "0,2": { type: "T", rot: 2, treasure: "map" },
+      "0,4": { type: "T", rot: 2, treasure: "book" }, "0,6": { type: "L", rot: 2, start: 1 },
+      "2,0": { type: "T", rot: 1, treasure: "key" }, "2,2": { type: "T", rot: 1, treasure: "crown" },
+      "2,4": { type: "T", rot: 2, treasure: "gem" }, "2,6": { type: "T", rot: 3, treasure: "ring" },
+      "4,0": { type: "T", rot: 1, treasure: "sword" }, "4,2": { type: "T", rot: 0, treasure: "chest" },
+      "4,4": { type: "T", rot: 3, treasure: "bag" }, "4,6": { type: "T", rot: 3, treasure: "helmet" },
+      "6,0": { type: "L", rot: 0, start: 2 }, "6,2": { type: "T", rot: 0, treasure: "candle" },
+      "6,4": { type: "T", rot: 0, treasure: "lamp" }, "6,6": { type: "L", rot: 3, start: 3 }
+    };
+    var START_POS = [{ r: 0, c: 0 }, { r: 0, c: 6 }, { r: 6, c: 0 }, { r: 6, c: 6 }];
+
+    function shuffle(arr, rnd) {
+      var a = arr.slice();
+      for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(rnd() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+      return a;
+    }
+    function makeTile(type, treasure) { return { type: type, rot: 0, treasure: treasure || null, fixed: false, start: null }; }
+
+    // Build a fresh board. Returns {board, spare}.
+    function buildBoard(rnd) {
+      var movable = [];
+      var i;
+      for (i = 0; i < 12; i++) movable.push(makeTile("I"));
+      for (i = 0; i < 10; i++) movable.push(makeTile("L"));
+      var mt = ["dragon", "fairy", "ghost", "bat", "owl", "lizard"];
+      var ml = ["spider", "beetle", "butterfly", "mouse", "scorpion", "snake"];
+      for (i = 0; i < 6; i++) movable.push(makeTile("T", mt[i]));
+      for (i = 0; i < 6; i++) movable.push(makeTile("L", ml[i]));
+      movable = shuffle(movable, rnd);
+      movable.forEach(function (t) { t.rot = Math.floor(rnd() * 4); });
+      var board = [], idx = 0, spare = null;
+      for (var r = 0; r < 7; r++) {
+        board.push([]);
+        for (var c = 0; c < 7; c++) {
+          var f = FIXED[r + "," + c];
+          if (f) {
+            board[r].push({ type: f.type, rot: f.rot, treasure: f.treasure || null, fixed: true, start: (f.start !== undefined ? f.start : null) });
+          } else if (idx < movable.length) {
+            board[r].push(movable[idx++]);
+          }
+        }
+      }
+      spare = movable[idx] || makeTile("I");
+      return { board: board, spare: spare };
+    }
+
+    var INSERT_POINTS = [];
+    [1, 3, 5].forEach(function (i) {
+      INSERT_POINTS.push({ id: "T" + i, side: "top", index: i });
+      INSERT_POINTS.push({ id: "B" + i, side: "bottom", index: i });
+      INSERT_POINTS.push({ id: "L" + i, side: "left", index: i });
+      INSERT_POINTS.push({ id: "R" + i, side: "right", index: i });
+    });
+    function pointById(id) { for (var i = 0; i < INSERT_POINTS.length; i++) if (INSERT_POINTS[i].id === id) return INSERT_POINTS[i]; return null; }
+    function oppositePointId(id) {
+      var p = pointById(id); if (!p) return null;
+      var m = { top: "B", bottom: "T", left: "R", right: "L" };
+      return m[p.side] + p.index;
+    }
+    // Insert spare into board at point. Mutates board & pawn positions. Returns ejected tile.
+    function applyInsert(board, spare, point, pawnPositions) {
+      var ejected, r, c, i;
+      var idx = point.index;
+      if (point.side === "left") {
+        ejected = board[idx][6];
+        for (c = 6; c > 0; c--) board[idx][c] = board[idx][c - 1];
+        board[idx][0] = spare;
+        pawnPositions.forEach(function (p) { if (p.r === idx) { p.c = (p.c === 6) ? 0 : p.c + 1; } });
+      } else if (point.side === "right") {
+        ejected = board[idx][0];
+        for (c = 0; c < 6; c++) board[idx][c] = board[idx][c + 1];
+        board[idx][6] = spare;
+        pawnPositions.forEach(function (p) { if (p.r === idx) { p.c = (p.c === 0) ? 6 : p.c - 1; } });
+      } else if (point.side === "top") {
+        ejected = board[6][idx];
+        for (r = 6; r > 0; r--) board[r][idx] = board[r - 1][idx];
+        board[0][idx] = spare;
+        pawnPositions.forEach(function (p) { if (p.c === idx) { p.r = (p.r === 6) ? 0 : p.r + 1; } });
+      } else if (point.side === "bottom") {
+        ejected = board[0][idx];
+        for (r = 0; r < 6; r++) board[r][idx] = board[r + 1][idx];
+        board[6][idx] = spare;
+        pawnPositions.forEach(function (p) { if (p.c === idx) { p.r = (p.r === 0) ? 6 : p.r - 1; } });
+      }
+      return ejected;
+    }
+    function cloneBoard(board) { return board.map(function (row) { return row.map(function (t) { return { type: t.type, rot: t.rot, treasure: t.treasure, fixed: t.fixed, start: t.start }; }); }); }
+
+    // BFS reachable set from pos. Returns object {"r,c": true} incl. start.
+    function reachable(board, pos) {
+      var seen = {}, queue = [{ r: pos.r, c: pos.c }];
+      seen[pos.r + "," + pos.c] = true;
+      while (queue.length) {
+        var cur = queue.shift();
+        var o = openingsOf(board[cur.r][cur.c]);
+        for (var d = 0; d < 4; d++) {
+          if (!(o & DIRS[d].bit)) continue;
+          var nr = cur.r + DIRS[d].dr, nc = cur.c + DIRS[d].dc;
+          if (nr < 0 || nr > 6 || nc < 0 || nc > 6) continue;
+          var k = nr + "," + nc;
+          if (seen[k]) continue;
+          if (!(openingsOf(board[nr][nc]) & DIRS[d].opp)) continue;
+          seen[k] = true; queue.push({ r: nr, c: nc });
+        }
+      }
+      return seen;
+    }
+    function findTreasure(board, id) {
+      for (var r = 0; r < 7; r++) for (var c = 0; c < 7; c++) if (board[r][c].treasure === id) return { r: r, c: c };
+      return null;
+    }
+    // BFS distance field from pos (for CPU heuristics): map key->dist for reachable; Infinity otherwise.
+    function distanceField(board, pos) {
+      var dist = {}, queue = [{ r: pos.r, c: pos.c, d: 0 }];
+      dist[pos.r + "," + pos.c] = 0;
+      while (queue.length) {
+        var cur = queue.shift();
+        var o = openingsOf(board[cur.r][cur.c]);
+        for (var i = 0; i < 4; i++) {
+          if (!(o & DIRS[i].bit)) continue;
+          var nr = cur.r + DIRS[i].dr, nc = cur.c + DIRS[i].dc;
+          if (nr < 0 || nr > 6 || nc < 0 || nc > 6) continue;
+          var k = nr + "," + nc;
+          if (dist[k] !== undefined) continue;
+          if (!(openingsOf(board[nr][nc]) & DIRS[i].opp)) continue;
+          dist[k] = cur.d + 1; queue.push({ r: nr, c: nc, d: cur.d + 1 });
+        }
+      }
+      return dist;
+    }
+
+    /* ================= Self tests ================= */
+    function runSelfTests() {
+      var pass = 0, fail = 0, details = [];
+      function ok(cond, name) { if (cond) { pass++; } else { fail++; details.push("FAIL: " + name); } }
+      // openings tables
+      ok(openingsOf({ type: "I", rot: 0 }) === 5 && openingsOf({ type: "I", rot: 1 }) === 10, "I openings");
+      ok(openingsOf({ type: "L", rot: 0 }) === 3 && openingsOf({ type: "L", rot: 1 }) === 6 && openingsOf({ type: "L", rot: 2 }) === 12 && openingsOf({ type: "L", rot: 3 }) === 9, "L openings cycle");
+      ok(openingsOf({ type: "T", rot: 0 }) === 11 && openingsOf({ type: "T", rot: 1 }) === 7 && openingsOf({ type: "T", rot: 2 }) === 14 && openingsOf({ type: "T", rot: 3 }) === 13, "T openings cycle");
+      ok(openingsOf({ type: "L", rot: 5 }) === 6, "rot wraps mod 4");
+      // board construction: counts
+      var seed = 12345; var rnd = function () { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+      var built = buildBoard(rnd);
+      var counts = { I: 0, L: 0, T: 0 }, treasureCount = 0, fixedCount = 0;
+      built.board.forEach(function (row) { row.forEach(function (t) { counts[t.type]++; if (t.treasure) treasureCount++; if (t.fixed) fixedCount++; }); });
+      if (built.spare.treasure) treasureCount++;
+      ok(fixedCount === 16, "16 fixed tiles, got " + fixedCount);
+      ok(treasureCount === 24, "24 treasures total, got " + treasureCount);
+      ok(counts.I + counts.L + counts.T === 49, "49 tiles on board");
+      var ids = {}; var dup = false;
+      built.board.forEach(function (row) { row.forEach(function (t) { if (t.treasure) { if (ids[t.treasure]) dup = true; ids[t.treasure] = 1; } }); });
+      if (built.spare.treasure) { if (ids[built.spare.treasure]) dup = true; }
+      ok(!dup, "treasure ids unique");
+      // insert from left shifts row and ejects rightmost
+      var b1 = buildBoard(function () { return 0.42; });
+      var rowBefore = b1.board[1].slice();
+      var spareTile = { type: "I", rot: 0, treasure: null, fixed: false, start: null };
+      var pawns = [{ r: 1, c: 6 }, { r: 1, c: 3 }, { r: 0, c: 0 }];
+      var ej = applyInsert(b1.board, spareTile, pointById("L1"), pawns);
+      ok(ej === rowBefore[6], "left insert ejects rightmost tile");
+      ok(b1.board[1][0] === spareTile && b1.board[1][4] === rowBefore[3], "left insert shifts right");
+      ok(pawns[0].r === 1 && pawns[0].c === 0, "pawn on ejected tile wraps to inserted side");
+      ok(pawns[1].c === 4 && pawns[2].c === 0 && pawns[2].r === 0, "pawn in row shifts, other row untouched");
+      // insert from top shifts column
+      var b2 = buildBoard(function () { return 0.42; });
+      var colBefore = b2.board.map(function (row) { return row[3]; });
+      var sp2 = { type: "L", rot: 0, treasure: null, fixed: false, start: null };
+      var pawns2 = [{ r: 6, c: 3 }, { r: 2, c: 3 }];
+      var ej2 = applyInsert(b2.board, sp2, pointById("T3"), pawns2);
+      ok(ej2 === colBefore[6] && b2.board[0][3] === sp2 && b2.board[3][3] === colBefore[2], "top insert shifts down");
+      ok(pawns2[0].r === 0 && pawns2[0].c === 3, "pawn on ejected (bottom) wraps to top");
+      ok(pawns2[1].r === 3, "pawn in column shifts down");
+      // insert from right / bottom
+      var b3 = buildBoard(function () { return 0.42; });
+      var rb = b3.board[5].slice();
+      var ej3 = applyInsert(b3.board, { type: "I", rot: 0, treasure: null, fixed: false, start: null }, pointById("R5"), [{ r: 5, c: 0 }]);
+      ok(ej3 === rb[0] && b3.board[5][6].type === "I", "right insert ejects leftmost");
+      var b4 = buildBoard(function () { return 0.42; });
+      var cb = b4.board.map(function (row) { return row[1]; });
+      var p4 = [{ r: 0, c: 1 }];
+      var ej4 = applyInsert(b4.board, { type: "I", rot: 0, treasure: null, fixed: false, start: null }, pointById("B1"), p4);
+      ok(ej4 === cb[0] && p4[0].r === 6, "bottom insert ejects topmost, pawn wraps to bottom");
+      // opposite point mapping
+      ok(oppositePointId("L1") === "R1" && oppositePointId("T3") === "B3" && oppositePointId("B5") === "T5" && oppositePointId("R3") === "L3", "opposite point ids");
+      // pathfinding on handcrafted board: all I vertical tiles -> columns connected, rows not
+      var hb = [], r, c;
+      for (r = 0; r < 7; r++) { hb.push([]); for (c = 0; c < 7; c++) hb[r].push({ type: "I", rot: 0, treasure: null, fixed: false, start: null }); }
+      var reach = reachable(hb, { r: 0, c: 0 });
+      ok(reach["6,0"] === true && reach["0,1"] !== true && reach["3,0"] === true, "BFS follows vertical straights only");
+      // T at (3,0) opens east; horizontal straight at (3,1) accepts from west, but has no north opening
+      hb[3][0] = { type: "T", rot: 1, treasure: null, fixed: false, start: null }; // N,E,S
+      hb[3][1] = { type: "I", rot: 1, treasure: null, fixed: false, start: null }; // E,W
+      var reach2 = reachable(hb, { r: 0, c: 0 });
+      ok(reach2["3,1"] === true, "BFS enters east through T opening into horizontal tile");
+      ok(reach2["2,1"] !== true, "BFS blocked where tile lacks reciprocal opening");
+      ok(reach2["3,2"] !== true, "BFS blocked entering vertical tile from its side");
+      // L corner connectivity
+      var lb = [], rr, cc;
+      for (rr = 0; rr < 7; rr++) { lb.push([]); for (cc = 0; cc < 7; cc++) lb[rr].push({ type: "I", rot: 0, treasure: null, fixed: false, start: null }); }
+      lb[0][0] = { type: "L", rot: 1, treasure: null, fixed: false, start: null }; // E,S
+      var reach3 = reachable(lb, { r: 0, c: 0 });
+      ok(reach3["6,0"] === true && reach3["0,1"] !== true, "corner start: south open, east blocked by straight tile lacking W opening");
+      // findTreasure
+      var fb = buildBoard(function () { return 0.42; });
+      var pos = findTreasure(fb.board, "crown");
+      ok(pos && pos.r === 2 && pos.c === 2, "fixed treasure crown at 2,2");
+      ok(findTreasure(fb.board, "no-such-id") === null, "findTreasure null for missing");
+      // full random game simulation: 400 random insertions keep tile/treasure counts invariant
+      var simRndState = 999; var simRnd = function () { simRndState = (simRndState * 1103515245 + 12345) % 2147483648; return simRndState / 2147483648; };
+      var sim = buildBoard(simRnd); var simSpare = sim.spare; var simPawns = [{ r: 0, c: 0 }, { r: 6, c: 6 }];
+      var invariantOk = true;
+      for (var s = 0; s < 400; s++) {
+        var pt = INSERT_POINTS[Math.floor(simRnd() * 12)];
+        simSpare.rot = Math.floor(simRnd() * 4);
+        simSpare = applyInsert(sim.board, simSpare, pt, simPawns);
+        var tc = 0; sim.board.forEach(function (row) { row.forEach(function (t) { if (t.treasure) tc++; }); });
+        if (simSpare.treasure) tc++;
+        if (tc !== 24) invariantOk = false;
+        simPawns.forEach(function (p) { if (p.r < 0 || p.r > 6 || p.c < 0 || p.c > 6) invariantOk = false; });
+        var rc = reachable(sim.board, simPawns[0]);
+        if (!rc[simPawns[0].r + "," + simPawns[0].c]) invariantOk = false;
+      }
+      ok(invariantOk, "400 random insertions preserve invariants");
+      window.__LAB_TESTS__ = { passed: pass, failed: fail, details: details };
+      if (window.console) console.log("[Labyrinth self-test] passed=" + pass + " failed=" + fail, details);
+      return fail === 0;
+    }
+    </script>
+
+    <script>
+    "use strict";
+    /* ================= Original treasure icons (hand-drawn SVG) ================= */
+    var S = 'stroke="#7a5b12" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"';
+    var F = 'fill="#c9971f" stroke="#7a5b12" stroke-width="1.4" stroke-linejoin="round"';
+    var ICONS = {
+      map: '<path d="M4 6l5-2 6 2 5-2v13l-5 2-6-2-5 2z" ' + S + '/><path d="M9 4v13M15 6v13" ' + S + '/><path d="M11.5 9l3 3m0-3l-3 3" stroke="#b03a30" stroke-width="1.7" fill="none" stroke-linecap="round"/>',
+      book: '<path d="M12 5C10 3.6 6.8 3.4 4.5 4v14c2.3-.6 5.5-.4 7.5 1 2-1.4 5.2-1.6 7.5-1V4C17.2 3.4 14 3.6 12 5z" ' + F + '/><path d="M12 5v14" ' + S + '/>',
+      key: '<circle cx="8" cy="8" r="4.4" ' + S + '/><path d="M11.2 11.2L20 20M16.6 16.6l2.6-2.6M14 14l2.2-2.2" ' + S + '/>',
+      crown: '<path d="M4 18l-1-9 5.2 3.4L12 5l3.8 7.4L21 9l-1 9z" ' + F + '/><circle cx="12" cy="14.6" r="1.5" fill="#b03a30"/><path d="M4 20.4h16" ' + S + '/>',
+      gem: '<path d="M7 4h10l3.4 5.4L12 20 3.6 9.4z" fill="#3f9e63" stroke="#1d5c35" stroke-width="1.4" stroke-linejoin="round"/><path d="M3.6 9.4h16.8M12 20L8.6 9.4 12 4l3.4 5.4L12 20" stroke="#1d5c35" stroke-width="1.2" fill="none"/>',
+      ring: '<circle cx="12" cy="15.5" r="5.6" ' + S + '/><path d="M12 3.4l3 3.4-3 3.4-3-3.4z" fill="#7fb2e0" stroke="#33567e" stroke-width="1.3" stroke-linejoin="round"/>',
+      sword: '<path d="M5 19L15.6 8.4" ' + S + '/><path d="M15.6 8.4l1-4.4-4.4 1z" fill="#cfd6dd" stroke="#5c6670" stroke-width="1.3" stroke-linejoin="round"/><path d="M13.8 13.2l-3.4-3.4M4.6 15.4l3.4 3.4-1.8 1.8-3.4-3.4z" ' + S + '/>',
+      chest: '<path d="M4 11a8 6.4 0 0 1 16 0z" ' + F + '/><rect x="4" y="11" width="16" height="7.6" ' + F + '/><rect x="10.2" y="10" width="3.6" height="4.6" fill="#f7efce" stroke="#7a5b12" stroke-width="1.3"/><path d="M4 14.6h6.2M13.8 14.6H20" ' + S + '/>',
+      bag: '<path d="M9.4 4h5.2l-1 2.6c3 1.2 4.6 3.6 4.6 6.6 0 4-2.8 6.8-6.2 6.8S5.8 17.2 5.8 13.2c0-3 1.6-5.4 4.6-6.6z" ' + F + '/><path d="M9.2 9.8h5.6M12 12.4v4M9.8 14.4h4.4" ' + S + '/>',
+      helmet: '<path d="M5 15a7 7 0 0 1 14 0v2.4H5z" fill="#b9c0c9" stroke="#5c6670" stroke-width="1.4" stroke-linejoin="round"/><path d="M12 8V4.4M9.6 4.4h4.8" stroke="#b03a30" stroke-width="2.2" stroke-linecap="round"/><path d="M3.4 19.4h17.2" stroke="#5c6670" stroke-width="1.7" stroke-linecap="round"/><path d="M12 11v4.4" stroke="#5c6670" stroke-width="1.4"/>',
+      candle: '<rect x="9" y="11" width="6" height="9" ' + F + '/><path d="M12 4.2c1.6 1.9 2.2 3.2 2.2 4.4a2.2 2.2 0 1 1-4.4 0c0-1.2.6-2.5 2.2-4.4z" fill="#f2a541" stroke="#a85f14" stroke-width="1.3"/><path d="M6 20.4h12" ' + S + '/>',
+      lamp: '<path d="M3 14.6c2-1 4.4-3.4 6.4-3.4h5.4c2.8 0 4.8 1.6 4.8 3.4s-2 3.4-4.8 3.4H9.4C7.4 18 5 15.6 3 14.6z" ' + F + '/><path d="M19.6 11.4c1.4-.4 2.4.4 2.2 1.6M9.8 11.2c.4-1.8 1.2-2.8 2.6-3.4" ' + S + '/><path d="M8 20.6h9" ' + S + '/>',
+      dragon: '<path d="M7 20c-1.6-3.4-.8-7 1.8-9.4L6.4 7.4 10 8c1-1.8 3-3 5.2-3l-1 2.8c2.4.8 4 3 4 5.6 0 3.4-2.4 6-5.6 6.6z" fill="#3f9e63" stroke="#1d5c35" stroke-width="1.3" stroke-linejoin="round"/><circle cx="14.6" cy="8.6" r="1" fill="#123"/><path d="M8.8 11.4L5 10l1.4 3.4" fill="#2c7a47" stroke="#1d5c35" stroke-width="1.1" stroke-linejoin="round"/>',
+      fairy: '<circle cx="12" cy="7.6" r="2.8" fill="#f2c894" stroke="#a8722c" stroke-width="1.3"/><path d="M12 10.4l-1 8h2l-1-8z" fill="#e58bb1" stroke="#a84a76" stroke-width="1.2"/><path d="M11 11.4C8 8.6 5.4 8.4 4 9.6c1.8 2.2 4.4 3 7 2.6M13 11.4c3-2.8 5.6-3 7-1.8-1.8 2.2-4.4 3-7 2.6" fill="#bfe0f2" stroke="#5b84a3" stroke-width="1.1" stroke-linejoin="round"/>',
+      ghost: '<path d="M6 20.4V11a6 6 0 0 1 12 0v9.4l-2-1.8-2 1.8-2-1.8-2 1.8-2-1.8z" fill="#eef1f6" stroke="#7b8494" stroke-width="1.4" stroke-linejoin="round"/><circle cx="9.6" cy="10.6" r="1.2" fill="#39404d"/><circle cx="14.4" cy="10.6" r="1.2" fill="#39404d"/><path d="M10.4 14.4c1 1 2.2 1 3.2 0" stroke="#39404d" stroke-width="1.3" fill="none" stroke-linecap="round"/>',
+      bat: '<path d="M12 9.4c-2-2.4-5.4-3-8.6-1.6 1 1 1.4 2 .8 3.2 1.4-.4 2.6 0 3.4 1 .4-1.2 1.2-2 2.2-2.2V15c0 1 .4 1.8 1.2 2.4.8-.6 1.2-1.4 1.2-2.4v-5.2c1 .2 1.8 1 2.2 2.2.8-1 2-1.4 3.4-1-.6-1.2-.2-2.2.8-3.2-3.2-1.4-6.6-.8-8.6 1.6z" fill="#4a4368" stroke="#27223e" stroke-width="1.2" stroke-linejoin="round"/><circle cx="10.4" cy="10.4" r=".8" fill="#f2d06b"/><circle cx="13.6" cy="10.4" r=".8" fill="#f2d06b"/>',
+      owl: '<ellipse cx="12" cy="13" rx="6.4" ry="7.4" fill="#8a6844" stroke="#5d4429" stroke-width="1.4"/><circle cx="9.2" cy="10" r="2.3" fill="#f7efce"/><circle cx="14.8" cy="10" r="2.3" fill="#f7efce"/><circle cx="9.2" cy="10" r="1.1" fill="#2b2118"/><circle cx="14.8" cy="10" r="1.1" fill="#2b2118"/><path d="M12 12l-1.4 1.8h2.8z" fill="#e0a83e"/><path d="M5.8 6.4l2.4 1.4M18.2 6.4l-2.4 1.4" stroke="#5d4429" stroke-width="1.6" stroke-linecap="round"/>',
+      lizard: '<path d="M4 17c3.4.6 6-1 7.6-3.6l3-4.8c.8-1.4 2.4-2 4-1.6l1.8.6-1.4 1.2c-.8.8-1 1.8-.6 2.8l1 2.6c.6 1.6-.2 3.2-1.8 3.8-2.4 1-5.2.4-7.2-1.4C8.6 15 6.4 16.6 4 17z" fill="#6db356" stroke="#3c7027" stroke-width="1.3" stroke-linejoin="round"/><circle cx="17.4" cy="8.8" r=".9" fill="#1d3312"/><path d="M8 13.4l-2.4 2M10.4 11l-1-2.8" stroke="#3c7027" stroke-width="1.4" fill="none" stroke-linecap="round"/>',
+      spider: '<circle cx="12" cy="13.4" r="4" fill="#3c3c46" stroke="#1e1e26" stroke-width="1.3"/><circle cx="12" cy="7.8" r="2.2" fill="#3c3c46" stroke="#1e1e26" stroke-width="1.2"/><path d="M8.6 10.4L4 7M8.2 13L3.4 13M8.8 15.8L4.6 19M15.4 10.4L20 7M15.8 13h4.8M15.2 15.8l4.2 3.2" stroke="#1e1e26" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="11" cy="7.4" r=".6" fill="#e0483e"/><circle cx="13" cy="7.4" r=".6" fill="#e0483e"/>',
+      beetle: '<ellipse cx="12" cy="13.4" rx="5.4" ry="6.4" fill="#31572c" stroke="#1c3317" stroke-width="1.4"/><path d="M12 7.4v12M6.8 11h10.4" stroke="#1c3317" stroke-width="1.3"/><path d="M9.4 6.6C8.6 4.8 7.2 3.8 5.4 3.6M14.6 6.6c.8-1.8 2.2-2.8 4-3" stroke="#1c3317" stroke-width="1.5" fill="none" stroke-linecap="round"/><circle cx="12" cy="5.8" r="1.7" fill="#31572c" stroke="#1c3317" stroke-width="1.2"/><path d="M7 15l-3 1.4M17 15l3 1.4" stroke="#1c3317" stroke-width="1.4" stroke-linecap="round"/>',
+      butterfly: '<path d="M11 11C8 6.6 4.8 5.4 3.4 7c-1.2 1.6.6 4 4 4.8M13 11c3-4.4 6.2-5.6 7.6-4 1.2 1.6-.6 4-4 4.8M11 13.4c-3.2.4-5.4 2-5 3.8.4 1.6 2.8 1.6 5-.6M13 13.4c3.2.4 5.4 2 5 3.8-.4 1.6-2.8 1.6-5-.6" fill="#b07cc6" stroke="#6e4380" stroke-width="1.2" stroke-linejoin="round"/><path d="M12 8.6v9.6" stroke="#4a2d57" stroke-width="2" stroke-linecap="round"/><path d="M11 8.4C10.4 6.6 9.4 5.6 8 5M13 8.4c.6-1.8 1.6-2.8 3-3.4" stroke="#4a2d57" stroke-width="1.3" fill="none" stroke-linecap="round"/>',
+      mouse: '<circle cx="7.6" cy="6.8" r="3" fill="#a9a9b4" stroke="#62626e" stroke-width="1.3"/><circle cx="16.4" cy="6.8" r="3" fill="#a9a9b4" stroke="#62626e" stroke-width="1.3"/><circle cx="7.6" cy="6.8" r="1.4" fill="#e8b7c4"/><circle cx="16.4" cy="6.8" r="1.4" fill="#e8b7c4"/><ellipse cx="12" cy="13.6" rx="5.6" ry="5" fill="#bdbdc7" stroke="#62626e" stroke-width="1.3"/><circle cx="10" cy="12.6" r=".9" fill="#26262e"/><circle cx="14" cy="12.6" r=".9" fill="#26262e"/><circle cx="12" cy="15" r="1.1" fill="#e88ba0"/><path d="M6.4 14.4H3M6.8 16.4L3.6 17.6M17.6 14.4H21M17.2 16.4l3.2 1.2" stroke="#62626e" stroke-width="1.1" stroke-linecap="round"/>',
+      scorpion: '<path d="M6 18.6c3 .8 6.6-.4 8.6-3 1.6-2 1.8-4.6.8-7l3.4-3.2c.8 2.4.4 5-1 7.2" fill="none" stroke="#a85f14" stroke-width="2" stroke-linecap="round"/><circle cx="19.4" cy="4.4" r="1.3" fill="#a85f14"/><path d="M7.4 12.4L4 9.8c-1-.8-1-2.2 0-3l.6-.4c1-.6 2.2-.2 2.8.8l1.4 2.4M8 16.6l-3.4 1M10.4 18.4l-1.6 2.4M14.4 17.4l.6 3" stroke="#a85f14" stroke-width="1.7" fill="none" stroke-linecap="round"/><circle cx="13.4" cy="13.4" r="1.6" fill="#c97b24" stroke="#a85f14" stroke-width="1.1"/>',
+      snake: '<path d="M5 19c4.4 0 4.4-3.6 8.8-3.6S19 12 16.6 9.6C14.8 7.8 15 5.8 16.4 4.6" fill="none" stroke="#4d9e4d" stroke-width="3" stroke-linecap="round"/><path d="M16.4 4.6l2.8-.8M16.4 4.6l.6 2.8" stroke="#b03a30" stroke-width="1.4" stroke-linecap="round"/><circle cx="15.2" cy="5.4" r=".8" fill="#173317"/><path d="M7.4 17.2l1.4 1.4M11.8 15.6l1.4 1.4" stroke="#2c6b2c" stroke-width="1.3" stroke-linecap="round"/>'
+    };
+    function iconSVG(id) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[id] || "") + "</svg>"; }
+
+    // Tile face SVG: corridors drawn from openings
+    function tileFaceSVG(tile) {
+      var o = openingsOf(tile);
+      var parts = "";
+      // wall background pattern: subtle bricks
+      parts += '<rect width="40" height="40" fill="#2b2f52"/>';
+      parts += '<path d="M0 13h40M0 27h40M13 0v13M27 13v14M13 27v13" stroke="#232743" stroke-width="1.4"/>';
+      // corridor
+      var cor = "";
+      cor += '<rect x="13" y="13" width="14" height="14" fill="#e3d3a1"/>';
+      if (o & 1) cor += '<rect x="13" y="0" width="14" height="14" fill="#e3d3a1"/>';
+      if (o & 4) cor += '<rect x="13" y="26" width="14" height="14" fill="#e3d3a1"/>';
+      if (o & 8) cor += '<rect x="0" y="13" width="14" height="14" fill="#e3d3a1"/>';
+      if (o & 2) cor += '<rect x="26" y="13" width="14" height="14" fill="#e3d3a1"/>';
+      parts += cor;
+      parts += '<path d="M13 13h14v14H13z" fill="none" stroke="#b8a05e" stroke-width="1"/>';
+      return '<svg class="walls" viewBox="0 0 40 40" aria-hidden="true">' + parts + "</svg>";
+    }
+
+    /* ================= Game state ================= */
+    var PLAYER_DEFS = [
+      { color: "#e0483e", colorName: "あか", defName: "あか" },
+      { color: "#3da35d", colorName: "みどり", defName: "みどり" },
+      { color: "#3e6fd9", colorName: "あお", defName: "あお" },
+      { color: "#e0a83e", colorName: "きいろ", defName: "きいろ" }
+    ];
+    var setupCount = 3;
+    var setupTypes = [false, true, true, true]; // isCPU per slot
+    var G = null;
+    var uiPhase = "setup"; // setup | handover | insert | move | cpu | over
+    var timers = [];
+
+    function $(id) { return document.getElementById(id); }
+    function esc(s) { return String(s).replace(/[&<>"']/g, function (ch) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]; }); }
+    function showScreen(name) {
+      ["setup", "handover", "game", "result"].forEach(function (n) { $("scr-" + n).classList.toggle("hidden", n !== name); });
+      window.scrollTo(0, 0);
+    }
+    function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
+    function clearTimers() { timers.forEach(clearTimeout); timers = []; }
+    var toastTimer = null;
+    function toast(msg, ms) {
+      var t = $("toast"); t.textContent = msg; t.classList.remove("hidden");
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () { t.classList.add("hidden"); }, ms || 2400);
+    }
+    function setLog(msg) { $("log-line").textContent = msg; }
+
+    function currentPlayer() { return G.players[G.current]; }
+    function targetOf(p) {
+      if (p.collected < p.cards.length) return { kind: "treasure", id: p.cards[p.collected] };
+      return { kind: "home" };
+    }
+    function targetPos(p) {
+      var t = targetOf(p);
+      if (t.kind === "home") return { r: p.start.r, c: p.start.c };
+      return findTreasure(G.board, t.id);
+    }
+
+    /* ================= Setup UI ================= */
+    function renderSetupRows() {
+      var kept = [];
+      for (var k = 0; k < 4; k++) { var el = $("pname-" + k); kept.push(el ? el.value : null); }
+      var html = "";
+      for (var i = 0; i < setupCount; i++) {
+        var d = PLAYER_DEFS[i];
+        html += '<div class="prow"><span class="pdot" style="background:' + d.color + '"></span>' +
+          '<input type="text" id="pname-' + i + '" maxlength="8" value="' + esc(kept[i] || d.defName) + '" aria-label="プレイヤー' + (i + 1) + 'の名前">' +
+          '<div class="seg" role="group" aria-label="プレイヤー' + (i + 1) + 'の種類">' +
+          '<button type="button" data-slot="' + i + '" data-cpu="0" class="' + (!setupTypes[i] ? "sel" : "") + '">人間</button>' +
+          '<button type="button" data-slot="' + i + '" data-cpu="1" class="' + (setupTypes[i] ? "sel" : "") + '">CPU</button>' +
+          "</div></div>";
+      }
+      $("player-rows").innerHTML = html;
+      Array.prototype.forEach.call(document.querySelectorAll("#player-rows .seg button"), function (b) {
+        b.addEventListener("click", function () {
+          setupTypes[+b.getAttribute("data-slot")] = b.getAttribute("data-cpu") === "1";
+          renderSetupRows();
+        });
+      });
+    }
+    $("count-row").addEventListener("click", function (e) {
+      var b = e.target.closest("button[data-n]"); if (!b) return;
+      setupCount = +b.getAttribute("data-n");
+      Array.prototype.forEach.call($("count-row").children, function (x) { x.classList.toggle("sel", x === b); });
+      renderSetupRows();
+    });
+
+    function startGame() {
+      var built = buildBoard(Math.random);
+      var ids = shuffle(TREASURES.map(function (t) { return t.id; }), Math.random);
+      var per = ids.length / setupCount;
+      var players = [];
+      for (var i = 0; i < setupCount; i++) {
+        var nameInput = $("pname-" + i);
+        var nm = (nameInput && nameInput.value.trim()) || PLAYER_DEFS[i].defName;
+        players.push({
+          idx: i, name: nm, isCPU: setupTypes[i], color: PLAYER_DEFS[i].color,
+          start: { r: START_POS[i].r, c: START_POS[i].c },
+          pos: { r: START_POS[i].r, c: START_POS[i].c },
+          cards: ids.slice(i * per, (i + 1) * per), collected: 0
+        });
+      }
+      G = { board: built.board, spare: built.spare, players: players, current: 0, lastInsertId: null, turn: 1 };
+      beginTurn();
+    }
+
+    /* ================= Turn flow ================= */
+    function beginTurn() {
+      clearTimers();
+      var p = currentPlayer();
+      if (p.isCPU) {
+        showScreen("game");
+        uiPhase = "cpu";
+        renderGame("CPUが考えています…");
+        later(runCpuTurn, 850);
+      } else {
+        showScreen("handover");
+        uiPhase = "handover";
+        $("ho-dot").style.background = p.color;
+        $("ho-title").textContent = p.name + " さんの番です";
+        var t = targetOf(p);
+        if (t.kind === "treasure") {
+          $("ho-target").innerHTML = '<div class="target-icon">' + iconSVG(t.id) + '</div><div><div class="tname">ねらう宝物：' + esc(treasureName(t.id)) + '</div><div class="tsub">集めた宝物 ' + p.collected + " / " + p.cards.length + " 個。迷路の中からこの宝物を探してください。</div></div>";
+        } else {
+          $("ho-target").innerHTML = '<div class="target-icon"><svg viewBox="0 0 24 24"><path d="M4 11l8-6 8 6v9h-5.4v-5.4H9.4V20H4z" fill="#c9971f" stroke="#7a5b12" stroke-width="1.3" stroke-linejoin="round"/></svg></div><div><div class="tname">目標：自分のスタート地点へ戻る</div><div class="tsub">宝物は全部集めました。' + esc(PLAYER_DEFS[p.idx].colorName) + 'のスタート地点（四隅）に止まれば勝利です。</div></div>';
+        }
+      }
+    }
+    $("btn-ho-ok").addEventListener("click", function () {
+      showScreen("game");
+      uiPhase = "insert";
+      renderGame();
+    });
+
+    function forbiddenId() { return G.lastInsertId ? oppositePointId(G.lastInsertId) : null; }
+
+    function doInsert(pointId) {
+      if (uiPhase !== "insert" && uiPhase !== "cpu") return;
+      if (pointId === forbiddenId()) return;
+      var point = pointById(pointId);
+      var positions = G.players.map(function (pl) { return pl.pos; });
+      var ejected = applyInsert(G.board, G.spare, point, positions);
+      G.spare = ejected;
+      G.lastInsertId = pointId;
+      var p = currentPlayer();
+      setLogLater(p.name + " さんがタイルを押し込みました。");
+      uiPhase = "move";
+      renderGame();
+    }
+    function setLogLater(msg) { G.pendingLog = msg; }
+
+    function finishMove(dest) {
+      if (uiPhase !== "move" && uiPhase !== "cpu-move") return;
+      uiPhase = "resolving";
+      var p = currentPlayer();
+      p.pos = { r: dest.r, c: dest.c };
+      // collection check at end of move step
+      var t = targetOf(p);
+      var won = false, got = false;
+      if (t.kind === "treasure") {
+        var tile = G.board[p.pos.r][p.pos.c];
+        if (tile.treasure === t.id) { p.collected++; got = true; }
+      }
+      if (targetOf(p).kind === "home" && p.pos.r === p.start.r && p.pos.c === p.start.c && p.collected >= p.cards.length) won = true;
+      renderGame();
+      if (won) { later(showResult, 500); uiPhase = "over"; return; }
+      if (got) {
+        var nt = targetOf(p);
+        toast(p.name + " さんが「" + treasureName(t.id) + "」を手に入れました！" + (nt.kind === "treasure" ? " 次は「" + treasureName(nt.id) + "」です。" : " あとはスタート地点へ戻るだけです。"), 2600);
+      }
+      later(nextTurn, got ? 900 : 350);
+    }
+    function nextTurn() {
+      G.current = (G.current + 1) % G.players.length;
+      if (G.current === 0) G.turn++;
+      beginTurn();
+    }
+
+    /* ================= CPU ================= */
+    function cpuChooseInsert(p) {
+      var forb = forbiddenId();
+      var tp = targetPos(p); // may be null if treasure is on spare tile
+      var best = null;
+      for (var i = 0; i < INSERT_POINTS.length; i++) {
+        var pt = INSERT_POINTS[i];
+        if (pt.id === forb) continue;
+        for (var rot = 0; rot < 4; rot++) {
+          var boardCopy = cloneBoard(G.board);
+          var spareCopy = { type: G.spare.type, rot: rot, treasure: G.spare.treasure, fixed: false, start: null };
+          var posCopies = G.players.map(function (pl) { return { r: pl.pos.r, c: pl.pos.c }; });
+          applyInsert(boardCopy, spareCopy, pt, posCopies);
+          var myPos = posCopies[p.idx];
+          var score = Math.random() * 0.6;
+          var goal = tp;
+          if (!goal) {
+            // target treasure rides the spare tile: inserting it anywhere puts it on board; prefer reaching it after insert
+            goal = findTreasure(boardCopy, targetOf(p).id);
+          }
+          if (goal) {
+            var dist = distanceField(boardCopy, myPos);
+            var gd = dist[goal.r + "," + goal.c];
+            if (gd !== undefined) score += 1000 - gd * 4;
+            else {
+              // not reachable: minimise Manhattan distance from any reachable cell to goal
+              var bestMan = 99;
+              Object.keys(dist).forEach(function (k) {
+                var parts = k.split(","); var m = Math.abs(+parts[0] - goal.r) + Math.abs(+parts[1] - goal.c);
+                if (m < bestMan) bestMan = m;
+              });
+              score += 40 - bestMan * 3;
+            }
+          }
+          // small bonus: keep own reachable area large
+          score += Object.keys(distanceField(boardCopy, myPos)).length * 0.05;
+          if (!best || score > best.score) best = { pointId: pt.id, rot: rot, score: score };
+        }
+      }
+      return best;
+    }
+    function runCpuTurn() {
+      if (!G || uiPhase !== "cpu") return;
+      var p = currentPlayer();
+      var choice = cpuChooseInsert(p);
+      G.spare.rot = choice.rot;
+      uiPhase = "cpu-inserted";
+      doInsertCpu(choice.pointId);
+    }
+    function doInsertCpu(pointId) {
+      var point = pointById(pointId);
+      var positions = G.players.map(function (pl) { return pl.pos; });
+      var ejected = applyInsert(G.board, G.spare, point, positions);
+      G.spare = ejected;
+      G.lastInsertId = pointId;
+      var p = currentPlayer();
+      G.pendingLog = p.name + "（CPU）がタイルを押し込みました。";
+      uiPhase = "cpu-move";
+      renderGame(p.name + "（CPU）がコマを進めています…");
+      later(function () {
+        var tp = targetPos(p);
+        var reach = reachable(G.board, p.pos);
+        var dest = { r: p.pos.r, c: p.pos.c };
+        if (tp && reach[tp.r + "," + tp.c]) dest = tp;
+        else {
+          // move to reachable cell closest (Manhattan) to goal, if any improves
+          var goal = tp;
+          if (!goal) goal = { r: 3, c: 3 };
+          var curMan = Math.abs(p.pos.r - goal.r) + Math.abs(p.pos.c - goal.c);
+          var bestMan = curMan;
+          Object.keys(reach).forEach(function (k) {
+            var parts = k.split(","); var rr = +parts[0], cc = +parts[1];
+            var m = Math.abs(rr - goal.r) + Math.abs(cc - goal.c);
+            if (m < bestMan) { bestMan = m; dest = { r: rr, c: cc }; }
+          });
+        }
+        finishMove(dest);
+      }, 800);
+    }
+
+    /* ================= Rendering ================= */
+    function tileHTML(tile, extraClass) {
+      var inner = tileFaceSVG(tile);
+      if (tile.start !== null && tile.start !== undefined) inner += '<div class="start-mark" style="border-color:' + PLAYER_DEFS[tile.start].color + '"></div>';
+      if (tile.treasure) {
+        var p = currentPlayer();
+        var isT = p && targetOf(p).kind === "treasure" && targetOf(p).id === tile.treasure && (uiPhase === "insert" || uiPhase === "move");
+        inner += '<div class="treasure' + (isT ? " is-target" : "") + '">' + iconSVG(tile.treasure) + "</div>";
+      }
+      return '<div class="tile' + (tile.fixed ? " fixed" : "") + (extraClass || "") + '">' + inner + "</div>";
+    }
+    function arrowBtn(pointId, rotDeg) {
+      var active = uiPhase === "insert";
+      var dis = pointId === forbiddenId();
+      return '<button type="button" class="arrow-btn' + (active && !dis ? " active" : "") + '" data-point="' + pointId + '"' + ((!active || dis) ? " disabled" : "") + ' aria-label="タイルを押し込む">' +
+        '<svg viewBox="0 0 24 24" style="transform:rotate(' + rotDeg + 'deg)"><path d="M12 4l7 9h-4.4v7h-5.2v-7H5z" fill="currentColor"/></svg></button>';
+    }
+    function renderGame(bannerOverride) {
+      if (!G) return;
+      var p = currentPlayer();
+      $("turn-dot").style.background = p.color;
+      $("turn-name").textContent = p.name + (p.isCPU ? "（CPU）" : "") + " の番";
+      // banner
+      var t = targetOf(p);
+      var targetHtml;
+      if (t.kind === "treasure") {
+        var onSpare = G.spare.treasure === t.id;
+        targetHtml = '<div class="mini-target"><div class="target-icon">' + iconSVG(t.id) + '</div><div><div class="tname">ねらう宝物：' + esc(treasureName(t.id)) + '</div><div class="tsub">' + (onSpare ? "この宝物は予備タイルの上にあります。まず盤へ押し込んでください。" : "残り " + (p.cards.length - p.collected) + " 個") + "</div></div></div>";
+      } else {
+        targetHtml = '<div class="mini-target"><div class="target-icon"><svg viewBox="0 0 24 24"><path d="M4 11l8-6 8 6v9h-5.4v-5.4H9.4V20H4z" fill="#c9971f" stroke="#7a5b12" stroke-width="1.3" stroke-linejoin="round"/></svg></div><div><div class="tname">目標：スタート地点へ戻る</div><div class="tsub">宝物は全部集めました</div></div></div>';
+      }
+      var phaseText = "";
+      if (uiPhase === "insert") phaseText = "<b>ステップ1：</b>予備タイルを回転させて、金色の矢印から迷路へ押し込んでください。";
+      else if (uiPhase === "move") phaseText = "<b>ステップ2：</b>光っているマスをタップしてコマを進めてください。とどまるときは「うごかさない」を押してください。";
+      else if (uiPhase === "cpu" || uiPhase === "cpu-inserted" || uiPhase === "cpu-move") phaseText = "CPUが考えています…";
+      $("phase-banner").innerHTML = (bannerOverride ? esc(bannerOverride) : phaseText) + '<div style="margin-top:8px;">' + targetHtml + "</div>";
+      // board grid 9x9
+      var reach = uiPhase === "move" ? reachable(G.board, p.pos) : {};
+      var html = "";
+      for (var gr = 0; gr < 9; gr++) {
+        for (var gc = 0; gc < 9; gc++) {
+          var br = gr - 1, bc = gc - 1;
+          if (gr === 0 && (bc === 1 || bc === 3 || bc === 5)) { html += arrowBtn("T" + bc, 180); continue; }
+          if (gr === 8 && (bc === 1 || bc === 3 || bc === 5)) { html += arrowBtn("B" + bc, 0); continue; }
+          if (gc === 0 && (br === 1 || br === 3 || br === 5)) { html += arrowBtn("L" + br, 90); continue; }
+          if (gc === 8 && (br === 1 || br === 3 || br === 5)) { html += arrowBtn("R" + br, 270); continue; }
+          if (br < 0 || br > 6 || bc < 0 || bc > 6) { html += '<div class="corner-cell"></div>'; continue; }
+          var tile = G.board[br][bc];
+          var cell = tileHTML(tile, reach[br + "," + bc] ? " reachable" : "");
+          // pawns overlay
+          var pawnsHtml = "";
+          G.players.forEach(function (pl) {
+            if (pl.pos.r === br && pl.pos.c === bc) pawnsHtml += '<span class="pawn" style="background:' + pl.color + '" title="' + esc(pl.name) + '"></span>';
+          });
+          if (pawnsHtml) {
+            cell = cell.replace(/<\/div>$/, '<div class="pawns">' + pawnsHtml + "</div></div>");
+          }
+          html += '<div data-cell="' + br + "," + bc + '" style="display:contents;">' + cell + "</div>";
+        }
+      }
+      $("board-grid").innerHTML = html;
+      // spare tile
+      $("spare-tile").innerHTML = tileHTML(G.spare);
+      $("spare-name").textContent = G.spare.treasure ? "宝物「" + treasureName(G.spare.treasure) + "」付き" : (G.spare.type === "I" ? "まっすぐな通路" : G.spare.type === "L" ? "曲がり角の通路" : "三叉路の通路");
+      $("btn-rotate").disabled = uiPhase !== "insert";
+      $("spare-tile").style.opacity = uiPhase === "insert" ? "1" : ".65";
+      $("btn-stay").disabled = uiPhase !== "move";
+      $("btn-stay").style.display = uiPhase === "move" ? "" : "none";
+      // standings
+      var sh = "";
+      G.players.forEach(function (pl) {
+        var icons = "";
+        pl.cards.forEach(function (cid, i) { icons += '<span class="' + (i < pl.collected ? "" : "dim") + '">' + iconSVG(cid) + "</span>"; });
+        sh += '<div class="stand' + (pl === p ? " cur" : "") + '"><div class="nm"><span class="pdot" style="background:' + pl.color + '"></span>' + esc(pl.name) + (pl.isCPU ? "（CPU）" : "") + '</div><div class="cnt">宝物 ' + pl.collected + " / " + pl.cards.length + (pl.collected >= pl.cards.length ? "（あとは帰還）" : "") + '</div><div class="mini-icons">' + icons + "</div></div>";
+      });
+      $("standings").innerHTML = sh;
+      if (G.pendingLog) { setLog(G.pendingLog); G.pendingLog = null; }
+    }
+
+    // board interactions (event delegation)
+    $("board-grid").addEventListener("click", function (e) {
+      var ab = e.target.closest(".arrow-btn");
+      if (ab && !ab.disabled) { doInsert(ab.getAttribute("data-point")); return; }
+      if (uiPhase !== "move") return;
+      var cellEl = e.target.closest("[data-cell]");
+      if (!cellEl) return;
+      var parts = cellEl.getAttribute("data-cell").split(",");
+      var dest = { r: +parts[0], c: +parts[1] };
+      var p = currentPlayer();
+      var reach = reachable(G.board, p.pos);
+      if (reach[dest.r + "," + dest.c]) finishMove(dest);
+    });
+    function rotateSpare() {
+      if (uiPhase !== "insert") return;
+      G.spare.rot = (G.spare.rot + 1) % 4;
+      renderGame();
+    }
+    $("btn-rotate").addEventListener("click", rotateSpare);
+    $("spare-tile").addEventListener("click", rotateSpare);
+    $("btn-stay").addEventListener("click", function () {
+      if (uiPhase !== "move") return;
+      var p = currentPlayer();
+      finishMove({ r: p.pos.r, c: p.pos.c });
+    });
+
+    /* ================= Result ================= */
+    function showResult() {
+      uiPhase = "over";
+      var winner = currentPlayer();
+      showScreen("result");
+      $("win-dot").style.background = winner.color;
+      $("win-title").textContent = winner.name + " さんの勝利！";
+      $("win-sub").textContent = "宝物 " + winner.cards.length + " 個を全部集めて、スタート地点へ戻りました。";
+      var sorted = G.players.slice().sort(function (a, b) {
+        var aw = a === winner ? 1 : 0, bw = b === winner ? 1 : 0;
+        if (aw !== bw) return bw - aw;
+        return b.collected - a.collected;
+      });
+      var html = "";
+      sorted.forEach(function (pl, i) {
+        html += "<tr><td>" + (i + 1) + '位</td><td><span class="pdot" style="background:' + pl.color + ';width:13px;height:13px;display:inline-block;vertical-align:-2px;margin-right:6px;"></span>' + esc(pl.name) + (pl.isCPU ? "（CPU）" : "") + "</td><td>" + pl.collected + " / " + pl.cards.length + " 個</td></tr>";
+      });
+      $("rank-body").innerHTML = html;
+    }
+    $("btn-again").addEventListener("click", function () {
+      // reuse names/types from current game
+      setupCount = G.players.length;
+      G.players.forEach(function (pl, i) { setupTypes[i] = pl.isCPU; });
+      var built = buildBoard(Math.random);
+      var ids = shuffle(TREASURES.map(function (t) { return t.id; }), Math.random);
+      var per = ids.length / setupCount;
+      var players = G.players.map(function (pl, i) {
+        return { idx: i, name: pl.name, isCPU: pl.isCPU, color: pl.color, start: { r: START_POS[i].r, c: START_POS[i].c }, pos: { r: START_POS[i].r, c: START_POS[i].c }, cards: ids.slice(i * per, (i + 1) * per), collected: 0 };
+      });
+      G = { board: built.board, spare: built.spare, players: players, current: 0, lastInsertId: null, turn: 1 };
+      beginTurn();
+    });
+    $("btn-back-setup").addEventListener("click", function () { G = null; uiPhase = "setup"; showScreen("setup"); });
+    $("btn-quit").addEventListener("click", function () { clearTimers(); G = null; uiPhase = "setup"; showScreen("setup"); });
+    $("btn-start").addEventListener("click", startGame);
+
+    /* ================= Rules modal ================= */
+    var lastFocusPhase = null;
+    function openRules() { lastFocusPhase = uiPhase; $("rules-modal").classList.remove("hidden"); }
+    function closeRules() { $("rules-modal").classList.add("hidden"); }
+    $("btn-rules-setup").addEventListener("click", openRules);
+    $("btn-rules-game").addEventListener("click", openRules);
+    $("btn-rules-close").addEventListener("click", closeRules);
+    $("btn-rules-close-top").addEventListener("click", closeRules);
+    $("rules-modal").addEventListener("click", function (e) { if (e.target === $("rules-modal")) closeRules(); });
+    (function buildZukan() {
+      var html = "";
+      TREASURES.forEach(function (t) { html += '<div class="z"><div class="zi">' + iconSVG(t.id) + "</div>" + esc(t.name) + "</div>"; });
+      $("zukan").innerHTML = html;
+    })();
+
+    /* ================= Init ================= */
+    renderSetupRows();
+    runSelfTests();
+    </script>
+  </body>
+</html>
