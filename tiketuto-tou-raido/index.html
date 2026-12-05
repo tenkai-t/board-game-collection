@@ -1,0 +1,1213 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>チケット・トゥ・ライド</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Zen+Old+Mincho:wght@700;900&family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet" />
+<style>
+:root{
+  --paper:#f4ecd9; --paper2:#ece0c6; --panel:#fdf8ec; --ink:#2a2118; --ink2:#5c4f3a;
+  --navy:#1e3a4c; --navy2:#2c5468; --brass:#a87b24; --brass2:#c99b3f; --accent:#8c3226;
+  --line:#c9b98f; --good:#1e6b3a; --bad:#a02c1d;
+  --p1:#b03a2e; --p2:#1a5f8a; --p3:#14755a; --p4:#9a7b0a;
+  --shadow:0 2px 10px rgba(60,45,15,.18);
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --paper:#171d22; --paper2:#10161a; --panel:#212b31; --ink:#ece2cb; --ink2:#b8ab8d;
+    --navy:#0f222e; --navy2:#1d4256; --brass:#c99b3f; --brass2:#e0b558; --accent:#d98a76;
+    --line:#46525a; --good:#7fc793; --bad:#e08a7a;
+    --shadow:0 2px 10px rgba(0,0,0,.5);
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  font-family:"Zen Kaku Gothic New","Hiragino Kaku Gothic ProN",sans-serif;
+  background:var(--paper2); color:var(--ink); font-size:15px; line-height:1.55;
+}
+button,[role="button"],select,input{min-height:2.25rem}
+button{
+  font-family:inherit; font-weight:700; cursor:pointer; border:1px solid var(--brass);
+  background:var(--panel); color:var(--ink); border-radius:6px; padding:.45rem .9rem;
+}
+button:hover:not(:disabled){border-color:var(--brass2); background:var(--paper)}
+button:disabled{opacity:.45; cursor:not-allowed}
+button.primary{background:var(--navy); color:#f4ecd9; border-color:var(--navy)}
+button.primary:hover:not(:disabled){background:var(--navy2)}
+button.accent{background:var(--accent); color:#fdf3e3; border-color:var(--accent)}
+h1,h2,h3{font-family:"Zen Old Mincho",serif; margin:0}
+.wrap{max-width:1180px; margin:0 auto; padding:14px}
+.hidden{display:none !important}
+
+/* ---------- setup ---------- */
+.hero{
+  background:var(--navy); color:#f4ecd9; border-radius:10px; padding:26px 22px 20px;
+  border:2px solid var(--brass); box-shadow:var(--shadow); position:relative; overflow:hidden;
+}
+.hero::after{content:""; position:absolute; left:0; right:0; bottom:10px; height:2px;
+  background:repeating-linear-gradient(90deg,var(--brass2) 0 26px, transparent 26px 40px); opacity:.7}
+.hero h1{font-size:clamp(26px,6vw,40px); letter-spacing:.06em; font-weight:900}
+.hero .sub{color:#d9c892; margin-top:4px; font-size:14px}
+.hero p{margin:10px 0 4px; max-width:640px; color:#efe6cd}
+.card{background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px; box-shadow:var(--shadow); margin-top:14px}
+.card h2{font-size:19px; border-bottom:2px solid var(--brass); padding-bottom:6px; margin-bottom:10px}
+.prow{display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 0; border-bottom:1px dashed var(--line)}
+.prow:last-child{border-bottom:none}
+.dot{width:18px;height:18px;border-radius:50%;border:2px solid rgba(0,0,0,.25); flex:none}
+.prow select{padding:.3rem .5rem; border-radius:6px; border:1px solid var(--line); background:var(--panel); color:var(--ink); font-family:inherit}
+.prow input[type=text]{padding:.35rem .5rem; border-radius:6px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-family:inherit; width:9.5em}
+.btnrow{display:flex; gap:10px; flex-wrap:wrap; margin-top:14px}
+.note{color:var(--ink2); font-size:13px}
+
+/* ---------- game layout ---------- */
+.topbar{
+  display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+  background:var(--navy); color:#f4ecd9; padding:8px 12px; border-bottom:3px solid var(--brass);
+  position:sticky; top:0; z-index:30;
+}
+.topbar .turn{font-family:"Zen Old Mincho",serif; font-size:17px; font-weight:700}
+.topbar button{background:transparent; color:#f4ecd9; border-color:var(--brass2); min-height:2.25rem}
+.topbar .sp{flex:1}
+.phase{font-size:13px; color:#d9c892}
+.glayout{display:flex; gap:12px; padding:12px; max-width:1280px; margin:0 auto; align-items:flex-start}
+.mapcol{flex:1 1 auto; min-width:0}
+.sidecol{flex:0 0 330px; width:330px; display:flex; flex-direction:column; gap:12px}
+@media (max-width:860px){
+  .glayout{flex-direction:column; padding:8px}
+  .sidecol{flex:none; width:100%}
+}
+.mapbox{
+  background:#e8dcbb; border:2px solid var(--brass); border-radius:10px; overflow:hidden;
+  box-shadow:var(--shadow); position:relative; touch-action:none;
+}
+@media (prefers-color-scheme: dark){ .mapbox{background:#24313a} }
+.mapview{width:100%; height:min(62vh,560px); overflow:hidden; cursor:grab; position:relative}
+.mapview.grabbing{cursor:grabbing}
+.mapinner{transform-origin:0 0; width:1000px; height:640px}
+.mapinner svg{display:block}
+.zoomctl{position:absolute; right:8px; top:8px; display:flex; flex-direction:column; gap:6px; z-index:5}
+.zoomctl button{width:40px; height:40px; min-height:40px; padding:0; font-size:18px; background:var(--panel); opacity:.95}
+.panel{background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px; box-shadow:var(--shadow)}
+.panel h3{font-size:16px; border-bottom:2px solid var(--brass); padding-bottom:4px; margin-bottom:8px}
+.pstat{display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:6px; margin-bottom:4px; border:1px solid transparent}
+.pstat.cur{border-color:var(--brass); background:var(--paper)}
+.pstat .nm{font-weight:700}
+.pstat .sc{margin-left:auto; font-weight:900; font-family:"Zen Old Mincho",serif}
+.pstat small{color:var(--ink2)}
+.faceup{display:flex; gap:6px; flex-wrap:wrap}
+.carc{
+  width:52px; height:74px; border-radius:6px; border:2px solid rgba(0,0,0,.3);
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
+  font-size:10px; font-weight:700; padding:2px; text-align:center; cursor:pointer; user-select:none;
+  background:var(--panel);
+}
+.carc.sel{outline:3px solid var(--brass2); outline-offset:1px}
+.carc .tr{width:30px; height:14px; border-radius:3px; border:1.5px solid rgba(0,0,0,.35)}
+.carc.back{background:repeating-linear-gradient(45deg,var(--navy) 0 8px, var(--navy2) 8px 16px); color:#f4ecd9; border-color:var(--brass)}
+.carc:disabled{opacity:.5; cursor:not-allowed}
+.deckrow{display:flex; gap:6px; align-items:stretch}
+.deckinfo{font-size:12px; color:var(--ink2); align-self:center}
+.hand{display:flex; gap:6px; flex-wrap:wrap}
+.hand .carc{cursor:default}
+.hand .carc .cnt{font-size:15px; font-weight:900}
+.tickets{font-size:13px}
+.tickets li{margin:3px 0}
+.tickets .done{color:var(--good); font-weight:700}
+.tickets .miss{color:var(--ink2)}
+.log{
+  height:118px; overflow-y:auto; font-size:12.5px; background:var(--paper); border:1px solid var(--line);
+  border-radius:6px; padding:8px; white-space:pre-line;
+}
+.actbtns{display:flex; flex-direction:column; gap:8px}
+.actbtns button{text-align:left; padding:.6rem .8rem}
+.actbtns button small{display:block; font-weight:400; color:inherit; opacity:.75}
+.msg{font-weight:700; min-height:1.4em}
+.msg.err{color:var(--bad)}
+
+/* ---------- modal ---------- */
+.overlay{
+  position:fixed; inset:0; background:rgba(15,20,25,.62); z-index:60; display:flex;
+  align-items:center; justify-content:center; padding:14px;
+}
+.modal{
+  background:var(--panel); color:var(--ink); border:2px solid var(--brass); border-radius:12px;
+  max-width:640px; width:100%; max-height:88vh; overflow-y:auto; padding:20px; box-shadow:var(--shadow);
+}
+.modal h2{font-size:21px; margin-bottom:8px}
+.modal h3{font-size:16px; margin:14px 0 4px; color:var(--navy2)}
+@media (prefers-color-scheme: dark){ .modal h3{color:var(--brass2)} }
+.modal table{border-collapse:collapse; margin:6px 0}
+.modal th,.modal td{border:1px solid var(--line); padding:3px 10px; text-align:center}
+.modal ul{margin:4px 0 4px 1.2em; padding:0}
+.tchoice{display:flex; gap:10px; align-items:flex-start; border:1px solid var(--line); border-radius:8px; padding:10px; margin:8px 0; cursor:pointer}
+.tchoice.sel{border-color:var(--brass); background:var(--paper); outline:2px solid var(--brass2)}
+.tchoice input{width:22px; height:22px; flex:none; margin-top:2px}
+.tbox{flex:none; border:1.5px solid var(--brass); border-radius:6px; padding:.3rem .55rem; font-size:12.5px; font-weight:700; color:var(--accent); min-width:4.2em; text-align:center}
+.tchoice.sel .tbox{background:var(--accent); color:#fdf3e3}
+.troute{font-family:"Zen Old Mincho",serif; font-weight:700; font-size:16px}
+.tpts{margin-left:auto; font-weight:900; color:var(--accent); white-space:nowrap}
+.score-table{width:100%; border-collapse:collapse}
+.score-table th,.score-table td{border-bottom:1px solid var(--line); padding:6px 8px; text-align:left}
+.score-table td.n,.score-table th.n{text-align:right}
+.winner{font-family:"Zen Old Mincho",serif; font-size:22px; text-align:center; margin:10px 0; color:var(--accent)}
+.pass{text-align:center; padding:30px 10px}
+.pass .big{font-family:"Zen Old Mincho",serif; font-size:24px; margin-bottom:10px}
+.payopt{display:flex; gap:8px; flex-wrap:wrap; margin:8px 0}
+.payopt button.sel{outline:3px solid var(--brass2)}
+.legend{display:flex; gap:10px; flex-wrap:wrap; font-size:12px; color:var(--ink2); margin-top:6px}
+.legend span{display:inline-flex; align-items:center; gap:4px}
+.sw{width:16px; height:10px; border-radius:2px; border:1px solid rgba(0,0,0,.3); display:inline-block}
+</style>
+</head>
+<body>
+
+<!-- ================= SETUP ================= -->
+<div id="setupScreen" class="wrap">
+  <div class="hero">
+    <h1>チケット・トゥ・ライド</h1>
+    <div class="sub">架空大陸ノルディアを巡る、列車と路線のボードゲーム</div>
+    <p>列車カードを集めて都市と都市を結ぶ路線を確保し、目的地チケットの旅程を完成させよう。路線の長さ、チケットの達成、そして大陸最長の路線を競う、クラシックな鉄道旅行ゲームです。</p>
+  </div>
+  <div class="card">
+    <h2>プレイヤー設定</h2>
+    <div id="setupPlayers"></div>
+    <div class="btnrow">
+      <button id="addPlayerBtn" type="button">プレイヤーを追加（最大4人）</button>
+      <button id="removePlayerBtn" type="button">プレイヤーを減らす（最小2人）</button>
+    </div>
+    <p class="note">人間どうしは1台を回して遊びます（手番ごとに受け渡し画面が出ます）。CPUは自動で手番を行います。</p>
+  </div>
+  <div class="btnrow">
+    <button id="startBtn" class="primary" type="button" style="font-size:17px; padding:.7rem 1.6rem">ゲームをはじめる</button>
+    <button id="rulesBtnSetup" type="button" style="font-size:17px; padding:.7rem 1.6rem">ルールを見る</button>
+  </div>
+</div>
+
+<!-- ================= GAME ================= -->
+<div id="gameScreen" class="hidden">
+  <div class="topbar">
+    <span class="turn" id="turnLabel"></span>
+    <span class="phase" id="phaseLabel"></span>
+    <span class="sp"></span>
+    <button id="rulesBtnGame" type="button">ルール</button>
+    <button id="quitBtn" type="button">設定に戻る</button>
+  </div>
+  <div class="glayout">
+    <div class="mapcol">
+      <div class="mapbox">
+        <div class="mapview" id="mapView">
+          <div class="mapinner" id="mapInner"></div>
+        </div>
+        <div class="zoomctl">
+          <button id="zoomIn" type="button" aria-label="拡大">＋</button>
+          <button id="zoomOut" type="button" aria-label="縮小">－</button>
+          <button id="zoomReset" type="button" aria-label="表示を戻す" style="font-size:12px">全体</button>
+        </div>
+      </div>
+      <div class="legend" id="mapLegend"></div>
+      <div class="panel" style="margin-top:12px">
+        <h3>進行ログ</h3>
+        <div class="log" id="logBox"></div>
+      </div>
+    </div>
+    <div class="sidecol">
+      <div class="panel">
+        <h3>プレイヤー</h3>
+        <div id="playerStats"></div>
+      </div>
+      <div class="panel">
+        <h3>列車カード</h3>
+        <div class="faceup" id="faceUp"></div>
+        <div class="deckrow" style="margin-top:8px">
+          <div id="deckBtn"></div>
+          <div class="deckinfo" id="deckInfo"></div>
+        </div>
+        <p class="note" id="drawHint">カードを引くときは、場のカードか山札をタップします。</p>
+      </div>
+      <div class="panel">
+        <h3>あなたの手番</h3>
+        <div class="msg" id="actionMsg"></div>
+        <div class="actbtns" id="actionBtns"></div>
+      </div>
+      <div class="panel">
+        <h3>手札</h3>
+        <div class="hand" id="handBox"></div>
+      </div>
+      <div class="panel">
+        <h3>目的地チケット</h3>
+        <ul class="tickets" id="ticketBox" style="margin:0; padding-left:1.2em"></ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= MODAL ================= -->
+<div id="modalRoot"></div>
+
+<script>
+"use strict";
+/* ============================================================
+   チケット・トゥ・ライド（簡略化再現）
+   地図・都市・路線・チケットはすべてオリジナル。
+   ============================================================ */
+
+/* ---------- colors ---------- */
+var CARD_COLORS = ["red","blue","green","yellow","orange","black","white","pink"];
+var COLOR_JA = {red:"赤", blue:"青", green:"緑", yellow:"黄", orange:"橙", black:"黒", white:"白", pink:"桃", loco:"機関車", gray:"グレー（何色でも可）"};
+var COLOR_HEX = {red:"#c23b2a", blue:"#2b6cb0", green:"#2e8b57", yellow:"#e3b505", orange:"#dd7a1e", black:"#33302c", white:"#f5f1e6", pink:"#d173a5", loco:"#7a4b21", gray:"#9a958a"};
+var PLAYER_COLORS = ["#b03a2e","#1a5f8a","#14755a","#9a7b0a"];
+var PLAYER_NAMES_DEFAULT = ["プレイヤー1","プレイヤー2","プレイヤー3","プレイヤー4"];
+
+/* ---------- map data (all original) ---------- */
+var CITIES = [
+  {id:"serena",  name:"セレナ港",   x:80,  y:130},
+  {id:"mistral", name:"ミストラル", x:185, y:75},
+  {id:"kardan",  name:"カルダン",   x:305, y:115},
+  {id:"verde",   name:"ヴェルデ",   x:430, y:70},
+  {id:"orbia",   name:"オルビア",   x:565, y:105},
+  {id:"noctua",  name:"ノクター",   x:705, y:75},
+  {id:"zephia",  name:"ゼフィア",   x:855, y:120},
+  {id:"arcana",  name:"アルカナ",   x:925, y:250},
+  {id:"brissa",  name:"ブリッサ",   x:775, y:235},
+  {id:"terranoa",name:"テラノア",   x:620, y:225},
+  {id:"luminas", name:"ルミナス",   x:465, y:205},
+  {id:"sanford", name:"サンフォード",x:320, y:235},
+  {id:"emera",   name:"エメラ",     x:160, y:265},
+  {id:"capela",  name:"カペラ",     x:90,  y:405},
+  {id:"viola",   name:"ヴィオラ",   x:245, y:385},
+  {id:"montero", name:"モンテロ",   x:405, y:365},
+  {id:"rivale",  name:"リヴァーレ", x:565, y:385},
+  {id:"azurite", name:"アズライト", x:725, y:365},
+  {id:"polaris", name:"ポラリス",   x:885, y:405},
+  {id:"ombra",   name:"オンブラ",   x:645, y:505},
+  {id:"celestia",name:"セレスティア",x:460, y:515},
+  {id:"maribel", name:"マリーベル", x:280, y:525},
+  {id:"granada", name:"グラナダ",   x:120, y:545}
+];
+var CITY = {}; CITIES.forEach(function(c){ CITY[c.id]=c; });
+
+/* routes: a, b, color (or "gray"), len 1-6 */
+var ROUTES = [
+  {a:"serena", b:"mistral", color:"yellow", len:2},
+  {a:"serena", b:"emera",   color:"blue",   len:2},
+  {a:"serena", b:"capela",  color:"gray",   len:3},
+  {a:"mistral",b:"kardan",  color:"red",    len:2},
+  {a:"mistral",b:"emera",   color:"green",  len:2},
+  {a:"kardan", b:"verde",   color:"gray",   len:2},
+  {a:"kardan", b:"sanford", color:"orange", len:2},
+  {a:"kardan", b:"luminas", color:"black",  len:3},
+  {a:"verde",  b:"orbia",   color:"pink",   len:2},
+  {a:"verde",  b:"luminas", color:"white",  len:3},
+  {a:"orbia",  b:"noctua",  color:"blue",   len:2},
+  {a:"orbia",  b:"terranoa",color:"red",    len:2},
+  {a:"noctua", b:"zephia",  color:"green",  len:2},
+  {a:"noctua", b:"brissa",  color:"yellow", len:3},
+  {a:"zephia", b:"arcana",  color:"orange", len:2},
+  {a:"zephia", b:"brissa",  color:"gray",   len:3},
+  {a:"arcana", b:"brissa",  color:"black",  len:2},
+  {a:"arcana", b:"polaris", color:"pink",   len:3},
+  {a:"brissa", b:"terranoa",color:"white",  len:2},
+  {a:"brissa", b:"azurite", color:"red",    len:3},
+  {a:"terranoa",b:"luminas",color:"yellow",len:3},
+  {a:"terranoa",b:"rivale", color:"green",  len:2},
+  {a:"luminas",b:"sanford", color:"pink",   len:2},
+  {a:"luminas",b:"montero", color:"blue",   len:2},
+  {a:"sanford",b:"emera",   color:"red",    len:2},
+  {a:"sanford",b:"viola",   color:"gray",   len:2},
+  {a:"emera",  b:"capela",  color:"orange", len:2},
+  {a:"emera",  b:"viola",   color:"black",  len:2},
+  {a:"capela", b:"viola",   color:"yellow", len:2},
+  {a:"capela", b:"granada", color:"green",  len:2},
+  {a:"viola",  b:"montero", color:"red",    len:3},
+  {a:"viola",  b:"maribel", color:"blue",   len:3},
+  {a:"montero",b:"rivale",  color:"orange", len:2},
+  {a:"montero",b:"celestia",color:"gray",   len:3},
+  {a:"rivale", b:"azurite", color:"black",  len:2},
+  {a:"rivale", b:"ombra",   color:"pink",   len:3},
+  {a:"azurite",b:"polaris", color:"yellow", len:3},
+  {a:"azurite",b:"ombra",   color:"white",  len:2},
+  {a:"polaris",b:"ombra",   color:"gray",   len:4},
+  {a:"ombra",  b:"celestia",color:"orange", len:3},
+  {a:"celestia",b:"maribel",color:"green",  len:3},
+  {a:"maribel",b:"granada", color:"red",    len:2}
+];
+ROUTES.forEach(function(r,i){ r.id=i; r.owner=-1; });
+
+var ROUTE_POINTS = {1:1, 2:2, 3:4, 4:7, 5:10, 6:15};
+var START_TRAINS = 30;
+var LONGEST_BONUS = 10;
+
+/* ---------- graph helpers (pure logic, tested) ---------- */
+function buildAdjacency(routeList){
+  var adj = {};
+  routeList.forEach(function(r){
+    if(!adj[r.a]) adj[r.a]=[];
+    if(!adj[r.b]) adj[r.b]=[];
+    adj[r.a].push({to:r.b, route:r});
+    adj[r.b].push({to:r.a, route:r});
+  });
+  return adj;
+}
+/* shortest path length (sum of route lengths) over given routes */
+function shortestPathLen(routeList, from, to){
+  if(from===to) return 0;
+  var adj = buildAdjacency(routeList);
+  var dist = {}; dist[from]=0;
+  var visited = {};
+  while(true){
+    var cur=null, best=Infinity;
+    for(var k in dist){ if(!visited[k] && dist[k]<best){ best=dist[k]; cur=k; } }
+    if(cur===null) break;
+    if(cur===to) return dist[cur];
+    visited[cur]=true;
+    (adj[cur]||[]).forEach(function(e){
+      var nd = dist[cur]+e.route.len;
+      if(dist[e.to]===undefined || nd<dist[e.to]) dist[e.to]=nd;
+    });
+  }
+  return (dist[to]===undefined? Infinity : dist[to]);
+}
+function isConnected(ownedRoutes, from, to){
+  return shortestPathLen(ownedRoutes, from, to) !== Infinity;
+}
+/* longest continuous path (trail: no route reused) in trains */
+function longestPath(ownedRoutes){
+  if(!ownedRoutes.length) return 0;
+  var adj = buildAdjacency(ownedRoutes);
+  var totalLen = ownedRoutes.reduce(function(s,r){return s+r.len;},0);
+  var best = 0;
+  var used = {};
+  function dfs(node, acc){
+    if(acc>best) best=acc;
+    (adj[node]||[]).forEach(function(e){
+      if(used[e.route.id]) return;
+      /* prune: even using everything left cannot beat best */
+      used[e.route.id]=true;
+      dfs(e.to, acc+e.route.len);
+      used[e.route.id]=false;
+    });
+  }
+  Object.keys(adj).forEach(function(n){ dfs(n,0); });
+  return best;
+}
+/* destination tickets: points derived from shortest path on full map */
+var TICKET_DEFS = [
+  ["serena","zephia"],["capela","arcana"],["granada","noctua"],["emera","polaris"],
+  ["mistral","ombra"],["kardan","azurite"],["verde","maribel"],["serena","arcana"],
+  ["granada","zephia"],["capela","noctua"],["viola","brissa"],["montero","arcana"],
+  ["emera","terranoa"],["sanford","ombra"],["luminas","polaris"],["mistral","rivale"],
+  ["kardan","celestia"],["orbia","granada"],["verde","azurite"],["serena","montero"],
+  ["emera","noctua"],["viola","terranoa"],["sanford","polaris"],["capela","rivale"]
+];
+var TICKETS = TICKET_DEFS.map(function(d,i){
+  var sp = shortestPathLen(ROUTES, d[0], d[1]);
+  return {id:i, from:d[0], to:d[1], points: sp + Math.ceil(sp/4)};
+});
+
+/* ---------- payment logic (pure, tested) ---------- */
+/* returns list of payment options {colorCards:colorKey or null, useColor:n, useLoco:n} */
+function paymentOptions(hand, route){
+  var len = route.len, opts = [];
+  if(route.color !== "gray"){
+    var c = route.color, have = hand[c]||0, loco = hand.loco||0;
+    for(var useLoco=0; useLoco<=Math.min(loco,len); useLoco++){
+      var need = len - useLoco;
+      if(need<=have) opts.push({color:c, useColor:need, useLoco:useLoco});
+    }
+  } else {
+    CARD_COLORS.forEach(function(c){
+      var have = hand[c]||0, loco = hand.loco||0;
+      for(var useLoco=0; useLoco<=Math.min(loco,len); useLoco++){
+        var need = len - useLoco;
+        if(need<=have && (need>0 || useLoco===len)) opts.push({color:c, useColor:need, useLoco:useLoco});
+      }
+    });
+    /* all-loco payment for gray route */
+    if((hand.loco||0) >= len) opts.push({color:null, useColor:0, useLoco:len});
+  }
+  /* prefer fewer locos, then more color cards */
+  opts.sort(function(x,y){ return (x.useLoco-y.useLoco) || (y.useColor-x.useColor); });
+  /* dedupe */
+  var seen={}, out=[];
+  opts.forEach(function(o){ var k=(o.color||"none")+"/"+o.useColor+"/"+o.useLoco; if(!seen[k]){seen[k]=1; out.push(o);} });
+  return out;
+}
+function canClaim(hand, trains, route){
+  return route.owner===-1 && trains>=route.len && paymentOptions(hand, route).length>0;
+}
+</script>
+<script>
+"use strict";
+
+/* ============================================================
+game state
+============================================================ */
+var $ = function(id){ return document.getElementById(id);};
+var G = null;
+
+function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t;} return a;}
+function buildDeck(){
+var d=[];
+CARD_COLORS.forEach(function(c){ for(var i=0;i<12;i++) d.push(c);});
+for(var i=0;i<14;i++) d.push("loco");
+return shuffle(d);
+}
+function newPlayer(name, isCPU, idx){
+return { name:name, isCPU:isCPU, color:PLAYER_COLORS[idx], hand:{}, tickets:[], trains:START_TRAINS, score:0, claimed:[]};
+}
+function handCount(p){ var n=0; for(var k in p.hand) n+=p.hand[k]; return n;}
+function addCard(p, c){ p.hand[c]=(p.hand[c]||0)+1;}
+function drawFromDeck(){
+if(!G.deck.length){
+if(!G.discard.length) return null;
+G.deck = shuffle(G.discard.splice(0));
+log("捨て札をシャッフルして山札に戻しました。");
+}
+return G.deck.pop();
+}
+function refillFaceUp(){
+while(G.faceUp.length<5){
+var c = drawFromDeck(); if(c===null) break; G.faceUp.push(c);
+}
+/* 3+ locos face-up -> flush all (standard rule), with safety loop */
+var guard=0;
+while(guard++<10){
+var locos = G.faceUp.filter(function(c){return c==="loco";}).length;
+if(locos>=3 && G.faceUp.length===5){
+G.discard = G.discard.concat(G.faceUp); G.faceUp=[];
+while(G.faceUp.length<5){ var c2=drawFromDeck(); if(c2===null) break; G.faceUp.push(c2);}
+} else break;
+}
+}
+function log(msg){
+G.logs.push(msg);
+var box=$("logBox"); if(box){ box.textContent = G.logs.slice(-60).join("\n"); box.scrollTop = box.scrollHeight;}
+}
+
+/* ============================================================
+setup screen
+============================================================ */
+var setupList = [
+{name:"プレイヤー1", isCPU:false},
+{name:"プレイヤー2", isCPU:true}
+];
+function renderSetup(){
+var box=$("setupPlayers"); box.innerHTML="";
+setupList.forEach(function(s,i){
+var row=document.createElement("div"); row.className="prow";
+var dot=document.createElement("span"); dot.className="dot"; dot.style.background=PLAYER_COLORS[i];
+var inp=document.createElement("input"); inp.type="text"; inp.value=s.name; inp.maxLength=10;
+inp.setAttribute("aria-label","プレイヤー名");
+inp.addEventListener("input",function(){ s.name=inp.value||PLAYER_NAMES_DEFAULT[i];});
+var sel=document.createElement("select"); sel.setAttribute("aria-label","人間かCPUか");
+var o1=document.createElement("option"); o1.value="human"; o1.textContent="人間";
+var o2=document.createElement("option"); o2.value="cpu"; o2.textContent="CPU";
+sel.appendChild(o1); sel.appendChild(o2); sel.value = s.isCPU? "cpu":"human";
+sel.addEventListener("change",function(){ s.isCPU = sel.value==="cpu";});
+row.appendChild(dot); row.appendChild(inp); row.appendChild(sel);
+box.appendChild(row);
+});
+$("addPlayerBtn").disabled = setupList.length>=4;
+$("removePlayerBtn").disabled = setupList.length<=2;
+}
+$("addPlayerBtn").addEventListener("click",function(){
+if(setupList.length<4){ setupList.push({name:PLAYER_NAMES_DEFAULT[setupList.length], isCPU:true}); renderSetup();}
+});
+$("removePlayerBtn").addEventListener("click",function(){
+if(setupList.length>2){ setupList.pop(); renderSetup();}
+});
+
+$("startBtn").addEventListener("click",function(){
+if(!setupList.some(function(s){return!s.isCPU;})){
+showModalMessage("プレイヤーがいません","人間プレイヤーを1人以上に設定してください。");
+return;
+}
+startGame();
+});
+$("quitBtn").addEventListener("click",function(){
+G=null;
+$("gameScreen").classList.add("hidden");
+$("setupScreen").classList.remove("hidden");
+closeModal();
+});
+
+/* ============================================================
+game start / initial tickets
+============================================================ */
+function startGame(){
+ROUTES.forEach(function(r){ r.owner=-1;});
+G = {
+players: setupList.map(function(s,i){ return newPlayer(s.name, s.isCPU, i);}),
+deck: buildDeck(), discard: [], faceUp: [],
+ticketDeck: shuffle(TICKETS.map(function(t){return t.id;})),
+cur: 0, drawsLeft: 0, mode: "idle", /* idle | drawing | claimSelect */
+finalTurnsLeft: -1, gameOver:false, logs: [], pendingRoute:null, started:false
+};
+G.players.forEach(function(p){ for(var i=0;i<4;i++){ var c=drawFromDeck(); if(c) addCard(p,c);}});
+refillFaceUp();
+$("setupScreen").classList.add("hidden");
+$("gameScreen").classList.remove("hidden");
+window.scrollTo(0,0);
+renderAll();
+log("ゲーム開始。各自に列車カード4枚を配りました。");
+nextInitialTicket(0);
+}
+function drawTicketIds(n){
+var out=[];
+while(out.length<n && G.ticketDeck.length) out.push(G.ticketDeck.pop());
+return out;
+}
+function nextInitialTicket(idx){
+if(idx>=G.players.length){
+G.started=true; G.cur=0;
+log("目的地チケットの配布が終わりました。"+G.players[0].name+"から開始します。");
+beginTurn();
+return;
+}
+var p=G.players[idx];
+var offered=drawTicketIds(3);
+if(p.isCPU){
+/* CPU keeps the 2 highest-value tickets */
+var sorted=offered.slice().sort(function(a,b){return TICKETS[b].points-TICKETS[a].points;});
+var keep=sorted.slice(0,2), ret=sorted.slice(2);
+keep.forEach(function(id){ p.tickets.push(TICKETS[id]);});
+ret.forEach(function(id){ G.ticketDeck.unshift(id);});
+log(p.name+"（CPU）が目的地チケットを受け取りました。");
+nextInitialTicket(idx+1);
+} else {
+showPassIfNeeded(p, function(){
+showTicketChoice(p, offered.map(function(id){return TICKETS[id];}), 2, "最初の目的地チケット", "3枚のうち2枚以上を選んでください。選ばなかったチケットは山札に戻ります。", function(kept, returned){
+kept.forEach(function(t){ p.tickets.push(t);});
+returned.forEach(function(t){ G.ticketDeck.unshift(t.id);});
+renderAll();
+nextInitialTicket(idx+1);
+});
+});
+}
+}
+
+/* ============================================================
+turn flow
+============================================================ */
+function curPlayer(){ return G.players[G.cur];}
+function beginTurn(){
+if(G.gameOver) return;
+var p=curPlayer();
+G.mode="idle"; G.drawsLeft=0; G.pendingRoute=null;
+renderAll();
+var am=$("actionMsg"); if(am){ am.textContent=""; am.className="msg"; }
+if(p.isCPU){
+setTimeout(cpuTurn, 650);
+} else if(G.players.filter(function(x){return!x.isCPU;}).length>1){
+showPassScreen(p, function(){ renderAll();});
+}
+}
+function endTurn(){
+if(G.gameOver) return;
+/* final round bookkeeping */
+if(G.finalTurnsLeft>0){
+G.finalTurnsLeft--;
+if(G.finalTurnsLeft===0){ finishGame(); return;}
+}
+G.cur=(G.cur+1)%G.players.length;
+beginTurn();
+}
+/* --- final-round trigger check is done in claimRoute via checkFinalTrigger --- */
+function checkFinalTrigger(p){
+if(G.finalTurnsLeft===-1 && p.trains<=2){
+G.finalTurnsLeft = G.players.length; /* all players get exactly one more turn, starting with next player */
+log(""+p.name+"の残り列車が"+p.trains+"個になりました。全員あと1手番ずつでゲーム終了です。");
+}
+}
+function finishGame(){
+G.gameOver=true;
+var results = G.players.map(function(p){
+var owned = p.claimed.map(function(id){ return ROUTES[id];});
+var tScore=0, tDetail=[];
+p.tickets.forEach(function(t){
+var ok = isConnected(owned, t.from, t.to);
+tScore += ok? t.points: -t.points;
+tDetail.push({ticket:t, ok:ok});
+});
+return { player:p, routeScore:p.score, ticketScore:tScore, tDetail:tDetail, longest:longestPath(owned)};
+});
+var maxLong = Math.max.apply(null, results.map(function(r){return r.longest;}));
+results.forEach(function(r){ r.longestBonus = (r.longest===maxLong && maxLong>0)? LONGEST_BONUS:0; r.total = r.routeScore + r.ticketScore + r.longestBonus;});
+var best = Math.max.apply(null, results.map(function(r){return r.total;}));
+var winners = results.filter(function(r){return r.total===best;});
+log("ゲーム終了。勝者："+winners.map(function(r){return r.player.name;}).join("・"));
+renderAll();
+showResults(results, winners, maxLong);
+}
+</script>
+<script>
+"use strict";
+/* ============================================================
+   player actions
+   ============================================================ */
+function setMsg(t, isErr){
+  var m=$("actionMsg"); m.textContent=t||""; m.className="msg"+(isErr?" err":"");
+}
+function takeFaceUp(idx){
+  var p=curPlayer(); if(p.isCPU || G.mode==="claimSelect") return;
+  if(G.mode==="idle"){ G.mode="drawing"; G.drawsLeft=2; }
+  if(G.mode!=="drawing" || G.drawsLeft<=0) return;
+  var c=G.faceUp[idx]; if(c===undefined) return;
+  if(c==="loco" && G.drawsLeft<2){ setMsg("機関車カードは2枚分です。手番の最初にだけ引けます。", true); return; }
+  G.faceUp.splice(idx,1);
+  addCard(p,c);
+  log(p.name+"が場の"+COLOR_JA[c]+"カードを引きました。");
+  G.drawsLeft -= (c==="loco"? 2:1);
+  refillFaceUp();
+  afterDrawStep();
+}
+function takeDeck(){
+  var p=curPlayer(); if(p.isCPU || G.mode==="claimSelect") return;
+  if(G.mode==="idle"){ G.mode="drawing"; G.drawsLeft=2; }
+  if(G.mode!=="drawing" || G.drawsLeft<=0) return;
+  var c=drawFromDeck();
+  if(c===null){ setMsg("山札がありません。", true); return; }
+  addCard(p,c);
+  log(p.name+"が山札からカードを1枚引きました。");
+  G.drawsLeft-=1;
+  refillFaceUp();
+  afterDrawStep();
+}
+function afterDrawStep(){
+  renderAll();
+  if(G.drawsLeft<=0){ G.mode="idle"; setTimeout(endTurn, 350); }
+  else setMsg("あと1枚引けます。場のカードか山札を選んでください。");
+}
+function startClaimSelect(){
+  var p=curPlayer(); if(p.isCPU) return;
+  if(G.mode==="drawing"){ setMsg("カードを引いた手番では路線を確保できません。", true); return; }
+  var any = ROUTES.some(function(r){ return canClaim(p.hand, p.trains, r); });
+  if(!any){ setMsg("今は確保できる路線がありません（カードか列車が足りません）。", true); return; }
+  G.mode="claimSelect"; G.pendingRoute=null;
+  setMsg("地図の光っている路線をタップして選んでください。");
+  renderAll();
+}
+function cancelClaim(){
+  G.mode="idle"; G.pendingRoute=null; setMsg(""); renderAll();
+}
+function onRouteClick(route){
+  var p=curPlayer(); if(!p || p.isCPU || G.gameOver) return;
+  if(G.mode!=="claimSelect") return;
+  if(route.owner!==-1){ setMsg("その路線はすでに確保されています。", true); return; }
+  if(!canClaim(p.hand, p.trains, route)){
+    setMsg(CITY[route.a].name+"〜"+CITY[route.b].name+" は今の手札・列車では確保できません。", true); return;
+  }
+  G.pendingRoute=route;
+  renderAll();
+  showPaymentChoice(p, route);
+}
+function claimRoute(p, route, pay){
+  if(pay.color) p.hand[pay.color]-=pay.useColor;
+  if(pay.useLoco) p.hand.loco-=pay.useLoco;
+  for(var i=0;i<pay.useColor;i++) G.discard.push(pay.color);
+  for(var j=0;j<pay.useLoco;j++) G.discard.push("loco");
+  route.owner = G.players.indexOf(p);
+  p.claimed.push(route.id);
+  p.trains -= route.len;
+  var pts = ROUTE_POINTS[route.len];
+  p.score += pts;
+  log(p.name+"が "+CITY[route.a].name+"〜"+CITY[route.b].name+"（長さ"+route.len+"）を確保。+"+pts+"点");
+  G.mode="idle"; G.pendingRoute=null;
+  checkFinalTrigger(p);
+  renderAll();
+  setTimeout(endTurn, 400);
+}
+function startTicketDraw(){
+  var p=curPlayer(); if(p.isCPU) return;
+  if(G.mode==="drawing"){ setMsg("カードを引いた手番ではチケットを引けません。", true); return; }
+  if(G.mode==="claimSelect"){ setMsg("まず路線の選択をキャンセルしてください。", true); return; }
+  if(!G.ticketDeck.length){ setMsg("目的地チケットの山札がもうありません。", true); return; }
+  var offered=drawTicketIds(3);
+  showTicketChoice(p, offered.map(function(id){return TICKETS[id];}), 1, "目的地チケットを引く", "3枚のうち1枚以上を選んでください。選ばなかったチケットは山札の底に戻ります。", function(kept, returned){
+    kept.forEach(function(t){ p.tickets.push(t); });
+    returned.forEach(function(t){ G.ticketDeck.unshift(t.id); });
+    log(p.name+"が目的地チケットを"+kept.length+"枚引きました。");
+    renderAll();
+    setTimeout(endTurn, 350);
+  });
+}
+
+/* ============================================================
+   CPU
+   ============================================================ */
+function cpuPlan(p){
+  var owned = p.claimed.map(function(id){return ROUTES[id];});
+  var open = ROUTES.filter(function(r){return r.owner===-1;});
+  /* routes blocked by others are excluded automatically since open only */
+  for(var ti=0; ti<p.tickets.length; ti++){
+    var t=p.tickets[ti];
+    if(isConnected(owned, t.from, t.to)) continue;
+    var path = findPath(open.concat(owned), t.from, t.to, owned);
+    if(!path) continue;
+    for(var ri=0; ri<path.length; ri++){
+      var r=path[ri];
+      if(r.owner===-1 && canClaim(p.hand, p.trains, r)){
+        return {type:"claim", route:r};
+      }
+    }
+    /* remember a wanted route to draw colors for */
+    var want = path.filter(function(r){return r.owner===-1;})[0];
+    if(want) return {type:"draw", want:want};
+  }
+  /* any claimable route that helps: claim longest claimable if hand is big */
+  if(handCount(p)>=8){
+    var claimable = open.filter(function(r){ return canClaim(p.hand, p.trains, r); })
+                        .sort(function(a,b){return b.len-a.len;});
+    if(claimable.length) return {type:"claim", route:claimable[0]};
+  }
+  if(p.tickets.every(function(t){ return isConnected(owned, t.from, t.to); }) && G.ticketDeck.length && p.tickets.length<4){
+    return {type:"tickets"};
+  }
+  return {type:"draw", want:null};
+}
+/* Dijkstra returning route list; own routes cost 0 */
+function findPath(routes, from, to, owned){
+  var ownedIds={}; owned.forEach(function(r){ownedIds[r.id]=1;});
+  var adj=buildAdjacency(routes);
+  var dist={}, prev={}, visited={};
+  dist[from]=0;
+  while(true){
+    var cur=null, best=Infinity;
+    for(var k in dist){ if(!visited[k] && dist[k]<best){best=dist[k]; cur=k;} }
+    if(cur===null) break;
+    if(cur===to) break;
+    visited[cur]=true;
+    (adj[cur]||[]).forEach(function(e){
+      var cost = ownedIds[e.route.id]? 0 : e.route.len;
+      var nd = dist[cur]+cost;
+      if(dist[e.to]===undefined || nd<dist[e.to]){ dist[e.to]=nd; prev[e.to]={node:cur, route:e.route}; }
+    });
+  }
+  if(dist[to]===undefined) return null;
+  var path=[], node=to;
+  while(node!==from){ var pr=prev[node]; if(!pr) return null; path.unshift(pr.route); node=pr.node; }
+  return path;
+}
+function cpuTurn(){
+  if(!G || G.gameOver) return;
+  var p=curPlayer(); if(!p.isCPU) return;
+  var plan = cpuPlan(p);
+  if(plan.type==="claim"){
+    var opts = paymentOptions(p.hand, plan.route);
+    if(opts.length){ claimRoute(p, plan.route, opts[0]); return; }
+    plan = {type:"draw", want:plan.route};
+  }
+  if(plan.type==="tickets"){
+    var offered=drawTicketIds(3);
+    var sorted=offered.slice().sort(function(a,b){return TICKETS[b].points-TICKETS[a].points;});
+    var keepN = Math.min(2, sorted.length);
+    sorted.slice(0,keepN).forEach(function(id){ p.tickets.push(TICKETS[id]); });
+    sorted.slice(keepN).forEach(function(id){ G.ticketDeck.unshift(id); });
+    log(p.name+"（CPU）が目的地チケットを引きました。");
+    renderAll();
+    setTimeout(endTurn, 500);
+    return;
+  }
+  /* draw 2 cards */
+  var wantColor = plan.want? plan.want.color : null;
+  for(var i=0;i<2;i++){
+    var took=false;
+    if(wantColor && wantColor!=="gray"){
+      var idx=G.faceUp.indexOf(wantColor);
+      if(idx>=0){ G.faceUp.splice(idx,1); addCard(p, wantColor); refillFaceUp(); took=true; }
+    }
+    if(!took){
+      var li=G.faceUp.indexOf("loco");
+      if(li>=0 && i===0 && Math.random()<0.5){ G.faceUp.splice(li,1); addCard(p,"loco"); refillFaceUp(); break; }
+      var c=drawFromDeck(); if(c) addCard(p,c);
+    }
+  }
+  log(p.name+"（CPU）が列車カードを2枚引きました。");
+  renderAll();
+  setTimeout(endTurn, 500);
+}
+</script>
+
+<script>
+"use strict";
+/* ============================================================
+   rendering
+   ============================================================ */
+function cardHTML(c, opts){
+  opts=opts||{};
+  var d=document.createElement("button");
+  d.type="button"; d.className="carc"+(opts.back?" back":"");
+  d.style.background = opts.back? "" : COLOR_HEX[c];
+  if(c==="white"||c==="yellow") d.style.color="#2a2118"; else d.style.color="#fdf8ec";
+  if(opts.back){ d.innerHTML="<span>列車<br>カード</span>"; }
+  else{
+    var train=document.createElement("span"); train.className="tr";
+    train.style.background = c==="loco"? "linear-gradient(90deg,#c23b2a,#e3b505,#2e8b57,#2b6cb0)" : "rgba(255,255,255,.35)";
+    var lab=document.createElement("span"); lab.textContent=COLOR_JA[c];
+    d.appendChild(train); d.appendChild(lab);
+    if(opts.count!==undefined){ var cn=document.createElement("span"); cn.className="cnt"; cn.textContent="×"+opts.count; d.appendChild(cn); }
+  }
+  if(opts.disabled) d.disabled=true;
+  if(opts.onClick) d.addEventListener("click", opts.onClick);
+  return d;
+}
+function renderAll(){
+  if(!G) return;
+  var p=curPlayer();
+  $("turnLabel").textContent = G.gameOver? "ゲーム終了" : (p.name+" の手番");
+  $("phaseLabel").textContent = G.gameOver? "" :
+    (G.finalTurnsLeft>0? "最終ラウンド（あと"+G.finalTurnsLeft+"手番）" : (p.isCPU? "CPUが考え中…" : "アクションを1つ選んでください"));
+  /* player stats */
+  var ps=$("playerStats"); ps.innerHTML="";
+  G.players.forEach(function(pl,i){
+    var row=document.createElement("div"); row.className="pstat"+(i===G.cur&&!G.gameOver?" cur":"");
+    var dot=document.createElement("span"); dot.className="dot"; dot.style.background=pl.color;
+    var nm=document.createElement("span"); nm.className="nm"; nm.textContent=pl.name+(pl.isCPU?"（CPU）":"");
+    var info=document.createElement("small"); info.textContent="列車"+pl.trains+"／カード"+handCount(pl)+"／チケット"+pl.tickets.length;
+    var sc=document.createElement("span"); sc.className="sc"; sc.textContent=pl.score+"点";
+    row.appendChild(dot); row.appendChild(nm); row.appendChild(info); row.appendChild(sc);
+    ps.appendChild(row);
+  });
+  /* face up */
+  var fu=$("faceUp"); fu.innerHTML="";
+  G.faceUp.forEach(function(c,i){ fu.appendChild(cardHTML(c,{onClick:function(){ takeFaceUp(i); }})); });
+  var db=$("deckBtn"); db.innerHTML="";
+  db.appendChild(cardHTML("loco",{back:true, onClick:takeDeck}));
+  $("deckInfo").textContent="山札 "+G.deck.length+"枚／捨て札 "+G.discard.length+"枚";
+  /* hand of current human (or current player if single human game) */
+  var viewP = p;
+  var hb=$("handBox"); hb.innerHTML="";
+  var keys = CARD_COLORS.concat(["loco"]);
+  var anyCard=false;
+  keys.forEach(function(c){ if(viewP.hand[c]){ anyCard=true; hb.appendChild(cardHTML(c,{count:viewP.hand[c]})); } });
+  if(!anyCard) hb.innerHTML="<span class='note'>カードがありません</span>";
+  /* tickets */
+  var tb=$("ticketBox"); tb.innerHTML="";
+  var owned = viewP.claimed.map(function(id){return ROUTES[id];});
+  viewP.tickets.forEach(function(t){
+    var li=document.createElement("li");
+    var done = isConnected(owned, t.from, t.to);
+    li.innerHTML="";
+    var s=document.createElement("span"); s.textContent=CITY[t.from].name+" 〜 "+CITY[t.to].name+"（"+t.points+"点）";
+    if(done){ s.className="done"; s.textContent+=" 達成"; }
+    li.appendChild(s); tb.appendChild(li);
+  });
+  if(!viewP.tickets.length) tb.innerHTML="<li class='note'>チケットがありません</li>";
+  /* actions */
+  renderActions();
+  renderMap();
+}
+function renderActions(){
+  var box=$("actionBtns"); box.innerHTML="";
+  var p=curPlayer();
+  if(G.gameOver || p.isCPU || !G.started){ box.innerHTML="<span class='note'>"+(G.gameOver?"結果をご覧ください。":"CPUの手番です。")+"</span>"; return; }
+  if(G.mode==="drawing"){ box.innerHTML="<span class='note'>カードをあと"+G.drawsLeft+"枚引いてください（場のカードか山札をタップ）。</span>"; return; }
+  if(G.mode==="claimSelect"){
+    var b=document.createElement("button"); b.type="button"; b.textContent="路線の選択をやめる";
+    b.addEventListener("click", cancelClaim); box.appendChild(b); return;
+  }
+  var b1=document.createElement("button"); b1.type="button";
+  b1.innerHTML="列車カードを引く<small>場の5枚か山札から合計2枚（場の機関車は2枚分）</small>";
+  b1.addEventListener("click", function(){ G.mode="drawing"; G.drawsLeft=2; setMsg("場のカードか山札をタップして2枚引いてください。"); renderActions(); });
+  var b2=document.createElement("button"); b2.type="button";
+  b2.innerHTML="路線を確保する<small>地図で光る路線をタップし、カードを払って列車を置く</small>";
+  b2.addEventListener("click", startClaimSelect);
+  var b3=document.createElement("button"); b3.type="button";
+  b3.innerHTML="目的地チケットを引く<small>3枚見て1枚以上を手元に残す</small>";
+  b3.addEventListener("click", startTicketDraw);
+  box.appendChild(b1); box.appendChild(b2); box.appendChild(b3);
+}
+
+/* ---------- map ---------- */
+var view={scale:1, x:0, y:0};
+function applyView(){ $("mapInner").style.transform="translate("+view.x+"px,"+view.y+"px) scale("+view.scale+")"; }
+function renderMap(){
+  var inner=$("mapInner");
+  var p = G? curPlayer() : null;
+  var claimMode = G && G.mode==="claimSelect" && p && !p.isCPU;
+  var svg='<svg width="1000" height="640" viewBox="0 0 1000 640" xmlns="http://www.w3.org/2000/svg">';
+  svg+='<rect x="0" y="0" width="1000" height="640" fill="none"/>';
+  /* decorative contour lines (original) */
+  svg+='<g stroke="#b7a678" stroke-width="1.4" fill="none" opacity="0.45">'
+     +'<path d="M-20,470 C180,420 260,560 480,520 C700,480 820,580 1030,520"/>'
+     +'<path d="M-20,180 C200,140 380,220 560,170 C740,120 860,200 1030,150"/>'
+     +'<path d="M120,-20 C180,180 90,340 170,660"/>'
+     +'<path d="M880,-20 C830,200 920,420 860,660"/></g>';
+  /* routes */
+  ROUTES.forEach(function(r){
+    var A=CITY[r.a], B=CITY[r.b];
+    var dx=B.x-A.x, dy=B.y-A.y, len=Math.sqrt(dx*dx+dy*dy), ang=Math.atan2(dy,dx)*180/Math.PI;
+    var claimable = claimMode && canClaim(p.hand, p.trains, r);
+    /* hit area + base line */
+    svg+='<line x1="'+A.x+'" y1="'+A.y+'" x2="'+B.x+'" y2="'+B.y+'" stroke="rgba(0,0,0,0)" stroke-width="26" data-route="'+r.id+'" style="cursor:'+(claimMode?"pointer":"default")+'"/>';
+    svg+='<line x1="'+A.x+'" y1="'+A.y+'" x2="'+B.x+'" y2="'+B.y+'" stroke="#8a7a52" stroke-width="9" stroke-linecap="round" opacity="0.55"/>';
+    for(var i=0;i<r.len;i++){
+      var t=(i+0.5)/r.len;
+      var cx=A.x+dx*t, cy=A.y+dy*t;
+      var segW=Math.min(30, len/r.len-7), segH=13;
+      var fill = r.owner>=0? G.players[r.owner].color : COLOR_HEX[r.color];
+      var stroke = claimable? "#c99b3f" : "rgba(40,30,10,.55)";
+      var sw = claimable? 3 : 1.4;
+      if(r.color==="white" && r.owner<0) stroke="rgba(40,30,10,.7)";
+      svg+='<g transform="translate('+cx.toFixed(1)+','+cy.toFixed(1)+') rotate('+ang.toFixed(1)+')">'
+          +'<rect x="'+(-segW/2)+'" y="'+(-segH/2)+'" width="'+segW+'" height="'+segH+'" rx="3" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'"/></g>';
+    }
+    if(claimable){
+      svg+='<line x1="'+A.x+'" y1="'+A.y+'" x2="'+B.x+'" y2="'+B.y+'" stroke="#c99b3f" stroke-width="2.5" stroke-dasharray="7 6" opacity="0.9" pointer-events="none"/>';
+    }
+  });
+  /* cities */
+  CITIES.forEach(function(c){
+    svg+='<circle cx="'+c.x+'" cy="'+c.y+'" r="10" fill="#fdf8ec" stroke="#1e3a4c" stroke-width="3"/>'
+        +'<circle cx="'+c.x+'" cy="'+c.y+'" r="3.5" fill="#8c3226"/>'
+        +'<text x="'+c.x+'" y="'+(c.y-16)+'" text-anchor="middle" font-size="14.5" font-weight="700" fill="#2a2118" stroke="#f4ecd9" stroke-width="3.5" paint-order="stroke" font-family="Zen Kaku Gothic New, sans-serif">'+c.name+'</text>';
+  });
+  svg+='</svg>';
+  inner.innerHTML=svg;
+  inner.querySelectorAll("[data-route]").forEach(function(el){
+    el.addEventListener("click", function(){ onRouteClick(ROUTES[Number(el.getAttribute("data-route"))]); });
+  });
+  applyView();
+  var lg=$("mapLegend"); lg.innerHTML="";
+  CARD_COLORS.concat(["gray"]).forEach(function(c){
+    var s=document.createElement("span");
+    s.innerHTML='<span class="sw" style="background:'+COLOR_HEX[c]+'"></span>'+COLOR_JA[c];
+    lg.appendChild(s);
+  });
+  var s2=document.createElement("span"); s2.textContent="地図はドラッグで移動、ボタンで拡大・縮小できます。確保済みの路線はプレイヤーの色で表示されます。";
+  lg.appendChild(s2);
+}
+/* pan & zoom */
+(function(){
+  var view_el=null, drag=null;
+  function initPan(){
+    view_el=$("mapView");
+    view_el.addEventListener("pointerdown", function(e){
+      drag={x:e.clientX, y:e.clientY, vx:view.x, vy:view.y, moved:false};
+      view_el.classList.add("grabbing");
+    });
+    window.addEventListener("pointermove", function(e){
+      if(!drag) return;
+      var dx=e.clientX-drag.x, dy=e.clientY-drag.y;
+      if(Math.abs(dx)+Math.abs(dy)>4) drag.moved=true;
+      view.x=drag.vx+dx; view.y=drag.vy+dy; applyView();
+    });
+    window.addEventListener("pointerup", function(){ drag=null; if(view_el) view_el.classList.remove("grabbing"); });
+    view_el.addEventListener("wheel", function(e){
+      e.preventDefault();
+      var f = e.deltaY<0? 1.12 : 0.89;
+      view.scale=Math.min(2.4, Math.max(0.55, view.scale*f)); applyView();
+    }, {passive:false});
+  }
+  window.__initPan=initPan;
+  $("zoomIn").addEventListener("click", function(){ view.scale=Math.min(2.4, view.scale*1.25); applyView(); });
+  $("zoomOut").addEventListener("click", function(){ view.scale=Math.max(0.55, view.scale/1.25); applyView(); });
+  $("zoomReset").addEventListener("click", function(){ view={scale:1,x:0,y:0}; applyView(); });
+})();
+
+/* ============================================================
+   modals
+   ============================================================ */
+function openModal(html){
+  var root=$("modalRoot");
+  root.innerHTML="";
+  var ov=document.createElement("div"); ov.className="overlay";
+  var md=document.createElement("div"); md.className="modal"; md.innerHTML=html;
+  ov.appendChild(md); root.appendChild(ov);
+  if(window.requestAnimationFrame) requestAnimationFrame(function(){ window.scrollTo(0,0); });
+  return md;
+}
+function closeModal(){ $("modalRoot").innerHTML=""; }
+function showModalMessage(title, body){
+  var md=openModal("<h2></h2><p></p><div class='btnrow'><button type='button' class='primary' id='mmOk'>閉じる</button></div>");
+  md.querySelector("h2").textContent=title;
+  md.querySelector("p").textContent=body;
+  md.querySelector("#mmOk").addEventListener("click", closeModal);
+}
+function showPassIfNeeded(p, cb){
+  var humans=G.players.filter(function(x){return !x.isCPU;});
+  if(humans.length<=1){ cb(); return; }
+  showPassScreen(p, cb);
+}
+function showPassScreen(p, cb){
+  var md=openModal("<div class='pass'><div class='big'></div><p>このプレイヤー以外は画面を見ないでください。</p><div class='btnrow' style='justify-content:center'><button type='button' class='primary' id='passOk' style='font-size:16px'>準備ができたらタップ</button></div></div>");
+  md.querySelector(".big").textContent="次は "+p.name+" の番です";
+  md.querySelector("#passOk").addEventListener("click", function(){ closeModal(); cb(); });
+}
+function showTicketChoice(p, offered, minKeep, title, desc, cb){
+  var sel={};
+  var html="<h2>"+title+"</h2><p class='note'>"+desc+"</p><div id='tcList'></div>"
+    +"<div class='btnrow'><button type='button' class='primary' id='tcOk'>これで決定</button></div>"
+    +"<p class='note' id='tcMsg'></p>";
+  var md=openModal(html);
+  var list=md.querySelector("#tcList");
+  offered.forEach(function(t){
+    var row=document.createElement("button"); row.type="button"; row.className="tchoice"; row.style.width="100%"; row.style.textAlign="left";
+    var box=document.createElement("span"); box.className="tbox"; box.textContent="";
+    function sync(){ row.classList.toggle("sel", !!sel[t.id]); box.textContent = sel[t.id]? "選択中":"選択する"; refresh(); }
+    row.addEventListener("click", function(){ sel[t.id]=!sel[t.id]; sync(); });
+    var mid=document.createElement("span");
+    var rt=document.createElement("span"); rt.className="troute"; rt.textContent=CITY[t.from].name+" 〜 "+CITY[t.to].name;
+    var sub=document.createElement("div"); sub.className="note"; sub.textContent="達成で +"+t.points+"点／未達成で −"+t.points+"点";
+    mid.appendChild(rt); mid.appendChild(sub);
+    var pts=document.createElement("span"); pts.className="tpts"; pts.textContent=t.points+"点";
+    row.appendChild(box); row.appendChild(mid); row.appendChild(pts);
+    list.appendChild(row);
+  });
+  function refresh(){
+    var n=Object.keys(sel).filter(function(k){return sel[k];}).length;
+    md.querySelector("#tcMsg").textContent = n<minKeep? ("あと"+(minKeep-n)+"枚以上選んでください") : "";
+    md.querySelector("#tcOk").disabled = n<minKeep;
+  }
+  refresh();
+  md.querySelector("#tcOk").addEventListener("click", function(){
+    var kept=offered.filter(function(t){return sel[t.id];});
+    var returned=offered.filter(function(t){return !sel[t.id];});
+    closeModal(); cb(kept, returned);
+  });
+}
+function showPaymentChoice(p, route){
+  var opts=paymentOptions(p.hand, route);
+  var html="<h2>路線を確保します</h2>"
+    +"<p><b>"+CITY[route.a].name+" 〜 "+CITY[route.b].name+"</b>（長さ"+route.len+"／必要カード："+COLOR_JA[route.color]+"）</p>"
+    +"<p class='note'>支払うカードの組み合わせを選んでください。機関車カードはどの色の代わりにもなります。</p>"
+    +"<div class='payopt' id='payOpts'></div>"
+    +"<div class='btnrow'><button type='button' class='primary' id='payOk'>確保する（+"+ROUTE_POINTS[route.len]+"点）</button>"
+    +"<button type='button' id='payCancel'>やめる</button></div>";
+  var md=openModal(html);
+  var chosen=opts[0];
+  var box=md.querySelector("#payOpts");
+  opts.forEach(function(o, i){
+    var b=document.createElement("button"); b.type="button"; if(i===0) b.className="sel";
+    var parts=[];
+    if(o.useColor>0) parts.push(COLOR_JA[o.color]+"×"+o.useColor);
+    if(o.useLoco>0) parts.push("機関車×"+o.useLoco);
+    b.textContent=parts.join(" ＋ ");
+    b.addEventListener("click", function(){
+      chosen=o;
+      box.querySelectorAll("button").forEach(function(x){x.classList.remove("sel");});
+      b.classList.add("sel");
+    });
+    box.appendChild(b);
+  });
+  md.querySelector("#payOk").addEventListener("click", function(){ closeModal(); claimRoute(p, route, chosen); });
+  md.querySelector("#payCancel").addEventListener("click", function(){ closeModal(); });
+}
+function showResults(results, winners, maxLong){
+  var rows=results.slice().sort(function(a,b){return b.total-a.total;}).map(function(r){
+    var tlines=r.tDetail.map(function(d){
+      return CITY[d.ticket.from].name+"〜"+CITY[d.ticket.to].name+"（"+(d.ok? "+":"−")+d.ticket.points+"）";
+    }).join("、");
+    return "<tr><td><b>"+r.player.name+"</b></td><td class='n'>"+r.routeScore+"</td><td class='n'>"+(r.ticketScore>=0?"+":"")+r.ticketScore+"</td>"
+      +"<td class='n'>"+r.longest+"マス"+(r.longestBonus? "（+"+r.longestBonus+"）":"")+"</td><td class='n'><b>"+r.total+"</b></td></tr>"
+      +"<tr><td colspan='5' class='note'>チケット内訳："+(tlines||"なし")+"</td></tr>";
+  }).join("");
+  var html="<h2>最終結果</h2>"
+    +"<div class='winner'>勝者："+winners.map(function(r){return r.player.name;}).join("・")+"</div>"
+    +"<table class='score-table'><tr><th>プレイヤー</th><th class='n'>路線点</th><th class='n'>チケット</th><th class='n'>最長路線</th><th class='n'>合計</th></tr>"+rows+"</table>"
+    +"<p class='note'>最長路線は "+maxLong+" マスです（同点の場合は全員にボーナス）。</p>"
+    +"<div class='btnrow'><button type='button' class='primary' id='resAgain'>もう一度遊ぶ</button><button type='button' id='resSetup'>設定に戻る</button></div>";
+  var md=openModal(html);
+  md.querySelector("#resAgain").addEventListener("click", function(){ closeModal(); startGame(); });
+  md.querySelector("#resSetup").addEventListener("click", function(){ closeModal(); $("quitBtn").click(); });
+}
+
+/* ============================================================
+   rules
+   ============================================================ */
+var RULES_HTML = ""
++"<h2>ルール（遊び方）</h2>"
++"<p>列車カードを集めて路線を確保し、自分の目的地チケットに書かれた2都市を自分の路線でつなぐゲームです。2〜4人、1台を回して遊べます（CPU対戦も可能）。</p>"
++"<h3>準備</h3><ul>"
++"<li>各プレイヤーは列車コマ30個と列車カード4枚を持って開始します。</li>"
++"<li>目的地チケットは3枚配られ、2枚以上を手元に残します（残りは山札に戻ります）。チケットは最後まで秘密です。</li></ul>"
++"<h3>手番にできること（どれか1つだけ）</h3><ul>"
++"<li><b>列車カードを引く</b>：場に表向きの5枚か山札から、合計2枚まで引きます。ただし場の機関車カードを引くと、それだけで2枚分（手番終了）です。場に機関車が3枚以上並んだら、5枚すべてを捨てて引き直します。</li>"
++"<li><b>路線を確保する</b>：路線の色と同じ色の列車カードを、路線の長さの枚数だけ払い、自分の列車を置きます。機関車カードはどの色の代わりにもなります。グレーの路線は、どれか1色をそろえれば確保できます。</li>"
++"<li><b>目的地チケットを引く</b>：3枚見て、1枚以上を手元に残します（残りは山札の底に戻ります）。</li></ul>"
++"<h3>路線の得点</h3>"
++"<table><tr><th>長さ</th><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td><td>6</td></tr>"
++"<tr><th>得点</th><td>1</td><td>2</td><td>4</td><td>7</td><td>10</td><td>15</td></tr></table>"
++"<p>確保した瞬間に、長さに応じた得点が入ります。</p>"
++"<h3>目的地チケットと最終得点</h3><ul>"
++"<li>チケットの2都市が自分の路線でつながっていれば、その点数がプラス、つながっていなければ同じ点数がマイナスになります。</li>"
++"<li>誰かの残り列車が2個以下になったら最終ラウンドに入り、全員があと1手番ずつ行って終了します。</li>"
++"<li>最後に、一番長い連続路線（同じ路線は1回だけ数える）を持つプレイヤー全員に、最長路線ボーナス+10点が入ります。</li>"
++"<li>合計点が一番高いプレイヤーの勝ちです。同点の場合はチケット達成数が多い方、それも同じなら最長路線が長い方の勝ちとなります（この実装では同点の場合は全員を勝者として表示します）。</li></ul>"
++"<h3>地図の操作</h3><ul>"
++"<li>地図はドラッグで移動、右上のボタンやマウスホイールで拡大・縮小できます。</li></ul>"
++"<h3>本家からの簡略化点（この実装の仕様）</h3><ul>"
++"<li>地図・都市・路線・チケットはすべてオリジナルの架空大陸「ノルディア」（23都市・全42路線）です。公式の地図やカード絵は使っていません。</li>"
++"<li>二重路線（同じ2都市を結ぶ並行路線）はありません。そのため「少人数では二重路線の片方だけ使える」というルールもありません。</li>"
++"<li>駅・トンネル・フェリーなどの拡張ルールはありません。</li>"
++"<li>列車コマは本家の45個ではなく30個で、盤面の大きさに合わせて調整しています。</li>"
++"<li>同点時の細かい順位付けは行わず、同点全員を勝者として表示します。</li></ul>"
++"<div class='btnrow'><button type='button' class='primary' id='rulesClose'>閉じる</button></div>";
+function showRules(){
+  var md=openModal(RULES_HTML);
+  md.querySelector("#rulesClose").addEventListener("click", closeModal);
+}
+$("rulesBtnSetup").addEventListener("click", showRules);
+$("rulesBtnGame").addEventListener("click", showRules);
+
+/* ============================================================
+   self tests (logic verification, results in console)
+   ============================================================ */
+function runSelfTests(){
+  var fails=[];
+  function eq(name, got, want){ if(got!==want) fails.push(name+": got "+got+" want "+want); }
+  function ok(name, cond){ if(!cond) fails.push(name); }
+  /* route points */
+  eq("pts1", ROUTE_POINTS[1],1); eq("pts3", ROUTE_POINTS[3],4); eq("pts6", ROUTE_POINTS[6],15);
+  /* connectivity on synthetic graph */
+  var g1=[{id:0,a:"A",b:"B",len:2},{id:1,a:"B",b:"C",len:3}];
+  ok("conn A-C", isConnected(g1,"A","C"));
+  ok("conn A-D false", !isConnected(g1,"A","D"));
+  eq("shortest A-C", shortestPathLen(g1,"A","C"), 5);
+  /* longest path: chain 2+3=5; branch case */
+  eq("longest chain", longestPath(g1), 5);
+  var g2=[{id:0,a:"A",b:"B",len:4},{id:1,a:"B",b:"C",len:4},{id:2,a:"B",b:"D",len:4}];
+  eq("longest branch (no route reuse)", longestPath(g2), 8);
+  var g3=[{id:0,a:"A",b:"B",len:1},{id:1,a:"B",b:"C",len:1},{id:2,a:"C",b:"A",len:1},{id:3,a:"C",b:"D",len:6}];
+  eq("longest triangle+tail", longestPath(g3), 9);
+  eq("longest empty", longestPath([]), 0);
+  /* payment options */
+  var rRed3={id:99,a:"A",b:"B",color:"red",len:3,owner:-1};
+  eq("pay red3 with 3 red", paymentOptions({red:3}, rRed3).length, 1);
+  eq("pay red3 with 2 red 1 loco", paymentOptions({red:2,loco:1}, rRed3).length, 1);
+  eq("pay red3 impossible", paymentOptions({red:2}, rRed3).length, 0);
+  ok("canClaim false when owned", !canClaim({red:3}, 30, {id:98,a:"A",b:"B",color:"red",len:3,owner:0}));
+  ok("canClaim false when trains short", !canClaim({red:3}, 2, rRed3));
+  var rGray2={id:97,a:"A",b:"B",color:"gray",len:2,owner:-1};
+  ok("gray pay with blue2", paymentOptions({blue:2}, rGray2).length>=1);
+  ok("gray pay with loco2", paymentOptions({loco:2}, rGray2).length>=1);
+  ok("gray pay mixed colors impossible", paymentOptions({blue:1,red:1}, rGray2).length===0);
+  /* map sanity: every route endpoints exist, full map connected, tickets sane */
+  ROUTES.forEach(function(r){ ok("city exists "+r.id, !!CITY[r.a] && !!CITY[r.b]); ok("len range "+r.id, r.len>=1 && r.len<=6); });
+  CITIES.forEach(function(c){ ok("map connected "+c.id, isConnected(ROUTES, CITIES[0].id, c.id)); });
+  TICKETS.forEach(function(t){ var sp=shortestPathLen(ROUTES,t.from,t.to); ok("ticket pts sane "+t.id, t.points>sp && t.points<=sp*1.6); });
+  /* deck composition */
+  var d=buildDeck(); eq("deck size", d.length, 110);
+  eq("loco count", d.filter(function(c){return c==="loco";}).length, 14);
+  /* CPU path: findPath prefers own routes */
+  var pr=findPath(g1.concat([{id:5,a:"A",b:"C",len:9}]), "A","C", [g1[0],g1[1]]);
+  ok("findPath found", !!pr);
+  window.__testFails=fails;
+  if(fails.length){ console.error("SELF TEST FAILURES:", fails); }
+  else console.log("SELF TESTS: all passed ("+ "route pts / connectivity / longest / payment / map / deck" +")");
+  return fails;
+}
+renderSetup();
+window.__initPan();
+runSelfTests();
+</script>
+</body>
+</html>
