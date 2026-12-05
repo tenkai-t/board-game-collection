@@ -1,0 +1,972 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>キングドミノ</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;700;800&display=swap" rel="stylesheet" />
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.75rem; }
+      * { box-sizing: border-box; }
+      :root{
+        --bg:#f3e7c9; --bg2:#ecd9ac; --panel:#fffaf0; --panel2:#fdf3da;
+        --ink:#4a3421; --muted:#8a7358; --line:#d8c096;
+        --accent:#a63d40; --accent-d:#8c2f33; --gold:#c9a227; --gold-bg:#f7e08b;
+        --good:#3e7d44; --bad:#b03a3a;
+        --shadow:0 3px 10px rgba(90,60,20,.18);
+        color-scheme: light dark;
+      }
+      @media (prefers-color-scheme: dark){
+        :root{
+          --bg:#2b2118; --bg2:#241a12; --panel:#3a2d20; --panel2:#43331f;
+          --ink:#f2e4c8; --muted:#c4ab84; --line:#6d573a;
+          --accent:#c65b5e; --accent-d:#a63d40; --gold:#d9b545; --gold-bg:#6b5518;
+          --good:#7fc98a; --bad:#e08a8a;
+          --shadow:0 3px 10px rgba(0,0,0,.45);
+        }
+      }
+      html,body{margin:0;padding:0;}
+      body{
+        font-family:"M PLUS Rounded 1c", system-ui, sans-serif;
+        background:linear-gradient(180deg,var(--bg),var(--bg2));
+        color:var(--ink); min-height:100vh;
+      }
+      .wrap{max-width:560px;margin:0 auto;padding:14px 14px 40px;}
+      h1{font-size:1.55rem;margin:.2em 0 .1em;font-weight:800;letter-spacing:.02em;}
+      h2{font-size:1.15rem;margin:0 0 .5em;font-weight:800;}
+      h3{font-size:1rem;margin:1em 0 .35em;font-weight:800;}
+      p{line-height:1.65;margin:.4em 0;}
+      .sub{color:var(--muted);font-size:.9rem;}
+      .card{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:16px;box-shadow:var(--shadow);margin-bottom:14px;}
+      .btn{
+        display:inline-flex;align-items:center;justify-content:center;gap:.4em;
+        background:var(--accent);color:#fff;border:none;border-radius:999px;
+        font-family:inherit;font-weight:800;font-size:1rem;padding:.55em 1.4em;cursor:pointer;
+        box-shadow:0 2px 0 var(--accent-d);min-height:48px;
+      }
+      .btn:active{transform:translateY(1px);box-shadow:none;}
+      .btn:disabled{opacity:.45;cursor:not-allowed;transform:none;}
+      .btn-gold{background:var(--gold);color:#3d2c07;box-shadow:0 2px 0 #97791a;}
+      .btn-ghost{background:var(--panel);color:var(--ink);border:2px solid var(--line);box-shadow:none;}
+      .btn-small{min-height:40px;font-size:.88rem;padding:.35em 1em;}
+      .btn-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;}
+      .btn-row .btn{flex:1 1 auto;}
+      /* setup */
+      .seg{display:flex;gap:8px;}
+      .seg button{
+        flex:1;background:var(--panel2);border:2px solid var(--line);border-radius:12px;
+        font-family:inherit;font-weight:800;font-size:1.05rem;color:var(--ink);cursor:pointer;padding:10px 0;min-height:52px;
+      }
+      .seg button.on{background:var(--gold-bg);border-color:var(--gold);}
+      .name-row{display:flex;align-items:center;gap:10px;margin-top:10px;}
+      .king-dot{width:26px;height:26px;border-radius:50%;flex:0 0 auto;border:2px solid rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;}
+      .king-dot svg{width:16px;height:16px;}
+      .name-row input{
+        flex:1;font-family:inherit;font-size:1rem;padding:.5em .7em;border-radius:10px;
+        border:2px solid var(--line);background:var(--panel);color:var(--ink);min-width:0;
+      }
+      /* header bar in game */
+      .gamebar{
+        display:flex;align-items:center;gap:8px;background:var(--panel);
+        border:2px solid var(--line);border-radius:12px;padding:8px 10px;box-shadow:var(--shadow);margin-bottom:12px;
+        position:sticky;top:8px;z-index:5;flex-wrap:wrap;
+      }
+      .gamebar .round{font-weight:800;font-size:.92rem;}
+      .gamebar .spacer{flex:1;}
+      .turn-chip{display:inline-flex;align-items:center;gap:6px;font-weight:800;font-size:.9rem;}
+      /* domino */
+      .domino{display:inline-flex;border:2.5px solid #5d4426;border-radius:10px;overflow:hidden;background:#5d4426;gap:2.5px;vertical-align:middle;flex:0 0 auto;}
+      .domino .half{width:52px;height:52px;position:relative;flex:0 0 auto;}
+      .domino.small .half{width:34px;height:34px;}
+      .domino.mini .half{width:24px;height:24px;}
+      .half .terr-icon{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;}
+      .half .terr-icon svg{width:72%;height:72%;}
+      .half .crowns{position:absolute;top:1px;left:2px;display:flex;gap:0;z-index:2;}
+      .half .crowns svg{width:13px;height:13px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.4));}
+      .domino.small .half .crowns svg{width:9px;height:9px;}
+      .domino.mini .half .crowns svg{width:7px;height:7px;}
+      .t-wheat{background:#f2c14e;} .t-forest{background:#2f7a4a;} .t-lake{background:#3d7bc4;}
+      .t-grass{background:#93c95c;} .t-swamp{background:#8a7a48;} .t-mine{background:#7b6d80;}
+      .t-castle{background:#d9c8e8;}
+      /* claim list */
+      .claim-item{
+        display:flex;align-items:center;gap:12px;width:100%;text-align:left;
+        background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:10px 12px;
+        margin-bottom:10px;font-family:inherit;color:var(--ink);cursor:pointer;
+      }
+      .claim-item:disabled{cursor:default;opacity:.85;}
+      .claim-item.pickable:active{transform:scale(.99);}
+      .claim-item .num{
+        font-weight:800;font-size:1.05rem;background:var(--panel2);border:2px solid var(--line);
+        border-radius:50%;width:38px;height:38px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;
+      }
+      .claim-item .owner{margin-left:auto;font-weight:800;font-size:.85rem;display:flex;align-items:center;gap:6px;}
+      .claim-item.taken{background:var(--panel2);}
+      .claim-item .pick-hint{margin-left:auto;font-weight:800;color:var(--accent);font-size:.9rem;}
+      /* board */
+      .board{
+        display:grid;grid-template-columns:repeat(9,1fr);gap:2px;
+        background:#cdb27e;padding:6px;border-radius:14px;border:3px solid #a5824f;
+        box-shadow:var(--shadow);user-select:none;-webkit-user-select:none;touch-action:manipulation;
+      }
+      @media (prefers-color-scheme: dark){ .board{background:#54432a;border-color:#7a6238;} }
+      .cell{aspect-ratio:1;border-radius:4px;position:relative;background:rgba(255,250,240,.45);cursor:pointer;overflow:hidden;}
+      @media (prefers-color-scheme: dark){ .cell{background:rgba(255,244,214,.10);} }
+      .cell.filled{cursor:default;}
+      .cell .terr-icon{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;}
+      .cell .terr-icon svg{width:74%;height:74%;}
+      .cell .crowns{position:absolute;top:0;left:1px;display:flex;z-index:2;}
+      .cell .crowns svg{width:11px;height:11px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.4));}
+      .cell.in-bbox{box-shadow:inset 0 0 0 2px rgba(166,61,64,.55);}
+      .cell.preview-ok{background:#bfe3b0 !important;box-shadow:inset 0 0 0 3px var(--good);}
+      .cell.preview-ng{background:#f3c1c1 !important;box-shadow:inset 0 0 0 3px var(--bad);}
+      .cell.preview-half{opacity:1;}
+      .cell.preview-half .terr-icon{opacity:.75;}
+      .score-line{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;}
+      .score-pill{background:var(--panel2);border:2px solid var(--line);border-radius:999px;padding:.25em .9em;font-weight:700;font-size:.88rem;}
+      .msg{min-height:1.6em;font-weight:700;margin-top:8px;}
+      .msg.ng{color:var(--bad);} .msg.ok{color:var(--good);}
+      /* handover */
+      .handover{text-align:center;padding:30px 18px;}
+      .handover .big-king{width:84px;height:84px;border-radius:50%;margin:8px auto 14px;display:flex;align-items:center;justify-content:center;border:3px solid rgba(0,0,0,.25);}
+      .handover .big-king svg{width:52px;height:52px;}
+      .handover .pname{font-size:1.5rem;font-weight:800;}
+      /* modal */
+      .overlay{
+        position:fixed;inset:0;background:rgba(40,26,10,.55);z-index:50;
+        display:none;align-items:flex-start;justify-content:center;overflow-y:auto;padding:18px 12px;
+      }
+      .overlay.open{display:flex;}
+      .modal{background:var(--panel);color:var(--ink);border-radius:16px;border:2px solid var(--line);
+        max-width:540px;width:100%;padding:20px;box-shadow:var(--shadow);margin:auto 0;}
+      .modal h2{margin-top:0;}
+      .modal ul{padding-left:1.2em;line-height:1.7;margin:.3em 0;}
+      .modal .close-row{position:sticky;bottom:0;background:var(--panel);padding-top:10px;}
+      .rule-box{background:var(--panel2);border:2px solid var(--line);border-radius:10px;padding:10px 12px;margin:.6em 0;}
+      .rule-box p{margin:.2em 0;}
+      .formula{font-weight:800;font-size:1.05rem;text-align:center;background:var(--gold-bg);border-radius:8px;padding:.4em;margin:.4em 0;}
+      /* results */
+      .rank-card{border:2px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;background:var(--panel);}
+      .rank-card.winner{border-color:var(--gold);background:var(--gold-bg);}
+      .rank-head{display:flex;align-items:center;gap:10px;font-weight:800;font-size:1.1rem;}
+      .rank-head .total{margin-left:auto;font-size:1.35rem;}
+      .region-table{width:100%;border-collapse:collapse;margin-top:8px;font-size:.9rem;}
+      .region-table td{padding:4px 2px;border-bottom:1px dashed var(--line);}
+      .region-table td:last-child{text-align:right;font-weight:700;white-space:nowrap;}
+      .swatch{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:5px;border:1px solid rgba(0,0,0,.25);}
+      .mini-board{display:grid;gap:1.5px;background:#cdb27e;padding:4px;border-radius:8px;width:max-content;max-width:100%;}
+      .mini-cell{width:20px;height:20px;border-radius:2px;position:relative;overflow:hidden;background:rgba(255,250,240,.4);}
+      .mini-cell .terr-icon{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;}
+      .mini-cell .terr-icon svg{width:80%;height:80%;}
+      .mini-cell .crowns{position:absolute;top:0;left:0;display:flex;z-index:2;}
+      .mini-cell .crowns svg{width:7px;height:7px;}
+      .hidden{display:none !important;}
+      .legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:.85rem;margin-top:6px;}
+      .next-line{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px;}
+      .queue-chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 2px;}
+      .qchip{display:inline-flex;align-items:center;gap:5px;border:2px solid var(--line);background:var(--panel2);border-radius:999px;padding:.15em .7em;font-size:.82rem;font-weight:700;}
+      .qchip.now{border-color:var(--accent);background:var(--gold-bg);}
+      .castle-note{font-size:.85rem;color:var(--muted);}
+      footer{color:var(--muted);font-size:.8rem;text-align:center;margin-top:18px;}
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <!-- ===== セットアップ ===== -->
+      <section id="view-setup">
+        <h1>キングドミノ</h1>
+        <p class="sub">ドミノタイルを並べて、自分の王国を広げるゲームです。スマホを回しながら 2〜4人で遊べます。</p>
+        <div class="card">
+          <h2>プレイヤー人数</h2>
+          <div class="seg" id="seg-count">
+            <button type="button" data-n="2">2人</button>
+            <button type="button" data-n="3">3人</button>
+            <button type="button" data-n="4" class="on">4人</button>
+          </div>
+          <h3>プレイヤーの名前</h3>
+          <div id="name-list"></div>
+          <p class="sub" style="margin-top:10px;">各プレイヤーは 5×5 の王国を作ります。全12ラウンドです。</p>
+          <div class="btn-row">
+            <button type="button" class="btn btn-ghost" id="btn-rules-setup">あそびかた（ルール）</button>
+            <button type="button" class="btn" id="btn-start">ゲームスタート</button>
+          </div>
+        </div>
+        <div class="card">
+          <h2>かんたんな流れ</h2>
+          <p>1. 番号の小さい順に並んだドミノから、欲しいものを1つ選びます（小さい番号を選ぶと、次のラウンドで早く動けます）。</p>
+          <p>2. 前のラウンドで選んだドミノを、自分の王国に置きます。地形がつながるように置くのがルールです。</p>
+          <p>3. 同じ地形がつながった「領域」は、（マスの数 × 王冠の数）が得点になります。王冠のない領域は0点です。</p>
+        </div>
+      </section>
+
+      <!-- ===== ゲーム画面 ===== -->
+      <section id="view-game" class="hidden">
+        <div class="gamebar">
+          <span class="round" id="gb-round">ラウンド 1/12</span>
+          <span class="turn-chip" id="gb-turn"></span>
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-ghost btn-small" id="btn-kingdoms">みんなの王国</button>
+          <button type="button" class="btn btn-ghost btn-small" id="btn-rules-game">ルール</button>
+        </div>
+
+        <!-- 受け渡し -->
+        <div id="view-handover" class="card handover hidden">
+          <p class="sub" id="ho-msg">つぎのプレイヤーに渡してください</p>
+          <div class="big-king" id="ho-king"></div>
+          <div class="pname" id="ho-name"></div>
+          <p id="ho-sub"></p>
+          <div class="btn-row" style="justify-content:center;">
+            <button type="button" class="btn" id="btn-ho-ok" style="flex:0 1 260px;">わたしです・すすむ</button>
+          </div>
+        </div>
+
+        <!-- ドミノ選択 -->
+        <div id="view-claim" class="hidden">
+          <div class="card">
+            <h2 id="claim-title">ドミノを選んでください</h2>
+            <p class="sub" id="claim-sub">番号が小さいドミノほど、次のラウンドで先に置けます。</p>
+            <div class="queue-chips" id="claim-queue"></div>
+            <div id="claim-list" style="margin-top:10px;"></div>
+          </div>
+        </div>
+
+        <!-- 配置 -->
+        <div id="view-place" class="hidden">
+          <div class="card">
+            <h2 id="place-title">ドミノを置いてください</h2>
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+              <div id="place-domino"></div>
+              <div>
+                <button type="button" class="btn btn-gold btn-small" id="btn-rotate">回転する</button>
+                <p class="sub" style="margin:.4em 0 0;">置きたい場所のマスをタップしてください。<br />タイルの左半分（縦のときは上半分）が、タップしたマスに来ます。</p>
+              </div>
+            </div>
+            <div class="msg" id="place-msg"></div>
+            <div class="btn-row">
+              <button type="button" class="btn" id="btn-confirm" disabled>ここに決定</button>
+              <button type="button" class="btn btn-ghost" id="btn-discard" disabled>置けないので捨てる</button>
+            </div>
+            <div class="score-line" id="place-scores"></div>
+            <div id="place-next"></div>
+          </div>
+          <div class="board" id="board"></div>
+          <div class="legend" id="terrain-legend"></div>
+          <p class="castle-note">赤い枠は今の王国の広さ（最大 5×5）です。お城のマスはどの地形ともつながります。</p>
+        </div>
+      </section>
+
+      <!-- ===== 結果 ===== -->
+      <section id="view-result" class="hidden">
+        <h1>結果発表</h1>
+        <p class="sub">おつかれさまでした。王国の得点内訳です。</p>
+        <div id="result-list"></div>
+        <div class="btn-row">
+          <button type="button" class="btn btn-ghost" id="btn-rules-result">ルールを見る</button>
+          <button type="button" class="btn" id="btn-again">もう一度あそぶ</button>
+        </div>
+      </section>
+
+      <footer>キングドミノ（スマホで回して遊ぶ版）</footer>
+    </div>
+
+    <!-- ===== ルールモーダル ===== -->
+    <div class="overlay" id="modal-rules" role="dialog" aria-modal="true" aria-label="ルール">
+      <div class="modal">
+        <h2>あそびかた・ルール</h2>
+        <h3>ゲームの目的</h3>
+        <p>ドミノタイルを自分の王国に並べて、12ラウンド終わったときに一番得点が高いプレイヤーの勝ちです。王国は、お城を中心に最大 5×5 マスの広さまで作れます。</p>
+        <h3>ターンの流れ</h3>
+        <ul>
+          <li>各ラウンド、番号順に並んだドミノが人数分（2人プレイでは4枚）出ます。</li>
+          <li>前のラウンドで選んだ番号が小さいプレイヤーから順に、（1）前のドミノを王国に置き、（2）新しいドミノを1つ選びます。</li>
+          <li>選んだドミノの番号が小さいほど、次のラウンドで先に動けます。良いタイルと早い順番のどちらを取るかが悩みどころです。</li>
+          <li>最初のラウンドは置くドミノがないので、選ぶだけです。最後のラウンドは置くだけで終わります。</li>
+        </ul>
+        <h3>ドミノの置き方</h3>
+        <div class="rule-box">
+          <p>・ドミノは2マス分です。縦にも横にも置けます（回転ボタンで向きを変えます）。</p>
+          <p>・2つのマスのうち少なくとも1つが、<strong>お城のマス</strong>か、<strong>同じ地形のマス</strong>と上下左右で接していなければ置けません。ななめだけではダメです。</p>
+          <p>・すでにタイルがあるマスには重ねて置けません。</p>
+          <p>・置いたあと王国全体が 5×5 の範囲を超える置き方はできません。</p>
+          <p>・どう置いてもルール通りに置けないときだけ、そのドミノは捨てます（得点にはなりません）。</p>
+        </div>
+        <h3>得点計算（王冠が大切）</h3>
+        <p>同じ地形が上下左右でつながった集まりを「領域」と言います。領域ごとに計算します。</p>
+        <div class="formula">領域の得点 ＝ 領域のマスの数 × 領域の中の王冠の数</div>
+        <p>王冠が1つもない領域は0点です。同じ地形でも、離れていたら別の領域として別々に計算します。お城のマスは得点になりません。</p>
+        <div class="rule-box">
+          <p>例：麦畑が5マスつながり、王冠が2つあれば 5×2＝10点。森が8マスつながっても王冠が0なら0点です。</p>
+        </div>
+        <h3>ボーナス</h3>
+        <ul>
+          <li><strong>完全な王国ボーナス +5点</strong>：ドミノを1つも捨てずに、5×5 を全部うめきったとき。</li>
+          <li><strong>中央のお城ボーナス +10点</strong>：王国が 5×5 になり、お城がちょうど真ん中に来たとき。</li>
+        </ul>
+        <h3>同点のとき</h3>
+        <p>合計点が同じ場合は、一番大きな領域が大きいプレイヤー、それも同じなら王冠の総数が多いプレイヤーが勝ちです。すべて同じなら引き分け（同点優勝）です。</p>
+        <h3>このアプリでの仕様</h3>
+        <ul>
+          <li>2人プレイでも王国は 5×5 です（公式の2人専用ルールでは 7×7 ですが、このアプリでは全人数 5×5 に統一しています）。2人プレイでは各ラウンド4枚出て、1人2枚ずつ選びます。</li>
+          <li>3人プレイでは、48枚のドミノからランダムに12枚を除いて始めます（公式ルールと同じです）。</li>
+          <li>地形は 麦畑・森・湖・草原・沼・鉱山 の6種類です。タイルの絵はすべてこのアプリのオリジナルです。</li>
+        </ul>
+        <div class="close-row btn-row">
+          <button type="button" class="btn" id="btn-rules-close">閉じる</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== 王国一覧モーダル ===== -->
+    <div class="overlay" id="modal-kingdoms" role="dialog" aria-modal="true" aria-label="みんなの王国">
+      <div class="modal">
+        <h2>みんなの王国</h2>
+        <div id="kingdoms-list"></div>
+        <div class="close-row btn-row">
+          <button type="button" class="btn" id="btn-kingdoms-close">閉じる</button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+    "use strict";
+    // === LOGIC START ===
+    // 純粋ロジック（DOMに依存しない）。配置判定・得点計算・デッキ生成。
+    var TERRAIN_INFO = {
+      wheat: { name: "麦畑" },
+      forest: { name: "森" },
+      lake: { name: "湖" },
+      grass: { name: "草原" },
+      swamp: { name: "沼" },
+      mine: { name: "鉱山" },
+      castle: { name: "お城" }
+    };
+    // ドミノ48枚: [番号, 左の地形, 左の王冠, 右の地形, 右の王冠]
+    var DOMINO_DEF = [
+      [1,"wheat",0,"wheat",0],[2,"wheat",0,"wheat",0],
+      [3,"forest",0,"forest",0],[4,"forest",0,"forest",0],[5,"forest",0,"forest",0],[6,"forest",0,"forest",0],
+      [7,"lake",0,"lake",0],[8,"lake",0,"lake",0],[9,"lake",0,"lake",0],
+      [10,"grass",0,"grass",0],[11,"grass",0,"grass",0],
+      [12,"swamp",0,"swamp",0],
+      [13,"wheat",0,"forest",0],[14,"wheat",0,"lake",0],[15,"wheat",0,"grass",0],[16,"wheat",0,"swamp",0],
+      [17,"forest",0,"lake",0],[18,"forest",0,"grass",0],
+      [19,"wheat",1,"forest",0],[20,"wheat",1,"lake",0],[21,"wheat",1,"grass",0],[22,"wheat",1,"swamp",0],[23,"wheat",1,"mine",0],
+      [24,"forest",1,"wheat",0],[25,"forest",1,"wheat",0],[26,"forest",1,"wheat",0],[27,"forest",1,"wheat",0],
+      [28,"forest",1,"lake",0],[29,"forest",1,"grass",0],
+      [30,"lake",1,"wheat",0],[31,"lake",1,"wheat",0],
+      [32,"lake",1,"forest",0],[33,"lake",1,"forest",0],[34,"lake",1,"forest",0],[35,"lake",1,"forest",0],
+      [36,"lake",1,"grass",0],
+      [37,"grass",1,"wheat",0],[38,"grass",1,"lake",0],
+      [39,"swamp",1,"grass",0],[40,"swamp",1,"grass",0],[41,"wheat",0,"swamp",1],
+      [42,"grass",0,"mine",1],[43,"swamp",0,"mine",1],[44,"forest",0,"mine",1],
+      [45,"swamp",2,"wheat",0],[46,"mine",1,"swamp",1],
+      [47,"wheat",0,"mine",3],[48,"wheat",1,"mine",2]
+    ];
+    function makeDominoes() {
+      return DOMINO_DEF.map(function (d) {
+        return { n: d[0], a: { t: d[1], c: d[2] }, b: { t: d[3], c: d[4] } };
+      });
+    }
+    function cellKey(x, y) { return x + "," + y; }
+    function newKingdom() {
+      var k = {};
+      k[cellKey(0, 0)] = { t: "castle", c: 0 };
+      return k;
+    }
+    function kingdomBBox(k) {
+      var minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+      for (var key in k) {
+        var p = key.split(","), x = +p[0], y = +p[1];
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+      }
+      return { minX: minX, maxX: maxX, minY: minY, maxY: maxY, w: maxX - minX + 1, h: maxY - minY + 1 };
+    }
+    var DIRS4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    // domino を (ax,ay) に a 半分、(ax+dx, ay+dy) に b 半分で置けるか。
+    // 戻り値 {ok:boolean, reason:'ok'|'overlap'|'size'|'match'}
+    function canPlace(k, domino, ax, ay, dx, dy) {
+      var bx = ax + dx, by = ay + dy;
+      if (k[cellKey(ax, ay)] || k[cellKey(bx, by)]) return { ok: false, reason: "overlap" };
+      // 5x5 範囲チェック
+      var bb = kingdomBBox(k);
+      var minX = Math.min(bb.minX, ax, bx), maxX = Math.max(bb.maxX, ax, bx);
+      var minY = Math.min(bb.minY, ay, by), maxY = Math.max(bb.maxY, ay, by);
+      if (maxX - minX + 1 > 5 || maxY - minY + 1 > 5) return { ok: false, reason: "size" };
+      // 接続チェック: どちらか半分が お城 か 同じ地形 に接すること（相方マスは除く）
+      function touches(x, y, halfT, ox, oy) {
+        for (var i = 0; i < 4; i++) {
+          var nx = x + DIRS4[i][0], ny = y + DIRS4[i][1];
+          if (nx === ox && ny === oy) continue;
+          var cell = k[cellKey(nx, ny)];
+          if (!cell) continue;
+          if (cell.t === "castle") return true;
+          if (cell.t === halfT) return true;
+        }
+        return false;
+      }
+      if (touches(ax, ay, domino.a.t, bx, by) || touches(bx, by, domino.b.t, ax, ay)) {
+        return { ok: true, reason: "ok" };
+      }
+      return { ok: false, reason: "match" };
+    }
+    function legalPlacements(k, domino) {
+      var out = [];
+      var bb = kingdomBBox(k);
+      // 接する半分から最大2マス以内だけ探索すれば十分
+      for (var ax = bb.minX - 2; ax <= bb.maxX + 2; ax++) for (var ay = bb.minY - 2; ay <= bb.maxY + 2; ay++) {
+        for (var d = 0; d < 4; d++) {
+          var dx = DIRS4[d][0], dy = DIRS4[d][1];
+          if (canPlace(k, domino, ax, ay, dx, dy).ok) out.push({ ax: ax, ay: ay, dx: dx, dy: dy });
+        }
+      }
+      return out;
+    }
+    function placeDomino(k, domino, ax, ay, dx, dy) {
+      k[cellKey(ax, ay)] = { t: domino.a.t, c: domino.a.c };
+      k[cellKey(ax + dx, ay + dy)] = { t: domino.b.t, c: domino.b.c };
+    }
+    // 得点計算。discarded = 捨てたドミノ数。complete kingdom 判定に使う。
+    function computeScore(k, discarded) {
+      var visited = {}, regions = [];
+      var totalCrowns = 0, largest = 0, regionPoints = 0;
+      for (var key in k) {
+        var cell0 = k[key];
+        totalCrowns += cell0.c || 0;
+        if (cell0.t === "castle" || visited[key]) continue;
+        // flood fill
+        var p0 = key.split(","), sx = +p0[0], sy = +p0[1];
+        var stack = [[sx, sy]], size = 0, crowns = 0, t = cell0.t;
+        visited[key] = true;
+        while (stack.length) {
+          var cur = stack.pop(), cx = cur[0], cy = cur[1];
+          var c = k[cellKey(cx, cy)];
+          size++; crowns += c.c || 0;
+          for (var i = 0; i < 4; i++) {
+            var nx = cx + DIRS4[i][0], ny = cy + DIRS4[i][1], nk = cellKey(nx, ny);
+            if (k[nk] && k[nk].t === t && !visited[nk]) { visited[nk] = true; stack.push([nx, ny]); }
+          }
+        }
+        var pts = size * crowns;
+        regions.push({ t: t, size: size, crowns: crowns, points: pts });
+        regionPoints += pts;
+        if (size > largest) largest = size;
+      }
+      regions.sort(function (r1, r2) { return r2.points - r1.points || r2.size - r1.size; });
+      var cellCount = Object.keys(k).length;
+      var bb = kingdomBBox(k);
+      var harmony = (discarded === 0 && cellCount === 25) ? 5 : 0;
+      var middle = 0;
+      if (bb.w === 5 && bb.h === 5) {
+        var cxk = bb.minX + 2, cyk = bb.minY + 2;
+        if (cxk === 0 && cyk === 0) middle = 10;
+      }
+      return {
+        regions: regions, regionPoints: regionPoints,
+        harmony: harmony, middle: middle,
+        total: regionPoints + harmony + middle,
+        totalCrowns: totalCrowns, largest: largest, cellCount: cellCount
+      };
+    }
+    function shuffle(arr, rand) {
+      rand = rand || Math.random;
+      var a = arr.slice();
+      for (var i = a.length - 1; i > 0; i--) {
+        var j = Math.floor(rand() * (i + 1));
+        var tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+      }
+      return a;
+    }
+    // デッキ: 3人では12枚除く。残りをシャッフルして返す。
+    function makeDeck(playerCount, rand) {
+      var all = shuffle(makeDominoes(), rand);
+      if (playerCount === 3) all = all.slice(0, 36);
+      return all;
+    }
+    function lineSize(playerCount) { return playerCount === 2 ? 4 : playerCount; }
+    // === LOGIC END ===
+
+    // ===== アイコン（すべてオリジナルSVG） =====
+    var CROWN_SVG = '<svg viewBox="0 0 20 16" aria-hidden="true"><path d="M2 13 L1 4 L6 8 L10 2 L14 8 L19 4 L18 13 Z" fill="#f7c948" stroke="#8a6d1a" stroke-width="1.2" stroke-linejoin="round"/><rect x="2" y="13" width="16" height="2.4" rx="1" fill="#e0a81e" stroke="#8a6d1a" stroke-width="0.8"/></svg>';
+    var KING_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18 L2 7 L8 11 L12 4 L16 11 L22 7 L21 18 Z" fill="#fff" opacity="0.95"/><rect x="3" y="18" width="18" height="3" rx="1.2" fill="#fff" opacity="0.95"/></svg>';
+    function crownRow(n) {
+      var s = "";
+      for (var i = 0; i < n; i++) s += CROWN_SVG;
+      return '<span class="crowns">' + s + "</span>";
+    }
+    function terrainIcon(t) {
+      var inner = "";
+      if (t === "wheat") {
+        inner = '<g stroke="#a86e12" stroke-width="1.6" fill="none" stroke-linecap="round"><path d="M12 21 V8"/><path d="M12 8 C9 8 7.5 6 7.5 3.5 C10 3.5 12 5.5 12 8 Z" fill="#ffe082"/><path d="M12 8 C15 8 16.5 6 16.5 3.5 C14 3.5 12 5.5 12 8 Z" fill="#ffe082"/><path d="M12 13 C9.5 13 8 11.4 8 9 C10.5 9 12 10.6 12 13 Z" fill="#ffecb3"/><path d="M12 13 C14.5 13 16 11.4 16 9 C13.5 9 12 10.6 12 13 Z" fill="#ffecb3"/></g>';
+      } else if (t === "forest") {
+        inner = '<g><path d="M12 3 L18 12 H15.5 L20 18.5 H4 L8.5 12 H6 Z" fill="#14532d"/><rect x="10.8" y="18" width="2.4" height="3.4" fill="#6d4c2f"/></g>';
+      } else if (t === "lake") {
+        inner = '<g stroke="#dbeafe" stroke-width="2" fill="none" stroke-linecap="round"><path d="M3 9 Q6.5 6.5 10 9 T17 9 T21 9"/><path d="M3 15 Q6.5 12.5 10 15 T17 15 T21 15"/></g>';
+      } else if (t === "grass") {
+        inner = '<g stroke="#2f6b1f" stroke-width="1.8" fill="none" stroke-linecap="round"><path d="M6 20 C6 15 5 12 3.5 9"/><path d="M12 20 C12 14 12 10 12 6"/><path d="M18 20 C18 15 19 12 20.5 9"/><path d="M9 20 C9 16 8.4 13.5 7 11"/><path d="M15 20 C15 16 15.6 13.5 17 11"/></g>';
+      } else if (t === "swamp") {
+        inner = '<g><g stroke="#4c3f1d" stroke-width="1.7" fill="none" stroke-linecap="round"><path d="M8 20 V9"/><path d="M16 20 V7"/></g><ellipse cx="8" cy="8" rx="2.2" ry="3" fill="#c9bd7a"/><ellipse cx="16" cy="6" rx="2.2" ry="3" fill="#c9bd7a"/><circle cx="12" cy="16" r="1.6" fill="#e8e0b0" opacity="0.85"/><circle cx="18.5" cy="13" r="1.1" fill="#e8e0b0" opacity="0.8"/></g>';
+      } else if (t === "mine") {
+        inner = '<g><path d="M2.5 19 L9 7 L13 13 L15.5 9.5 L21.5 19 Z" fill="#4b4152"/><path d="M15.8 4.2 L18.6 6.4 L17.2 10 L14.4 7.8 Z" fill="#bfe8ff" stroke="#5b7a99" stroke-width="0.9"/></g>';
+      } else if (t === "castle") {
+        inner = '<g><rect x="6" y="10" width="12" height="9" fill="#9b7ec4"/><rect x="4.5" y="6" width="4.5" height="13" fill="#8468ad"/><rect x="15" y="6" width="4.5" height="13" fill="#8468ad"/><path d="M4.5 6 V3.8 h1.6 V6 Z M6.6 6 V3.8 h1.6 V6 Z M15 6 V3.8 h1.6 V6 Z M17.1 6 V3.8 h1.6 V6 Z" fill="#8468ad"/><path d="M10.2 19 v-3.6 a1.8 1.8 0 0 1 3.6 0 V19 Z" fill="#4a3421"/><path d="M12 2.2 L16.5 4.6 L12 6.4 L7.5 4.6 Z" fill="#c0392b"/></g>';
+      }
+      return '<svg viewBox="0 0 24 24" aria-hidden="true">' + inner + "</svg>";
+    }
+    function halfHTML(half) {
+      return '<div class="half t-' + half.t + '"><span class="terr-icon">' + terrainIcon(half.t) + "</span>" +
+        (half.c > 0 ? crownRow(half.c) : "") + "</div>";
+    }
+    function dominoHTML(d, sizeCls) {
+      return '<span class="domino ' + (sizeCls || "") + '">' + halfHTML(d.a) + halfHTML(d.b) + "</span>";
+    }
+
+    // ===== ゲーム状態とUI =====
+    var PLAYER_COLORS = ["#c0392b", "#2471a3", "#b7950b", "#7d3c98"];
+    var PLAYER_COLOR_NAMES = ["あか", "あお", "きいろ", "むらさき"];
+    var $ = function (id) { return document.getElementById(id); };
+    var setupCount = 4;
+    var G = null; // ゲーム状態
+    var pendingHandover = null;
+
+    function kingDotHTML(pi, size) {
+      return '<span class="king-dot" style="background:' + PLAYER_COLORS[pi] + (size ? ";width:" + size + "px;height:" + size + "px" : "") + '">' + KING_SVG + "</span>";
+    }
+
+    // --- セットアップ ---
+    function renderNameList() {
+      var html = "";
+      for (var i = 0; i < setupCount; i++) {
+        html += '<div class="name-row">' + kingDotHTML(i) +
+          '<input type="text" id="name-' + i + '" maxlength="8" value="プレイヤー' + (i + 1) + '" aria-label="プレイヤー' + (i + 1) + 'の名前" /></div>';
+      }
+      $("name-list").innerHTML = html;
+    }
+    $("seg-count").addEventListener("click", function (e) {
+      var b = e.target.closest("button[data-n]");
+      if (!b) return;
+      setupCount = +b.getAttribute("data-n");
+      var btns = $("seg-count").querySelectorAll("button");
+      for (var i = 0; i < btns.length; i++) btns[i].classList.toggle("on", btns[i] === b);
+      renderNameList();
+    });
+    renderNameList();
+
+    function showView(id) {
+      var views = ["view-setup", "view-game", "view-result"];
+      for (var i = 0; i < views.length; i++) $(views[i]).classList.toggle("hidden", views[i] !== id);
+      window.scrollTo(0, 0);
+    }
+    function showSub(id) {
+      var subs = ["view-handover", "view-claim", "view-place"];
+      for (var i = 0; i < subs.length; i++) $(subs[i]).classList.toggle("hidden", subs[i] !== id);
+      window.scrollTo(0, 0);
+    }
+
+    // --- ゲーム開始 ---
+    $("btn-start").addEventListener("click", function () {
+      var players = [];
+      for (var i = 0; i < setupCount; i++) {
+        var nm = ($("name-" + i).value || "").trim() || ("プレイヤー" + (i + 1));
+        players.push({ name: nm, kingdom: newKingdom(), discarded: 0, placed: 0 });
+      }
+      var deck = makeDeck(setupCount);
+      G = {
+        players: players, deck: deck, deckPos: 0,
+        round: 1, totalRounds: 12,
+        line: null, claims: {}, // 今のライン: domino.n -> playerIdx
+        placeQueue: [], placeIdx: 0,
+        nextLine: null, nextClaims: {},
+        cur: null // {player, domino, rot, anchor}
+      };
+      drawLine();
+      // 最初の選択順: プレイヤー枠をシャッフル（2人は各2回）
+      var slots = [];
+      for (var p = 0; p < setupCount; p++) {
+        slots.push(p);
+        if (setupCount === 2) slots.push(p);
+      }
+      G.claimQueue = shuffle(slots);
+      G.claimIdx = 0;
+      G.claimDone = beginPlacements;
+      showView("view-game");
+      nextClaim();
+    });
+
+    function drawLine() {
+      var size = lineSize(G.players.length);
+      var line = [];
+      for (var i = 0; i < size && G.deckPos < G.deck.length; i++) line.push(G.deck[G.deckPos++]);
+      line.sort(function (a, b) { return a.n - b.n; });
+      G.line = line;
+      G.claims = {};
+    }
+    function drawNextLine() {
+      var size = lineSize(G.players.length);
+      var line = [];
+      for (var i = 0; i < size && G.deckPos < G.deck.length; i++) line.push(G.deck[G.deckPos++]);
+      line.sort(function (a, b) { return a.n - b.n; });
+      G.nextLine = line;
+      G.nextClaims = {};
+    }
+
+    // --- 受け渡し ---
+    function handover(pi, subText, cb) {
+      pendingHandover = cb;
+      $("ho-msg").textContent = "スマホを次のプレイヤーに渡してください";
+      $("ho-king").style.background = PLAYER_COLORS[pi];
+      $("ho-king").innerHTML = KING_SVG;
+      $("ho-name").textContent = G.players[pi].name + " さんの番です";
+      $("ho-sub").textContent = subText || "";
+      updateGamebar(pi);
+      showSub("view-handover");
+    }
+    $("btn-ho-ok").addEventListener("click", function () {
+      var cb = pendingHandover; pendingHandover = null;
+      if (cb) cb();
+    });
+
+    function updateGamebar(pi) {
+      $("gb-round").textContent = "ラウンド " + Math.min(G.round, 12) + "/12";
+      if (pi != null) {
+        $("gb-turn").innerHTML = kingDotHTML(pi, 22) + "<span>" + escapeHTML(G.players[pi].name) + "</span>";
+      }
+    }
+    function escapeHTML(s) {
+      return s.replace(/[&<>"']/g, function (c) {
+        return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+      });
+    }
+
+    // --- ドミノ選択フェイズ ---
+    // G.claimQueue / G.claimIdx / 対象ラインは G.line+G.claims か G.nextLine+G.nextClaims
+    function nextClaim() {
+      var isNext = !!G.claimingNext;
+      var line = isNext ? G.nextLine : G.line;
+      var claims = isNext ? G.nextClaims : G.claims;
+      if (G.claimIdx >= G.claimQueue.length) {
+        var done = G.claimDone; G.claimDone = null;
+        if (done) done();
+        return;
+      }
+      var pi = G.claimQueue[G.claimIdx];
+      handover(pi, isNext ? "次のドミノを1つ選んでください" : "ドミノを1つ選んでください", function () {
+        renderClaim(pi, line, claims);
+      });
+    }
+    function renderClaim(pi, line, claims) {
+      updateGamebar(pi);
+      $("claim-title").textContent = G.players[pi].name + " さん、ドミノを選んでください";
+      var q = "";
+      for (var i = 0; i < G.claimQueue.length; i++) {
+        var qp = G.claimQueue[i];
+        q += '<span class="qchip' + (i === G.claimIdx ? " now" : "") + '">' + kingDotHTML(qp, 18) + escapeHTML(G.players[qp].name) + "</span>";
+      }
+      $("claim-queue").innerHTML = q;
+      var html = "";
+      line.forEach(function (d) {
+        var owner = claims[d.n];
+        if (owner != null) {
+          html += '<div class="claim-item taken"><span class="num">' + d.n + "</span>" + dominoHTML(d, "small") +
+            '<span class="owner">' + kingDotHTML(owner, 22) + escapeHTML(G.players[owner].name) + "</span></div>";
+        } else {
+          html += '<button type="button" class="claim-item pickable" data-n="' + d.n + '"><span class="num">' + d.n + "</span>" +
+            dominoHTML(d, "small") + '<span class="pick-hint">これを選ぶ</span></button>';
+        }
+      });
+      $("claim-list").innerHTML = html;
+      showSub("view-claim");
+    }
+    $("claim-list").addEventListener("click", function (e) {
+      var b = e.target.closest("button[data-n]");
+      if (!b) return;
+      var n = +b.getAttribute("data-n");
+      var isNext = !!G.claimingNext;
+      var claims = isNext ? G.nextClaims : G.claims;
+      if (claims[n] != null) return;
+      claims[n] = G.claimQueue[G.claimIdx];
+      G.claimIdx++;
+      nextClaim();
+    });
+
+    // --- 配置フェイズ ---
+    function beginPlacements() {
+      // 前ラインの claims を番号順に並べたものが配置順
+      var claims = G.round === 1 ? G.claims : G.claims; // G.claims は「置く対象」のラインのもの
+      var items = [];
+      for (var n in claims) items.push({ n: +n, player: claims[n] });
+      items.sort(function (a, b) { return a.n - b.n; });
+      var byNum = {};
+      G.line.forEach(function (d) { byNum[d.n] = d; });
+      G.placeQueue = items.map(function (it) { return { player: it.player, domino: byNum[it.n] }; });
+      G.placeIdx = 0;
+      // 次ラインを引く（最終ラウンド以外）
+      if (G.round < G.totalRounds) drawNextLine(); else G.nextLine = null;
+      nextPlacement();
+    }
+    function nextPlacement() {
+      if (G.placeIdx >= G.placeQueue.length) {
+        // ラウンド終了: 次ラインを現ラインにする
+        if (!G.nextLine) { finishGame(); return; }
+        G.line = G.nextLine; G.claims = G.nextClaims;
+        G.nextLine = null; G.nextClaims = {};
+        G.round++;
+        beginPlacements();
+        return;
+      }
+      var item = G.placeQueue[G.placeIdx];
+      var pi = item.player;
+      handover(pi, "ドミノ（番号 " + item.domino.n + "）を王国に置いてください", function () {
+        renderPlace(pi, item.domino);
+      });
+    }
+    var ROT_DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+    function renderPlace(pi, domino) {
+      updateGamebar(pi);
+      G.cur = { player: pi, domino: domino, rot: 0, anchor: null };
+      $("place-title").textContent = G.players[pi].name + " さんの王国";
+      $("place-domino").innerHTML = dominoHTML(domino, "");
+      var legal = legalPlacements(G.players[pi].kingdom, domino);
+      var msg = $("place-msg");
+      var disc = $("btn-discard");
+      if (legal.length === 0) {
+        msg.textContent = "このドミノはルール通りに置ける場所がありません。捨てるしかありません。";
+        msg.className = "msg ng";
+        disc.disabled = false;
+      } else {
+        msg.textContent = "置ける場所は " + legal.length + " 通りあります。マスをタップして選んでください。";
+        msg.className = "msg";
+        disc.disabled = true;
+      }
+      $("btn-confirm").disabled = true;
+      // スコア表示
+      var html = "";
+      G.players.forEach(function (pl, i) {
+        var s = computeScore(pl.kingdom, pl.discarded);
+        html += '<span class="score-pill">' + kingDotHTML(i, 18) + " " + escapeHTML(pl.name) + "：" + s.regionPoints + "点</span>";
+      });
+      $("place-scores").innerHTML = html;
+      // 次ラインのプレビュー
+      if (G.nextLine) {
+        var nh = '<p class="sub" style="margin-bottom:4px;">置いたあと、この中から次のドミノを1つ選びます。</p><div class="next-line">';
+        G.nextLine.forEach(function (d) {
+          var ow = G.nextClaims[d.n];
+          nh += '<span style="display:inline-flex;align-items:center;gap:4px;">' +
+            '<span class="score-pill" style="padding:.1em .5em;">' + d.n + "</span>" + dominoHTML(d, "mini") +
+            (ow != null ? kingDotHTML(ow, 18) : "") + "</span>";
+        });
+        nh += "</div>";
+        $("place-next").innerHTML = nh;
+      } else {
+        $("place-next").innerHTML = '<p class="sub">最後のラウンドです。置いたらゲーム終了です。</p>';
+      }
+      renderBoard();
+      showSub("view-place");
+    }
+    function renderBoard() {
+      var pi = G.cur.player, k = G.players[pi].kingdom;
+      var bb = kingdomBBox(k);
+      var html = "";
+      for (var y = -4; y <= 4; y++) {
+        for (var x = -4; x <= 4; x++) {
+          var cell = k[cellKey(x, y)];
+          var inB = x >= bb.minX && x <= bb.maxX && y >= bb.minY && y <= bb.maxY;
+          var cls = "cell" + (inB ? " in-bbox" : "");
+          var inner = "";
+          if (cell) {
+            cls += " filled t-" + cell.t;
+            inner = '<span class="terr-icon">' + terrainIcon(cell.t) + "</span>" + (cell.c > 0 ? crownRow(cell.c) : "");
+          }
+          // プレビュー
+          var pv = previewCellState(x, y);
+          if (pv) { cls += pv.cls; inner = pv.inner; }
+          html += '<div class="' + cls + '" data-x="' + x + '" data-y="' + y + '">' + inner + "</div>";
+        }
+      }
+      $("board").innerHTML = html;
+      // 地形の凡例
+      var lg = "";
+      ["wheat", "forest", "lake", "grass", "swamp", "mine"].forEach(function (t) {
+        lg += '<span><span class="swatch t-' + t + '"></span>' + TERRAIN_INFO[t].name + "</span>";
+      });
+      $("terrain-legend").innerHTML = lg;
+    }
+    function previewCellState(x, y) {
+      if (!G.cur || !G.cur.anchor) return null;
+      var a = G.cur.anchor, d = ROT_DIRS[G.cur.rot], dom = G.cur.domino;
+      var bx = a.x + d[0], by = a.y + d[1];
+      var res = canPlace(G.players[G.cur.player].kingdom, dom, a.x, a.y, d[0], d[1]);
+      var cls = res.ok ? " preview-ok" : " preview-ng";
+      if (x === a.x && y === a.y) return { cls: "preview-half" + cls, inner: '<span class="terr-icon">' + terrainIcon(dom.a.t) + "</span>" + (dom.a.c ? crownRow(dom.a.c) : "") };
+      if (x === bx && y === by) return { cls: "preview-half" + cls, inner: '<span class="terr-icon">' + terrainIcon(dom.b.t) + "</span>" + (dom.b.c ? crownRow(dom.b.c) : "") };
+      return null;
+    }
+    $("board").addEventListener("click", function (e) {
+      var c = e.target.closest(".cell");
+      if (!c || !G.cur) return;
+      var x = +c.getAttribute("data-x"), y = +c.getAttribute("data-y");
+      var k = G.players[G.cur.player].kingdom;
+      if (k[cellKey(x, y)]) return; // 埋まっているマスは無視
+      G.cur.anchor = { x: x, y: y };
+      var d = ROT_DIRS[G.cur.rot];
+      var res = canPlace(k, G.cur.domino, x, y, d[0], d[1]);
+      var msg = $("place-msg");
+      if (res.ok) {
+        msg.textContent = "そこに置けます。「ここに決定」を押してください（回転もできます）。";
+        msg.className = "msg ok";
+        $("btn-confirm").disabled = false;
+      } else {
+        $("btn-confirm").disabled = true;
+        msg.className = "msg ng";
+        if (res.reason === "overlap") msg.textContent = "タイルが重なってしまいます。別の場所を選んでください。";
+        else if (res.reason === "size") msg.textContent = "王国が 5×5 を超えてしまいます。別の場所を選んでください。";
+        else msg.textContent = "お城か、同じ地形のマスに接する場所でないと置けません。";
+      }
+      renderBoard();
+    });
+    $("btn-rotate").addEventListener("click", function () {
+      if (!G.cur) return;
+      G.cur.rot = (G.cur.rot + 1) % 4;
+      if (G.cur.anchor) {
+        var k = G.players[G.cur.player].kingdom;
+        var d = ROT_DIRS[G.cur.rot];
+        var res = canPlace(k, G.cur.domino, G.cur.anchor.x, G.cur.anchor.y, d[0], d[1]);
+        var msg = $("place-msg");
+        $("btn-confirm").disabled = !res.ok;
+        msg.className = "msg" + (res.ok ? " ok" : " ng");
+        msg.textContent = res.ok ? "そこに置けます。「ここに決定」を押してください。" :
+          (res.reason === "overlap" ? "タイルが重なってしまいます。" :
+           res.reason === "size" ? "王国が 5×5 を超えてしまいます。" : "お城か、同じ地形のマスに接する場所でないと置けません。");
+      }
+      // 大きいドミノ表示の向きも回転させる
+      var dom = G.cur.domino;
+      var disp = $("place-domino");
+      if (G.cur.rot % 2 === 1) {
+        // 縦向き表示
+        disp.innerHTML = '<span class="domino" style="flex-direction:column;">' +
+          (G.cur.rot === 1 ? halfHTML(dom.a) + halfHTML(dom.b) : halfHTML(dom.b) + halfHTML(dom.a)) + "</span>";
+      } else if (G.cur.rot === 2) {
+        disp.innerHTML = '<span class="domino">' + halfHTML(dom.b) + halfHTML(dom.a) + "</span>";
+      } else {
+        disp.innerHTML = dominoHTML(dom, "");
+      }
+      renderBoard();
+    });
+    $("btn-confirm").addEventListener("click", function () {
+      if (!G.cur || !G.cur.anchor) return;
+      var pi = G.cur.player, k = G.players[pi].kingdom;
+      var d = ROT_DIRS[G.cur.rot];
+      var res = canPlace(k, G.cur.domino, G.cur.anchor.x, G.cur.anchor.y, d[0], d[1]);
+      if (!res.ok) return;
+      placeDomino(k, G.cur.domino, G.cur.anchor.x, G.cur.anchor.y, d[0], d[1]);
+      G.players[pi].placed++;
+      afterPlacement();
+    });
+    $("btn-discard").addEventListener("click", function () {
+      if (!G.cur) return;
+      var pi = G.cur.player;
+      // 本当に置けない場合のみ許可
+      if (legalPlacements(G.players[pi].kingdom, G.cur.domino).length > 0) return;
+      G.players[pi].discarded++;
+      afterPlacement();
+    });
+    function afterPlacement() {
+      G.placeIdx++;
+      if (G.nextLine) {
+        // 次ラインから1つ選ぶ（配置したプレイヤーがそのまま選ぶ）
+        var pi = G.placeQueue[G.placeIdx - 1].player;
+        G.claimingNext = true;
+        G.claimQueue = [pi];
+        G.claimIdx = 0;
+        G.claimDone = function () {
+          G.claimingNext = false;
+          nextPlacement();
+        };
+        // 受け渡しは不要（同じプレイヤーが続けて選ぶ）
+        renderClaim(pi, G.nextLine, G.nextClaims);
+      } else {
+        nextPlacement();
+      }
+    }
+
+    // --- 終了・結果 ---
+    function finishGame() {
+      var results = G.players.map(function (pl, i) {
+        var s = computeScore(pl.kingdom, pl.discarded);
+        return { idx: i, name: pl.name, score: s, discarded: pl.discarded };
+      });
+      var sorted = results.slice().sort(function (a, b) {
+        return b.score.total - a.score.total ||
+               b.score.largest - a.score.largest ||
+               b.score.totalCrowns - a.score.totalCrowns;
+      });
+      var top = sorted[0];
+      var html = "";
+      sorted.forEach(function (r, rank) {
+        var isWin = r.score.total === top.score.total && r.score.largest === top.score.largest && r.score.totalCrowns === top.score.totalCrowns;
+        html += '<div class="rank-card' + (isWin ? " winner" : "") + '">' +
+          '<div class="rank-head">' + kingDotHTML(r.idx, 30) +
+          "<span>" + (rank + 1) + "位　" + escapeHTML(r.name) + (isWin ? "　優勝" : "") + "</span>" +
+          '<span class="total">' + r.score.total + "点</span></div>";
+        html += '<table class="region-table">';
+        r.score.regions.forEach(function (rg) {
+          html += "<tr><td><span class=\"swatch t-" + rg.t + "\"></span>" + TERRAIN_INFO[rg.t].name +
+            "　" + rg.size + "マス × 王冠" + rg.crowns + "</td><td>" + rg.points + "点</td></tr>";
+        });
+        if (r.score.harmony) html += "<tr><td>完全な王国ボーナス</td><td>+5点</td></tr>";
+        if (r.score.middle) html += "<tr><td>中央のお城ボーナス</td><td>+10点</td></tr>";
+        html += "<tr><td>一番大きな領域</td><td>" + r.score.largest + "マス</td></tr>";
+        html += "<tr><td>王冠の総数</td><td>" + r.score.totalCrowns + "個</td></tr>";
+        if (r.discarded) html += "<tr><td>捨てたドミノ</td><td>" + r.discarded + "枚</td></tr>";
+        html += "</table>";
+        html += '<div style="margin-top:10px;">' + miniBoardHTML(G.players[r.idx].kingdom) + "</div>";
+        html += "</div>";
+      });
+      $("result-list").innerHTML = html;
+      showView("view-result");
+    }
+    function miniBoardHTML(k) {
+      var bb = kingdomBBox(k);
+      var cols = bb.maxX - bb.minX + 1;
+      var html = '<div class="mini-board" style="grid-template-columns:repeat(' + cols + ',20px);">';
+      for (var y = bb.minY; y <= bb.maxY; y++) {
+        for (var x = bb.minX; x <= bb.maxX; x++) {
+          var cell = k[cellKey(x, y)];
+          if (cell) {
+            html += '<div class="mini-cell t-' + cell.t + '"><span class="terr-icon">' + terrainIcon(cell.t) + "</span>" + (cell.c ? crownRow(cell.c) : "") + "</div>";
+          } else {
+            html += '<div class="mini-cell"></div>';
+          }
+        }
+      }
+      return html + "</div>";
+    }
+    $("btn-again").addEventListener("click", function () { showView("view-setup"); });
+
+    // --- モーダル ---
+    function openModal(id) { $(id).classList.add("open"); }
+    function closeModal(id) { $(id).classList.remove("open"); }
+    $("btn-rules-setup").addEventListener("click", function () { openModal("modal-rules"); });
+    $("btn-rules-game").addEventListener("click", function () { openModal("modal-rules"); });
+    $("btn-rules-result").addEventListener("click", function () { openModal("modal-rules"); });
+    $("btn-rules-close").addEventListener("click", function () { closeModal("modal-rules"); });
+    $("modal-rules").addEventListener("click", function (e) { if (e.target === this) closeModal("modal-rules"); });
+    $("btn-kingdoms").addEventListener("click", function () {
+      if (!G) return;
+      var html = "";
+      G.players.forEach(function (pl, i) {
+        var s = computeScore(pl.kingdom, pl.discarded);
+        html += '<div style="margin-bottom:16px;"><p style="font-weight:800;">' + kingDotHTML(i, 22) + " " +
+          escapeHTML(pl.name) + "　領域の得点 " + s.regionPoints + "点</p>" + miniBoardHTML(pl.kingdom) + "</div>";
+      });
+      $("kingdoms-list").innerHTML = html;
+      openModal("modal-kingdoms");
+    });
+    $("btn-kingdoms-close").addEventListener("click", function () { closeModal("modal-kingdoms"); });
+    $("modal-kingdoms").addEventListener("click", function (e) { if (e.target === this) closeModal("modal-kingdoms"); });
+    </script>
+  </body>
+</html>
