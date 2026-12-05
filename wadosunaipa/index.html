@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>ワードスナイパー</title>
+<style>
+  :root{
+    --bg:#f6f5ef; --paper:#fffef9; --ink:#17171a; --sub:#6d6a5e;
+    --yellow:#ffd21f; --yellow-d:#e0b400; --red:#e8372a; --red-d:#c2271c;
+    --line:#ddd9c8; --chip:#efece0; --ok:#1f7a46;
+    --shadow:0 3px 0 rgba(23,23,26,.9);
+    --carddown:#23232a;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#131316; --paper:#1e1e23; --ink:#f4f2e9; --sub:#a49f8e; --line:#3a3a41; --chip:#2a2a31; --shadow:0 3px 0 rgba(0,0,0,.8); --carddown:#2b2b33; }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{ background:var(--bg); color:var(--ink); font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Yu Gothic",Meiryo,sans-serif; -webkit-tap-highlight-color:transparent; }
+  button,[role="button"],select,input{ min-height:44px; font-family:inherit; }
+  .wrap{ max-width:560px; margin:0 auto; padding:16px 14px 40px; }
+  .hidden{ display:none !important; }
+
+  /* ===== header ===== */
+  .topbar{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px; }
+  .logo{ font-weight:900; font-size:21px; letter-spacing:.1em; line-height:1.1; }
+  .logo .狙{ color:var(--red); }
+  .logo small{ display:block; font-size:10px; letter-spacing:.34em; color:var(--sub); font-weight:700; margin-top:2px; }
+  .btn{ border:2px solid var(--ink); background:var(--paper); color:var(--ink); border-radius:10px; padding:8px 14px; font-size:15px; font-weight:700; cursor:pointer; box-shadow:var(--shadow); }
+  .btn:active{ transform:translateY(3px); box-shadow:none; }
+  .btn.primary{ background:var(--red); border-color:var(--red-d); color:#fff; }
+  .btn.yellow{ background:var(--yellow); border-color:var(--yellow-d); color:#17171a; }
+  .btn.dark{ background:var(--ink); color:var(--paper); }
+  .btn.ghost{ box-shadow:none; }
+  .btn.big{ width:100%; font-size:18px; padding:14px; border-radius:12px; }
+  .btn:disabled{ opacity:.38; cursor:not-allowed; transform:none; }
+  .btn.small{ min-height:38px; padding:4px 12px; font-size:13px; }
+
+  /* ===== panels ===== */
+  .hero{ background:var(--ink); color:var(--paper); border-radius:14px; padding:20px 18px; position:relative; overflow:hidden; }
+  .hero::after{ content:""; position:absolute; right:-34px; top:-34px; width:150px; height:150px; border:3px solid var(--yellow); border-radius:50%; opacity:.5; }
+  .hero::before{ content:""; position:absolute; right:38px; top:-40px; width:3px; height:162px; background:var(--yellow); opacity:.5; }
+  .hero .cardlabel{ color:var(--yellow); }
+  .cardlabel{ font-size:11px; font-weight:800; letter-spacing:.3em; }
+  h1.title{ font-size:29px; margin:4px 0 8px; letter-spacing:.04em; line-height:1.35; position:relative; z-index:1; }
+  .lead{ font-size:14px; line-height:1.8; margin:0; position:relative; z-index:1; opacity:.92; }
+  .panel{ background:var(--paper); border:2px solid var(--line); border-radius:12px; padding:14px; margin-top:12px; }
+  .panel h2{ font-size:15px; margin:0 0 10px; letter-spacing:.08em; }
+  .stepper{ display:flex; align-items:center; gap:10px; }
+  .stepper button{ width:48px; height:48px; border-radius:50%; border:2px solid var(--ink); background:var(--paper); color:var(--ink); font-size:22px; font-weight:900; cursor:pointer; }
+  .stepper .num{ font-size:26px; font-weight:900; min-width:2ch; text-align:center; }
+  .namegrid{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  @media (max-width:380px){ .namegrid{ grid-template-columns:1fr; } }
+  .namegrid input{ width:100%; border:2px solid var(--line); border-radius:8px; padding:8px 10px; font-size:15px; background:var(--bg); color:var(--ink); }
+  .seg{ display:flex; gap:6px; flex-wrap:wrap; }
+  .seg button{ border:2px solid var(--line); background:var(--paper); color:var(--ink); border-radius:999px; padding:6px 14px; font-weight:700; font-size:14px; cursor:pointer; min-height:40px; }
+  .seg button.on{ background:var(--ink); color:var(--paper); border-color:var(--ink); }
+  .hint{ font-size:12px; color:var(--sub); line-height:1.6; margin-top:6px; }
+  footer.note{ text-align:center; color:var(--sub); font-size:11px; margin-top:18px; line-height:1.6; }
+
+  /* ===== game cards ===== */
+  .hud{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:2px; }
+  .hud .round{ font-weight:900; font-size:15px; letter-spacing:.06em; }
+  .hud .deck{ font-size:12px; color:var(--sub); font-weight:700; }
+  .cards{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
+  .flip{ perspective:700px; height:172px; }
+  .flip-inner{ position:relative; width:100%; height:100%; transform-style:preserve-3d; transition:transform .45s cubic-bezier(.3,.7,.4,1); }
+  .flip-inner.noanim{ transition:none; }
+  .flip-inner.flipped{ transform:rotateY(180deg); }
+  .face{ position:absolute; inset:0; backface-visibility:hidden; -webkit-backface-visibility:hidden; border-radius:14px; border:2.5px solid var(--ink); display:flex; flex-direction:column; align-items:center; justify-content:center; padding:10px; text-align:center; overflow:hidden; }
+  .face.up{ transform:rotateY(180deg); }
+  .face.down{ background:var(--carddown); color:#f4f2e9; background-image:repeating-linear-gradient(45deg, rgba(255,210,31,.16) 0 10px, transparent 10px 20px); }
+  .face.down .scope{ width:56px; height:56px; }
+  .face.down .dlabel{ font-size:10px; letter-spacing:.3em; font-weight:800; margin-top:8px; color:var(--yellow); }
+  .face.theme{ background:var(--ink); color:var(--paper); }
+  .face.theme .flabel{ font-size:10px; letter-spacing:.34em; font-weight:800; color:var(--yellow); }
+  .face.theme .fword{ font-size:25px; font-weight:900; line-height:1.35; margin-top:8px; letter-spacing:.03em; }
+  .face.letter{ background:var(--yellow); color:#17171a; border-color:var(--yellow-d); }
+  .face.letter .flabel{ font-size:10px; letter-spacing:.3em; font-weight:800; }
+  .face.letter .fkana{ font-size:88px; font-weight:900; line-height:1.05; }
+  .statusline{ text-align:center; font-weight:900; font-size:17px; margin:16px 0 4px; min-height:26px; }
+  .statusline .accent{ color:var(--red); }
+
+  /* buzz buttons */
+  .buzzgrid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px; }
+  .buzz{ border:2.5px solid var(--ink); border-radius:12px; background:var(--paper); color:var(--ink); padding:10px 10px 12px; cursor:pointer; box-shadow:var(--shadow); text-align:left; position:relative; min-height:76px; }
+  .buzz:active{ transform:translateY(3px); box-shadow:none; }
+  .buzz .bar{ position:absolute; left:0; top:0; bottom:0; width:8px; border-radius:12px 0 0 12px; }
+  .buzz .bname{ font-weight:900; font-size:16px; margin-left:8px; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .buzz .bsay{ margin-left:8px; font-weight:900; font-size:19px; color:var(--red); letter-spacing:.14em; }
+  .buzz:disabled{ opacity:.38; cursor:not-allowed; transform:none; box-shadow:var(--shadow); }
+  .buzz:disabled .bsay{ color:var(--sub); }
+  .passbtn{ width:100%; margin-top:12px; background:var(--paper); border:2.5px dashed var(--sub); color:var(--sub); font-size:15px; font-weight:900; border-radius:12px; padding:12px; cursor:pointer; min-height:52px; }
+  .passbtn:active{ background:var(--chip); }
+
+  .usedwords{ display:flex; gap:6px; flex-wrap:wrap; margin-top:4px; }
+  .usedwords span{ background:var(--chip); border-radius:999px; padding:4px 10px; font-size:13px; font-weight:700; }
+  .usedwords span.none{ background:none; color:var(--sub); padding-left:0; }
+
+  /* scoreboard */
+  .scorebar{ display:flex; gap:6px; flex-wrap:wrap; margin-top:12px; }
+  .pchip{ border:2px solid var(--line); background:var(--paper); border-radius:10px; padding:6px 10px; font-size:13px; font-weight:700; min-width:calc(50% - 3px); display:flex; align-items:center; gap:7px; }
+  .pchip .dot{ width:10px; height:10px; border-radius:3px; flex:none; }
+  .pchip .pts{ margin-left:auto; font-weight:900; }
+  .pchip .pts small{ color:var(--sub); font-weight:700; }
+  .pchip.out{ opacity:.45; }
+  .pchip.out .pts{ color:var(--red); }
+
+  /* round end / result */
+  .center-card{ background:var(--paper); border:2.5px solid var(--ink); border-radius:14px; box-shadow:var(--shadow); text-align:center; padding:28px 18px; }
+  .center-card .big{ font-size:24px; font-weight:900; line-height:1.5; }
+  .center-card .sub{ color:var(--sub); font-size:14px; line-height:1.7; margin:8px 0 16px; }
+  .stamp{ display:inline-block; border:3.5px solid var(--ok); color:var(--ok); font-weight:900; font-size:22px; letter-spacing:.18em; padding:6px 18px; border-radius:8px; transform:rotate(-4deg); margin-bottom:12px; }
+  .stamp.miss{ border-color:var(--red); color:var(--red); }
+  .getcards{ display:flex; gap:8px; justify-content:center; margin:4px 0 14px; flex-wrap:wrap; }
+  .minicard{ border:2px solid var(--ink); border-radius:8px; padding:8px 12px; font-weight:900; font-size:15px; background:var(--ink); color:var(--paper); }
+  .minicard.kana{ background:var(--yellow); color:#17171a; border-color:var(--yellow-d); font-size:20px; padding:4px 14px; }
+  .rankrow{ display:flex; align-items:center; gap:10px; border:2px solid var(--line); border-radius:10px; padding:10px 12px; margin-top:8px; background:var(--paper); font-weight:800; }
+  .rankrow.first{ border-color:var(--yellow-d); background:color-mix(in srgb, var(--yellow) 14%, var(--paper)); }
+  .ranknum{ font-size:20px; font-weight:900; width:2ch; text-align:center; }
+  .rankrow .dot{ width:10px; height:10px; border-radius:3px; flex:none; }
+  .rankrow .pts{ margin-left:auto; color:var(--sub); font-size:13px; }
+
+  /* modal */
+  .overlay{ position:fixed; inset:0; background:rgba(15,15,18,.58); display:flex; align-items:flex-end; justify-content:center; z-index:50; }
+  @media (min-width:600px){ .overlay{ align-items:center; } }
+  .sheet{ background:var(--paper); color:var(--ink); width:100%; max-width:560px; max-height:88vh; overflow-y:auto; border-radius:16px 16px 0 0; padding:20px 18px 28px; border-top:3px solid var(--ink); }
+  @media (min-width:600px){ .sheet{ border-radius:16px; border:3px solid var(--ink); } }
+  .sheet h2{ margin:0 0 10px; font-size:20px; letter-spacing:.05em; }
+  .sheet h3{ margin:16px 0 6px; font-size:15px; color:var(--red); letter-spacing:.08em; }
+  .sheet p,.sheet li{ font-size:14px; line-height:1.8; }
+  .sheet ul{ padding-left:20px; margin:4px 0; }
+  .note-box{ background:var(--chip); border-radius:8px; padding:10px 12px; font-size:13px; line-height:1.7; }
+  .sayrow{ display:flex; gap:8px; margin-top:10px; }
+  .sayrow input{ flex:1; border:2.5px solid var(--ink); border-radius:10px; padding:10px 12px; font-size:18px; background:var(--paper); color:var(--ink); min-width:0; }
+  .sayrow .btn{ white-space:nowrap; }
+  .msg{ min-height:24px; font-weight:800; font-size:14px; margin-top:8px; }
+  .msg.bad{ color:var(--red); } .msg.good{ color:var(--ok); }
+  .judgeword{ text-align:center; font-size:30px; font-weight:900; letter-spacing:.04em; margin:10px 0 2px; word-break:break-all; }
+  .judgecond{ text-align:center; font-size:13px; color:var(--sub); font-weight:700; line-height:1.7; }
+  .judge-btns{ display:grid; grid-template-columns:1fr; gap:10px; margin-top:14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <div class="logo">ワード<span class="狙">スナイパー</span><small>WORD SNIPER</small></div>
+    <button class="btn small" id="btnRulesTop">ルール</button>
+  </div>
+
+  <!-- ============ SETUP ============ -->
+  <section id="scrSetup">
+    <div class="hero">
+      <div class="cardlabel">早押しことばカードゲーム</div>
+      <h1 class="title">狙え、最初の一文字。</h1>
+      <p class="lead">「お題カード」と「文字カード」を同時にめくり、その文字で始まってお題に合う言葉を、いちばん早く言えた人がカードをゲット。キビキビした早押し勝負の言葉ゲームです。</p>
+    </div>
+
+    <div class="panel">
+      <h2>プレイヤー人数</h2>
+      <div class="stepper">
+        <button id="pMinus" aria-label="人数を減らす">−</button>
+        <div class="num" id="pCount">4</div>
+        <button id="pPlus" aria-label="人数を増やす">＋</button>
+        <span style="font-weight:700">人（2〜6人）</span>
+      </div>
+      <div class="namegrid" id="nameGrid" style="margin-top:12px"></div>
+    </div>
+
+    <div class="panel">
+      <h2>ラウンド数（使うカードの組数）</h2>
+      <div class="seg" id="segRound">
+        <button data-v="10">10ラウンド</button>
+        <button data-v="15" class="on">15ラウンド</button>
+        <button data-v="20">20ラウンド</button>
+      </div>
+      <p class="hint">1ラウンドにつき、お題カード1枚と文字カード1枚を使います。正解した人がその2枚をゲット（2点）します。</p>
+    </div>
+
+    <button class="btn primary big" id="btnStart" style="margin-top:14px">ゲームスタート</button>
+    <footer class="note">スマホを1台、みんなで囲んで遊ぶゲームです。言葉は声に出して言い、言えた人から自分のボタンを押して早押しします。</footer>
+  </section>
+
+  <!-- ============ GAME ============ -->
+  <section id="scrGame" class="hidden">
+    <div class="hud">
+      <div class="round" id="hudRound">第1ラウンド</div>
+      <div class="deck" id="hudDeck"></div>
+    </div>
+
+    <div class="cards">
+      <div class="flip"><div class="flip-inner" id="flipTheme">
+        <div class="face down">
+          <svg class="scope" viewBox="0 0 60 60" fill="none" stroke="#ffd21f" stroke-width="3"><circle cx="30" cy="30" r="20"/><line x1="30" y1="2" x2="30" y2="18"/><line x1="30" y1="42" x2="30" y2="58"/><line x1="2" y1="30" x2="18" y2="30"/><line x1="42" y1="30" x2="58" y2="30"/><circle cx="30" cy="30" r="2.5" fill="#ffd21f"/></svg>
+          <div class="dlabel">お題カード</div>
+        </div>
+        <div class="face up theme">
+          <div class="flabel">お題</div>
+          <div class="fword" id="themeWord">お題</div>
+        </div>
+      </div></div>
+      <div class="flip"><div class="flip-inner" id="flipLetter">
+        <div class="face down">
+          <svg class="scope" viewBox="0 0 60 60" fill="none" stroke="#ffd21f" stroke-width="3"><circle cx="30" cy="30" r="20"/><line x1="30" y1="2" x2="30" y2="18"/><line x1="30" y1="42" x2="30" y2="58"/><line x1="2" y1="30" x2="18" y2="30"/><line x1="42" y1="30" x2="58" y2="30"/><circle cx="30" cy="30" r="2.5" fill="#ffd21f"/></svg>
+          <div class="dlabel">文字カード</div>
+        </div>
+        <div class="face up letter">
+          <div class="flabel">さいしょの文字</div>
+          <div class="fkana" id="letterKana">あ</div>
+        </div>
+      </div></div>
+    </div>
+
+    <div class="statusline" id="statusLine">カードをめくってください</div>
+
+    <button class="btn yellow big" id="btnFlip">カードをめくる</button>
+
+    <div id="buzzArea" class="hidden">
+      <div class="buzzgrid" id="buzzGrid"></div>
+      <button class="passbtn" id="btnPass">だれも言えない（このラウンドは流す）</button>
+    </div>
+
+    <div class="panel" id="panelMissed">
+      <h2>このラウンドで出た言葉（不正解）</h2>
+      <div class="usedwords" id="missedWords"><span class="none">まだありません</span></div>
+    </div>
+
+    <div class="scorebar" id="scorebarGame"></div>
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+      <button class="btn ghost small" id="btnRulesPlay">ルールを見る</button>
+      <button class="btn ghost small" id="btnQuit">やめる</button>
+    </div>
+  </section>
+
+  <!-- ============ ROUND END ============ -->
+  <section id="scrRoundEnd" class="hidden">
+    <div class="center-card">
+      <div class="stamp" id="reStamp">ゲット！</div>
+      <div class="big" id="reTitle">○○さんがゲット</div>
+      <div class="getcards" id="reCards"></div>
+      <p class="sub" id="reBody"></p>
+      <button class="btn primary big" id="btnNextRound">次のラウンドへ</button>
+    </div>
+    <div class="scorebar" id="scorebarEnd"></div>
+  </section>
+
+  <!-- ============ RESULT ============ -->
+  <section id="scrResult" class="hidden">
+    <div class="center-card">
+      <div class="cardlabel" style="color:var(--red)">結果発表</div>
+      <div class="big" id="winnerText" style="margin-top:6px">優勝</div>
+      <p class="sub" id="resultSub"></p>
+    </div>
+    <div id="rankList"></div>
+    <button class="btn primary big" id="btnAgain" style="margin-top:16px">もう一度遊ぶ（同じ設定）</button>
+    <button class="btn big" id="btnBackTitle" style="margin-top:8px">設定に戻る</button>
+  </section>
+</div>
+
+<!-- ============ JUDGE MODAL ============ -->
+<div class="overlay hidden" id="judgeModal">
+  <div class="sheet">
+    <h2 id="judgeTitle">○○さんが押しました</h2>
+
+    <div id="judgeStepInput">
+      <p>言った言葉を入力してください。先頭の文字が文字カードと合っているか、自動でチェックします。</p>
+      <div class="sayrow">
+        <input id="judgeWord" type="text" placeholder="言った言葉" autocomplete="off" />
+        <button class="btn primary" id="btnJudgeCheck">判定へ</button>
+      </div>
+      <div class="msg bad" id="judgeMsg"></div>
+      <button class="btn ghost big" id="btnJudgeGiveup" style="margin-top:6px">やっぱり言えていなかった（取り消し）</button>
+    </div>
+
+    <div id="judgeStepLetterNg" class="hidden">
+      <div class="judgeword" id="ngWord">ことば</div>
+      <p class="judgecond" id="ngNote">先頭の文字が合いません</p>
+      <div class="judge-btns">
+        <button class="btn primary big" id="btnNgBack">早押しに戻る（この人はこのラウンド参加不可）</button>
+      </div>
+    </div>
+
+    <div id="judgeStepJudge" class="hidden">
+      <div class="judgeword" id="okWord">ことば</div>
+      <p class="judgecond" id="okNote">文字は合っています</p>
+      <p style="margin-top:10px">みんなで確認してください。この言葉はお題に合っていますか？</p>
+      <div class="judge-btns">
+        <button class="btn primary big" id="btnJudgeOk">正解！カードをゲット</button>
+        <button class="btn big" id="btnJudgeNg">お題に合っていない（このラウンド参加不可）</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ RULES MODAL ============ -->
+<div class="overlay hidden" id="rulesModal">
+  <div class="sheet">
+    <h2>ルール：ワードスナイパー</h2>
+    <h3>ゲームの目的</h3>
+    <p>お題と最初の文字の両方に合う言葉を、誰よりも早く言ってカードを集める早押し言葉ゲームです。最後にいちばん多くカードを持っていた人の勝ちです。</p>
+    <h3>遊び方</h3>
+    <ul>
+      <li>「カードをめくる」を押すと、お題カード（例：「あかいもの」）と文字カード（例：「り」）が同時にめくられます。</li>
+      <li>全員同時に考え、その文字で始まってお題に合う言葉（例：「りんご」）を声に出して言います。</li>
+      <li>言えた人は、すぐに自分の名前の「言えた！」ボタンを押してください。最初に押した人だけが判定に進めます（早押し）。</li>
+      <li>判定では、言った言葉を入力します。先頭の文字が文字カードと合っているか自動でチェックし、合っていれば「お題に合っているか」をみんなで確認します。正解なら、その人がお題カードと文字カードの2枚をゲット（2点）してラウンド終了です。</li>
+      <li>文字が違った人、お題に合っていなかった人は、そのラウンドにはもう参加できません。残りの人で早押しを続けます。</li>
+      <li>全員が参加できなくなった場合や、誰も言えないときは「だれも言えない」ボタンでラウンドを流します。その2枚は誰のものにもなりません。</li>
+    </ul>
+    <h3>得点と勝敗</h3>
+    <ul>
+      <li>正解1回につき2枚（2点）です。</li>
+      <li>決めたラウンド数が終わったらゲーム終了。カードの枚数がいちばん多い人の優勝です。同点の場合は同点優勝です。</li>
+    </ul>
+    <h3>文字チェックの決まり（このアプリの判定）</h3>
+    <ul>
+      <li>濁点・半濁点は同じ文字として扱います（「が」は「か」、「ぱ」は「は」でOK）。小さい文字も同じです（「ゃ」は「や」、「っ」は「つ」）。</li>
+      <li>カタカナの言葉は、ひらがなに直して判定します（「リンゴ」は「り」）。</li>
+      <li>漢字で始まる言葉は自動チェックができないので、先頭の読みが合っているかをみんなで確認してください。</li>
+      <li>言葉の重複チェックはしませんが、同じラウンドで一度出た言葉は言わないのがおすすめです。</li>
+    </ul>
+    <div class="note-box">本家は声の速さそのもので競いますが、このアプリでは「言えたら自分のボタンを押す」早押し方式に置き換えています。言わずにボタンだけ押した場合は、判定画面の「取り消し」を使ってください。</div>
+    <button class="btn primary big" id="btnRulesClose" style="margin-top:16px">閉じる</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var THEMES = [
+    "あかいもの","あおいもの","まるいもの","しかくいもの","ながいもの","おもいもの",
+    "かるいもの","やわらかいもの","かたいもの","あまいもの","からいもの","すっぱいもの",
+    "つめたいもの","あたたかいもの","おおきいもの","ちいさいもの","はやいもの","光るもの",
+    "音が出るもの","動物","食べもの","飲みもの","野菜","くだもの",
+    "お菓子","乗りもの","楽器","スポーツ","職業","学校にあるもの",
+    "家にあるもの","台所にあるもの","お風呂にあるもの","公園にあるもの","海の生きもの","空を飛ぶもの",
+    "虫","花","色の名前","国の名前","都道府県","体の一部",
+    "服やぼうし","文房具","冬に使うもの","夏に使うもの","雨の日に使うもの","かわいいもの"
+  ];
+  var LETTERS = [
+    "あ","い","う","え","お","か","き","く","け","こ",
+    "さ","し","す","せ","そ","た","ち","つ","て","と",
+    "な","に","ぬ","ね","の","は","ひ","ふ","へ","ほ",
+    "ま","み","む","め","も","や","ゆ","よ","ら","り",
+    "る","れ","ろ","わ"
+  ];
+  var COLORS = ["#e8372a","#2563eb","#1f9d55","#f08c00","#0e9594","#d6336c"];
+
+  var SMALL = {"ぁ":"あ","ぃ":"い","ぅ":"う","ぇ":"え","ぉ":"お","ゃ":"や","ゅ":"ゆ","ょ":"よ","ゎ":"わ","っ":"つ","ゕ":"か","ゖ":"け"};
+  var DAKU = {"が":"か","ぎ":"き","ぐ":"く","げ":"け","ご":"こ","ざ":"さ","じ":"し","ず":"す","ぜ":"せ","ぞ":"そ","だ":"た","ぢ":"ち","づ":"つ","で":"て","ど":"と","ば":"は","び":"ひ","ぶ":"ふ","べ":"へ","ぼ":"ほ","ぱ":"は","ぴ":"ひ","ぷ":"ふ","ぺ":"へ","ぽ":"ほ","ゔ":"う"};
+
+  // 先頭文字を正規化して返す。かな以外の文字（漢字など）は null（自動判定不可）
+  function firstKanaBase(word){
+    var w = (word || "").trim();
+    if(!w) return undefined; // 空
+    var c = w.charAt(0);
+    var code = c.charCodeAt(0);
+    if(code >= 0x30A1 && code <= 0x30F6){ c = String.fromCharCode(code - 0x60); } // カタカナ→ひらがな
+    if(SMALL[c]) c = SMALL[c];
+    if(DAKU[c]) c = DAKU[c];
+    if(/^[ぁ-ん]$/.test(c)) return c;
+    return null;
+  }
+
+  var state = {
+    players: [], // {name, cards}
+    totalRounds: 15,
+    themes: [], letters: [],
+    round: 0, theme: "", letter: "",
+    phase: "ready", // ready | buzz | judge | end
+    out: [],        // このラウンド参加不可
+    missed: [],     // このラウンドで不正解だった言葉
+    judgePlayer: -1
+  };
+
+  function $(id){ return document.getElementById(id); }
+  function show(id){
+    ["scrSetup","scrGame","scrRoundEnd","scrResult"].forEach(function(s){ $(s).classList.toggle("hidden", s!==id); });
+    window.scrollTo(0,0);
+  }
+  function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t; } return a; }
+  function escapeHtml(s){ return String(s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+
+  /* ---------- setup ---------- */
+  var pCount = 4;
+  function renderNames(){
+    var g = $("nameGrid"); g.innerHTML = "";
+    for(var i=0;i<pCount;i++){
+      var inp = document.createElement("input");
+      inp.type = "text"; inp.maxLength = 8; inp.value = (i+1) + "人目";
+      inp.setAttribute("aria-label", (i+1) + "人目の名前");
+      inp.id = "name" + i;
+      g.appendChild(inp);
+    }
+  }
+  $("pMinus").onclick = function(){ if(pCount>2){ pCount--; $("pCount").textContent=pCount; renderNames(); } };
+  $("pPlus").onclick = function(){ if(pCount<6){ pCount++; $("pCount").textContent=pCount; renderNames(); } };
+  $("segRound").addEventListener("click", function(e){
+    var b = e.target.closest("button"); if(!b) return;
+    $("segRound").querySelectorAll("button").forEach(function(x){ x.classList.remove("on"); });
+    b.classList.add("on"); state.totalRounds = parseInt(b.dataset.v,10);
+  });
+  renderNames();
+
+  $("btnStart").onclick = function(){
+    state.players = [];
+    for(var i=0;i<pCount;i++){
+      var nm = ($("name"+i).value || "").trim() || ((i+1)+"人目");
+      state.players.push({ name: nm, cards: 0 });
+    }
+    startGame();
+  };
+
+  function startGame(){
+    state.themes = shuffle(THEMES.slice()).slice(0, state.totalRounds);
+    state.letters = shuffle(LETTERS.slice()).slice(0, state.totalRounds);
+    state.players.forEach(function(p){ p.cards = 0; });
+    state.round = 0;
+    startRound();
+  }
+
+  /* ---------- score bar ---------- */
+  function scoreHTML(el){
+    el.innerHTML = state.players.map(function(p,i){
+      var isOut = state.out[i] && !$("scrGame").classList.contains("hidden") && state.phase !== "ready";
+      return '<div class="pchip' + (isOut ? " out":"") + '"><span class="dot" style="background:' + COLORS[i % COLORS.length] + '"></span>' +
+        escapeHtml(p.name) + '<span class="pts">' + p.cards + '<small> 枚</small>' + (isOut ? ' <small style="color:var(--red)">参加不可</small>' : '') + '</span></div>';
+    }).join("");
+  }
+
+  /* ---------- round flow ---------- */
+  function startRound(){
+    state.theme = state.themes[state.round];
+    state.letter = state.letters[state.round];
+    state.out = state.players.map(function(){ return false; });
+    state.missed = [];
+    state.phase = "ready";
+    $("hudRound").textContent = "第" + (state.round+1) + "ラウンド / 全" + state.totalRounds;
+    $("hudDeck").textContent = "残り " + (state.totalRounds - state.round) + " 組";
+    $("themeWord").textContent = state.theme;
+    $("letterKana").textContent = state.letter;
+    ["flipTheme","flipLetter"].forEach(function(id){
+      var el = $(id);
+      el.classList.add("noanim"); el.classList.remove("flipped");
+      void el.offsetWidth;
+      el.classList.remove("noanim");
+    });
+    $("statusLine").innerHTML = "カードをめくってください";
+    $("btnFlip").classList.remove("hidden");
+    $("buzzArea").classList.add("hidden");
+    renderMissed();
+    scoreHTML($("scorebarGame"));
+    show("scrGame");
+  }
+
+  $("btnFlip").onclick = function(){
+    if(state.phase !== "ready") return;
+    state.phase = "flipping";
+    $("btnFlip").classList.add("hidden");
+    $("flipTheme").classList.add("flipped");
+    $("flipLetter").classList.add("flipped");
+    $("statusLine").innerHTML = "狙え、<span class='accent'>「" + escapeHtml(state.letter) + "」</span>で始まる言葉！";
+    setTimeout(function(){
+      state.phase = "buzz";
+      renderBuzz();
+      $("buzzArea").classList.remove("hidden");
+    }, 480);
+  };
+
+  function renderBuzz(){
+    var g = $("buzzGrid"); g.innerHTML = "";
+    state.players.forEach(function(p,i){
+      var b = document.createElement("button");
+      b.className = "buzz";
+      b.disabled = !!state.out[i];
+      b.innerHTML = '<span class="bar" style="background:' + COLORS[i % COLORS.length] + '"></span>' +
+        '<span class="bname">' + escapeHtml(p.name) + '</span>' +
+        '<span class="bsay">' + (state.out[i] ? "参加不可" : "言えた！") + '</span>';
+      b.onclick = function(){ onBuzz(i); };
+      g.appendChild(b);
+    });
+    scoreHTML($("scorebarGame"));
+  }
+
+  function renderMissed(){
+    var el = $("missedWords");
+    if(state.missed.length===0){ el.innerHTML = '<span class="none">まだありません</span>'; return; }
+    el.innerHTML = state.missed.map(function(w){ return "<span>" + escapeHtml(w) + "</span>"; }).join("");
+  }
+
+  $("btnPass").onclick = function(){
+    if(state.phase !== "buzz") return;
+    endRound(null, "pass");
+  };
+
+  /* ---------- buzz & judge ---------- */
+  function onBuzz(i){
+    if(state.phase !== "buzz" || state.out[i]) return;
+    state.phase = "judge";
+    state.judgePlayer = i;
+    $("judgeTitle").textContent = state.players[i].name + " さんが押しました";
+    $("judgeWord").value = "";
+    $("judgeMsg").textContent = "";
+    showJudgeStep("judgeStepInput");
+    $("judgeModal").classList.remove("hidden");
+    setTimeout(function(){ $("judgeWord").focus(); }, 60);
+  }
+  function showJudgeStep(id){
+    ["judgeStepInput","judgeStepLetterNg","judgeStepJudge"].forEach(function(s){ $(s).classList.toggle("hidden", s!==id); });
+  }
+
+  function doJudgeCheck(){
+    var w = ($("judgeWord").value || "").trim();
+    if(!w){ $("judgeMsg").textContent = "言った言葉を入力してください"; return; }
+    var base = firstKanaBase(w);
+    if(base === undefined){ $("judgeMsg").textContent = "言った言葉を入力してください"; return; }
+    if(base !== null && base !== state.letter){
+      $("ngWord").textContent = w;
+      $("ngNote").textContent = "先頭は「" + base + "」です。文字カードの「" + state.letter + "」で始まっていません。";
+      showJudgeStep("judgeStepLetterNg");
+      return;
+    }
+    $("okWord").textContent = w;
+    $("okNote").textContent = base === null
+      ? "漢字で始まる言葉のため、先頭の読みが「" + state.letter + "」かどうかは、みんなで確認してください"
+      : "先頭の文字「" + state.letter + "」は合っています";
+    showJudgeStep("judgeStepJudge");
+  }
+  $("btnJudgeCheck").onclick = doJudgeCheck;
+  $("judgeWord").addEventListener("keydown", function(e){ if(e.key === "Enter"){ e.preventDefault(); doJudgeCheck(); } });
+
+  // 判定で外れた人をラウンドから外し、早押しに戻る（全員外れたらラウンド終了）
+  function judgeOut(word){
+    var i = state.judgePlayer;
+    state.out[i] = true;
+    if(word) state.missed.push(word);
+    $("judgeModal").classList.add("hidden");
+    if(state.out.every(function(o){ return o; })){
+      endRound(null, "allout");
+      return;
+    }
+    state.phase = "buzz";
+    renderBuzz();
+    renderMissed();
+  }
+  $("btnNgBack").onclick = function(){ judgeOut(($("judgeWord").value || "").trim()); };
+  $("btnJudgeNg").onclick = function(){ judgeOut(($("judgeWord").value || "").trim()); };
+  $("btnJudgeGiveup").onclick = function(){
+    // 言わずに押してしまった取り消し：ペナルティなしで早押しに戻る
+    $("judgeModal").classList.add("hidden");
+    state.phase = "buzz";
+    renderBuzz();
+  };
+  $("btnJudgeOk").onclick = function(){
+    var i = state.judgePlayer;
+    var w = ($("judgeWord").value || "").trim();
+    state.players[i].cards += 2;
+    $("judgeModal").classList.add("hidden");
+    endRound(i, "win", w);
+  };
+
+  /* ---------- round end ---------- */
+  function endRound(winnerIdx, reason, word){
+    state.phase = "end";
+    var stamp = $("reStamp"), title = $("reTitle"), body = $("reBody");
+    $("reCards").innerHTML =
+      '<span class="minicard">お題：' + escapeHtml(state.theme) + '</span>' +
+      '<span class="minicard kana">' + escapeHtml(state.letter) + '</span>';
+    if(reason === "win"){
+      stamp.textContent = "ゲット！"; stamp.classList.remove("miss");
+      title.textContent = state.players[winnerIdx].name + " さんがゲット！";
+      body.textContent = "「" + word + "」で正解。" + state.players[winnerIdx].name + " さんは2枚ゲット（+2点）です。";
+    } else if(reason === "pass"){
+      stamp.textContent = "流れ"; stamp.classList.add("miss");
+      title.textContent = "だれも言えませんでした";
+      body.textContent = "この2枚は誰のものにもなりません。";
+    } else {
+      stamp.textContent = "流れ"; stamp.classList.add("miss");
+      title.textContent = "全員が参加できなくなりました";
+      body.textContent = "この2枚は誰のものにもなりません。";
+    }
+    $("btnNextRound").textContent = (state.round + 1 >= state.totalRounds) ? "結果を見る" : "次のラウンドへ";
+    show("scrRoundEnd");
+    scoreHTML($("scorebarEnd"));
+  }
+  $("btnNextRound").onclick = function(){
+    state.round += 1;
+    if(state.round >= state.totalRounds){ finishGame(); }
+    else { startRound(); }
+  };
+
+  /* ---------- finish ---------- */
+  function finishGame(){
+    var ranked = state.players.map(function(p,i){ return { p: p, i: i }; }).sort(function(a,b){ return b.p.cards - a.p.cards; });
+    var topCards = ranked[0].p.cards;
+    var winners = ranked.filter(function(r){ return r.p.cards === topCards; });
+    if(winners.length === 1){
+      $("winnerText").textContent = "優勝は " + winners[0].p.name + " さん！";
+    } else {
+      $("winnerText").textContent = winners.map(function(r){ return r.p.name; }).join(" さんと ") + " さんの同点優勝！";
+    }
+    $("resultSub").textContent = "全" + state.totalRounds + "ラウンドが終了しました。おつかれさまでした。";
+    var rank = 0, prev = null;
+    $("rankList").innerHTML = ranked.map(function(r,idx){
+      if(r.p.cards !== prev){ rank = idx + 1; prev = r.p.cards; }
+      return '<div class="rankrow' + (rank===1 ? " first":"") + '"><div class="ranknum">' + rank + '</div>' +
+        '<span class="dot" style="background:' + COLORS[r.i % COLORS.length] + '"></span><div>' + escapeHtml(r.p.name) + '</div>' +
+        '<div class="pts">' + r.p.cards + ' 枚</div></div>';
+    }).join("");
+    show("scrResult");
+  }
+  $("btnAgain").onclick = function(){ startGame(); };
+  $("btnBackTitle").onclick = function(){ show("scrSetup"); };
+  $("btnQuit").onclick = function(){ $("judgeModal").classList.add("hidden"); show("scrSetup"); };
+
+  /* ---------- rules modal ---------- */
+  function openRules(){ $("rulesModal").classList.remove("hidden"); }
+  function closeRules(){ $("rulesModal").classList.add("hidden"); }
+  $("btnRulesTop").onclick = openRules;
+  $("btnRulesPlay").onclick = openRules;
+  $("btnRulesClose").onclick = closeRules;
+  $("rulesModal").addEventListener("click", function(e){ if(e.target === this) closeRules(); });
+})();
+</script>
+</body>
+</html>
