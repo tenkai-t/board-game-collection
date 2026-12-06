@@ -98,6 +98,11 @@
       .mode-card .mc-title{ font-weight:800; font-size:1.02rem; display:block; margin-bottom:4px; }
       .mode-card .mc-desc{ font-size:.8rem; color:var(--ink-soft); font-weight:700; line-height:1.45; display:block; }
       .mode-card.selected{ border-color:var(--accent); background:var(--panel); box-shadow:var(--shadow); }
+      #diff-block{ margin-top:16px; }
+      .diff-cards{ display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+      .diff-card{ min-height:4.8rem; padding:10px 8px; text-align:center; }
+      .diff-card .mc-title{ font-size:.98rem; }
+      .diff-card .mc-desc{ font-size:.72rem; }
       .setup-actions{ display:flex; flex-direction:column; align-items:center; gap:12px; margin-top:18px; }
       .mini-note{ font-size:.82rem; color:var(--ink-soft); font-weight:700; text-align:center; line-height:1.6; }
 
@@ -239,6 +244,23 @@
               <span class="mc-desc">1人で遊べます。あなたは「あお」モンスターです。</span>
             </button>
           </div>
+          <div id="diff-block">
+            <h2>コンピュータの強さ</h2>
+            <div class="diff-cards">
+              <button type="button" class="mode-card diff-card" id="diff-easy">
+                <span class="mc-title">よわい</span>
+                <span class="mc-desc">きまぐれに動きます。はじめての人向け。</span>
+              </button>
+              <button type="button" class="mode-card diff-card selected" id="diff-normal">
+                <span class="mc-title">ふつう</span>
+                <span class="mc-desc">勝てる手は逃さず、負ける手は避けます。</span>
+              </button>
+              <button type="button" class="mode-card diff-card" id="diff-hard">
+                <span class="mc-title">つよい</span>
+                <span class="mc-desc">2手先まで読む強敵。持ち上げの罠も見抜きます。</span>
+              </button>
+            </div>
+          </div>
           <div class="setup-actions">
             <button type="button" class="btn btn-primary" id="btn-start">ゲームスタート</button>
             <button type="button" class="btn" id="btn-rules-setup">ルールをみる</button>
@@ -327,6 +349,15 @@
           <div class="win-lines-note">
             <p>・自分の番の終わりに、自分の色が3つ並んでいたら自分の勝ち。<br />・コマを持ち上げて相手の色が3つ並んだら、その場で相手の勝ち。<br />・動かせるコマが1つもなくなったら引き分けです。</p>
           </div>
+
+          <h3>コンピュータの強さ（1人プレイのとき）</h3>
+          <p>「コンピュータと対戦」のときは、タイトル画面で強さを3段階から選べます。</p>
+          <ul>
+            <li><strong>よわい</strong>：ほとんどランダムに動きます。勝てる手に気づかないこともあるので、はじめて遊ぶ人向けです。</li>
+            <li><strong>ふつう</strong>：自分の即勝ちは逃さず、相手に即勝ちされる手や、持ち上げて相手の列が出てしまう手は避けます。</li>
+            <li><strong>つよい</strong>：2手先まで読む強敵です。持ち上げで下から列が出る負けや、相手の反撃まで考えて動きます。</li>
+          </ul>
+          <p>2人対戦では強さの設定は使いません。</p>
         </div>
         <div class="modal-actions">
           <button type="button" class="btn btn-primary" id="btn-rules-close">とじる</button>
@@ -466,44 +497,100 @@ function aiEvaluate(s, p){
   }
   return sc;
 }
-function aiChoose(state, p){
+/* よわい：ほとんどランダム。勝てる手にも たまにしか気づかない */
+function aiChooseEasy(state, p){
   var moves = coreLegalMoves(state, p);
   if (!moves.length) return null;
-  var best = null, bestScore = -Infinity, i, k;
+  var wins = [], i;
+  for (i=0; i<moves.length; i++){
+    if (coreApply(state, moves[i]).winner === p) wins.push(moves[i]);
+  }
+  if (wins.length && Math.random() < 0.3){
+    return wins[Math.floor(Math.random() * wins.length)];
+  }
+  return moves[Math.floor(Math.random() * moves.length)];
+}
+/* ふつう：即勝ちを逃さず、即負け（自分の手で相手が勝つ手と、
+   次の手で相手に即勝ちされる手）を避ける。その中では形勢のよい手を選ぶ */
+function aiChooseNormal(state, p){
+  var opp = 1 - p;
+  var moves = coreLegalMoves(state, p);
+  if (!moves.length) return null;
+  var i, k;
+  /* 1) 即勝ちがあれば必ず取る */
+  for (i=0; i<moves.length; i++){
+    if (coreApply(state, moves[i]).winner === p) return moves[i];
+  }
+  /* 2) 自分の手で即負けしない手（持ち上げて相手の列が出る負けを含む）を集める */
+  var noSelfLoss = [], safe = [];
+  for (i=0; i<moves.length; i++){
+    var s1 = coreApply(state, moves[i]);
+    if (s1.winner === opp) continue;   /* この手自体で負け */
+    noSelfLoss.push({m:moves[i], s:s1});
+    /* 3) 相手に即勝ちを与えない手だけを「安全」とする */
+    var oppMoves = coreLegalMoves(s1, opp), givesWin = false;
+    for (k=0; k<oppMoves.length; k++){
+      if (coreApply(s1, oppMoves[k]).winner === opp){ givesWin = true; break; }
+    }
+    if (!givesWin) safe.push({m:moves[i], s:s1});
+  }
+  var pool = safe.length ? safe : noSelfLoss;
+  if (!pool.length){
+    for (i=0; i<moves.length; i++) pool.push({m:moves[i], s:coreApply(state, moves[i])});
+  }
+  var best = null, bestScore = -Infinity;
+  for (i=0; i<pool.length; i++){
+    var sc = aiEvaluate(pool[i].s, p) + Math.random() * 8;
+    if (pool[i].m.type === "place" && pool[i].m.to === 4) sc += 4;
+    var dt = coreTop(state, pool[i].m.to);
+    if (dt && dt.p === opp) sc += 6;   /* 相手のコマを隠す */
+    if (sc > bestScore){ bestScore = sc; best = pool[i].m; }
+  }
+  return best;
+}
+/* つよい：相手の最善の応手まで2手先を読む。
+   持ち上げで下から相手の列が出る負け、相手が持ち上げて
+   自分の列を出してしまう展開まで coreApply の勝敗で読み切る */
+function aiChooseHard(state, p){
+  var opp = 1 - p;
+  var moves = coreLegalMoves(state, p);
+  if (!moves.length) return null;
+  var best = null, bestScore = -Infinity, i, j;
   for (i=0; i<moves.length; i++){
     var m = moves[i];
     var s1 = coreApply(state, m);
-    var score = Math.random() * 6;
-    if (s1.winner === p) score += 1000000;
-    else if (s1.winner === 1 - p) score -= 1000000;
+    var score;
+    if (s1.winner === p) score = 1000000;
+    else if (s1.winner === opp) score = -1000000;   /* 持ち上げで相手の列が出る負け等 */
+    else if (s1.draw) score = 0;
     else {
-      /* 相手に即勝ちの手があるか */
-      var oppMoves = coreLegalMoves(s1, 1 - p);
-      var oppCanWin = false;
-      for (k=0; k<oppMoves.length; k++){
-        if (coreApply(s1, oppMoves[k]).winner === 1 - p){ oppCanWin = true; break; }
+      var oppMoves = coreLegalMoves(s1, opp);
+      var worst = Infinity;
+      for (j=0; j<oppMoves.length; j++){
+        var s2 = coreApply(s1, oppMoves[j]);
+        var v;
+        if (s2.winner === opp) v = -900000;
+        else if (s2.winner === p) v = 900000;   /* 相手が持ち上げて自分の列を出してくれた */
+        else if (s2.draw) v = 0;
+        else v = aiEvaluate(s2, p);
+        if (v < worst) worst = v;
       }
-      if (oppCanWin) score -= 50000;
-      /* 自分に次の即勝ちがあるか */
-      var myMoves = coreLegalMoves(s1, p);
-      var iCanWin = false;
-      for (k=0; k<myMoves.length; k++){
-        if (coreApply(s1, myMoves[k]).winner === p){ iCanWin = true; break; }
-      }
-      if (iCanWin) score += 20000;
-      score += aiEvaluate(s1, p);
-      if (m.type === "place" && m.to === 4) score += 4;
-      if (m.type === "move"){
-        var destTop = coreTop(state, m.to);
-        if (destTop && destTop.p === 1 - p) score += 10; /* 相手のコマを隠す */
-      } else {
-        var dTop = coreTop(state, m.to);
-        if (dTop && dTop.p === 1 - p) score += 10;
-      }
+      score = (worst === Infinity ? aiEvaluate(s1, p) : worst);
+      score += aiEvaluate(s1, p) * 0.15;
+      if (m.type === "place" && m.to === 4) score += 3;
+      var dt2 = coreTop(state, m.to);
+      if (dt2 && dt2.p === opp) score += 6;   /* 相手のコマを隠す */
     }
+    score += Math.random() * 2;
     if (score > bestScore){ bestScore = score; best = m; }
   }
   return best;
+}
+/* 難易度で思考を切り替える（'easy' | 'normal' | 'hard'） */
+function aiChoose(state, p, level){
+  if (level === "easy") return aiChooseEasy(state, p);
+  if (level === "hard") return aiChooseHard(state, p);
+  return aiChooseNormal(state, p);
 }
 /*__CORE_END__*/
 
@@ -546,6 +633,7 @@ var PNAME = ["あお", "オレンジ"];
 var SNAME = {1:"小", 2:"中", 3:"大"};
 var state = null;
 var mode = "cpu";           /* 'cpu' | '2p' */
+var difficulty = "normal";  /* 'easy' | 'normal' | 'hard'（CPU対戦のときだけ使う） */
 var sel = null;             /* {kind:'reserve', size} | {kind:'board', from} */
 var busy = false;           /* CPU思考中 */
 var lastMoveTo = -1;
@@ -767,7 +855,7 @@ function maybeAi(){
   busy = true;
   render();
   setTimeout(function(){
-    var m = aiChoose(state, 1);
+    var m = aiChoose(state, 1, difficulty);
     busy = false;
     if (m) doMove(m);
     else { render(); }
@@ -818,12 +906,23 @@ $("mode-2p").addEventListener("click", function(){
   mode = "2p";
   $("mode-2p").classList.add("selected");
   $("mode-cpu").classList.remove("selected");
+  $("diff-block").classList.add("hidden");   /* 難易度はCPU対戦のときだけ */
 });
 $("mode-cpu").addEventListener("click", function(){
   mode = "cpu";
   $("mode-cpu").classList.add("selected");
   $("mode-2p").classList.remove("selected");
+  $("diff-block").classList.remove("hidden");
 });
+function setDifficulty(d){
+  difficulty = d;
+  ["easy","normal","hard"].forEach(function(x){
+    $("diff-" + x).classList.toggle("selected", x === d);
+  });
+}
+$("diff-easy").addEventListener("click", function(){ setDifficulty("easy"); });
+$("diff-normal").addEventListener("click", function(){ setDifficulty("normal"); });
+$("diff-hard").addEventListener("click", function(){ setDifficulty("hard"); });
 $("btn-start").addEventListener("click", startGame);
 $("btn-restart").addEventListener("click", startGame);
 $("btn-again").addEventListener("click", startGame);
@@ -844,5 +943,21 @@ document.querySelectorAll("[data-monster]").forEach(function(el){
   el.innerHTML = monsterSVG(parseInt(parts[0],10), parseInt(parts[1],10));
 });
 </script>
-  <script>window.__PAGE_KEY__="goburetutogoburasu";window.__PAGE_VER__="20261206-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a></body>
+  <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
+(function(){
+var KEY="bgc_sound_on";
+function on(){try{return localStorage.getItem(KEY)!=="0"}catch(e){return true}}
+var ctx=null,bgmTimer=null,started=false;
+function ac(){if(!ctx){try{ctx=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ctx&&ctx.state==="suspended")ctx.resume();return ctx}
+function blip(f,t,d,type,g){if(!on()||!ac())return;var o=ctx.createOscillator(),gn=ctx.createGain();o.type=type||"sine";o.frequency.value=f;gn.gain.setValueAtTime(g||0.06,ctx.currentTime);gn.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+(d||0.09));o.connect(gn);gn.connect(ctx.destination);o.start();o.stop(ctx.currentTime+(d||0.09))}
+var NOTES=[262,294,330,392,440,392,330,294,262,294,330,294,262,220,262,0];
+var step=0;
+function bgmTick(){if(!on()||!ac())return;var f=NOTES[step%NOTES.length];step++;if(f)blip(f,0,0.42,"triangle",0.028);if(step%4===0)blip(131,0,0.5,"sine",0.02)}
+function startBgm(){if(started)return;started=true;bgmTimer=setInterval(bgmTick,430);bgmTick()}
+document.addEventListener("pointerdown",function(e){if(!on())return;ac();startBgm();var t=e.target;if(t&&t.closest&&t.closest("button,a,[role=button],input,select,label"))blip(660,0,0.07,"sine",0.05)},true);
+var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=on()?"♪ 音あり":"♪ 音なし";btn.setAttribute("style","position:fixed;top:8px;right:8px;z-index:99999;padding:7px 12px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 12px/1 sans-serif;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:pointer");
+btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
+document.body.appendChild(btn);
+})();
+</script><script>window.__PAGE_KEY__="goburetutogoburasu";window.__PAGE_VER__="20261206-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
