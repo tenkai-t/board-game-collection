@@ -1,0 +1,735 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>マンカラ</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet" />
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
+      * { box-sizing: border-box; }
+      :root {
+        --bg: #efe3cb;
+        --bg-grad: #e7d7b8;
+        --ink: #3a2a16;
+        --ink-soft: #6b543a;
+        --panel: #fbf5e7;
+        --panel-line: #d8c49c;
+        --accent: #b3541e;
+        --accent-ink: #fff7ea;
+        --gold: #e9a13b;
+        --wood-hi: #a9713a;
+        --wood-mid: #8a5527;
+        --wood-lo: #6e3f1a;
+        --wood-edge: #54300f;
+        --hole-hi: #5a3a1c;
+        --hole-lo: #2c1a08;
+        --shadow: rgba(58, 36, 10, .28);
+        --p1: #c93a2e;
+        --p2: #2266a3;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #241a10;
+          --bg-grad: #1a120a;
+          --ink: #f0e3cb;
+          --ink-soft: #c8ab84;
+          --panel: #33241a;
+          --panel-line: #5a422a;
+          --accent: #d97b36;
+          --accent-ink: #fff7ea;
+          --shadow: rgba(0, 0, 0, .5);
+        }
+      }
+      html, body { margin: 0; padding: 0; }
+      body {
+        font-family: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Hiragino Sans", sans-serif;
+        background: linear-gradient(180deg, var(--bg), var(--bg-grad));
+        color: var(--ink);
+        min-height: 100dvh;
+        -webkit-tap-highlight-color: transparent;
+      }
+      #app { max-width: 620px; margin: 0 auto; padding: 14px 14px 30px; }
+      h1 { font-size: 1.65rem; font-weight: 900; margin: 6px 0 2px; letter-spacing: .04em; }
+      .lead { color: var(--ink-soft); font-size: .92rem; margin: 0 0 14px; line-height: 1.6; }
+      h2 { font-size: 1.05rem; font-weight: 900; margin: 0 0 8px; }
+
+      /* ---------- setup ---------- */
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--panel-line);
+        border-radius: 14px;
+        padding: 16px;
+        margin-bottom: 14px;
+        box-shadow: 0 3px 10px var(--shadow);
+      }
+      .opt-group { margin-bottom: 14px; }
+      .opt-group:last-child { margin-bottom: 0; }
+      .opt-label { font-size: .82rem; font-weight: 700; color: var(--ink-soft); margin-bottom: 6px; }
+      .seg { display: flex; gap: 8px; flex-wrap: wrap; }
+      .seg button {
+        flex: 1 1 auto;
+        min-width: 96px;
+        padding: 9px 10px;
+        border-radius: 10px;
+        border: 2px solid var(--panel-line);
+        background: transparent;
+        color: var(--ink);
+        font: inherit;
+        font-weight: 700;
+        font-size: .95rem;
+        cursor: pointer;
+      }
+      .seg button[aria-pressed="true"] {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: var(--accent-ink);
+      }
+      .seg button:disabled { opacity: .35; cursor: default; }
+      .btn-main {
+        display: block; width: 100%;
+        padding: 14px;
+        border: none; border-radius: 12px;
+        background: var(--accent); color: var(--accent-ink);
+        font: inherit; font-size: 1.1rem; font-weight: 900;
+        cursor: pointer;
+        box-shadow: 0 4px 0 #7e3a12, 0 6px 14px var(--shadow);
+      }
+      .btn-main:active { transform: translateY(2px); box-shadow: 0 2px 0 #7e3a12; }
+      .btn-sub {
+        padding: 9px 14px;
+        border-radius: 10px;
+        border: 2px solid var(--panel-line);
+        background: var(--panel);
+        color: var(--ink);
+        font: inherit; font-weight: 700; font-size: .9rem;
+        cursor: pointer;
+      }
+
+      /* ---------- game ---------- */
+      .game-head {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        margin-bottom: 10px; flex-wrap: wrap;
+      }
+      .turn-banner {
+        display: flex; align-items: center; gap: 8px;
+        font-weight: 900; font-size: 1.02rem;
+      }
+      .turn-dot { width: 16px; height: 16px; border-radius: 50%; flex: none; box-shadow: inset -2px -3px 4px rgba(0,0,0,.35), inset 2px 3px 4px rgba(255,255,255,.45); }
+      .turn-dot.p1 { background: var(--p1); }
+      .turn-dot.p2 { background: var(--p2); }
+      .head-btns { display: flex; gap: 8px; }
+      .side-label {
+        display: flex; align-items: center; gap: 7px;
+        font-size: .86rem; font-weight: 700; color: var(--ink-soft);
+        margin: 8px 2px 5px;
+      }
+      .side-label .turn-dot { width: 12px; height: 12px; }
+      .side-label .store-count { margin-left: auto; font-weight: 900; color: var(--ink); }
+
+      .board {
+        display: grid;
+        grid-template-columns: 12.5% 1fr 12.5%;
+        grid-template-rows: 1fr 1fr;
+        grid-template-areas: "sl top sr" "sl bottom sr";
+        gap: 7px;
+        margin: 0 -14px;
+        padding: 10px;
+        border-radius: 16px;
+        border: 5px solid var(--wood-edge);
+        background:
+          repeating-linear-gradient(93deg, rgba(0,0,0,.055) 0 3px, transparent 3px 46px),
+          repeating-linear-gradient(0deg, rgba(255,235,200,.05) 0 2px, transparent 2px 9px),
+          linear-gradient(160deg, var(--wood-hi), var(--wood-mid) 55%, var(--wood-lo));
+        box-shadow: 0 10px 24px var(--shadow), inset 0 2px 6px rgba(255,240,210,.35), inset 0 -6px 14px rgba(0,0,0,.3);
+      }
+      .pits { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+      .pits-top { grid-area: top; }
+      .pits-bottom { grid-area: bottom; }
+      .pit {
+        position: relative;
+        aspect-ratio: 1 / 1;
+        border: none;
+        border-radius: 50%;
+        padding: 0;
+        background: radial-gradient(ellipse at 50% 38%, var(--hole-hi), var(--hole-lo) 78%);
+        box-shadow: inset 0 7px 12px rgba(0,0,0,.65), inset 0 -3px 6px rgba(255,225,180,.18), 0 1px 0 rgba(255,240,210,.25);
+        font: inherit;
+        cursor: default;
+      }
+      .pit.playable { cursor: pointer; animation: pitGlow 1.6s ease-in-out infinite; }
+      .pit.playable:hover, .pit.playable:focus-visible { box-shadow: inset 0 7px 12px rgba(0,0,0,.65), 0 0 0 3px var(--gold), 0 0 14px var(--gold); outline: none; }
+      @keyframes pitGlow {
+        0%, 100% { box-shadow: inset 0 7px 12px rgba(0,0,0,.65), 0 0 0 2px rgba(233,161,59,.55); }
+        50% { box-shadow: inset 0 7px 12px rgba(0,0,0,.65), 0 0 0 3px rgba(233,161,59,.95), 0 0 12px rgba(233,161,59,.7); }
+      }
+      .pit.drop-now { box-shadow: inset 0 7px 12px rgba(0,0,0,.65), 0 0 0 3px #fff2cf, 0 0 16px #ffe9a8; }
+      .pit.last-drop { box-shadow: inset 0 7px 12px rgba(0,0,0,.65), 0 0 0 3px var(--gold), 0 0 18px var(--gold); }
+      .pit.capture-flash { box-shadow: inset 0 7px 12px rgba(0,0,0,.65), 0 0 0 3px #ffdf6b, 0 0 22px #ffdf6b; }
+      .stones { position: absolute; inset: 9%; pointer-events: none; }
+      .stone {
+        position: absolute;
+        width: 34%; height: 30%;
+        border-radius: 50% 50% 50% 50% / 58% 58% 42% 42%;
+        box-shadow: inset -2px -3px 4px rgba(0,0,0,.35), inset 2px 3px 3px rgba(255,255,255,.55), 0 2px 3px rgba(0,0,0,.45);
+      }
+      .stone::after {
+        content: ""; position: absolute; left: 18%; top: 10%;
+        width: 34%; height: 26%; border-radius: 50%;
+        background: rgba(255,255,255,.65); transform: rotate(-18deg);
+      }
+      .gem0 { background: radial-gradient(circle at 35% 30%, #ff9d8a, #d63a26 70%); }
+      .gem1 { background: radial-gradient(circle at 35% 30%, #8ec9ff, #1f5fa8 70%); }
+      .gem2 { background: radial-gradient(circle at 35% 30%, #a5e8a0, #2e7d32 70%); }
+      .gem3 { background: radial-gradient(circle at 35% 30%, #ffe08a, #d9930d 70%); }
+      .gem4 { background: radial-gradient(circle at 35% 30%, #d9aef5, #7b3fa0 70%); }
+      .gem5 { background: radial-gradient(circle at 35% 30%, #9fe8e0, #128a80 70%); }
+      .pit-num {
+        position: absolute; right: -2px; bottom: -4px;
+        min-width: 21px; height: 21px; padding: 0 4px;
+        border-radius: 11px;
+        background: rgba(30, 17, 4, .82); color: #ffe9bd;
+        font-size: .72rem; font-weight: 900;
+        display: flex; align-items: center; justify-content: center;
+        pointer-events: none;
+      }
+      .store {
+        position: relative;
+        border-radius: 999px;
+        background: radial-gradient(ellipse at 50% 32%, var(--hole-hi), var(--hole-lo) 80%);
+        box-shadow: inset 0 9px 16px rgba(0,0,0,.65), inset 0 -4px 8px rgba(255,225,180,.16), 0 1px 0 rgba(255,240,210,.25);
+        overflow: hidden;
+      }
+      .store-left { grid-area: sl; }
+      .store-right { grid-area: sr; }
+      .store.drop-now, .store.last-drop { box-shadow: inset 0 9px 16px rgba(0,0,0,.65), 0 0 0 3px var(--gold), 0 0 18px var(--gold); }
+      .store .stones { inset: 17% 13% 19%; }
+      .store-num {
+        position: absolute; left: 0; right: 0; bottom: 7px;
+        text-align: center;
+        color: #ffe9bd; font-weight: 900; font-size: 1.05rem;
+        text-shadow: 0 1px 3px rgba(0,0,0,.8);
+        pointer-events: none;
+      }
+      .store-tag {
+        position: absolute; top: 7px; left: 0; right: 0; text-align: center;
+        color: rgba(255,233,189,.85); font-size: .6rem; font-weight: 700; letter-spacing: .08em;
+        text-shadow: 0 1px 3px rgba(0,0,0,.8);
+        pointer-events: none; z-index: 2;
+      }
+      .message {
+        min-height: 2.6em;
+        margin-top: 12px;
+        padding: 10px 14px;
+        background: var(--panel);
+        border: 1px solid var(--panel-line);
+        border-radius: 12px;
+        font-size: .93rem; line-height: 1.55;
+        box-shadow: 0 2px 8px var(--shadow);
+      }
+      .message strong { color: var(--accent); }
+
+      /* ---------- modal ---------- */
+      .modal-back {
+        position: fixed; inset: 0;
+        background: rgba(24, 14, 4, .55);
+        display: flex; align-items: flex-end; justify-content: center;
+        z-index: 40;
+      }
+      .modal-back[hidden] { display: none; }
+      .modal {
+        background: var(--panel); color: var(--ink);
+        width: 100%; max-width: 620px; max-height: 88dvh;
+        overflow-y: auto;
+        border-radius: 18px 18px 0 0;
+        padding: 20px 18px 26px;
+      }
+      @media (min-width: 640px) {
+        .modal-back { align-items: center; padding: 20px; }
+        .modal { border-radius: 18px; }
+      }
+      .modal h2 { font-size: 1.2rem; margin-bottom: 10px; }
+      .modal h3 { font-size: .98rem; margin: 16px 0 5px; color: var(--accent); }
+      .modal p, .modal li { font-size: .92rem; line-height: 1.7; }
+      .modal ol, .modal ul { padding-left: 1.3em; margin: 4px 0; }
+      .modal .close-row {
+        position: sticky; bottom: -26px;
+        margin: 18px -18px -26px;
+        padding: 12px 18px 16px;
+        background: var(--panel);
+        border-top: 1px solid var(--panel-line);
+      }
+      .result-score { display: flex; gap: 10px; margin: 14px 0; }
+      .result-box {
+        flex: 1; text-align: center;
+        border: 2px solid var(--panel-line); border-radius: 12px; padding: 12px 6px;
+      }
+      .result-box .who { font-size: .82rem; font-weight: 700; color: var(--ink-soft); }
+      .result-box .pts { font-size: 2rem; font-weight: 900; line-height: 1.15; }
+      .result-box.win { border-color: var(--gold); background: rgba(233,161,59,.14); }
+      .winner-line { font-size: 1.25rem; font-weight: 900; text-align: center; margin: 6px 0 2px; }
+      @media (prefers-reduced-motion: reduce) {
+        .pit.playable { animation: none; box-shadow: inset 0 7px 12px rgba(0,0,0,.65), 0 0 0 3px rgba(233,161,59,.8); }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <!-- ======== setup ======== -->
+      <section id="screen-setup">
+        <h1>マンカラ</h1>
+        <p class="lead">木の盤に色とりどりの石をまく、世界中で遊ばれてきた対戦ゲーム。自分のポケットの石をすべて取って、反時計回りに1つずつまいていきます。ストア（ゴール）に石を多く集めた方が勝ちです。</p>
+
+        <div class="card">
+          <div class="opt-group">
+            <div class="opt-label">対戦モード</div>
+            <div class="seg" id="seg-mode">
+              <button type="button" data-v="cpu" aria-pressed="true">CPU対戦</button>
+              <button type="button" data-v="2p" aria-pressed="false">2人対戦（1台で交代）</button>
+            </div>
+          </div>
+          <div class="opt-group" id="group-cpu">
+            <div class="opt-label">CPUの強さ</div>
+            <div class="seg" id="seg-level">
+              <button type="button" data-v="easy" aria-pressed="false">かんたん</button>
+              <button type="button" data-v="hard" aria-pressed="true">つよい</button>
+            </div>
+          </div>
+          <div class="opt-group" id="group-first">
+            <div class="opt-label">あなたの手番（CPU対戦）</div>
+            <div class="seg" id="seg-first">
+              <button type="button" data-v="first" aria-pressed="true">先手</button>
+              <button type="button" data-v="second" aria-pressed="false">後手</button>
+            </div>
+          </div>
+          <div class="opt-group">
+            <div class="opt-label">最初の石の数（1ポケットあたり）</div>
+            <div class="seg" id="seg-stones">
+              <button type="button" data-v="3" aria-pressed="false">3個</button>
+              <button type="button" data-v="4" aria-pressed="true">4個（標準）</button>
+              <button type="button" data-v="5" aria-pressed="false">5個</button>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" class="btn-main" id="btn-start">ゲームスタート</button>
+        <div style="height:10px"></div>
+        <button type="button" class="btn-sub" id="btn-rules-setup" style="width:100%">ルールを見る</button>
+      </section>
+
+      <!-- ======== game ======== -->
+      <section id="screen-game" hidden>
+        <div class="game-head">
+          <div class="turn-banner"><span class="turn-dot p1" id="turn-dot"></span><span id="turn-text">プレイヤー1の番</span></div>
+          <div class="head-btns">
+            <button type="button" class="btn-sub" id="btn-rules-game">ルール</button>
+            <button type="button" class="btn-sub" id="btn-quit">タイトルへ</button>
+          </div>
+        </div>
+
+        <div class="side-label"><span class="turn-dot p2"></span><span id="label-top">プレイヤー2（上段）</span><span class="store-count" id="sc-top">ストア 0</span></div>
+        <div class="board" id="board">
+          <div class="store store-left" id="store-1"><span class="store-tag">ストア</span><div class="stones"></div><div class="store-num">0</div></div>
+          <div class="pits pits-top" id="pits-top"></div>
+          <div class="pits pits-bottom" id="pits-bottom"></div>
+          <div class="store store-right" id="store-0"><span class="store-tag">ストア</span><div class="stones"></div><div class="store-num">0</div></div>
+        </div>
+        <div class="side-label"><span class="turn-dot p1"></span><span id="label-bottom">プレイヤー1（下段）</span><span class="store-count" id="sc-bottom">ストア 0</span></div>
+
+        <div class="message" id="message" aria-live="polite"></div>
+      </section>
+    </div>
+
+    <!-- ======== rules modal ======== -->
+    <div class="modal-back" id="rules-modal" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+        <h2 id="rules-title">マンカラのルール</h2>
+        <h3>目的</h3>
+        <p>自分のストア（ゴール）に、相手より多くの石を集めた方が勝ちです。下段の6ポケットと右側のストアがプレイヤー1、上段の6ポケットと左側のストアがプレイヤー2の陣地です。</p>
+        <h3>石のまき方</h3>
+        <ol>
+          <li>自分の番になったら、自分のポケットを1つ選びます。中の石を<strong>すべて取り</strong>、そこから<strong>反時計回りに1つずつ</strong>石を置いていきます（まきます）。</li>
+          <li>まく途中、自分のストアにも1つ入れます。<strong>相手のストアには入れずに飛ばします</strong>。</li>
+          <li>最後の石がどこに入ったかで、次の動きが決まります（下の2つの決まり）。</li>
+        </ol>
+        <h3>もう一度打てる決まり</h3>
+        <p>最後の石が<strong>自分のストア</strong>に入ったら、もう一度自分の番です。続けて別のポケットからまけます。</p>
+        <h3>石を取れる決まり</h3>
+        <p>最後の石が<strong>自分の陣地の空ポケット</strong>（まく前は0個だったポケット）に入り、向かい側のポケットに石がある場合、その向かいの石すべてと、自分の最後の石を、まとめて自分のストアに入れられます。向かいが空のときは何も起こりません。</p>
+        <h3>ゲームの終了と勝敗</h3>
+        <ol>
+          <li>どちらかの陣地の6ポケットが<strong>すべて空</strong>になったら、その時点でゲーム終了です。</li>
+          <li>もう一方の陣地に残っている石は、すべてその陣地のプレイヤーのストアに入ります。</li>
+          <li>ストアの石の数が多い方が勝ちです。同点の場合は引き分けです。</li>
+        </ol>
+        <h3>このアプリの仕様</h3>
+        <ul>
+          <li>打てるポケットは光ります。光っているポケットをタップしてください。</li>
+          <li>2人対戦は1台を交代で使います。隠し情報はないので、受け渡し画面はありません。</li>
+          <li>最初の石の数は、設定で3・4・5個から選べます（標準は4個）。</li>
+        </ul>
+        <div class="close-row"><button type="button" class="btn-main" id="btn-rules-close">閉じる</button></div>
+      </div>
+    </div>
+
+    <!-- ======== result modal ======== -->
+    <div class="modal-back" id="result-modal" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="result-title">
+        <h2 id="result-title">結果</h2>
+        <p class="winner-line" id="winner-line"></p>
+        <div class="result-score">
+          <div class="result-box" id="res-box-0"><div class="who" id="res-who-0">プレイヤー1</div><div class="pts" id="res-pts-0">0</div><div class="who">ストアの石</div></div>
+          <div class="result-box" id="res-box-1"><div class="who" id="res-who-1">プレイヤー2</div><div class="pts" id="res-pts-1">0</div><div class="who">ストアの石</div></div>
+        </div>
+        <p id="result-note" style="text-align:center;color:var(--ink-soft);font-size:.9rem"></p>
+        <div class="close-row" style="display:flex;gap:8px">
+          <button type="button" class="btn-sub" id="btn-result-title" style="flex:1">タイトルへ</button>
+          <button type="button" class="btn-main" id="btn-rematch" style="flex:2">もう一局</button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      "use strict";
+      /* ================= game logic (pure, testable) =================
+         Board indices: 0-5 = P1 pits (bottom, left->right), 6 = P1 store,
+         7-12 = P2 pits (top, right->left on screen), 13 = P2 store.
+         Sowing goes counter-clockwise = index increasing, skipping the
+         opponent's store. Opposite of pit i is 12 - i. */
+      var STORE = [6, 13];
+      function pitRange(p) { return p === 0 ? [0, 1, 2, 3, 4, 5] : [7, 8, 9, 10, 11, 12]; }
+      function newBoard(stonesPerPit) {
+        var b = [];
+        for (var i = 0; i < 14; i++) b.push(i === 6 || i === 13 ? 0 : stonesPerPit);
+        return b;
+      }
+      function sideSum(b, p) {
+        var r = pitRange(p), s = 0;
+        for (var i = 0; i < r.length; i++) s += b[r[i]];
+        return s;
+      }
+      function legalMoves(b, p) {
+        return pitRange(p).filter(function (i) { return b[i] > 0; });
+      }
+      /* Apply one move. Returns {board, drops, lastIdx, extraTurn, captured, gameOver, winner}
+         drops = ordered list of indices that received a stone (for animation). */
+      function applyMove(board, player, pit) {
+        var b = board.slice();
+        var oppStore = STORE[1 - player];
+        var stones = b[pit];
+        b[pit] = 0;
+        var drops = [];
+        var idx = pit;
+        while (stones > 0) {
+          idx = (idx + 1) % 14;
+          if (idx === oppStore) continue;
+          b[idx]++; stones--; drops.push(idx);
+        }
+        var lastIdx = idx;
+        var extraTurn = lastIdx === STORE[player];
+        var captured = 0;
+        var ownPits = pitRange(player);
+        if (!extraTurn && ownPits.indexOf(lastIdx) !== -1 && b[lastIdx] === 1) {
+          var opp = 12 - lastIdx;
+          if (b[opp] > 0) {
+            captured = b[opp] + 1;
+            b[STORE[player]] += captured;
+            b[opp] = 0; b[lastIdx] = 0;
+          }
+        }
+        var gameOver = false, winner = -1;
+        if (sideSum(b, 0) === 0 || sideSum(b, 1) === 0) {
+          gameOver = true;
+          for (var p = 0; p < 2; p++) {
+            var r = pitRange(p);
+            for (var j = 0; j < r.length; j++) { b[STORE[p]] += b[r[j]]; b[r[j]] = 0; }
+          }
+          winner = b[6] > b[13] ? 0 : (b[13] > b[6] ? 1 : -1);
+        }
+        return { board: b, drops: drops, lastIdx: lastIdx, extraTurn: extraTurn && !gameOver, captured: captured, gameOver: gameOver, winner: winner };
+      }
+
+      /* ================= CPU ================= */
+      function evaluate(b, me) {
+        var opp = 1 - me;
+        var score = (b[STORE[me]] - b[STORE[opp]]) * 10;
+        score += (sideSum(b, me) - sideSum(b, opp));
+        /* stones close to my store are slightly better positioned */
+        var r = pitRange(me);
+        for (var i = 0; i < r.length; i++) {
+          var dist = me === 0 ? (6 - r[i]) : (13 - r[i]);
+          if (b[r[i]] > 0 && b[r[i]] === dist) score += 2; /* can land exactly in store */
+        }
+        return score;
+      }
+      function minimax(b, turn, me, depth, alpha, beta) {
+        if (sideSum(b, 0) === 0 || sideSum(b, 1) === 0 || depth === 0) {
+          var bb = b.slice();
+          if (sideSum(bb, 0) === 0 || sideSum(bb, 1) === 0) {
+            for (var p = 0; p < 2; p++) { var r = pitRange(p); for (var j = 0; j < r.length; j++) { bb[STORE[p]] += bb[r[j]]; bb[r[j]] = 0; } }
+            return (bb[STORE[me]] - bb[STORE[1 - me]]) * 10;
+          }
+          return evaluate(bb, me);
+        }
+        var moves = legalMoves(b, turn);
+        var i, res, v;
+        if (turn === me) {
+          v = -Infinity;
+          for (i = 0; i < moves.length; i++) {
+            res = applyMove(b, turn, moves[i]);
+            v = Math.max(v, minimax(res.board, res.gameOver ? turn : (res.extraTurn ? turn : 1 - turn), me, depth - 1, alpha, beta));
+            alpha = Math.max(alpha, v); if (beta <= alpha) break;
+          }
+          return v;
+        }
+        v = Infinity;
+        for (i = 0; i < moves.length; i++) {
+          res = applyMove(b, turn, moves[i]);
+          v = Math.min(v, minimax(res.board, res.gameOver ? turn : (res.extraTurn ? turn : 1 - turn), me, depth - 1, alpha, beta));
+          beta = Math.min(beta, v); if (beta <= alpha) break;
+        }
+        return v;
+      }
+      function cpuChoose(b, me, level) {
+        var moves = legalMoves(b, me);
+        if (moves.length === 0) return -1;
+        if (level === "easy") {
+          /* mostly random, but takes an obvious store landing / capture sometimes */
+          if (Math.random() < 0.45) {
+            for (var i = 0; i < moves.length; i++) {
+              var r = applyMove(b, me, moves[i]);
+              if (r.extraTurn || r.captured >= 4) return moves[i];
+            }
+          }
+          return moves[Math.floor(Math.random() * moves.length)];
+        }
+        var best = -Infinity, bestMove = moves[0];
+        for (var k = 0; k < moves.length; k++) {
+          var res = applyMove(b, me, moves[k]);
+          var v = minimax(res.board, res.gameOver ? me : (res.extraTurn ? me : 1 - me), me, 7, -Infinity, Infinity);
+          v += Math.random() * 0.01;
+          if (v > best) { best = v; bestMove = moves[k]; }
+        }
+        return bestMove;
+      }
+
+      /* ================= UI ================= */
+      var $ = function (id) { return document.getElementById(id); };
+      var settings = { mode: "cpu", level: "hard", first: "first", stones: 4 };
+      var G = null; /* {board, turn, over, busy, names:[n0,n1]} */
+      var pitEls = {}; /* index -> element */
+      var storeEls = {};
+      var GEM_POS = [];
+      (function () {
+        /* spread-out stone slots inside a pit, with per-slot color/tilt */
+        var seed = 987654321;
+        function rnd() { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
+        var slots = [
+          [2, 4], [24, 0], [46, 4], [12, 20], [36, 18], [56, 22],
+          [0, 40], [22, 38], [44, 42], [58, 44], [10, 58], [32, 56],
+          [52, 60], [24, 26], [44, 28], [4, 24], [58, 6], [30, 62],
+          [16, 44], [50, 12], [36, 48], [8, 62], [60, 62], [26, 12],
+          [46, 56], [18, 8]
+        ];
+        for (var i = 0; i < slots.length; i++) {
+          GEM_POS.push({ x: slots[i][0], y: slots[i][1], c: Math.floor(rnd() * 6), r: Math.floor(rnd() * 50) - 25 });
+        }
+      })();
+
+      function playerName(p) {
+        if (settings.mode === "cpu") return p === 0 ? "あなた" : "CPU";
+        return p === 0 ? "プレイヤー1" : "プレイヤー2";
+      }
+      function isHuman(p) { return settings.mode === "2p" || p === 0; }
+
+      function stonesHTML(count, cap) {
+        var n = Math.min(count, cap), h = "";
+        for (var i = 0; i < n; i++) {
+          var g = GEM_POS[i];
+          h += '<span class="stone gem' + g.c + '" style="left:' + g.x.toFixed(1) + '%;top:' + g.y.toFixed(1) + '%;transform:rotate(' + g.r + 'deg)"></span>';
+        }
+        return h;
+      }
+      function renderBoard(highlight) {
+        for (var i = 0; i < 14; i++) {
+          var el = i === 6 || i === 13 ? storeEls[i] : pitEls[i];
+          if (!el) continue;
+          var box = el.querySelector(".stones");
+          box.innerHTML = stonesHTML(G.board[i], i === 6 || i === 13 ? 22 : 16);
+          if (i === 6 || i === 13) el.querySelector(".store-num").textContent = G.board[i];
+          else {
+            el.querySelector(".pit-num").textContent = G.board[i];
+            el.setAttribute("aria-label", (i < 6 ? "下段" + (i + 1) + "番目" : "上段" + (i - 6) + "番目") + "のポケット、石" + G.board[i] + "個");
+          }
+          el.classList.toggle("last-drop", !!highlight && highlight.last === i);
+          el.classList.toggle("drop-now", !!highlight && highlight.drop === i);
+          el.classList.toggle("capture-flash", !!highlight && highlight.capture && highlight.capture.indexOf(i) !== -1);
+        }
+        var playable = (!G.over && !G.busy && isHuman(G.turn)) ? legalMoves(G.board, G.turn) : [];
+        for (var j = 0; j < 12; j++) {
+          var idx = j < 6 ? j : j + 1;
+          pitEls[idx].classList.toggle("playable", playable.indexOf(idx) !== -1);
+          pitEls[idx].disabled = playable.indexOf(idx) === -1;
+        }
+        $("turn-dot").className = "turn-dot " + (G.turn === 0 ? "p1" : "p2");
+        $("turn-text").textContent = G.over ? "対局終了" : playerName(G.turn) + "の番";
+        $("sc-top").textContent = "ストア " + G.board[13];
+        $("sc-bottom").textContent = "ストア " + G.board[6];
+      }
+      function setMessage(html) { $("message").innerHTML = html; }
+
+      function buildPits() {
+        var top = $("pits-top"), bottom = $("pits-bottom");
+        top.innerHTML = ""; bottom.innerHTML = "";
+        /* screen top row: P2 pits shown left->right = indices 12..7 */
+        [12, 11, 10, 9, 8, 7].forEach(function (idx) { top.appendChild(makePit(idx)); });
+        [0, 1, 2, 3, 4, 5].forEach(function (idx) { bottom.appendChild(makePit(idx)); });
+        storeEls[6] = $("store-0"); storeEls[13] = $("store-1");
+      }
+      function makePit(idx) {
+        var b = document.createElement("button");
+        b.type = "button"; b.className = "pit";
+        b.innerHTML = '<span class="stones"></span><span class="pit-num">0</span>';
+        b.setAttribute("aria-label", "ポケット");
+        b.addEventListener("click", function () { onPitTap(idx); });
+        pitEls[idx] = b;
+        return b;
+      }
+
+      function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+      async function doMove(player, pit) {
+        G.busy = true;
+        var res = applyMove(G.board, player, pit);
+        var anim = G.board.slice();
+        anim[pit] = 0;
+        G.board = anim; renderBoard(null);
+        await sleep(240);
+        for (var d = 0; d < res.drops.length; d++) {
+          anim[res.drops[d]]++;
+          G.board = anim;
+          renderBoard({ drop: res.drops[d] });
+          await sleep(230);
+        }
+        G.board = res.board;
+        if (res.captured > 0) {
+          renderBoard({ capture: [res.lastIdx, 12 - res.lastIdx], last: STORE[player] });
+          await sleep(550);
+        }
+        renderBoard({ last: res.lastIdx });
+        var who = playerName(player);
+        var posLabel = player === 0 ? (pit + 1) + "番目" : (pit - 6) + "番目";
+        if (res.gameOver) {
+          G.over = true; G.busy = false;
+          renderBoard(null);
+          setMessage("どちらかの陣地が空になりました。残りの石は持ち主のストアへ入ります。");
+          await sleep(900);
+          showResult(res);
+          return;
+        }
+        if (res.captured > 0) setMessage("<strong>" + who + "</strong>：最後の石が空ポケットに入り、向かいの石と合わせて <strong>" + res.captured + "個</strong> をストアに入れました。");
+        else if (res.extraTurn) setMessage("<strong>" + who + "</strong>：最後の石がストアに入りました。<strong>もう一度</strong>打てます。");
+        else setMessage("<strong>" + who + "</strong> は " + posLabel + " のポケットからまきました。次は <strong>" + playerName(1 - player) + "</strong> の番です。");
+        G.turn = res.extraTurn ? player : 1 - player;
+        G.busy = false;
+        renderBoard({ last: res.lastIdx });
+        maybeCpu();
+      }
+      function onPitTap(idx) {
+        if (!G || G.over || G.busy) return;
+        if (!isHuman(G.turn)) return;
+        if (pitRange(G.turn).indexOf(idx) === -1 || G.board[idx] === 0) return;
+        doMove(G.turn, idx);
+      }
+      async function maybeCpu() {
+        if (!G || G.over || G.busy || settings.mode !== "cpu" || G.turn !== 1) return;
+        G.busy = true; renderBoard(null);
+        setMessage("CPUが考え中…");
+        await sleep(650);
+        var mv = cpuChoose(G.board, 1, settings.level);
+        G.busy = false;
+        if (mv >= 0) doMove(1, mv);
+      }
+
+      function startGame() {
+        G = { board: newBoard(settings.stones), turn: settings.mode === "cpu" && settings.first === "second" ? 1 : 0, over: false, busy: false };
+        $("label-top").textContent = settings.mode === "cpu" ? "CPU（上段）" : "プレイヤー2（上段）";
+        $("label-bottom").textContent = settings.mode === "cpu" ? "あなた（下段）" : "プレイヤー1（下段）";
+        $("screen-setup").hidden = true;
+        $("screen-game").hidden = false;
+        $("result-modal").hidden = true;
+        renderBoard(null);
+        if (settings.mode === "cpu" && G.turn === 1) {
+          setMessage("CPUが先手です。");
+          maybeCpu();
+        } else if (settings.mode === "cpu") {
+          setMessage("あなたの番です。下段の光っているポケットをタップしてください。");
+        } else {
+          setMessage("プレイヤー1の番です。下段の光っているポケットをタップしてください。");
+        }
+      }
+      function showResult(res) {
+        var s0 = G.board[6], s1 = G.board[13];
+        $("res-who-0").textContent = playerName(0) + "（下段）";
+        $("res-who-1").textContent = playerName(1) + "（上段）";
+        $("res-pts-0").textContent = s0;
+        $("res-pts-1").textContent = s1;
+        $("res-box-0").classList.toggle("win", res.winner === 0);
+        $("res-box-1").classList.toggle("win", res.winner === 1);
+        if (res.winner === -1) { $("winner-line").textContent = "引き分けです"; $("result-note").textContent = "ストアの石は同点でした。"; }
+        else {
+          $("winner-line").textContent = playerName(res.winner) + " の勝ち！";
+          $("result-note").textContent = "差は " + Math.abs(s0 - s1) + " 個でした。";
+        }
+        $("result-modal").hidden = false;
+      }
+
+      /* ---------- setup wiring ---------- */
+      function wireSeg(id, key, after) {
+        var seg = $(id);
+        seg.addEventListener("click", function (e) {
+          var btn = e.target.closest("button"); if (!btn) return;
+          settings[key] = isNaN(Number(btn.dataset.v)) ? btn.dataset.v : Number(btn.dataset.v);
+          seg.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", x === btn ? "true" : "false"); });
+          if (after) after();
+        });
+      }
+      wireSeg("seg-mode", "mode", function () {
+        var cpu = settings.mode === "cpu";
+        $("group-cpu").style.opacity = cpu ? "1" : ".4";
+        $("group-first").style.opacity = cpu ? "1" : ".4";
+        $("seg-level").querySelectorAll("button").forEach(function (b) { b.disabled = !cpu; });
+        $("seg-first").querySelectorAll("button").forEach(function (b) { b.disabled = !cpu; });
+      });
+      wireSeg("seg-level", "level");
+      wireSeg("seg-first", "first");
+      wireSeg("seg-stones", "stones");
+      $("btn-start").addEventListener("click", startGame);
+      $("btn-quit").addEventListener("click", function () {
+        G = null;
+        $("screen-game").hidden = true;
+        $("result-modal").hidden = true;
+        $("screen-setup").hidden = false;
+      });
+      $("btn-rematch").addEventListener("click", startGame);
+      $("btn-result-title").addEventListener("click", function () {
+        G = null;
+        $("result-modal").hidden = true;
+        $("screen-game").hidden = true;
+        $("screen-setup").hidden = false;
+      });
+      function openRules() { $("rules-modal").hidden = false; }
+      function closeRules() { $("rules-modal").hidden = true; }
+      $("btn-rules-setup").addEventListener("click", openRules);
+      $("btn-rules-game").addEventListener("click", openRules);
+      $("btn-rules-close").addEventListener("click", closeRules);
+      $("rules-modal").addEventListener("click", function (e) { if (e.target === this) closeRules(); });
+
+      buildPits();
+    </script>
+  </body>
+</html>
