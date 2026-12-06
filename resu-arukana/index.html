@@ -327,10 +327,12 @@
       gold:  { name: "黄金" },
       pearl: { name: "真珠" }
     };
-    /* 「黄金以外」を選べる範囲（真珠は含む） */
-    var ESS_NOGOLD = ["elan", "life", "death", "calm", "pearl"];
-    /* 天馬などの「死と黄金以外」 */
-    var ESS_NODG = ["elan", "life", "calm", "pearl"];
+    /* 「黄金以外」を選べる範囲。真珠は持っているだけで1点になるため、黄金と同様に選べない */
+    var ESS_NOGOLD = ["elan", "life", "death", "calm"];
+    /* 天馬などの「死と黄金以外」（真珠も選べない） */
+    var ESS_NODG = ["elan", "life", "calm"];
+    /* 支払い・値引き側で「黄金以外」を扱う範囲（こちらは従来通り真珠を含む） */
+    var ESS_NOGOLD_PAY = ["elan", "life", "death", "calm", "pearl"];
 
     /* ---------- オリジナルSVGアイコン（絵文字は不使用） ---------- */
     function svgWrap(inner, vb) {
@@ -434,7 +436,7 @@
                     gain:{}, gainAny:n, gainFrom:[...], gainSame:n,
                     gainOnSelf:{}, gainOnOther:{}, draw:n,
                     untap:"creature"|"any", attack:n, dagger:bool, peek:n }
-       gainFrom が無い場合の「任意/1種類」は黄金以外（真珠は可）。 */
+       gainFrom が無い場合の「任意/1種類」は黄金・真珠以外から選ぶ。 */
     function essListText(obj) {
       var t = [];
       ESS_ORDER.forEach(function (e) { if (obj && obj[e]) t.push(ESS[e].name + obj[e] + "個"); });
@@ -452,8 +454,8 @@
     function gainText(pw) {
       var t = [];
       if (pw.gain && essListText(pw.gain)) t.push(essListText(pw.gain) + "を得る");
-      if (pw.gainAny) t.push("好きなエッセンス（黄金以外）を" + pw.gainAny + "個得る");
-      if (pw.gainSame) t.push("好きな1種類のエッセンス（黄金以外）を" + pw.gainSame + "個得る");
+      if (pw.gainAny) t.push("好きなエッセンスを" + pw.gainAny + "個得る（黄金と真珠は選べません）");
+      if (pw.gainSame) t.push("好きな1種類のエッセンスを" + pw.gainSame + "個得る（黄金と真珠は選べません）");
       if (pw.gainOnSelf && essListText(pw.gainOnSelf)) t.push(essListText(pw.gainOnSelf) + "をこの要素の上に置く");
       if (pw.gainOnOther && essListText(pw.gainOnOther)) t.push(essListText(pw.gainOnOther) + "を選んだ自分の要素の上に置く");
       if (pw.draw) t.push("カードを" + pw.draw + "枚引く");
@@ -725,7 +727,8 @@
       p.monuments.forEach(function (inst) { mon += compVP(monDef(inst.id), inst); });
       var pl = p.place ? compVP(placeDef(p.place.id), p.place) : 0;
       var token = (S.token === S.players.indexOf(p)) ? 1 : 0;
-      return { art: art, mon: mon, place: pl, token: token, total: art + mon + pl + token };
+      var pearl = p.ess.pearl || 0; /* プールの真珠は1個につき1点 */
+      return { art: art, mon: mon, place: pl, token: token, pearl: pearl, total: art + mon + pl + token + pearl };
     }
 
     /* ---------- 支払い ---------- */
@@ -810,7 +813,7 @@
       if (def.cost && def.cost.any) cost.any = def.cost.any;
       var d = discountFor(p, def);
       var saved = {};
-      /* まず任意コストから、次に数の多い順に固有コスト（黄金以外）から免除 */
+      /* まず任意コストから、次に数の多い順に固有コスト（黄金以外。値引きは支払い側なので真珠も対象）から免除 */
       if (d > 0 && cost.any) {
         var cutA = Math.min(d, cost.any);
         cost.any -= cutA; d -= cutA; saved.any = cutA;
@@ -818,7 +821,7 @@
       }
       while (d > 0) {
         var best = null;
-        ESS_NOGOLD.forEach(function (e) { if (cost[e] && (!best || cost[e] > cost[best])) best = e; });
+        ESS_NOGOLD_PAY.forEach(function (e) { if (cost[e] && (!best || cost[e] > cost[best])) best = e; });
         if (!best) break;
         cost[best]--; saved[best] = (saved[best] || 0) + 1; d--;
         if (!cost[best]) delete cost[best];
@@ -917,7 +920,7 @@
         for (var m = 0; m < missing; m++) {
           for (var k = 0; k < 2; k++) {
             var pick = null;
-            ESS_NOGOLD.concat(["gold"]).forEach(function (e) {
+            ESS_NOGOLD_PAY.concat(["gold"]).forEach(function (e) {
               if (e !== "life" && op.ess[e] > 0 && pick === null) pick = e;
             });
             if (!pick) break;
@@ -945,7 +948,7 @@
         for (var i = 0; i < opts.gainPicks.length; i++) if (from.indexOf(opts.gainPicks[i]) < 0) return { ok: false, err: "選べないエッセンスが含まれています" };
       }
       if (pw.gainSame) {
-        if (!opts.gainType || ESS_NOGOLD.indexOf(opts.gainType) < 0) return { ok: false, err: "得る種類を選んでください（黄金以外）" };
+        if (!opts.gainType || ESS_NOGOLD.indexOf(opts.gainType) < 0) return { ok: false, err: "得る種類を選んでください（黄金と真珠は選べません）" };
       }
       if (pw.untap) {
         if (!opts.targetSrc) return { ok: false, err: "縦向きにする対象を選んでください" };
@@ -1047,14 +1050,14 @@
       return { ok: true };
     }
 
-    /* 手札を捨てる：mode "gold" → 黄金1 / mode "ess" → 黄金以外から2個 */
+    /* 手札を捨てる：mode "gold" → 黄金1 / mode "ess" → 黄金・真珠以外から2個 */
     function coreDiscard(S, pi, handIdx, mode, picks) {
       var p = S.players[pi];
       var id = p.hand[handIdx];
       if (!id) return { ok: false, err: "カードがありません" };
       if (mode === "ess") {
         if (!picks || picks.length !== 2) return { ok: false, err: "エッセンスを2個選んでください" };
-        for (var i = 0; i < picks.length; i++) if (ESS_NOGOLD.indexOf(picks[i]) < 0) return { ok: false, err: "黄金は選べません" };
+        for (var i = 0; i < picks.length; i++) if (ESS_NOGOLD.indexOf(picks[i]) < 0) return { ok: false, err: "黄金と真珠は選べません" };
       } else if (mode !== "gold") return { ok: false, err: "方法が不正です" };
       p.hand.splice(handIdx, 1);
       p.discard.push(id);
@@ -1741,13 +1744,13 @@
       function stepGain() {
         if (pw.gainSame) {
           openEssencePicker({
-            title: ps.def.name, text: "得るエッセンスの種類を1つ選んでください（" + pw.gainSame + "個得ます）。黄金は選べません。",
+            title: ps.def.name, text: "得るエッセンスの種類を1つ選んでください（" + pw.gainSame + "個得ます）。黄金と真珠は選べません。",
             count: pw.gainSame, mode: "same", types: ESS_NOGOLD,
             onDone: function (type) { opts.gainType = type; stepPeek(); }
           });
         } else if (pw.gainAny) {
           openEssencePicker({
-            title: ps.def.name, text: "得るエッセンスを" + pw.gainAny + "個選んでください。黄金は選べません（真珠は選べます）。",
+            title: ps.def.name, text: "得るエッセンスを" + pw.gainAny + "個選んでください。黄金と真珠は選べません。",
             count: pw.gainAny, mode: "gain", types: pw.gainFrom || ESS_NOGOLD,
             onDone: function (picks) { opts.gainPicks = picks; stepPeek(); }
           });
@@ -1835,7 +1838,7 @@
         "<h2>カードを捨てる</h2>" +
         "<p>「" + esc(def.name) + "」を捨て札に置き、どちらかを受け取ります。</p>" +
         '<div class="btn-row"><button class="btn" id="dc-gold">黄金 1個</button>' +
-        '<button class="btn" id="dc-ess">黄金以外のエッセンス 2個</button></div>' +
+        '<button class="btn" id="dc-ess">黄金・真珠以外のエッセンス 2個</button></div>' +
         '<div class="btn-row"><button class="btn ghost" id="dc-cancel">やめる</button></div>'
       );
       document.getElementById("dc-cancel").addEventListener("click", closeModal);
@@ -1846,7 +1849,7 @@
       });
       document.getElementById("dc-ess").addEventListener("click", function () {
         openEssencePicker({
-          title: "捨ててエッセンスに変える", text: "得るエッセンスを2個選んでください（同じ種類2個でも可）。黄金は選べません（真珠は選べます）。",
+          title: "捨ててエッセンスに変える", text: "得るエッセンスを2個選んでください（同じ種類2個でも可）。黄金と真珠は選べません。",
           count: 2, mode: "gain", types: ESS_NOGOLD,
           onDone: function (picks) {
             var r = coreDiscard(S, pi, handIdx, "ess", picks);
@@ -2011,7 +2014,7 @@
         var vp = calcVP(S, p);
         var isWin = chk.winners.indexOf(i) >= 0;
         return "<tr" + (isWin ? ' style="font-weight:800"' : "") + "><td>" + esc(p.name) + (isWin ? "（勝者）" : "") + "</td>" +
-          '<td class="num">' + vp.art + '</td><td class="num">' + vp.place + '</td><td class="num">' + vp.mon + '</td><td class="num">' + vp.token + '</td>' +
+          '<td class="num">' + vp.art + '</td><td class="num">' + vp.place + '</td><td class="num">' + vp.mon + '</td><td class="num">' + vp.token + '</td><td class="num">' + vp.pearl + '</td>' +
           '<td class="num">' + vp.total + '</td><td class="num">' + tieEss(p) + "</td></tr>";
       }).join("");
       app.innerHTML =
@@ -2020,7 +2023,7 @@
         '<p class="note">ラウンド ' + S.round + " で決着</p>" +
         '<p class="winner">' + esc(winNames.join(" さんと ")) + (chk.winners.length > 1 ? " さんの共同勝利" : " さんの勝利") + "</p>" +
         '<p class="note">おつかれさまでした。同点の場合は、エッセンス総数（黄金は2個分）で勝敗を決め、それも同じなら共同勝利です。</p></div>' +
-        '<table class="score"><thead><tr><th>名前</th><th class="num">カード</th><th class="num">場所</th><th class="num">モニュメント</th><th class="num">トークン</th><th class="num">合計</th><th class="num">エッセンス数</th></tr></thead><tbody>' +
+        '<table class="score"><thead><tr><th>名前</th><th class="num">カード</th><th class="num">場所</th><th class="num">モニュメント</th><th class="num">トークン</th><th class="num">真珠</th><th class="num">合計</th><th class="num">エッセンス数</th></tr></thead><tbody>' +
         rows + "</tbody></table>" +
         '<div class="btn-row"><button class="btn primary" id="btn-again">同じ設定でもう一度</button>' +
         '<button class="btn" id="btn-title">タイトルへ戻る</button></div></div>';
@@ -2042,7 +2045,7 @@
         ["death", "死（黒）", "墓所や闇の力の源になるエッセンス。"],
         ["calm", "平穏（青）", "水や静けさの力の源になるエッセンス。"],
         ["gold", "黄金（金）", "力ある場所とモニュメント（黄金4個）の獲得に要る特別なエッセンス。「黄金以外」と書かれた効果では選べません。"],
-        ["pearl", "真珠（白）", "本作で追加した6種目のエッセンス。珊瑚の城や真珠貝、マーメイドなど海にまつわる要素で使います。「黄金以外」の選択では選べます。"]
+        ["pearl", "真珠（白）", "本作で追加した6種目のエッセンス。珊瑚の城や真珠貝、マーメイドなど海にまつわる要素で使います。プールにある真珠は1個につき勝利点1点になります。そのぶん強いので、「黄金以外」と書かれた効果では黄金と同様に選べません（真珠と名指しされた効果では得られます）。"]
       ].map(function (r) {
         return '<div class="r-row">' + essToken(r[0]) + "<span><strong>" + r[1] + "</strong>：" + r[2] + "</span></div>";
       }).join("");
@@ -2071,14 +2074,14 @@
         "<ul>" +
         "<li><strong>a. アーティファクトの配置</strong>：手札1枚のコストを支払って自分の場に出します。「任意」と書かれたコストは好きなエッセンスで支払えます。場に出したラウンドからパワーを使えます。</li>" +
         "<li><strong>b. モニュメント／力ある場所の獲得</strong>：コストを支払ってサプライから1枚取ります。モニュメントのコストは常に黄金4個で、表向きの2枚から選ぶか、山札の一番上（中身は見えない）を取ることもできます。力ある場所は1人1つまでです。</li>" +
-        "<li><strong>c. 手札を捨てて獲得</strong>：手札1枚を捨て札に置き、黄金1個、または黄金以外のエッセンス2個（真珠も可）を得ます。山札が尽きたら捨て札を混ぜて新しい山札にします。</li>" +
+        "<li><strong>c. 手札を捨てて獲得</strong>：手札1枚を捨て札に置き、黄金1個、または黄金と真珠以外のエッセンス2個を得ます。山札が尽きたら捨て札を混ぜて新しい山札にします。</li>" +
         "<li><strong>d. パワーの使用</strong>：自分の場の要素のパワーを1つ使います。コストに「横倒しにする」とあるパワーを使うと、その要素は横倒しになり、縦向きに戻るまで（次のラウンド）その要素のパワーは使えません。横倒しがコストでないパワーは、縦向きの間は何度でも（1回ごとに1アクション）使えます。一部のパワーはエッセンスを要素の上に置きます。また、ドラゴンなどの攻撃パワーでは、パスしていない対戦相手全員が生命を失います（足りない分は他のエッセンス2個で1個分をまかないます）。</li>" +
         "<li><strong>e. パス</strong>：そのラウンドの残りの手番を休みます。サプライのマジックアイテム1枚と自分のアイテムを交換し、山札から1枚引きます。そのラウンドで最初にパスした人がスタートプレイヤートークンを取り（1点）、次のラウンドの先手になります。パスした人は生命の喪失を受けません。</li></ul>" +
         "<h3>勝敗</h3>" +
         "<ul><li>勝利判定で10点以上の人がいればゲーム終了。最も勝利点が高い人の勝ちです（スタートプレイヤートークンの1点も数えます）。</li>" +
         "<li>同点の場合はエッセンスの総数で比べます。このときだけ黄金1個は2個分として数えます。それも同じなら共同勝利です。</li></ul>" +
         "<h3>この再現版での簡略化</h3>" +
-        "<ul><li>真珠は本作独自の追加エッセンスです（原作は5種）。</li>" +
+        "<ul><li>真珠は本作独自の追加エッセンスです（原作は5種）。プールの真珠は1個につき勝利点1点として数えます。</li>" +
         "<li>収集フェイズの選択（「生命か死か」など）は自動で解決しています。</li>" +
         "<li>生命の喪失への「対応パワー」による防御は省略し、不足分の代替支払いまで自動で行います。</li>" +
         "<li>力ある場所の上に置いたエッセンスは回収せず、勝利点として残します。</li>" +
@@ -2218,7 +2221,7 @@
           if (pw.attack) sc += 2;
           if (pw.gainAny) sc += pw.gainAny;
           if (pw.gainSame) sc += 2;
-          if (pw.gain) ESS_NOGOLD.forEach(function (e) { sc += (pw.gain[e] || 0) * 0.8; });
+          if (pw.gain) ESS_ORDER.forEach(function (e) { sc += (pw.gain[e] || 0) * 0.8; });
           if (pw.gainOnSelf) sc += 1.5;
           if (pw.gainOnOther) sc += 2;
           if (pw.untap) sc += 1.5;
@@ -2385,6 +2388,37 @@
         var r2 = coreUsePower(st2, 0, { t: "place" }, 1, {});
         assert(r2.ok && q.ess.pearl === 2, "undersea palace power gains pearl (1 start + 1)");
       })();
+      /* --- 「黄金以外」の選択では真珠も選べない／プールの真珠は1個1点 --- */
+      (function () {
+        assert(ESS_NOGOLD.indexOf("pearl") < 0 && ESS_NOGOLD.indexOf("gold") < 0, "no-gold choice excludes pearl and gold");
+        assert(ESS_NODG.indexOf("pearl") < 0, "pegasus choice excludes pearl too");
+        /* 若返りの泉：選択式パワーで真珠は不可、平穏は可 */
+        var st = newGame(2, ["A", "B"]);
+        var p = st.players[0];
+        p.tableau.push(newInst("a_fountain"));
+        var rBad = coreUsePower(st, 0, { t: "card", i: 0 }, 0, { gainPicks: ["pearl"] });
+        assert(!rBad.ok, "fountain power rejects pearl pick");
+        var rOk = coreUsePower(st, 0, { t: "card", i: 0 }, 0, { gainPicks: ["calm"] });
+        assert(rOk.ok && p.ess.calm === 2, "fountain power accepts calm pick");
+        /* 魔力の欠片の収集：真珠が最も少なくても自動選択されない */
+        var st2 = newGame(2, ["A", "B"]);
+        var q = st2.players[0];
+        q.tableau.push(newInst("a_shard"));
+        q.ess.elan = 5; q.ess.life = 5; q.ess.death = 5; q.ess.calm = 5; q.ess.gold = 5; q.ess.pearl = 0;
+        coreCollectPlayer(st2, 0);
+        assert(q.ess.pearl === 0, "shard collect never auto-picks pearl");
+        /* 捨て札で得る「黄金・真珠以外2個」でも真珠は不可 */
+        var st3 = newGame(2, ["A", "B"]);
+        var rD = coreDiscard(st3, 0, 0, "ess", ["pearl", "life"]);
+        assert(!rD.ok, "discard-for-essence rejects pearl pick");
+        /* プールの真珠は1個につき勝利点1点（表示・判定共通の calcVP） */
+        var st4 = newGame(2, ["A", "B"]);
+        var v = st4.players[0];
+        var base = calcVP(st4, v).total;
+        v.ess.pearl += 3;
+        var vp4 = calcVP(st4, v);
+        assert(vp4.pearl === 4 && vp4.total === base + 3, "pool pearls count 1 VP each (start 1 + 3)");
+      })();
       /* --- モニュメントは黄金4固定・山札からも獲得可 --- */
       (function () {
         var st = newGame(2, ["A", "B"]);
@@ -2491,5 +2525,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="resu-arukana";window.__PAGE_VER__="20261207-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="resu-arukana";window.__PAGE_VER__="20261207-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
