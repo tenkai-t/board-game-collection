@@ -1,0 +1,968 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>ダイスフォージ</title>
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
+      * { box-sizing: border-box; }
+      :root{
+        --bg:#efe9db; --bg2:#e3dbc6; --panel:#fffdf4; --panel2:#f6efdc; --ink:#26324a; --muted:#6b6a5e;
+        --gold:#a67c2e; --gold2:#c9a227; --line:#d8cdb2; --accent:#1d5c6e; --accent2:#7a2e2e;
+        --sun:#d98a16; --moon:#5a6fb5; --glory:#3d7a44; --danger:#b03a2e;
+        --shadow:0 2px 10px rgba(60,50,20,.14);
+      }
+      @media (prefers-color-scheme: dark){
+        :root{
+          --bg:#0c1322; --bg2:#101b31; --panel:#16233c; --panel2:#1b2c4b; --ink:#ece4cf; --muted:#a79f8a;
+          --gold:#d4af5f; --gold2:#e8c877; --line:#33456b; --accent:#57b6cf; --accent2:#e08a7a;
+          --sun:#f0a83c; --moon:#93a7e8; --glory:#7fc98a; --danger:#e07a6a;
+          --shadow:0 2px 10px rgba(0,0,0,.45);
+        }
+      }
+      html,body{margin:0;padding:0;}
+      body{
+        font-family:"Hiragino Kaku Gothic ProN","Yu Gothic UI","Noto Sans JP",sans-serif;
+        background:
+          repeating-linear-gradient(90deg, transparent 0 118px, rgba(120,100,50,.05) 118px 120px),
+          linear-gradient(180deg,var(--bg),var(--bg2));
+        color:var(--ink); min-height:100vh;
+      }
+      h1,h2,h3,.serif{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;}
+      .wrap{max-width:1060px;margin:0 auto;padding:14px 14px 48px;}
+      /* ---------- header band ---------- */
+      .band{
+        border:2px solid var(--gold); border-radius:6px; background:var(--panel);
+        padding:14px 16px; text-align:center; box-shadow:var(--shadow); position:relative; overflow:hidden;
+      }
+      .band::before,.band::after{
+        content:""; position:absolute; top:0; bottom:0; width:14px;
+        background:repeating-linear-gradient(180deg,var(--gold) 0 10px, transparent 10px 20px); opacity:.5;
+      }
+      .band::before{left:6px;} .band::after{right:6px;}
+      .band h1{margin:2px 0 4px; font-size:1.65rem; letter-spacing:.14em; color:var(--ink);}
+      .band .sub{color:var(--muted); font-size:.85rem; letter-spacing:.08em;}
+      .laurel{color:var(--gold); display:inline-block; vertical-align:-3px;}
+      /* ---------- generic ---------- */
+      .card{background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); padding:14px;}
+      .btn{
+        appearance:none; border:1px solid var(--gold); background:var(--panel2); color:var(--ink);
+        border-radius:6px; padding:9px 16px; font-size:.95rem; font-weight:700; cursor:pointer; min-height:44px;
+      }
+      .btn:hover{border-color:var(--gold2);}
+      .btn.primary{background:linear-gradient(180deg,var(--gold2),var(--gold)); color:#fff; border-color:var(--gold); text-shadow:0 1px 2px rgba(0,0,0,.3);}
+      .btn.accent{background:var(--accent); border-color:var(--accent); color:#fff;}
+      .btn:disabled{opacity:.42; cursor:not-allowed;}
+      .btn.small{min-height:38px; padding:6px 12px; font-size:.85rem;}
+      .row{display:flex; gap:10px; flex-wrap:wrap; align-items:center;}
+      .grow{flex:1;}
+      .muted{color:var(--muted);} .small{font-size:.82rem;} .center{text-align:center;}
+      .hidden{display:none !important;}
+      /* ---------- setup ---------- */
+      .setup-grid{display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:12px;}
+      @media (max-width:640px){ .setup-grid{grid-template-columns:1fr;} }
+      .seg{display:flex; gap:8px; flex-wrap:wrap;}
+      .seg button{
+        flex:1; min-width:64px; min-height:48px; border-radius:6px; border:1px solid var(--line);
+        background:var(--panel2); color:var(--ink); font-size:1rem; font-weight:700; cursor:pointer;
+      }
+      .seg button.on{border-color:var(--gold); background:var(--gold); color:#fff;}
+      label.lbl{display:block; font-weight:700; margin-bottom:8px; font-size:.92rem;}
+      /* ---------- players bar ---------- */
+      .players{display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:12px;}
+      @media (max-width:640px){ .players{grid-template-columns:repeat(2,1fr);} }
+      .pcard{background:var(--panel); border:1px solid var(--line); border-top:5px solid var(--pc,#888); border-radius:8px; padding:9px 10px; box-shadow:var(--shadow);}
+      .pcard.active{outline:2px solid var(--gold); outline-offset:1px;}
+      .pcard .nm{font-weight:800; font-size:.92rem; display:flex; justify-content:space-between; gap:6px;}
+      .pcard .tag{font-size:.68rem; color:var(--muted); font-weight:700;}
+      .res{display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; font-size:.85rem; font-weight:700;}
+      .res span{display:inline-flex; align-items:center; gap:3px;}
+      .vp{color:var(--glory); font-size:1rem;}
+      /* ---------- resources icons ---------- */
+      .ic{width:17px;height:17px;display:inline-block;vertical-align:-3px;flex:none;}
+      .ic.gold{color:#c9a227;} .ic.sun{color:var(--sun);} .ic.moon{color:var(--moon);} .ic.glory{color:var(--glory);}
+      /* ---------- dice ---------- */
+      .dice-row{display:flex; gap:14px; flex-wrap:wrap;}
+      .diebox{flex:1; min-width:230px;}
+      .diebox h4{margin:0 0 6px; font-size:.85rem; color:var(--muted); letter-spacing:.06em;}
+      .faces{display:grid; grid-template-columns:repeat(3,1fr); gap:6px;}
+      .face{
+        border:1.5px solid var(--line); border-radius:8px; background:var(--panel2); min-height:56px;
+        display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; padding:4px 2px;
+        font-weight:800; font-size:.86rem; position:relative; text-align:center;
+      }
+      .face .fic{display:flex; gap:4px; align-items:center; justify-content:center; flex-wrap:wrap;}
+      .face .fic .part{display:inline-flex; align-items:center; gap:1px;}
+      .face.rolled{border-color:var(--gold); background:linear-gradient(180deg, rgba(201,162,39,.22), rgba(201,162,39,.05)); box-shadow:0 0 0 2px rgba(201,162,39,.35);}
+      .face.x3f{border-color:var(--accent2); color:var(--accent2); font-size:1.15rem;}
+      button.face{cursor:pointer; width:100%; color:var(--ink);}
+      button.face:hover{border-color:var(--gold);}
+      .face .idx{position:absolute; top:2px; left:6px; font-size:.62rem; color:var(--muted); font-weight:700;}
+      .big-dice{display:flex; gap:12px; justify-content:center; margin:8px 0;}
+      .big-die{
+        width:86px; height:86px; border-radius:14px; border:2px solid var(--gold); background:var(--panel);
+        display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font-weight:800;
+        box-shadow:var(--shadow); font-size:1rem; padding:6px; text-align:center;
+      }
+      .big-die .fic{display:flex; gap:5px; flex-wrap:wrap; justify-content:center;}
+      .big-die .fic .part{display:inline-flex; align-items:center; gap:2px;}
+      .big-die .ic{width:22px;height:22px;}
+      /* ---------- shop / cards ---------- */
+      .tabs{display:flex; gap:8px; margin:14px 0 10px;}
+      .tabs button{flex:1; min-height:46px;}
+      .shop-grid{display:grid; grid-template-columns:repeat(3,1fr); gap:8px;}
+      @media (max-width:760px){ .shop-grid{grid-template-columns:repeat(2,1fr);} }
+      .item{
+        border:1px solid var(--line); border-radius:8px; background:var(--panel); padding:9px; box-shadow:var(--shadow);
+        display:flex; flex-direction:column; gap:6px;
+      }
+      .item.soldout{opacity:.45;}
+      .item .nm{font-weight:800; font-size:.9rem;}
+      .item .faceview{display:flex; justify-content:center;}
+      .item .faceview .face{min-height:52px; min-width:74px;}
+      .price{display:inline-flex; gap:8px; font-weight:800; font-size:.86rem; flex-wrap:wrap;}
+      .stock{font-size:.72rem; color:var(--muted); font-weight:700;}
+      .feat-desc{font-size:.8rem; color:var(--muted); line-height:1.45;}
+      .feat-vp{color:var(--glory); font-weight:800;}
+      /* ---------- log ---------- */
+      .log{background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; height:168px; overflow-y:auto; font-size:.83rem; line-height:1.55; box-shadow:var(--shadow);}
+      .log div{border-bottom:1px dashed var(--line); padding:2px 0;}
+      .log div:last-child{border-bottom:none;}
+      /* ---------- modal ---------- */
+      .overlay{
+        position:fixed; inset:0; background:rgba(8,10,18,.62); z-index:40; display:flex; align-items:flex-start; justify-content:center;
+        overflow-y:auto; padding:18px 10px;
+      }
+      .modal{background:var(--panel); color:var(--ink); border:2px solid var(--gold); border-radius:10px; max-width:680px; width:100%; padding:18px; box-shadow:0 12px 40px rgba(0,0,0,.4);}
+      .modal h2{margin:0 0 10px; font-size:1.25rem; letter-spacing:.06em;}
+      .modal h3{margin:16px 0 6px; font-size:1rem; color:var(--gold); border-bottom:1px solid var(--line); padding-bottom:4px;}
+      .modal p,.modal li{font-size:.9rem; line-height:1.65;}
+      .modal ul{margin:6px 0; padding-left:20px;}
+      .modal table{border-collapse:collapse; width:100%; font-size:.84rem; margin:6px 0;}
+      .modal th,.modal td{border:1px solid var(--line); padding:5px 7px; text-align:left;}
+      .modal th{background:var(--panel2);}
+      /* ---------- misc ---------- */
+      .notice{border:1px solid var(--gold); background:var(--panel2); border-radius:8px; padding:10px 12px; font-size:.88rem; line-height:1.55;}
+      .blessing-row{display:flex; gap:8px; flex-wrap:wrap;}
+      .bless{flex:1; min-width:200px; border:1px solid var(--line); border-radius:8px; padding:9px; background:var(--panel);}
+      .bless .nm{font-weight:800; font-size:.88rem; margin-bottom:6px;}
+      .gainline{font-size:.83rem; font-weight:700; margin-top:6px;}
+      .rank-row{display:flex; align-items:center; gap:10px; border:1px solid var(--line); border-radius:8px; padding:10px 12px; background:var(--panel); margin-top:8px;}
+      .rank-num{font-size:1.3rem; font-weight:800; color:var(--gold); min-width:34px; text-align:center;}
+      .toast{
+        position:fixed; left:50%; bottom:22px; transform:translateX(-50%); z-index:60; background:var(--ink); color:var(--bg);
+        padding:10px 18px; border-radius:24px; font-size:.88rem; font-weight:700; box-shadow:0 6px 20px rgba(0,0,0,.35); max-width:92vw; text-align:center;
+      }
+      .topbar{display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:12px;}
+      .round-badge{font-weight:800; letter-spacing:.06em; border:1px solid var(--gold); border-radius:20px; padding:6px 14px; background:var(--panel); font-size:.9rem;}
+      .owned{font-size:.78rem; color:var(--muted); line-height:1.5;}
+      .owned b{color:var(--ink);}
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <!-- ================= SETUP ================= -->
+      <section id="screen-setup">
+        <div class="band">
+          <span class="laurel" aria-hidden="true"><svg width="26" height="18" viewBox="0 0 26 18"><path d="M2 16 Q1 6 8 2 M4 13 Q4 7 9 4 M6 16 Q7 9 13 6" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+          <h1>ダイスフォージ</h1>
+          <span class="laurel" aria-hidden="true"><svg width="26" height="18" viewBox="0 0 26 18"><path d="M24 16 Q25 6 18 2 M22 13 Q22 7 17 4 M20 16 Q19 9 13 6" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+          <div class="sub">神々のダイスを鍛え、栄光を競う ― オリンポスの鍛造場</div>
+        </div>
+
+        <div class="setup-grid">
+          <div class="card">
+            <label class="lbl" for="seg-players">プレイヤー人数（2〜4人）</label>
+            <div class="seg" id="seg-players" role="group" aria-label="プレイヤー人数">
+              <button type="button" data-n="2">2人</button>
+              <button type="button" data-n="3">3人</button>
+              <button type="button" data-n="4" class="on">4人</button>
+            </div>
+            <p class="small muted">4人では9ラウンド、2〜3人では10ラウンドで対戦します。</p>
+            <label class="lbl" for="seg-humans" style="margin-top:14px;">人間のプレイヤー</label>
+            <div class="seg" id="seg-humans" role="group" aria-label="人間のプレイヤー数">
+              <button type="button" data-n="1" class="on">1人＋CPU</button>
+              <button type="button" data-n="0">全員人間</button>
+            </div>
+            <p class="small muted">「全員人間」は1台を回して遊ぶ形式です。手番の前に受け渡し画面が入ります。</p>
+          </div>
+          <div class="card">
+            <label class="lbl">英雄たち</label>
+            <div id="setup-heroes" class="owned"></div>
+            <p class="small muted" style="margin-top:10px;">各英雄は2個のダイスを持ちます。ラウンドごとに全員がダイスを振って資源を得て、手番に「鍛造（面の買い替え）」か「英雄の偉業（カード）」のどちらかを行います。</p>
+            <div class="row" style="margin-top:12px;">
+              <button type="button" class="btn primary grow" id="btn-start">ゲーム開始</button>
+              <button type="button" class="btn" id="btn-rules-setup">ルール</button>
+            </div>
+            <p class="small muted" id="test-line" style="margin-top:10px;"></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= GAME ================= -->
+      <section id="screen-game" class="hidden">
+        <div class="topbar">
+          <span class="round-badge" id="round-badge">第1ラウンド</span>
+          <span class="muted small" id="phase-label"></span>
+          <span class="grow"></span>
+          <button type="button" class="btn small" id="btn-rules-game">ルール</button>
+          <button type="button" class="btn small" id="btn-quit">タイトルへ</button>
+        </div>
+
+        <div class="players" id="players-bar"></div>
+
+        <!-- blessing -->
+        <div id="panel-blessing" class="card hidden" style="margin-top:12px;">
+          <h2 class="serif" style="margin:0 0 4px; font-size:1.15rem;">神々の祝福 ― 全員がダイスを振りました</h2>
+          <p class="small muted" style="margin:0 0 10px;">出た面の資源を全員が受け取ります（金は最大12、太陽と月のかけらは最大6まで）。</p>
+          <div class="blessing-row" id="blessing-row"></div>
+          <div class="row" style="margin-top:12px;">
+            <button type="button" class="btn primary grow" id="btn-to-action">アクションへ進む</button>
+          </div>
+        </div>
+
+        <!-- action -->
+        <div id="panel-action" class="hidden" style="margin-top:12px;">
+          <div class="card">
+            <div class="row">
+              <h2 class="serif" id="action-title" style="margin:0; font-size:1.15rem;">手番</h2>
+              <span class="grow"></span>
+              <button type="button" class="btn small" id="btn-extra">追加行動（太陽2）</button>
+              <button type="button" class="btn primary" id="btn-end-turn">ターン終了</button>
+            </div>
+            <p class="small" id="action-hint" style="margin:8px 0 0;"></p>
+            <div style="margin-top:12px;">
+              <div class="dice-row" id="my-dice"></div>
+            </div>
+            <div class="owned" id="my-cards" style="margin-top:10px;"></div>
+          </div>
+
+          <div class="tabs" role="tablist">
+            <button type="button" class="btn" id="tab-forge">鍛造所（金の神殿）</button>
+            <button type="button" class="btn" id="tab-feat">英雄の偉業（カード）</button>
+          </div>
+          <div id="shop-area"></div>
+        </div>
+
+        <h3 class="serif" style="margin:16px 0 6px; font-size:1rem;">記録</h3>
+        <div class="log" id="game-log" aria-live="polite"></div>
+      </section>
+
+      <!-- ================= RESULT ================= -->
+      <section id="screen-result" class="hidden">
+        <div class="band">
+          <h1 style="font-size:1.35rem;">最終結果</h1>
+          <div class="sub" id="result-sub"></div>
+        </div>
+        <div id="result-list" style="margin-top:12px;"></div>
+        <div class="card" style="margin-top:12px;">
+          <h3 class="serif" style="margin:0 0 6px;">得点の内訳について</h3>
+          <p class="small" style="line-height:1.6; margin:0;">栄光点は、ダイスの栄光の面と英雄カードで得た合計です。同点の場合は、残した金＋太陽＋月のかけらの合計が多い英雄の勝ちです。</p>
+          <div class="row" style="margin-top:12px;">
+            <button type="button" class="btn primary grow" id="btn-again">もう一度遊ぶ</button>
+            <button type="button" class="btn" id="btn-rules-result">ルール</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- pass overlay -->
+    <div id="pass-overlay" class="overlay hidden">
+      <div class="modal center">
+        <h2 id="pass-title">次の英雄へ</h2>
+        <p id="pass-text"></p>
+        <button type="button" class="btn primary" id="btn-pass-ok" style="min-width:180px;">準備ができました</button>
+      </div>
+    </div>
+
+    <!-- replace modal -->
+    <div id="replace-overlay" class="overlay hidden">
+      <div class="modal">
+        <h2>付け替える面を選んでください</h2>
+        <p id="replace-desc"></p>
+        <div id="replace-dice"></div>
+        <div class="row" style="margin-top:14px;">
+          <button type="button" class="btn grow" id="btn-replace-cancel">やめる</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- rules modal -->
+    <div id="rules-overlay" class="overlay hidden">
+      <div class="modal">
+        <h2>ルール ― ダイスフォージの遊び方</h2>
+        <h3>目的</h3>
+        <p>あなたは神々に選ばれた英雄です。2個のダイスを振って資源を集め、ダイスの面を強い面に鍛え替え、英雄カードを成し遂げて「栄光点」を集めます。最終ラウンドが終わったとき、栄光点が最も多い英雄の勝利です。同点なら残した資源（金＋太陽＋月）の合計が多い方が勝ちます。</p>
+        <h3>資源は3種＋栄光点</h3>
+        <table>
+          <tr><th>資源</th><th>使い道</th><th>上限</th></tr>
+          <tr><td>金</td><td>鍛造所でダイスの面を買う</td><td>12</td></tr>
+          <tr><td>太陽のかけら</td><td>英雄カードの支払い、追加行動（2個）</td><td>6</td></tr>
+          <tr><td>月のかけら</td><td>英雄カードの支払い</td><td>6</td></tr>
+          <tr><td>栄光点</td><td>勝利点。そのまま得点になる</td><td>なし</td></tr>
+        </table>
+        <p>上限を超えた分は失われます。</p>
+        <h3>ラウンドの流れ</h3>
+        <ul>
+          <li><b>1. 神々の祝福：</b>全員が自分の2個のダイスを振り、出た面の資源を受け取ります。「×3」の面が出たら、もう一方のダイスで得た資源が3倍になります（両方×3なら何も得られません）。</li>
+          <li><b>2. アクション：</b>手番の英雄は「鍛造」か「英雄の偉業」のどちらか1つを行います（何もせず終えても構いません）。</li>
+          <li><b>3. 追加行動：</b>太陽のかけら2個を払うと、もう1回アクションができます（1手番に1回まで）。</li>
+          <li>全員がアクションを終えたら次のラウンドへ。4人なら9ラウンド、2〜3人なら10ラウンドで終了です。</li>
+        </ul>
+        <h3>鍛造（ダイスの面の買い替え）</h3>
+        <p>鍛造を選ぶと、金を払って鍛造所の面を買えます。1回の鍛造では、金を払える限り何個でも買えます。買った面は、自分のダイスの面1つと付け替えます（外した面はなくなります）。弱い「金1」の面を、栄光や太陽の面に替えるのが基本の鍛え方です。</p>
+        <h3>英雄の偉業（カード）</h3>
+        <p>偉業を選ぶと、太陽・月のかけらを払ってカードを1枚買えます。カードの栄光点はすぐ加算され、書かれた効果もすぐ発動します。各カードには在庫があり、なくなったら買えません。1回の偉業で買えるのは1枚だけです（追加行動を使えばもう1枚買えます）。</p>
+        <h3>ダイスの面の見方</h3>
+        <p>面には「金」「太陽」「月」「栄光」の数字が書かれています。複合面（例：金1＋太陽1）は両方を同時に得ます。「×3」は単独では何も生みませんが、相方のダイスの収穫を3倍にします。</p>
+        <h3>スマホ用に簡略化した点</h3>
+        <ul>
+          <li>本家では手番ごとに全員がダイスを振りますが、本作ではラウンドの最初に1回だけ全員が振る形にまとめました。</li>
+          <li>本家の「選択の面（金・太陽・月から1つ選ぶ面）」と「ハンマー／宝箱」などの拡張要素は入れていません。</li>
+          <li>本家の神殿は面の置き場が細かく分かれていますが、本作では1つの鍛造所リストにまとめ、在庫制にしました。</li>
+          <li>英雄カードは本家のカード名・絵は使わず、効果を分かりやすく絞ったオリジナル12種にしました。</li>
+          <li>開始時の金は全員3で統一しました（本家は手番順で差があります）。</li>
+        </ul>
+        <p class="small muted" id="rules-test-line"></p>
+        <div class="row" style="margin-top:12px;">
+          <button type="button" class="btn primary grow" id="btn-rules-close">閉じる</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden" role="status"></div>
+
+<script>
+'use strict';
+/* ================= icons (original inline SVG, no emoji) ================= */
+function svgIcon(kind){
+  if(kind==='gold') return '<svg class="ic gold" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="12" r="4.5" fill="currentColor" opacity=".55"/></svg>';
+  if(kind==='sun') return '<svg class="ic sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.6" fill="currentColor"/><g stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.5 4.5l2.1 2.1M17.4 17.4l2.1 2.1M19.5 4.5l-2.1 2.1M6.6 17.4l-2.1 2.1"/></g></svg>';
+  if(kind==='moon') return '<svg class="ic moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4 6.8 6.8 0 0 0 20 14.5Z" fill="currentColor"/></svg>';
+  return '<svg class="ic glory" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20 Q3 11 9 6 M7.5 17 Q7 11 12 8 M19 20 Q21 11 15 6 M16.5 17 Q17 11 12 8" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round"/><path d="M12 21 v-5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+}
+function resHTML(g,s,m,v){
+  var out='';
+  if(g) out+='<span>'+svgIcon('gold')+g+'</span>';
+  if(s) out+='<span>'+svgIcon('sun')+s+'</span>';
+  if(m) out+='<span>'+svgIcon('moon')+m+'</span>';
+  if(v) out+='<span>'+svgIcon('glory')+v+'</span>';
+  return out||'<span class="muted">なし</span>';
+}
+/* ================= face data ================= */
+function F(g,s,m,v,x3){ return {g:g||0,s:s||0,m:m||0,v:v||0,x3:!!x3}; }
+function faceParts(f){
+  if(f.x3) return '<span class="part">×3</span>';
+  var p='';
+  if(f.g) p+='<span class="part">'+svgIcon('gold')+f.g+'</span>';
+  if(f.s) p+='<span class="part">'+svgIcon('sun')+f.s+'</span>';
+  if(f.m) p+='<span class="part">'+svgIcon('moon')+f.m+'</span>';
+  if(f.v) p+='<span class="part">'+svgIcon('glory')+f.v+'</span>';
+  return p||'<span class="part">-</span>';
+}
+function faceHTML(f,extraCls){
+  return '<div class="face '+(f.x3?'x3f ':'')+(extraCls||'')+'"><span class="fic">'+faceParts(f)+'</span></div>';
+}
+function startDie1(){ return [F(1),F(1),F(1),F(1),F(0,1),F(0,0,0,1)]; }
+function startDie2(){ return [F(1),F(1),F(1),F(1),F(0,0,1),F(0,0,0,1)]; }
+
+var SHOP_MASTER=[
+  {id:'g2',  name:'金2の面',       face:F(2),          cost:2, stock:6},
+  {id:'g3',  name:'金3の面',       face:F(3),          cost:4, stock:4},
+  {id:'g4',  name:'金4の面',       face:F(4),          cost:6, stock:4},
+  {id:'s1',  name:'太陽1の面',     face:F(0,1),        cost:2, stock:4},
+  {id:'m1',  name:'月1の面',       face:F(0,0,1),      cost:2, stock:4},
+  {id:'v2',  name:'栄光2の面',     face:F(0,0,0,2),    cost:3, stock:4},
+  {id:'v3',  name:'栄光3の面',     face:F(0,0,0,3),    cost:5, stock:4},
+  {id:'v4',  name:'栄光4の面',     face:F(0,0,0,4),    cost:8, stock:2},
+  {id:'g1s1',name:'金1＋太陽1の面',face:F(1,1),        cost:4, stock:4},
+  {id:'g1m1',name:'金1＋月1の面',  face:F(1,0,1),      cost:4, stock:4},
+  {id:'s1v1',name:'太陽1＋栄光1の面',face:F(0,1,0,1),  cost:5, stock:2},
+  {id:'m1v1',name:'月1＋栄光1の面', face:F(0,0,1,1),   cost:5, stock:2},
+  {id:'x3',  name:'×3の面',        face:F(0,0,0,0,true),cost:8, stock:2}
+];
+var CARD_MASTER=[
+  {id:'c1', name:'ヘルメスの翼靴',     cs:0, cm:1, vp:4,  stock:2, fx:'gold4',     desc:'金＋4を得る。'},
+  {id:'c2', name:'アポロンの竪琴',     cs:1, cm:0, vp:4,  stock:2, fx:'shards',    desc:'太陽＋1、月＋1を得る。'},
+  {id:'c3', name:'アルテミスの弓',     cs:0, cm:2, vp:8,  stock:2, fx:'gold3',     desc:'金＋3を得る。'},
+  {id:'c4', name:'ヘリオスの戦車',     cs:2, cm:0, vp:8,  stock:2, fx:'roll',      desc:'自分のダイス2個をもう一度振り、資源を得る。'},
+  {id:'c5', name:'ポセイドンの三叉戟', cs:1, cm:1, vp:10, stock:2, fx:'gold4sun1', desc:'金＋4、太陽＋1を得る。'},
+  {id:'c6', name:'アテナの盾',         cs:2, cm:1, vp:12, stock:2, fx:'glory2',    desc:'追加で栄光＋2を得る。'},
+  {id:'c7', name:'ヘラクレスの棍棒',   cs:3, cm:0, vp:14, stock:1, fx:'freeface',  desc:'「金3の面」を無料で1つ得て付け替える（在庫と付け替え先がある場合）。'},
+  {id:'c8', name:'ペガサスの鞍',       cs:0, cm:3, vp:14, stock:1, fx:'roll',      desc:'自分のダイス2個をもう一度振り、資源を得る。'},
+  {id:'c9', name:'ゼウスの雷霆',       cs:2, cm:2, vp:18, stock:1, fx:'gold5',     desc:'金＋5を得る。'},
+  {id:'c10',name:'ヘラの孔雀羽',       cs:0, cm:4, vp:20, stock:1, fx:'glory3',    desc:'追加で栄光＋3を得る。'},
+  {id:'c11',name:'クロノスの鎌',       cs:4, cm:0, vp:22, stock:1, fx:'rollgold2', desc:'自分のダイス2個をもう一度振り、資源を得る。さらに金＋2。'},
+  {id:'c12',name:'オリンポスの玉座',   cs:3, cm:3, vp:26, stock:1, fx:'none',      desc:'オリンポスの頂に座す者にふさわしい、大いなる栄光。'}
+];
+var HEROES=[
+  {name:'アキレス',   color:'#b03a2e'},
+  {name:'ヘラクレス', color:'#1d5c6e'},
+  {name:'ペルセウス', color:'#6b4fa1'},
+  {name:'オデュッセウス', color:'#3d7a44'}
+];
+var CAP={gold:12, sun:6, moon:6};
+
+/* ================= core logic (testable) ================= */
+function cloneFace(f){ return F(f.g,f.s,f.m,f.v,f.x3); }
+function makePlayer(hi, isHuman){
+  return {
+    name:HEROES[hi].name, color:HEROES[hi].color, isHuman:!!isHuman,
+    gold:3, sun:0, moon:0, glory:0,
+    dice:[startDie1(), startDie2()],
+    cards:[], vpDice:0, vpCards:0,
+    lastRoll:null
+  };
+}
+function createGame(numPlayers, humanFlags){
+  var players=[];
+  for(var i=0;i<numPlayers;i++) players.push(makePlayer(i, humanFlags[i]));
+  return {
+    players:players,
+    roundsTotal: numPlayers===4 ? 9 : 10,
+    round:1,
+    shop: SHOP_MASTER.map(function(s){ return {id:s.id,name:s.name,face:cloneFace(s.face),cost:s.cost,stock:s.stock}; }),
+    cards: CARD_MASTER.map(function(c){ return {id:c.id,name:c.name,cs:c.cs,cm:c.cm,vp:c.vp,stock:c.stock,fx:c.fx,desc:c.desc}; }),
+    over:false
+  };
+}
+function resolveFaces(a,b){
+  /* returns gains {g,s,m,v} applying the x3 rule */
+  if(a.x3 && b.x3) return {g:0,s:0,m:0,v:0};
+  if(a.x3) return {g:b.g*3, s:b.s*3, m:b.m*3, v:b.v*3};
+  if(b.x3) return {g:a.g*3, s:a.s*3, m:a.m*3, v:a.v*3};
+  return {g:a.g+b.g, s:a.s+b.s, m:a.m+b.m, v:a.v+b.v};
+}
+function applyGains(p, gains){
+  var before={gold:p.gold, sun:p.sun, moon:p.moon};
+  p.gold=Math.min(CAP.gold, p.gold+gains.g);
+  p.sun =Math.min(CAP.sun,  p.sun +gains.s);
+  p.moon=Math.min(CAP.moon, p.moon+gains.m);
+  p.glory+=gains.v; p.vpDice+=gains.v;
+  return {gold:p.gold-before.gold, sun:p.sun-before.sun, moon:p.moon-before.moon, v:gains.v};
+}
+function rollPlayerDice(G, pi, rng){
+  var p=G.players[pi];
+  var i1=Math.floor(rng()*6), i2=Math.floor(rng()*6);
+  var faces=[cloneFace(p.dice[0][i1]), cloneFace(p.dice[1][i2])];
+  var gains=resolveFaces(faces[0], faces[1]);
+  var applied=applyGains(p, gains);
+  p.lastRoll={idx:[i1,i2], faces:faces, gains:applied};
+  return p.lastRoll;
+}
+function findWeakFace(p){
+  /* best slot to replace: a plain gold-1 face, else lowest-value face */
+  var best=null, bestScore=1e9;
+  for(var d=0;d<2;d++) for(var i=0;i<6;i++){
+    var f=p.dice[d][i];
+    var score = f.x3 ? 90 : (f.g*1 + f.s*2.2 + f.m*2.2 + f.v*3);
+    if(f.g===1 && !f.s && !f.m && !f.v && !f.x3) score=0.5;
+    if(score<bestScore){ bestScore=score; best={die:d, idx:i}; }
+  }
+  return best;
+}
+function applyBuyFace(G, pi, shopId, dieIdx, faceIdx){
+  var p=G.players[pi];
+  var item=null;
+  for(var i=0;i<G.shop.length;i++) if(G.shop[i].id===shopId) item=G.shop[i];
+  if(!item || item.stock<=0 || p.gold<item.cost) return false;
+  if(dieIdx<0||dieIdx>1||faceIdx<0||faceIdx>5) return false;
+  p.gold-=item.cost; item.stock--;
+  p.dice[dieIdx][faceIdx]=cloneFace(item.face);
+  return true;
+}
+function applyBuyCard(G, pi, cardId, rng){
+  var p=G.players[pi];
+  var card=null;
+  for(var i=0;i<G.cards.length;i++) if(G.cards[i].id===cardId) card=G.cards[i];
+  if(!card || card.stock<=0 || p.sun<card.cs || p.moon<card.cm) return false;
+  p.sun-=card.cs; p.moon-=card.cm; card.stock--;
+  p.cards.push(card.id);
+  p.glory+=card.vp; p.vpCards+=card.vp;
+  var extra=[];
+  switch(card.fx){
+    case 'gold4': { var a1=applyGains(p,{g:4,s:0,m:0,v:0}); extra.push('金＋'+a1.gold); break; }
+    case 'gold3': { var a2=applyGains(p,{g:3,s:0,m:0,v:0}); extra.push('金＋'+a2.gold); break; }
+    case 'gold5': { var a3=applyGains(p,{g:5,s:0,m:0,v:0}); extra.push('金＋'+a3.gold); break; }
+    case 'shards': { var a4=applyGains(p,{g:0,s:1,m:1,v:0}); extra.push('太陽＋'+a4.sun+'、月＋'+a4.moon); break; }
+    case 'gold4sun1': { var a5=applyGains(p,{g:4,s:1,m:0,v:0}); extra.push('金＋'+a5.gold+'、太陽＋'+a5.sun); break; }
+    case 'glory2': p.glory+=2; p.vpCards+=2; extra.push('追加の栄光＋2'); break;
+    case 'glory3': p.glory+=3; p.vpCards+=3; extra.push('追加の栄光＋3'); break;
+    case 'roll': { var r1=rollPlayerDice(G, pi, rng); extra.push('再ロールで '+gainsText(r1.gains)); break; }
+    case 'rollgold2': { var r2=rollPlayerDice(G, pi, rng); var a6=applyGains(p,{g:2,s:0,m:0,v:0}); extra.push('再ロールで '+gainsText(r2.gains)+'、金＋'+a6.gold); break; }
+    case 'freeface': {
+      var g3=null; for(var j=0;j<G.shop.length;j++) if(G.shop[j].id==='g3') g3=G.shop[j];
+      if(g3 && g3.stock>0){
+        var slot=findWeakFace(p);
+        p.dice[slot.die][slot.idx]=cloneFace(g3.face); g3.stock--;
+        extra.push('金3の面を無料で付け替えた');
+      } else extra.push('金3の面の在庫がなく、無料の面は得られなかった');
+      break;
+    }
+    default: break;
+  }
+  return {card:card, extra:extra};
+}
+function gainsText(g){
+  var parts=[];
+  if(g.gold) parts.push('金'+g.gold);
+  if(g.sun) parts.push('太陽'+g.sun);
+  if(g.moon) parts.push('月'+g.moon);
+  if(g.v) parts.push('栄光'+g.v);
+  return parts.length? parts.join('・') : '収穫なし';
+}
+function rankPlayers(G){
+  var arr=G.players.map(function(p,i){ return {i:i, p:p, tie:p.gold+p.sun+p.moon}; });
+  arr.sort(function(a,b){ return (b.p.glory-a.p.glory) || (b.tie-a.tie); });
+  return arr;
+}
+
+/* ================= self tests ================= */
+function runTests(){
+  var results=[];
+  function t(name, cond){ results.push({name:name, ok:!!cond}); }
+  var rng=Math.random;
+  /* resolveFaces */
+  var r=resolveFaces(F(1),F(2)); t('通常の合算', r.g===3);
+  r=resolveFaces(F(0,0,0,0,true), F(0,0,0,2)); t('×3は相方を3倍', r.v===6 && r.g===0);
+  r=resolveFaces(F(1,1), F(0,0,0,0,true)); t('×3は複合面も3倍', r.g===3 && r.s===3);
+  r=resolveFaces(F(0,0,0,0,true), F(0,0,0,0,true)); t('両方×3は収穫なし', r.g===0&&r.v===0);
+  /* caps */
+  var G=createGame(4,[true,false,false,false]);
+  var p0=G.players[0]; p0.gold=11; p0.sun=6; p0.moon=5;
+  var ap=applyGains(p0,{g:5,s:2,m:3,v:4});
+  t('金の上限12', p0.gold===12 && ap.gold===1);
+  t('太陽の上限6', p0.sun===6 && ap.sun===0);
+  t('月の上限6', p0.moon===6 && ap.moon===1);
+  t('栄光は上限なしで加算', p0.glory===4 && p0.vpDice===4);
+  /* rounds total */
+  t('4人は9ラウンド', createGame(4,[true]).roundsTotal===9);
+  t('3人は10ラウンド', createGame(3,[true]).roundsTotal===10);
+  t('2人は10ラウンド', createGame(2,[true]).roundsTotal===10);
+  /* face purchase */
+  var G2=createGame(2,[true,false]);
+  var q=G2.players[0]; q.gold=10;
+  var stockBefore=G2.shop[1].stock;
+  var okBuy=applyBuyFace(G2,0,'g3',0,0);
+  t('面の購入で金が減る', okBuy && q.gold===6);
+  t('面の購入で在庫が減る', G2.shop[1].stock===stockBefore-1);
+  t('買った面に付け替わる', q.dice[0][0].g===3);
+  q.gold=1; t('金不足では買えない', applyBuyFace(G2,0,'g3',0,1)===false && q.dice[0][1].g===1);
+  t('不正な位置では買えない', applyBuyFace(G2,0,'g2',5,0)===false);
+  /* card purchase + effects */
+  var G3=createGame(2,[true,false]);
+  var h=G3.players[0]; h.sun=3; h.moon=3; h.gold=0;
+  var res=applyBuyCard(G3,0,'c3',rng); /* cm2, fx gold3, vp8 */
+  t('カード購入でかけらを払う', !!res && h.sun===3 && h.moon===1);
+  t('カードの栄光が加算（偉業c3）', h.glory===8 && h.vpCards===8);
+  t('カード効果で金が増える', h.gold===3);
+  t('かけら不足では買えない', applyBuyCard(G3,0,'c12',rng)===false);
+  var G3b=createGame(2,[true,false]);
+  var hb=G3b.players[0]; hb.sun=1; hb.moon=1; hb.gold=0;
+  var resb=applyBuyCard(G3b,0,'c5',rng); /* cs1 cm1, fx gold4sun1, vp10 */
+  t('複合効果カード（金＋太陽）', !!resb && hb.gold===4 && hb.sun===1 && hb.moon===0 && hb.glory===10);
+  var G4=createGame(2,[true,false]);
+  var h4=G4.players[0]; h4.sun=2; h4.moon=1;
+  var res4=applyBuyCard(G4,0,'c6',rng);
+  t('アテナの盾は追加栄光', !!res4 && h4.glory===14 && h4.vpCards===14);
+  var G5=createGame(2,[true,false]);
+  var h5=G5.players[0]; h5.sun=3;
+  var res5=applyBuyCard(G5,0,'c7',rng);
+  t('ヘラクレスは無料の金3面', !!res5 && h5.dice.some(function(d){ return d.some(function(f){ return f.g===3; }); }));
+  /* full CPU simulation: game must terminate with a unique winner */
+  var simOk=true, simMsg='';
+  try{
+    for(var trial=0; trial<60 && simOk; trial++){
+      var SG=createGame(2+Math.floor(Math.random()*3), [false,false,false,false]);
+      var guard=0;
+      while(SG.round<=SG.roundsTotal && guard++<500){
+        for(var a=0;a<SG.players.length;a++) rollPlayerDice(SG,a,rng);
+        for(var b=0;b<SG.players.length;b++){
+          var sp=SG.players[b];
+          /* CPU: best affordable card, else best face */
+          var bestCard=null;
+          SG.cards.forEach(function(c){ if(c.stock>0 && sp.sun>=c.cs && sp.moon>=c.cm && (!bestCard || c.vp>bestCard.vp)) bestCard=c; });
+          if(bestCard){ applyBuyCard(SG,b,bestCard.id,rng); }
+          else{
+            var bestFace=null;
+            SG.shop.forEach(function(s){ if(s.stock>0 && sp.gold>=s.cost && (!bestFace || s.cost>bestFace.cost)) bestFace=s; });
+            if(bestFace){ var slot=findWeakFace(sp); applyBuyFace(SG,b,bestFace.id,slot.die,slot.idx); }
+          }
+          if(sp.gold<0||sp.sun<0||sp.moon<0||sp.gold>CAP.gold||sp.sun>CAP.sun||sp.moon>CAP.moon){ simOk=false; simMsg='資源範囲外'; }
+          sp.dice.forEach(function(d){ if(d.length!==6){ simOk=false; simMsg='ダイス面数異常'; } });
+        }
+        SG.round++;
+      }
+      var rk=rankPlayers(SG);
+      if(!rk.length || typeof rk[0].p.glory!=='number'){ simOk=false; simMsg='順位付け失敗'; }
+    }
+  }catch(e){ simOk=false; simMsg=String(e&&e.message||e); }
+  t('全CPUシミュレーション60戦が正常終了'+(simMsg?'（'+simMsg+'）':''), simOk);
+  var passed=results.filter(function(x){return x.ok;}).length;
+  return {results:results, passed:passed, total:results.length};
+}
+var TEST_RESULT=runTests();
+try{ window.__DF_TESTS=TEST_RESULT; console.log('[DiceForge tests]', TEST_RESULT.passed+'/'+TEST_RESULT.total, TEST_RESULT.results); }catch(e){}
+
+/* ================= UI state ================= */
+var $=function(id){ return document.getElementById(id); };
+var setupPlayers=4, setupAllHuman=false;
+var G=null;
+var turn={ current:0, mainType:null, extraUnlocked:false, extraUsed:false };
+var curTab='forge';
+var pendingFace=null; /* shop item awaiting replacement choice */
+var cpuTimer=null;
+
+function toast(msg){
+  var el=$('toast'); el.textContent=msg; el.classList.remove('hidden');
+  clearTimeout(toast._t); toast._t=setTimeout(function(){ el.classList.add('hidden'); },2600);
+}
+function log(msg){
+  var el=$('game-log'); if(!el) return;
+  var d=document.createElement('div'); d.textContent=msg; el.appendChild(d); el.scrollTop=el.scrollHeight;
+}
+function showScreen(name){
+  ['setup','game','result'].forEach(function(s){ $('screen-'+s).classList.toggle('hidden', s!==name); });
+}
+
+/* ---------- setup ---------- */
+function renderSetupHeroes(){
+  var n=setupPlayers, out='';
+  for(var i=0;i<n;i++){
+    var role = setupAllHuman ? '人間' : (i===0 ? '人間' : 'CPU');
+    out+='<div style="margin:3px 0;"><b style="color:'+HEROES[i].color+'">■</b> '+HEROES[i].name+' <span class="muted">（'+role+'）</span></div>';
+  }
+  $('setup-heroes').innerHTML=out;
+}
+function bindSeg(id, fn){
+  $(id).querySelectorAll('button').forEach(function(b){
+    b.addEventListener('click', function(){
+      $(id).querySelectorAll('button').forEach(function(x){ x.classList.remove('on'); });
+      b.classList.add('on'); fn(b);
+    });
+  });
+}
+bindSeg('seg-players', function(b){ setupPlayers=parseInt(b.getAttribute('data-n'),10); renderSetupHeroes(); });
+bindSeg('seg-humans', function(b){ setupAllHuman = b.getAttribute('data-n')==='0'; renderSetupHeroes(); });
+renderSetupHeroes();
+var testText='内蔵自己テスト：'+TEST_RESULT.passed+'／'+TEST_RESULT.total+'項目合格';
+$('test-line').textContent=testText;
+$('rules-test-line').textContent=testText+'（資源の上限・面の購入・カード効果・×3の計算・全CPUシミュレーションで確認）';
+
+$('btn-start').addEventListener('click', startGame);
+$('btn-again').addEventListener('click', function(){ showScreen('setup'); });
+$('btn-quit').addEventListener('click', function(){ if(cpuTimer) clearTimeout(cpuTimer); showScreen('setup'); });
+function openRules(){ $('rules-overlay').classList.remove('hidden'); }
+function closeRules(){ $('rules-overlay').classList.add('hidden'); }
+$('btn-rules-setup').addEventListener('click', openRules);
+$('btn-rules-game').addEventListener('click', openRules);
+$('btn-rules-result').addEventListener('click', openRules);
+$('btn-rules-close').addEventListener('click', closeRules);
+
+/* ---------- game flow ---------- */
+function startGame(){
+  var flags=[];
+  for(var i=0;i<setupPlayers;i++) flags.push(setupAllHuman ? true : i===0);
+  G=createGame(setupPlayers, flags);
+  showScreen('game');
+  $('game-log').innerHTML='';
+  log('対戦開始：'+G.players.map(function(p){return p.name;}).join('、')+'。全'+G.roundsTotal+'ラウンド。');
+  log('全員、金3からスタート。');
+  startBlessing();
+}
+function startBlessing(){
+  if(G.round>G.roundsTotal){ finishGame(); return; }
+  $('round-badge').textContent='第'+G.round+'ラウンド ／ 全'+G.roundsTotal;
+  $('phase-label').textContent='神々の祝福';
+  /* roll everyone */
+  for(var i=0;i<G.players.length;i++) rollPlayerDice(G,i,Math.random);
+  renderPlayers();
+  var html='';
+  G.players.forEach(function(p){
+    var lr=p.lastRoll;
+    html+='<div class="bless"><div class="nm" style="color:'+p.color+'">'+p.name+(p.isHuman?'（人間）':'（CPU）')+'</div>'
+      +'<div class="big-dice" style="justify-content:flex-start; margin:2px 0;">'
+      +'<div class="big-die" style="width:64px;height:64px;border-radius:10px;"><span class="fic">'+faceParts(lr.faces[0])+'</span></div>'
+      +'<div class="big-die" style="width:64px;height:64px;border-radius:10px;"><span class="fic">'+faceParts(lr.faces[1])+'</span></div>'
+      +'</div><div class="gainline">獲得：'+gainsText(lr.gains)+'</div></div>';
+    log('祝福：'+p.name+' は '+gainsText(lr.gains)+' を得た。');
+  });
+  $('blessing-row').innerHTML=html;
+  $('panel-blessing').classList.remove('hidden');
+  $('panel-action').classList.add('hidden');
+  window.scrollTo(0,0);
+}
+$('btn-to-action').addEventListener('click', function(){
+  $('panel-blessing').classList.add('hidden');
+  turn.current=0;
+  beginTurn();
+});
+function beginTurn(){
+  if(turn.current>=G.players.length){
+    G.round++;
+    if(G.round>G.roundsTotal){ finishGame(); return; }
+    startBlessing(); return;
+  }
+  var p=G.players[turn.current];
+  turn.mainType=null; turn.extraUnlocked=false; turn.extraUsed=false;
+  $('phase-label').textContent='アクション：'+p.name+'の手番';
+  $('panel-action').classList.remove('hidden');
+  renderPlayers(); renderAction();
+  if(!p.isHuman){
+    $('action-hint').textContent=p.name+'（CPU）が考えています…';
+    cpuTimer=setTimeout(function(){ cpuAct(); }, 1100);
+  } else if(G.players.filter(function(x){return x.isHuman;}).length>1){
+    $('pass-title').textContent=p.name+'さんの手番です';
+    $('pass-text').textContent='スマホを '+p.name+' さんに渡してください。用意ができたらボタンを押してください。';
+    $('pass-overlay').classList.remove('hidden');
+  }
+}
+$('btn-pass-ok').addEventListener('click', function(){ $('pass-overlay').classList.add('hidden'); });
+function actionAllowed(type){
+  if(!turn.mainType) return true;
+  if(turn.mainType===type) return type==='forge'; /* forge: multiple buys; feat: only one */
+  return turn.extraUnlocked;
+}
+function noteMainAction(type){
+  if(!turn.mainType){ turn.mainType=type; return; }
+  if(turn.mainType!==type && turn.extraUnlocked && !turn.extraUsed){ turn.extraUsed=true; }
+}
+function renderAction(){
+  var p=G.players[turn.current];
+  $('action-title').textContent=p.name+'の手番'+(p.isHuman?'':'（CPU）');
+  var hint;
+  if(!turn.mainType) hint='「鍛造」か「英雄の偉業」のどちらかを行えます。鍛造では金を払える限り何個でも面を買えます。';
+  else if(turn.mainType==='forge') hint='鍛造中：続けて面を買えます。偉業を行うには追加行動（太陽2）が必要です。';
+  else hint='偉業は完了しました。鍛造を行うには追加行動（太陽2）が必要です。';
+  if(turn.extraUnlocked && !turn.extraUsed && turn.mainType) hint+=' 追加行動が解放されています。';
+  if(!p.isHuman) hint='CPUの手番です。自動で進みます。';
+  $('action-hint').textContent=hint;
+  $('btn-extra').disabled = !(p.isHuman && turn.mainType && !turn.extraUnlocked && p.sun>=2);
+  $('btn-extra').textContent = turn.extraUnlocked ? '追加行動：解放済み' : '追加行動（太陽2）';
+  $('btn-end-turn').disabled = !p.isHuman;
+  /* dice */
+  var dh='';
+  for(var d=0;d<2;d++){
+    dh+='<div class="diebox"><h4>'+(d===0?'ダイス1（明）':'ダイス2（暗）')+'</h4><div class="faces">';
+    for(var i=0;i<6;i++){
+      var f=p.dice[d][i];
+      var rolled = p.lastRoll && p.lastRoll.idx[d]===i;
+      dh+='<div class="face '+(f.x3?'x3f ':'')+(rolled?'rolled':'')+'"><span class="idx">'+(i+1)+'</span><span class="fic">'+faceParts(f)+'</span></div>';
+    }
+    dh+='</div></div>';
+  }
+  $('my-dice').innerHTML=dh;
+  var cnames=p.cards.map(function(id){
+    for(var j=0;j<CARD_MASTER.length;j++) if(CARD_MASTER[j].id===id) return CARD_MASTER[j].name;
+    return id;
+  });
+  $('my-cards').innerHTML = cnames.length ? '達成した偉業：<b>'+cnames.join('、')+'</b>' : '達成した偉業：まだありません';
+  $('tab-forge').classList.toggle('primary', curTab==='forge');
+  $('tab-feat').classList.toggle('primary', curTab==='feat');
+  renderShopArea();
+}
+function renderShopArea(){
+  var p=G.players[turn.current];
+  var area=$('shop-area');
+  if(curTab==='forge'){
+    var html='<div class="shop-grid">';
+    G.shop.forEach(function(item){
+      var sold=item.stock<=0;
+      var afford=p.gold>=item.cost;
+      html+='<div class="item'+(sold?' soldout':'')+'"><div class="row"><span class="nm">'+item.name+'</span><span class="grow"></span><span class="stock">在庫 '+item.stock+'</span></div>'
+        +'<div class="faceview">'+faceHTML(item.face)+'</div>'
+        +'<div class="row"><span class="price">'+svgIcon('gold')+item.cost+'</span><span class="grow"></span>'
+        +'<button type="button" class="btn small" data-buy-face="'+item.id+'" '+((sold||!afford||!p.isHuman)?'disabled':'')+'>買う</button></div></div>';
+    });
+    html+='</div>';
+    area.innerHTML=html;
+    area.querySelectorAll('[data-buy-face]').forEach(function(b){
+      b.addEventListener('click', function(){ tryBuyFace(b.getAttribute('data-buy-face')); });
+    });
+  } else {
+    var html2='<div class="shop-grid">';
+    G.cards.forEach(function(c){
+      var sold=c.stock<=0;
+      var afford=p.sun>=c.cs && p.moon>=c.cm;
+      var cost=''; if(c.cs) cost+='<span>'+svgIcon('sun')+c.cs+'</span>'; if(c.cm) cost+='<span>'+svgIcon('moon')+c.cm+'</span>';
+      html2+='<div class="item'+(sold?' soldout':'')+'"><div class="row"><span class="nm">'+c.name+'</span><span class="grow"></span><span class="stock">在庫 '+c.stock+'</span></div>'
+        +'<div class="feat-vp">栄光 +'+c.vp+'</div><div class="feat-desc">'+c.desc+'</div>'
+        +'<div class="row"><span class="price">'+cost+'</span><span class="grow"></span>'
+        +'<button type="button" class="btn small" data-buy-card="'+c.id+'" '+((sold||!afford||!p.isHuman)?'disabled':'')+'>成し遂げる</button></div></div>';
+    });
+    html2+='</div>';
+    area.innerHTML=html2;
+    area.querySelectorAll('[data-buy-card]').forEach(function(b){
+      b.addEventListener('click', function(){ tryBuyCard(b.getAttribute('data-buy-card')); });
+    });
+  }
+}
+$('tab-forge').addEventListener('click', function(){ curTab='forge'; renderAction(); });
+$('tab-feat').addEventListener('click', function(){ curTab='feat'; renderAction(); });
+$('btn-extra').addEventListener('click', function(){
+  var p=G.players[turn.current];
+  if(!turn.mainType || turn.extraUnlocked || p.sun<2) return;
+  p.sun-=2; turn.extraUnlocked=true;
+  log(p.name+' は太陽2を払い、追加行動を得た。');
+  toast('追加行動が解放されました');
+  renderPlayers(); renderAction();
+});
+$('btn-end-turn').addEventListener('click', function(){
+  var p=G.players[turn.current];
+  log(p.name+' の手番が終わりました。');
+  turn.current++;
+  beginTurn();
+});
+
+/* ---------- buying (human) ---------- */
+function tryBuyFace(shopId){
+  var p=G.players[turn.current];
+  if(!actionAllowed('forge')){
+    if(turn.mainType==='feat' && !turn.extraUnlocked) toast('偉業のあとに鍛造するには追加行動（太陽2）が必要です');
+    else toast('この手番ではこれ以上行えません');
+    return;
+  }
+  var item=null;
+  G.shop.forEach(function(s){ if(s.id===shopId) item=s; });
+  if(!item) return;
+  pendingFace=item;
+  $('replace-desc').innerHTML='「'+item.name+'」（'+svgIcon('gold')+item.cost+'）を付け替える面を、自分のダイスから1つ選んでください。外した面はなくなります。';
+  var html='';
+  for(var d=0;d<2;d++){
+    html+='<div class="diebox" style="margin-top:10px;"><h4>'+(d===0?'ダイス1（明）':'ダイス2（暗）')+'</h4><div class="faces">';
+    for(var i=0;i<6;i++){
+      var f=p.dice[d][i];
+      html+='<button type="button" class="face '+(f.x3?'x3f':'')+'" data-die="'+d+'" data-idx="'+i+'"><span class="idx">'+(i+1)+'</span><span class="fic">'+faceParts(f)+'</span></button>';
+    }
+    html+='</div></div>';
+  }
+  $('replace-dice').innerHTML=html;
+  $('replace-dice').querySelectorAll('button.face').forEach(function(b){
+    b.addEventListener('click', function(){
+      confirmReplace(parseInt(b.getAttribute('data-die'),10), parseInt(b.getAttribute('data-idx'),10));
+    });
+  });
+  $('replace-overlay').classList.remove('hidden');
+}
+$('btn-replace-cancel').addEventListener('click', function(){
+  pendingFace=null; $('replace-overlay').classList.add('hidden');
+});
+function confirmReplace(dieIdx, faceIdx){
+  var p=G.players[turn.current];
+  if(!pendingFace) return;
+  var old=p.dice[dieIdx][faceIdx];
+  if(applyBuyFace(G, turn.current, pendingFace.id, dieIdx, faceIdx)){
+    noteMainAction('forge');
+    log(p.name+' は金'+pendingFace.cost+'で「'+pendingFace.name+'」を鍛造し、面を付け替えた。');
+    toast(pendingFace.name+' を付け替えました');
+    pendingFace=null;
+    $('replace-overlay').classList.add('hidden');
+    renderPlayers(); renderAction();
+  } else {
+    toast('買えませんでした');
+  }
+}
+function tryBuyCard(cardId){
+  var p=G.players[turn.current];
+  if(!actionAllowed('feat')){
+    if(turn.mainType==='forge' && !turn.extraUnlocked) toast('鍛造のあとに偉業を行うには追加行動（太陽2）が必要です');
+    else if(turn.mainType==='feat') toast('偉業は1回のアクションで1枚までです。追加行動を使うともう1枚買えます');
+    else toast('この手番ではこれ以上行えません');
+    return;
+  }
+  var res=applyBuyCard(G, turn.current, cardId, Math.random);
+  if(!res){ toast('かけらが足りないか、在庫がありません'); return; }
+  noteMainAction('feat');
+  log(p.name+' は偉業「'+res.card.name+'」を成し遂げた（栄光＋'+res.card.vp+(res.extra.length?'、'+res.extra.join('、'):'')+'）。');
+  toast('偉業「'+res.card.name+'」達成：栄光＋'+res.card.vp);
+  renderPlayers(); renderAction();
+}
+
+/* ---------- CPU ---------- */
+function cpuAct(){
+  if(!G) return;
+  var p=G.players[turn.current];
+  if(!p || p.isHuman) return;
+  var did='';
+  /* prefer best affordable card */
+  var bestCard=null;
+  G.cards.forEach(function(c){ if(c.stock>0 && p.sun>=c.cs && p.moon>=c.cm && (!bestCard || c.vp>bestCard.vp)) bestCard=c; });
+  var acted=false;
+  if(bestCard && (bestCard.vp>=10 || Math.random()<0.6)){
+    var res=applyBuyCard(G, turn.current, bestCard.id, Math.random);
+    if(res){ did='偉業「'+res.card.name+'」を成し遂げた（栄光＋'+res.card.vp+(res.extra.length?'、'+res.extra.join('、'):'')+'）'; acted=true; }
+  }
+  if(!acted){
+    /* forge: buy while affordable, up to 3 faces */
+    var bought=[];
+    for(var k=0;k<3;k++){
+      var best=null, bestScore=-1;
+      G.shop.forEach(function(s){
+        if(s.stock<=0 || p.gold<s.cost) return;
+        var f=s.face, score=f.v*3 + f.s*2.2 + f.m*2.2 + f.g*0.9 + (f.x3?5:0);
+        if(score>bestScore){ bestScore=score; best=s; }
+      });
+      if(!best) break;
+      var slot=findWeakFace(p);
+      if(applyBuyFace(G, turn.current, best.id, slot.die, slot.idx)) bought.push(best.name); else break;
+    }
+    if(bought.length) did='鍛造で '+bought.join('、')+' を付け替えた';
+  }
+  /* extra action: if sun>=2 and a card is affordable, take it */
+  if(acted===false && did==='' ){ /* nothing */ }
+  else if(p.sun>=2){
+    var bc2=null;
+    G.cards.forEach(function(c){ if(c.stock>0 && (p.sun-2)>=c.cs && p.moon>=c.cm && (!bc2 || c.vp>bc2.vp)) bc2=c; });
+    if(bc2 && !acted){ /* forge was main; extra feat */
+      p.sun-=2;
+      var r2=applyBuyCard(G, turn.current, bc2.id, Math.random);
+      if(r2) did+='。追加行動で偉業「'+r2.card.name+'」（栄光＋'+r2.card.vp+'）';
+    }
+  }
+  log(p.name+'（CPU）：'+(did||'何もしなかった')+'。');
+  renderPlayers(); renderAction();
+  cpuTimer=setTimeout(function(){
+    turn.current++;
+    beginTurn();
+  }, 900);
+}
+
+/* ---------- rendering players ---------- */
+function renderPlayers(){
+  var html='';
+  G.players.forEach(function(p,i){
+    html+='<div class="pcard'+(i===turn.current && !$('panel-action').classList.contains('hidden')?' active':'')+'" style="--pc:'+p.color+'">'
+      +'<div class="nm"><span>'+p.name+'</span><span class="tag">'+(p.isHuman?'人間':'CPU')+'</span></div>'
+      +'<div class="res"><span>'+svgIcon('gold')+p.gold+'</span><span>'+svgIcon('sun')+p.sun+'</span><span>'+svgIcon('moon')+p.moon+'</span><span class="vp">'+svgIcon('glory')+p.glory+'</span></div>'
+      +'</div>';
+  });
+  $('players-bar').innerHTML=html;
+}
+
+/* ---------- result ---------- */
+function finishGame(){
+  G.over=true;
+  $('panel-action').classList.add('hidden');
+  $('panel-blessing').classList.add('hidden');
+  $('phase-label').textContent='対戦終了';
+  var rk=rankPlayers(G);
+  $('result-sub').textContent='勝者は '+rk[0].p.name+' ― 栄光 '+rk[0].p.glory+'点';
+  var html='';
+  rk.forEach(function(e,idx){
+    var p=e.p;
+    html+='<div class="rank-row"><div class="rank-num">'+(idx+1)+'</div>'
+      +'<div class="grow"><b style="color:'+p.color+'">'+p.name+'</b>'+(p.isHuman?'（人間）':'（CPU）')
+      +'<div class="small muted">ダイスの栄光 '+p.vpDice+' ＋ 偉業の栄光 '+p.vpCards+' ／ 残した資源：金'+p.gold+'・太陽'+p.sun+'・月'+p.moon+'（同点判定用）</div></div>'
+      +'<div class="vp" style="font-size:1.25rem;">'+svgIcon('glory')+p.glory+'</div></div>';
+  });
+  $('result-list').innerHTML=html;
+  log('対戦終了。勝者は '+rk[0].p.name+'（栄光'+rk[0].p.glory+'）。');
+  showScreen('result');
+  window.scrollTo(0,0);
+}
+</script>
+</body>
+</html>
