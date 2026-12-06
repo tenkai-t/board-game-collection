@@ -1,0 +1,1180 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="data:," />
+    <title>ポーカー</title>
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
+      * { box-sizing: border-box; }
+      :root{
+        --bg:#171310; --bg2:#241c15; --panel:#2b2119; --panel2:#372a1f;
+        --ink:#f3e9d7; --ink-dim:#c9b894; --gold:#d8ab4e; --gold2:#b8892f;
+        --felt:#177245; --felt-d:#0d4d2c; --felt-l:#1f8a54; --rail:#6b4226; --rail-d:#4a2c17;
+        --red:#c0392b; --line:#57432c; --good:#57c785; --bad:#e06c5c;
+        --card-w:56px; --card-h:78px;
+      }
+      @media (prefers-color-scheme: light){
+        :root{ --bg:#efe7da; --bg2:#e6dac6; --panel:#fbf6ec; --panel2:#f3ead9; --ink:#2c2115; --ink-dim:#6d5b43; --line:#cbb896; }
+      }
+      html,body{ margin:0; padding:0; }
+      body{
+        background: radial-gradient(1200px 700px at 50% -10%, var(--bg2), var(--bg));
+        color:var(--ink);
+        font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Yu Gothic",Meiryo,sans-serif;
+        min-height:100vh;
+      }
+      h1,h2,h3{ font-family:"Hiragino Mincho ProN","Yu Mincho","YuMincho",serif; margin:0; }
+      button{
+        font:inherit; cursor:pointer; border:1px solid var(--line); border-radius:10px;
+        background:var(--panel2); color:var(--ink); padding:.45rem .9rem;
+      }
+      button:hover{ filter:brightness(1.12); }
+      button:disabled{ opacity:.45; cursor:default; filter:none; }
+      button.primary{
+        background:linear-gradient(180deg,var(--gold),var(--gold2)); color:#241a05; font-weight:700;
+        border-color:#8a6420;
+      }
+      button.danger{ background:#5a2320; border-color:#8a3a30; color:#ffd9d2; }
+      button.ghost{ background:transparent; }
+      input[type="text"], select{
+        font:inherit; background:var(--panel); color:var(--ink); border:1px solid var(--line);
+        border-radius:8px; padding:.4rem .6rem;
+      }
+      input[type="range"]{ width:100%; accent-color:var(--gold); min-height:2.25rem; }
+      .wrap{ max-width:1060px; margin:0 auto; padding:14px 14px 40px; }
+      .hidden{ display:none !important; }
+
+      /* ---------- setup ---------- */
+      .setup-card{
+        max-width:620px; margin:26px auto; background:var(--panel); border:1px solid var(--line);
+        border-radius:16px; padding:26px 24px 30px; box-shadow:0 18px 40px rgba(0,0,0,.35);
+      }
+      .setup-card h1{ font-size:2rem; letter-spacing:.14em; text-align:center; color:var(--gold); }
+      .setup-sub{ text-align:center; color:var(--ink-dim); margin:.4rem 0 1.2rem; font-size:.92rem; }
+      .field{ margin:1rem 0; }
+      .field label{ display:block; font-weight:700; margin-bottom:.4rem; font-size:.95rem; }
+      .seg{ display:flex; gap:8px; flex-wrap:wrap; }
+      .seg button{ flex:1 1 60px; }
+      .seg button.sel{ background:linear-gradient(180deg,var(--gold),var(--gold2)); color:#241a05; font-weight:700; border-color:#8a6420; }
+      .names{ display:grid; gap:8px; }
+      .names .row{ display:flex; align-items:center; gap:8px; }
+      .names .row span{ width:5.2em; font-size:.9rem; color:var(--ink-dim); }
+      .names input{ flex:1; }
+      .setup-actions{ display:flex; gap:10px; margin-top:1.4rem; }
+      .setup-actions .primary{ flex:1; font-size:1.05rem; padding:.7rem; }
+      .note{ font-size:.85rem; color:var(--ink-dim); line-height:1.6; }
+
+      /* ---------- game layout ---------- */
+      .toolbar{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+      .toolbar .sp{ flex:1; }
+      .toolbar .info{ font-size:.9rem; color:var(--ink-dim); }
+      .toolbar .info b{ color:var(--ink); }
+      .table-wrap{
+        position:relative; height:min(60vh,540px); min-height:430px; border-radius:50%/46%;
+        background:radial-gradient(ellipse at 50% 42%, var(--felt-l), var(--felt) 55%, var(--felt-d));
+        border:14px solid var(--rail);
+        box-shadow: inset 0 0 0 3px var(--rail-d), inset 0 0 60px rgba(0,0,0,.45), 0 16px 34px rgba(0,0,0,.4);
+        margin:6px 2px 0;
+      }
+      .table-center{
+        position:absolute; left:50%; top:46%; transform:translate(-50%,-50%);
+        text-align:center; width:min(92%,430px);
+      }
+      .board{ display:flex; gap:7px; justify-content:center; min-height:var(--card-h); }
+      .pot-line{ margin-top:10px; font-weight:700; color:#fff; text-shadow:0 1px 3px rgba(0,0,0,.6); font-size:1.02rem; }
+      .pot-line .sub{ display:block; font-size:.8rem; font-weight:400; color:#d9f2e2; }
+      .street-tag{
+        display:inline-block; margin-bottom:8px; padding:.12rem .7rem; border-radius:999px;
+        background:rgba(0,0,0,.35); color:var(--gold); font-size:.8rem; letter-spacing:.18em; border:1px solid rgba(216,171,78,.5);
+      }
+      /* seats */
+      .seat{
+        position:absolute; transform:translate(-50%,-50%); width:128px; text-align:center;
+        transition:filter .2s;
+      }
+      .seat .cards{ display:flex; gap:4px; justify-content:center; margin-bottom:4px; min-height:44px; }
+      .seat .plate{
+        background:rgba(12,10,8,.82); border:1px solid rgba(216,171,78,.45); border-radius:10px;
+        padding:4px 6px 5px; color:#f3e9d7;
+      }
+      .seat .nm{ font-size:.82rem; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .seat .ch{ font-size:.78rem; color:#ffd97a; }
+      .seat .st{ font-size:.7rem; color:#bcd8c6; min-height:1em; }
+      .seat.turn .plate{ box-shadow:0 0 0 2px var(--gold), 0 0 18px rgba(216,171,78,.55); }
+      .seat.folded{ opacity:.45; }
+      .seat.out{ opacity:.3; }
+      .seat .bet{
+        position:absolute; left:50%; transform:translateX(-50%); top:-24px;
+        display:flex; align-items:center; gap:5px; font-size:.78rem; font-weight:700; color:#fff;
+        text-shadow:0 1px 2px rgba(0,0,0,.7); white-space:nowrap;
+      }
+      .dbtn{
+        position:absolute; width:22px; height:22px; border-radius:50%; background:#f5f0e6; color:#222;
+        font-size:.72rem; font-weight:800; display:flex; align-items:center; justify-content:center;
+        border:2px solid #b9ac93; box-shadow:0 1px 3px rgba(0,0,0,.5); top:-8px; right:2px;
+      }
+      .blind-tag{ font-size:.66rem; background:var(--gold); color:#241a05; border-radius:4px; padding:0 .3rem; margin-left:.3rem; font-weight:700; }
+
+      /* chips */
+      .chip{
+        width:24px; height:24px; border-radius:50%; flex:none;
+        border:3px dashed rgba(255,255,255,.9); box-shadow: inset 0 0 0 2px rgba(0,0,0,.18), 0 1px 2px rgba(0,0,0,.4);
+        display:inline-block; vertical-align:middle;
+      }
+      .chip.c10{ background:#e8e4da; } .chip.c20{ background:#c0392b; } .chip.c100{ background:#2456a6; }
+      .chip.c500{ background:#22242a; } .chip.c1000{ background:#d8ab4e; }
+      .chip.sm{ width:18px; height:18px; border-width:2px; }
+
+      /* playing cards (original CSS/SVG art) */
+      .pcard{
+        width:var(--card-w); height:var(--card-h); border-radius:7px; background:#fdfcf8; color:#1c1c22;
+        border:1px solid #c9c2b2; box-shadow:0 2px 5px rgba(0,0,0,.35); position:relative; flex:none;
+        font-family:"Hiragino Mincho ProN","Yu Mincho",serif;
+      }
+      .pcard.red{ color:#c0272d; }
+      .pcard .tl{ position:absolute; top:3px; left:5px; text-align:center; line-height:1; }
+      .pcard .tl .rk{ font-size:1.02rem; font-weight:700; display:block; }
+      .pcard .tl svg{ width:11px; height:11px; display:block; margin:1px auto 0; }
+      .pcard .pip{ position:absolute; left:50%; top:54%; transform:translate(-50%,-50%); }
+      .pcard .pip svg{ width:30px; height:30px; display:block; }
+      .pcard.back{
+        background:repeating-linear-gradient(45deg,#7c1f2b 0 6px,#932836 6px 12px);
+        border:2px solid #e9dfc8;
+      }
+      .pcard.back::after{
+        content:""; position:absolute; inset:5px; border:1.5px solid rgba(233,223,200,.75); border-radius:4px;
+      }
+      .pcard.slot{ background:rgba(0,0,0,.18); border:1.5px dashed rgba(255,255,255,.35); box-shadow:none; }
+      .pcard.mini{ --card-w:32px; --card-h:45px; border-radius:5px; }
+      .pcard.mini .tl{ top:2px; left:3px; } .pcard.mini .tl .rk{ font-size:.68rem; }
+      .pcard.mini .tl svg{ width:8px; height:8px; } .pcard.mini .pip{ display:none; }
+      .pcard.win{ box-shadow:0 0 0 2.5px var(--gold), 0 0 16px rgba(216,171,78,.8); }
+      @media (max-width:560px){
+        :root{ --card-w:44px; --card-h:62px; }
+        .seat{ width:120px; }
+        .seat .nm{ font-size:.76rem; }
+        .table-wrap{ min-height:400px; border-width:10px; }
+        .pcard .pip svg{ width:22px; height:22px; }
+      }
+
+      /* action panel */
+      .action-panel{
+        margin-top:14px; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 16px;
+      }
+      .action-panel h3{ font-size:1rem; margin-bottom:.3rem; }
+      .my-cards{ display:flex; gap:7px; margin:.4rem 0 .6rem; }
+      .act-info{ font-size:.9rem; color:var(--ink-dim); margin-bottom:.5rem; }
+      .act-info b{ color:var(--ink); }
+      .act-btns{ display:flex; gap:8px; flex-wrap:wrap; }
+      .act-btns button{ flex:1 1 110px; padding:.6rem .4rem; font-weight:700; }
+      .raise-row{ margin-top:10px; border-top:1px dashed var(--line); padding-top:10px; }
+      .raise-row .quick{ display:flex; gap:6px; flex-wrap:wrap; margin:.4rem 0; }
+      .raise-row .quick button{ flex:1 1 70px; font-size:.85rem; }
+      .raise-amt{ font-weight:700; color:var(--gold); }
+      .waiting{ text-align:center; color:var(--ink-dim); padding:10px 0 2px; font-size:.95rem; }
+
+      .log{
+        margin-top:12px; background:rgba(0,0,0,.22); border:1px solid var(--line); border-radius:12px;
+        padding:10px 14px; max-height:132px; overflow:auto; font-size:.86rem; line-height:1.65;
+      }
+      @media (prefers-color-scheme: light){ .log{ background:rgba(255,255,255,.4); } }
+      .log .hd{ color:var(--gold); font-weight:700; }
+
+      /* overlays */
+      .overlay{
+        position:fixed; inset:0; background:rgba(8,6,4,.78); display:flex; align-items:center; justify-content:center;
+        z-index:40; padding:16px;
+      }
+      .sheet{
+        background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:16px;
+        max-width:640px; width:100%; max-height:88vh; overflow:auto; padding:24px 24px 28px;
+        box-shadow:0 24px 60px rgba(0,0,0,.5);
+      }
+      .sheet h2{ color:var(--gold); font-size:1.35rem; margin-bottom:.6rem; }
+      .sheet h3{ margin:1.1rem 0 .4rem; font-size:1.02rem; color:var(--gold); }
+      .sheet p, .sheet li{ line-height:1.75; font-size:.93rem; }
+      .sheet ul{ padding-left:1.2rem; margin:.3rem 0; }
+      .sheet table{ border-collapse:collapse; width:100%; margin:.5rem 0; font-size:.9rem; }
+      .sheet th,.sheet td{ border:1px solid var(--line); padding:.4rem .5rem; text-align:left; vertical-align:middle; }
+      .sheet th{ background:var(--panel2); }
+      .sheet .ex{ display:flex; gap:4px; }
+      .sheet .ex .pcard{ --card-w:34px; --card-h:48px; }
+      .sheet .ex .pcard .pip{ display:none; }
+      .sheet .ex .pcard .tl .rk{ font-size:.72rem; }
+      .handoff{ text-align:center; }
+      .handoff .who{ font-size:1.5rem; font-family:"Hiragino Mincho ProN","Yu Mincho",serif; color:var(--gold); margin:.4rem 0; }
+      .handoff p{ color:var(--ink-dim); }
+      .handoff button{ font-size:1.05rem; padding:.8rem 1.6rem; margin-top:.8rem; }
+      .result-pot{ border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin:.6rem 0; background:var(--panel2); }
+      .result-pot .amt{ font-weight:700; color:var(--gold); }
+      .standings{ width:100%; border-collapse:collapse; }
+      .standings td,.standings th{ border-bottom:1px solid var(--line); padding:.45rem .4rem; text-align:left; }
+      .standings td.n{ text-align:right; font-variant-numeric:tabular-nums; }
+      .btn-row{ display:flex; gap:10px; margin-top:1.1rem; flex-wrap:wrap; }
+      .btn-row .primary{ flex:1; }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <!-- ================= setup ================= -->
+      <section id="screen-setup">
+        <div class="setup-card">
+          <h1>ポーカー</h1>
+          <p class="setup-sub">テキサスホールデム ／ 1台を回して遊ぶ対戦</p>
+          <div class="field">
+            <label>プレイヤー人数（人間＋CPU）</label>
+            <div class="seg" id="seg-total"></div>
+          </div>
+          <div class="field">
+            <label>人間の人数（残りはCPU）</label>
+            <div class="seg" id="seg-human"></div>
+          </div>
+          <div class="field">
+            <label>プレイヤーの名前</label>
+            <div class="names" id="name-rows"></div>
+          </div>
+          <div class="field">
+            <label>持ちチップ</label>
+            <div class="seg" id="seg-chips"></div>
+          </div>
+          <p class="note">ブラインドは スモール 10 ／ ビッグ 20 固定。チップが0になったプレイヤーは脱落し、最後まで残った1人が優勝です。手札は受け渡し画面をはさんで本人のみ確認できます。</p>
+          <div class="setup-actions">
+            <button id="btn-rules-setup" type="button">ルール</button>
+            <button id="btn-start" type="button" class="primary">ゲーム開始</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= game ================= -->
+      <section id="screen-game" class="hidden">
+        <div class="toolbar">
+          <span class="info" id="tb-hand"></span>
+          <span class="sp"></span>
+          <button id="btn-rules-game" type="button">ルール</button>
+          <button id="btn-quit" type="button">対戦を終了</button>
+        </div>
+        <div class="table-wrap" id="table">
+          <div class="table-center">
+            <span class="street-tag" id="street-tag">プリフロップ</span>
+            <div class="board" id="board"></div>
+            <div class="pot-line"><span id="pot-main"></span><span class="sub" id="pot-sub"></span></div>
+          </div>
+        </div>
+        <div class="action-panel" id="action-panel"></div>
+        <div class="log" id="log"></div>
+      </section>
+    </main>
+
+    <!-- handoff -->
+    <div class="overlay hidden" id="ov-handoff">
+      <div class="sheet handoff">
+        <p>スマートフォンを渡してください</p>
+        <div class="who" id="handoff-name"></div>
+        <p>手札を見られるのは本人だけです。<br />まわりから画面が見えないようにしてください。</p>
+        <button id="btn-handoff-ok" type="button" class="primary">手札を見て行動する</button>
+      </div>
+    </div>
+
+    <!-- result / standings -->
+    <div class="overlay hidden" id="ov-result">
+      <div class="sheet">
+        <h2 id="result-title">ハンド結果</h2>
+        <div id="result-body"></div>
+        <div class="btn-row">
+          <button id="btn-next-hand" type="button" class="primary">次のハンドへ</button>
+          <button id="btn-to-title" type="button">タイトルに戻る</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- rules -->
+    <div class="overlay hidden" id="ov-rules">
+      <div class="sheet">
+        <h2>ルール</h2>
+        <div id="rules-body"></div>
+        <div class="btn-row"><button id="btn-rules-close" type="button" class="primary">閉じる</button></div>
+      </div>
+    </div>
+
+  <script>
+  "use strict";
+  /* ================= エンジン（DOM非依存） ================= */
+  var SB = 10, BB = 20;
+  var RANK_LBL = {11:"J",12:"Q",13:"K",14:"A"};
+  function rankLbl(r){ return RANK_LBL[r] || String(r); }
+  function mkDeck(){
+    var d = [];
+    for (var s = 0; s < 4; s++) for (var r = 2; r <= 14; r++) d.push({r:r, s:s});
+    for (var i = d.length - 1; i > 0; i--){
+      var j = Math.floor(Math.random() * (i + 1)), t = d[i]; d[i] = d[j]; d[j] = t;
+    }
+    return d;
+  }
+  function C(str){ // "As","Td","9c" 形式（テスト用）
+    var rc = str.charAt(0), sc = str.charAt(1);
+    var r = rc === "A" ? 14 : rc === "K" ? 13 : rc === "Q" ? 12 : rc === "J" ? 11 : rc === "T" ? 10 : parseInt(rc, 10);
+    var s = {s:0, h:1, d:2, c:3}[sc];
+    return {r:r, s:s};
+  }
+  function cmpScore(a, b){
+    var n = Math.max(a.length, b.length);
+    for (var i = 0; i < n; i++){
+      var x = a[i] || 0, y = b[i] || 0;
+      if (x !== y) return x > y ? 1 : -1;
+    }
+    return 0;
+  }
+  function eval5(cs){
+    var ranks = cs.map(function(c){ return c.r; }).sort(function(a,b){ return b - a; });
+    var flush = cs.every(function(c){ return c.s === cs[0].s; });
+    var uniq = ranks.filter(function(v,i){ return ranks.indexOf(v) === i; });
+    var straightHigh = 0;
+    if (uniq.length === 5){
+      if (uniq[0] - uniq[4] === 4) straightHigh = uniq[0];
+      else if (uniq[0] === 14 && uniq[1] === 5 && uniq[4] === 2) straightHigh = 5;
+    }
+    var counts = {};
+    ranks.forEach(function(r){ counts[r] = (counts[r] || 0) + 1; });
+    var groups = Object.keys(counts).map(function(k){ return {r:+k, c:counts[k]}; })
+      .sort(function(a,b){ return b.c - a.c || b.r - a.r; });
+    var kicksDesc = function(gs){ return gs.map(function(g){ return g.r; }).sort(function(a,b){ return b - a; }); };
+    if (straightHigh && flush) return [8, straightHigh];
+    if (groups[0].c === 4) return [7, groups[0].r, groups[1].r];
+    if (groups[0].c === 3 && groups.length > 1 && groups[1].c === 2) return [6, groups[0].r, groups[1].r];
+    if (flush) return [5].concat(ranks);
+    if (straightHigh) return [4, straightHigh];
+    if (groups[0].c === 3) return [3, groups[0].r].concat(kicksDesc(groups.slice(1)));
+    if (groups[0].c === 2 && groups.length > 1 && groups[1].c === 2){
+      var pr = kicksDesc(groups.slice(0,2));
+      return [2, pr[0], pr[1], groups[2].r];
+    }
+    if (groups[0].c === 2) return [1, groups[0].r].concat(kicksDesc(groups.slice(1)));
+    return [0].concat(ranks);
+  }
+  function evalBest(cards){ // 5〜7枚から最良の5枚役
+    var best = null, n = cards.length;
+    for (var a = 0; a < n - 4; a++) for (var b = a + 1; b < n - 3; b++)
+    for (var c = b + 1; c < n - 2; c++) for (var d = c + 1; d < n - 1; d++)
+    for (var e = d + 1; e < n; e++){
+      var sc = eval5([cards[a], cards[b], cards[c], cards[d], cards[e]]);
+      if (!best || cmpScore(sc, best) > 0) best = sc;
+    }
+    return best;
+  }
+  var CAT_NAMES = ["ハイカード","ワンペア","ツーペア","スリーカード","ストレート","フラッシュ","フルハウス","フォーカード","ストレートフラッシュ"];
+  function handName(score){
+    var cat = score[0];
+    if (cat === 8) return score[1] === 14 ? "ロイヤルストレートフラッシュ" : "ストレートフラッシュ（" + rankLbl(score[1]) + "ハイ）";
+    if (cat === 7) return "フォーカード（" + rankLbl(score[1]) + "）";
+    if (cat === 6) return "フルハウス（" + rankLbl(score[1]) + " フル）";
+    if (cat === 5) return "フラッシュ（" + rankLbl(score[1]) + "ハイ）";
+    if (cat === 4) return "ストレート（" + rankLbl(score[1]) + "ハイ）";
+    if (cat === 3) return "スリーカード（" + rankLbl(score[1]) + "）";
+    if (cat === 2) return "ツーペア（" + rankLbl(score[1]) + "・" + rankLbl(score[2]) + "）";
+    if (cat === 1) return "ワンペア（" + rankLbl(score[1]) + "）";
+    return "ハイカード（" + rankLbl(score[1]) + "）";
+  }
+
+  /* サイドポット構築：投資額の段ごとにポットを作る。
+     権利者（フォールドしていない人）がいない段は直下のポットへ合算する。 */
+  function buildPots(players){
+    var levels = {};
+    players.forEach(function(p){ if (p.invested > 0) levels[p.invested] = true; });
+    var sorted = Object.keys(levels).map(Number).sort(function(a,b){ return a - b; });
+    var pots = [], prev = 0;
+    sorted.forEach(function(lv){
+      var cnt = 0, eligible = [];
+      players.forEach(function(p, i){
+        if (p.invested >= lv){
+          cnt++;
+          if (!p.folded) eligible.push(i);
+        }
+      });
+      var amount = (lv - prev) * cnt;
+      prev = lv;
+      if (amount > 0) pots.push({amount:amount, eligible:eligible});
+    });
+    var merged = [];
+    pots.forEach(function(pot){
+      if (pot.eligible.length === 0 && merged.length > 0) merged[merged.length - 1].amount += pot.amount;
+      else merged.push(pot);
+    });
+    return merged;
+  }
+
+  function createMatch(defs, startChips){
+    var G = {
+      players: defs.map(function(d, i){
+        return { idx:i, name:d.name, human:!!d.human, chips:startChips, aggr:0.85 + Math.random() * 0.35,
+          hole:[], inHand:false, folded:false, allin:false, bet:0, invested:0,
+          acted:false, canRaise:true, posTag:"", lastAction:"", elimAt:0 };
+      }),
+      dealer:-1, handNo:0, deck:[], board:[], street:0,
+      currentBet:0, lastRaise:BB, scanFrom:0, actor:-1,
+      handOver:false, result:null, log:[], startChips:startChips, totalChips:startChips * defs.length
+    };
+    return G;
+  }
+  function activeIdxs(G){ return G.players.filter(function(p){ return p.chips > 0; }).map(function(p){ return p.idx; }); }
+  function nextIdxFrom(G, from, list){
+    var n = G.players.length;
+    for (var k = 1; k <= n; k++){
+      var i = (from + k) % n;
+      if (list.indexOf(i) >= 0) return i;
+    }
+    return -1;
+  }
+  function postBlind(G, pi, amt){
+    var p = G.players[pi];
+    var pay = Math.min(amt, p.chips);
+    p.chips -= pay; p.bet += pay; p.invested += pay;
+    if (p.chips === 0) p.allin = true;
+    return pay;
+  }
+  function startHand(G){
+    var act = activeIdxs(G);
+    if (act.length < 2) return false;
+    G.handNo++;
+    G.dealer = G.dealer < 0 ? act[0] : nextIdxFrom(G, G.dealer, act);
+    G.board = []; G.street = 0; G.handOver = false; G.result = null; G.actor = -1;
+    G.players.forEach(function(p){
+      p.inHand = p.chips > 0; p.hole = []; p.folded = false; p.allin = false;
+      p.bet = 0; p.invested = 0; p.acted = false; p.canRaise = true; p.posTag = ""; p.lastAction = "";
+    });
+    G.deck = mkDeck();
+    for (var round = 0; round < 2; round++)
+      for (var k = 0; k < act.length; k++)
+        G.players[act[(act.indexOf(G.dealer) + 1 + k) % act.length]].hole.push(G.deck.pop());
+    var sbIdx, bbIdx;
+    if (act.length === 2){ sbIdx = G.dealer; bbIdx = nextIdxFrom(G, G.dealer, act); }
+    else { sbIdx = nextIdxFrom(G, G.dealer, act); bbIdx = nextIdxFrom(G, sbIdx, act); }
+    G.players[sbIdx].posTag = "SB"; G.players[bbIdx].posTag = "BB";
+    postBlind(G, sbIdx, SB); postBlind(G, bbIdx, BB);
+    G.currentBet = Math.max(G.players[sbIdx].bet, G.players[bbIdx].bet);
+    G.lastRaise = BB;
+    G.scanFrom = bbIdx;
+    G.log.push("― ハンド " + G.handNo + " ―");
+    G.log.push(G.players[sbIdx].name + " が SB " + G.players[sbIdx].bet + "、" + G.players[bbIdx].name + " が BB " + G.players[bbIdx].bet + " を投稿");
+    return true;
+  }
+  function needsAction(G, p){
+    return p.inHand && !p.folded && !p.allin && (!p.acted || p.bet < G.currentBet);
+  }
+  function findNext(G){
+    var n = G.players.length;
+    for (var k = 1; k <= n; k++){
+      var i = (G.scanFrom + k) % n;
+      if (needsAction(G, G.players[i])) return i;
+    }
+    return -1;
+  }
+  function legalFor(G, pi){
+    var p = G.players[pi];
+    var toCall = Math.max(0, G.currentBet - p.bet);
+    var maxTo = p.bet + p.chips;
+    var minTo = G.currentBet + G.lastRaise;
+    if (minTo > maxTo) minTo = maxTo;
+    return {
+      toCall: toCall, callAmt: Math.min(toCall, p.chips),
+      canCheck: toCall === 0, canRaise: p.canRaise && maxTo > G.currentBet,
+      minTo: minTo, maxTo: maxTo
+    };
+  }
+  function payIn(p, amt){ p.chips -= amt; p.bet += amt; p.invested += amt; }
+  function applyAction(G, pi, act){
+    var p = G.players[pi], L = legalFor(G, pi);
+    if (act.type === "fold"){
+      p.folded = true; p.lastAction = "フォールド";
+      G.log.push(p.name + " はフォールド");
+    } else if (act.type === "check"){
+      p.lastAction = "チェック";
+      G.log.push(p.name + " はチェック");
+    } else if (act.type === "call"){
+      payIn(p, L.callAmt);
+      p.lastAction = p.chips === 0 ? "オールイン（コール）" : "コール " + (p.bet);
+      G.log.push(p.name + " はコール（合計 " + p.bet + "）" + (p.chips === 0 ? " オールイン" : ""));
+    } else if (act.type === "raise"){
+      var to = Math.max(Math.min(act.to, L.maxTo), G.currentBet + 1);
+      if (to > L.maxTo) to = L.maxTo;
+      var inc = to - G.currentBet, wasBet = G.currentBet === 0;
+      payIn(p, to - p.bet);
+      if (inc >= G.lastRaise){
+        G.lastRaise = inc;
+        G.players.forEach(function(q){
+          if (q.idx !== pi && q.inHand && !q.folded && !q.allin){ q.acted = false; q.canRaise = true; }
+        });
+      } else {
+        G.players.forEach(function(q){
+          if (q.idx !== pi && q.inHand && !q.folded && !q.allin && q.bet < to){
+            if (q.acted) q.canRaise = false;
+            q.acted = false;
+          }
+        });
+      }
+      G.currentBet = to;
+      p.lastAction = p.chips === 0 ? "オールイン " + to : (wasBet ? "ベット " + to : "レイズ " + to);
+      G.log.push(p.name + " は" + (wasBet ? "ベット" : "レイズ") + "（合計 " + to + "）" + (p.chips === 0 ? " オールイン" : ""));
+    }
+    p.acted = true;
+    if (p.chips === 0) p.allin = true;
+    G.scanFrom = pi;
+  }
+  function resetStreet(G){
+    G.players.forEach(function(p){ p.bet = 0; p.acted = false; p.canRaise = true; });
+    G.currentBet = 0; G.lastRaise = BB; G.scanFrom = G.dealer;
+  }
+  function dealStreet(G){
+    if (G.street === 1){ G.board.push(G.deck.pop(), G.deck.pop(), G.deck.pop()); G.log.push("フロップが開かれた"); }
+    else if (G.street === 2){ G.board.push(G.deck.pop()); G.log.push("ターンが開かれた"); }
+    else if (G.street === 3){ G.board.push(G.deck.pop()); G.log.push("リバーが開かれた"); }
+  }
+  function awardPots(G, showdownMode){
+    var pots = buildPots(G.players);
+    var scores = {};
+    if (showdownMode){
+      G.players.forEach(function(p){
+        if (p.inHand && !p.folded) scores[p.idx] = evalBest(p.hole.concat(G.board));
+      });
+    }
+    var n = G.players.length;
+    var out = pots.map(function(pot){
+      var winners;
+      if (showdownMode){
+        var best = null;
+        pot.eligible.forEach(function(i){ if (!best || cmpScore(scores[i], best) > 0) best = scores[i]; });
+        winners = pot.eligible.filter(function(i){ return cmpScore(scores[i], best) === 0; });
+      } else {
+        winners = pot.eligible.slice();
+      }
+      winners.sort(function(a, b){
+        return ((a - G.dealer - 1) % n + n) % n - ((b - G.dealer - 1) % n + n) % n;
+      });
+      var share = Math.floor(pot.amount / winners.length);
+      var rem = pot.amount - share * winners.length;
+      var gains = winners.map(function(wi, k){
+        var amt = share + (k < rem ? 1 : 0);
+        G.players[wi].chips += amt;
+        return { pi: wi, amt: amt, hand: showdownMode ? handName(scores[wi]) : null };
+      });
+      return { amount: pot.amount, gains: gains };
+    });
+    return { pots: out, scores: scores };
+  }
+  function finishHand(G, showdownMode){
+    var res = awardPots(G, showdownMode);
+    G.result = { showdown: showdownMode, pots: res.pots, scores: res.scores };
+    G.handOver = true; G.actor = -1;
+    G.players.forEach(function(p){ if (p.inHand && p.chips === 0 && !p.elimAt) p.elimAt = G.handNo; });
+    res.pots.forEach(function(pot){
+      pot.gains.forEach(function(g){
+        G.log.push(G.players[g.pi].name + " が " + g.amt + " を獲得" + (g.hand ? "（" + g.hand + "）" : ""));
+      });
+    });
+  }
+  /* 次に行動すべき人を決める。手番が要らなければストリート進行・決着まで進める。 */
+  function advance(G){
+    while (true){
+      var alive = G.players.filter(function(p){ return p.inHand && !p.folded; });
+      if (alive.length === 1){ finishHand(G, false); return "over"; }
+      var nxt = findNext(G);
+      if (nxt >= 0){ G.actor = nxt; return "act"; }
+      var canAct = alive.filter(function(p){ return !p.allin; }).length;
+      if (G.street === 3 || canAct <= 1){
+        var before = G.board.length;
+        while (G.board.length < 5) G.board.push(G.deck.pop());
+        if (G.board.length > before) G.log.push("全員のチップが入り切り、残りのカードが開かれた");
+        finishHand(G, true);
+        return "over";
+      }
+      G.street++;
+      dealStreet(G);
+      resetStreet(G);
+    }
+  }
+  function potTotal(G){ return G.players.reduce(function(s, p){ return s + p.invested; }, 0); }
+
+  /* ---------- CPU ---------- */
+  function chenStrength(hole){
+    var rs = hole.map(function(c){ return c.r; }).sort(function(a,b){ return b - a; });
+    var a = rs[0], b = rs[1];
+    var val = function(r){ return r === 14 ? 10 : r === 13 ? 8 : r === 12 ? 7 : r === 11 ? 6 : r / 2; };
+    var s;
+    if (a === b) s = Math.max(5, val(a) * 2);
+    else {
+      s = val(a);
+      if (hole[0].s === hole[1].s) s += 2;
+      var gap = a - b - 1;
+      if (gap === 1) s -= 1; else if (gap === 2) s -= 2; else if (gap === 3) s -= 4; else if (gap >= 4) s -= 5;
+      if (gap <= 1 && a < 12) s += 1;
+    }
+    return Math.max(0.02, Math.min(1, s / 16));
+  }
+  function cpuStrength(G, p){
+    if (G.board.length < 3) return chenStrength(p.hole);
+    var all = p.hole.concat(G.board);
+    var sc = evalBest(all);
+    var base = [0.16, 0.42, 0.58, 0.68, 0.77, 0.83, 0.9, 0.96, 0.99][sc[0]] + (sc[1] / 14) * 0.04;
+    if (G.board.length < 5){
+      var suitCnt = [0,0,0,0];
+      all.forEach(function(c){ suitCnt[c.s]++; });
+      if (Math.max.apply(null, suitCnt) === 4) base += 0.08;
+      var set = {};
+      all.forEach(function(c){ set[c.r] = true; if (c.r === 14) set[1] = true; });
+      for (var lo = 1; lo <= 10; lo++){
+        var cnt = 0;
+        for (var k = 0; k < 5; k++) if (set[lo + k]) cnt++;
+        if (cnt === 4){ base += 0.06; break; }
+      }
+    }
+    return Math.min(1, base);
+  }
+  function cpuDecide(G, pi){
+    var p = G.players[pi], L = legalFor(G, pi);
+    var s = cpuStrength(G, p) * p.aggr;
+    var pot = potTotal(G), rnd = Math.random();
+    var round10 = function(x){ return Math.max(BB, Math.round(x / 10) * 10); };
+    if (L.toCall > 0){
+      var odds = L.toCall / (pot + L.toCall);
+      if (s < odds * 0.75 && rnd > 0.06) return { type:"fold" };
+      if (L.canRaise && s > 0.62 && rnd < 0.72){
+        if (s > 0.9 && rnd < 0.35) return { type:"raise", to:L.maxTo };
+        var to = Math.min(L.maxTo, Math.max(L.minTo, G.currentBet + round10(pot * 0.75)));
+        if (to > G.currentBet) return { type:"raise", to:to };
+      }
+      return { type:"call" };
+    }
+    if (L.canRaise && s > 0.52 && rnd < 0.68){
+      var to2 = Math.min(L.maxTo, Math.max(L.minTo, round10(Math.max(pot, BB * 2) * 0.6)));
+      if (to2 > 0) return { type:"raise", to:to2 };
+    }
+    return { type:"check" };
+  }
+  </script>
+
+  <script>
+  /* ================= 自己テスト ================= */
+  (function(){
+    var fails = [], total = 0;
+    function ok(cond, msg){ total++; if (!cond) fails.push(msg); }
+    function eq(a, b, msg){ total++; if (a !== b) fails.push(msg + " (got " + a + ", want " + b + ")"); }
+    function hand(str){ return str.split(" ").map(C); }
+    function cat(str){ return evalBest(hand(str))[0]; }
+    function beats(a, b, msg){ total++; if (cmpScore(evalBest(hand(a)), evalBest(hand(b))) <= 0) fails.push(msg); }
+    function ties(a, b, msg){ total++; if (cmpScore(evalBest(hand(a)), evalBest(hand(b))) !== 0) fails.push(msg); }
+
+    /* --- 役判定 --- */
+    eq(cat("As Ks Qs Js Ts 2d 3c"), 8, "ロイヤルはストレートフラッシュ");
+    eq(evalBest(hand("As Ks Qs Js Ts 2d 3c"))[1], 14, "ロイヤルのハイはA");
+    eq(cat("Ac 2d 3h 4s 5c Kd Qh"), 4, "ホイールはストレート");
+    eq(evalBest(hand("Ac 2d 3h 4s 5c Kd Qh"))[1], 5, "ホイールのハイは5");
+    beats("2c 3d 4h 5s 6c Kd Qh", "Ac 2d 3h 4s 5c Kd Qh", "6ハイストレート > ホイール");
+    beats("As Ah Ad Kc Qd 2s 3h", "Ks Kh Kd Ac Qd 2s 3h", "Aのフォーカード相当: トリップ比較ではなくフォー判定");
+    eq(cat("As Ah Ad Ac Kd 2s 3h"), 7, "フォーカード判定");
+    beats("Ks Kh Kd Kc As 2d 3h", "Qs Qh Qd Qc As 2d 3h", "フォーカードはランク優先");
+    beats("Ks Kh Kd Qc Qd 2s 3h", "Qs Qh Qd Kc Kd 2s 3h", "フルハウスはトリップのランク優先");
+    eq(cat("Ks Kh Kd Qc Qd Qh 3s"), 6, "2組のトリップはフルハウス");
+    eq(evalBest(hand("Ks Kh Kd Qc Qd Qh 3s"))[2], 12, "2組トリップ時は高い方をペアにしない（KフルQ）");
+    beats("As 9s 7s 5s 2s Kd Qh", "Ks 9s 7s 5s 2s Ad Qh", "フラッシュはハイカード比較");
+    beats("As Ah Kd 9c 7d 2s 3h", "As Ah Qd 9c 7d 2s 3h", "ワンペアはキッカー比較");
+    beats("As Ah Kd Kc Qd 2s 3h", "As Ah Kd Kc Jd 2s 3h", "ツーペアはキッカー比較");
+    beats("As Ah Ad Kc 9d 2s 3h", "As Ah Ad Qc 9d 2s 3h", "スリーカードはキッカー比較");
+    ties("As Kd Qc Jh Ts 2d 3h", "Ah Ks Qd Jc Th 2s 3d", "ボードのストレートは引き分け");
+    beats("9s 8s 7s 6s 5s Ad Kd", "As Ah Ad Ac Kd 2s 3h", "ストレートフラッシュ > フォーカード");
+    beats("As 2s 5s 8s Js Kd 3d", "Ks Qd Jc Th 9s 2h 3c", "フラッシュ > ストレート");
+    eq(cat("As Kd Qc 9h 7s 4d 2c"), 0, "ハイカード判定");
+    eq(cat("As Ah Kd 9c 7d 2s 3h"), 1, "ワンペア判定");
+    eq(cat("As Ah Kd Kc 7d 2s 3h"), 2, "ツーペア判定");
+    eq(cat("As Ah Ad 9c 7d 2s 3h"), 3, "スリーカード判定");
+    eq(cat("As 2s 5s 8s Js Kd Qd"), 5, "フラッシュ判定（ストレートなし）");
+
+    /* --- サイドポット構築 --- */
+    function fakeP(list){ return list.map(function(x, i){ return { idx:i, invested:x[0], folded:!!x[1] }; }); }
+    var pots1 = buildPots(fakeP([[100,false],[300,false],[300,false],[50,true]]));
+    eq(pots1.reduce(function(s,p){ return s + p.amount; }, 0), 750, "ポット総額=投資総額");
+    eq(pots1.length, 3, "3段のサイドポット");
+    eq(pots1[0].amount, 200, "第1ポット額");
+    eq(pots1[2].eligible.join(","), "1,2", "最上段の権利者は300入れた2人");
+    var pots2 = buildPots(fakeP([[200,false],[300,false],[400,true]]));
+    eq(pots2.reduce(function(s,p){ return s + p.amount; }, 0), 900, "フォールド者の超過分も総額保存");
+    ok(pots2.every(function(p){ return p.eligible.length > 0; }), "権利者なしのポットは合算される");
+
+    /* --- 勝敗配分（ショーダウン統合） --- */
+    function fakeGame(invested, holes, board, foldedFlags){
+      var G = createMatch(invested.map(function(_, i){ return { name:"P" + i, human:false }; }), 0);
+      G.dealer = 0; G.board = board;
+      G.players.forEach(function(p, i){
+        p.inHand = true; p.invested = invested[i]; p.hole = holes[i];
+        p.folded = !!foldedFlags[i]; p.chips = 0;
+      });
+      return G;
+    }
+    var g1 = fakeGame([100, 300, 300],
+      [hand("As Ah"), hand("Ks Kh"), hand("Qs Qh")],
+      hand("2c 7d 9h Jc 4s"), [false, false, false]);
+    finishHand(g1, true);
+    eq(g1.players[0].chips, 300, "最強ハンド（Aペア）が全員参加の第1ポット300を獲得");
+    eq(g1.players[1].chips, 400, "サイドポット400は次点のKペアが獲得");
+    eq(g1.players[2].chips, 0, "Qペアは獲得なし");
+    eq(g1.players[0].chips + g1.players[1].chips + g1.players[2].chips, 700, "配分総額=投資総額700");
+    var g2 = fakeGame([101, 101],
+      [hand("As Kd"), hand("Ah Kc")],
+      hand("2c 7d 9h Jc 4s"), [false, false]);
+    finishHand(g2, true);
+    eq(g2.players[0].chips + g2.players[1].chips, 202, "チョップで総額保存");
+    ok(Math.abs(g2.players[0].chips - g2.players[1].chips) <= 1, "チョップは端数1以内");
+
+    /* --- ベット進行の分岐 --- */
+    function mkG(stacks){
+      var G = createMatch(stacks.map(function(_, i){ return { name:"P" + i, human:false }; }), 1000);
+      G.players.forEach(function(p, i){ p.chips = stacks[i]; });
+      return G;
+    }
+    var gh = mkG([1000, 1000]);
+    startHand(gh);
+    eq(gh.players[gh.dealer].bet, SB, "ヘッズアップはディーラーがSB");
+    eq(gh.players[1 - gh.dealer].bet, BB, "ヘッズアップの相手がBB");
+    eq(advance(gh), "act", "HUプリフロップは行動待ちになる");
+    eq(gh.actor, gh.dealer, "HUプリフロップの先手はディーラー(SB)");
+    var g3 = mkG([1000, 1000, 1000]);
+    startHand(g3);
+    advance(g3);
+    var utg = g3.actor;
+    applyAction(g3, utg, { type:"raise", to:60 });
+    var nxtP = findNext(g3);
+    eq(legalFor(g3, nxtP).minTo, 100, "レイズ後の最小レイズ額は前回レイズ幅を加算");
+    // BBオプション：全員コールでBBにチェック権が回る
+    var g4 = mkG([1000, 1000, 1000]);
+    startHand(g4);
+    var guard = 0;
+    while (advance(g4) === "act" && guard++ < 50){
+      var L4 = legalFor(g4, g4.actor);
+      applyAction(g4, g4.actor, L4.canCheck ? { type:"check" } : { type:"call" });
+      if (g4.street > 0) break;
+    }
+    ok(g4.street >= 1 || g4.handOver, "全員コールでフロップへ進む");
+    // ショートオールインで再オープンしない
+    var g5 = mkG([1000, 1000, 130]);
+    startHand(g5);
+    advance(g5); // actor = UTG = P0想定（dealer=0 → UTGはindex0? 3人: dealer0,SB1,BB2,UTG0）
+    var a0 = g5.actor;
+    applyAction(g5, a0, { type:"raise", to:100 });
+    var a1 = findNext(g5);
+    applyAction(g5, a1, { type:"call" });
+    var a2 = findNext(g5);
+    eq(g5.players[a2].chips + g5.players[a2].bet, 130, "3人目の残りは130");
+    applyAction(g5, a2, { type:"raise", to:130 }); // 30のショートオールイン（レイズ幅80未満）
+    var backTo = findNext(g5);
+    eq(backTo, a0, "ショートオールイン後は最初のレイザーにコール判断が戻る");
+    eq(legalFor(g5, backTo).canRaise, false, "ショートオールインでは再レイズできない");
+    eq(legalFor(g5, backTo).toCall, 30, "差額30のコール判断");
+
+    /* --- ランダムシミュレーション：チップ保存と終局 --- */
+    function simHand(nP){
+      var stacks = [];
+      for (var i = 0; i < nP; i++) stacks.push(300 + Math.floor(Math.random() * 900));
+      var G = mkG(stacks);
+      var before = stacks.reduce(function(s, x){ return s + x; }, 0);
+      startHand(G);
+      var steps = 0;
+      while (advance(G) === "act"){
+        if (++steps > 5000) return "no-terminate";
+        var pi = G.actor, L = legalFor(G, pi), r = Math.random();
+        if (L.canCheck) applyAction(G, pi, r < 0.6 ? { type:"check" } : (L.canRaise && r < 0.8 ? { type:"raise", to: L.minTo + Math.floor(Math.random() * Math.max(0, L.maxTo - L.minTo + 1)) } : { type:"check" }));
+        else if (r < 0.15) applyAction(G, pi, { type:"fold" });
+        else if (L.canRaise && r < 0.45) applyAction(G, pi, { type:"raise", to: L.minTo + Math.floor(Math.random() * Math.max(0, L.maxTo - L.minTo + 1)) });
+        else applyAction(G, pi, { type:"call" });
+      }
+      var after = G.players.reduce(function(s, p){ return s + p.chips; }, 0);
+      return after === before ? "ok" : "chip-mismatch " + before + "->" + after;
+    }
+    var simBad = 0, simMsg = "";
+    for (var t = 0; t < 400; t++){
+      var res = simHand(2 + (t % 5));
+      if (res !== "ok"){ simBad++; simMsg = res; }
+    }
+    eq(simBad, 0, "ランダムシミュレーション400ハンドでチップ保存・終局 (" + simMsg + ")");
+    // CPU同士のシミュレーション
+    var cpuBad = 0;
+    for (var t2 = 0; t2 < 120; t2++){
+      var Gc = mkG([800, 800, 800, 800].slice(0, 2 + (t2 % 3)));
+      var beforeC = Gc.players.reduce(function(s, p){ return s + p.chips; }, 0);
+      startHand(Gc);
+      var st = 0;
+      while (advance(Gc) === "act"){
+        if (++st > 5000){ cpuBad++; break; }
+        applyAction(Gc, Gc.actor, cpuDecide(Gc, Gc.actor));
+      }
+      var afterC = Gc.players.reduce(function(s, p){ return s + p.chips; }, 0);
+      if (afterC !== beforeC) cpuBad++;
+    }
+    eq(cpuBad, 0, "CPUシミュレーション120ハンドでチップ保存・終局");
+
+    window.__TESTS__ = { total: total, fails: fails };
+    if (fails.length) console.warn("[ポーカー自己テスト] 失敗 " + fails.length + "/" + total, fails);
+    else console.log("[ポーカー自己テスト] 全 " + total + " 件合格");
+  })();
+  </script>
+
+  <script>
+  /* ================= UI ================= */
+  var $ = function(id){ return document.getElementById(id); };
+  var SUIT_PATHS = {
+    0: '<path d="M12 2.2c-1 3.4-3.4 5.6-5.2 7.6C5.4 11.4 4.6 12.8 4.6 14.3a4.1 4.1 0 0 0 7.3 2.9c-.25 1.7-.85 3-1.85 4.1h3.9c-1-1.1-1.6-2.4-1.85-4.1a4.1 4.1 0 0 0 7.3-2.9c0-1.5-.8-2.9-2.2-4.5C15.4 7.8 13 5.6 12 2.2z"/>',
+    1: '<path d="M12 20.8C7.2 16.9 3.4 13.4 3.4 9.6A4.6 4.6 0 0 1 12 6.7a4.6 4.6 0 0 1 8.6 2.9c0 3.8-3.8 7.3-8.6 11.2z"/>',
+    2: '<path d="M12 2.5 19.5 12 12 21.5 4.5 12z"/>',
+    3: '<circle cx="12" cy="6.6" r="3.7"/><circle cx="6.7" cy="13.8" r="3.7"/><circle cx="17.3" cy="13.8" r="3.7"/><path d="M12 11.5c-.2 3.2-.95 5.9-2.4 8h4.8c-1.45-2.1-2.2-4.8-2.4-8z"/>'
+  };
+  function suitSVG(s){
+    var col = (s === 1 || s === 2) ? "#c0272d" : "#1c1c22";
+    return '<svg viewBox="0 0 24 24" fill="' + col + '" aria-hidden="true">' + SUIT_PATHS[s] + "</svg>";
+  }
+  function cardHTML(c, opts){
+    opts = opts || {};
+    var cls = "pcard" + (opts.mini ? " mini" : "") + ((c.s === 1 || c.s === 2) ? " red" : "") + (opts.win ? " win" : "");
+    return '<div class="' + cls + '"><span class="tl"><span class="rk">' + rankLbl(c.r) + "</span>" + suitSVG(c.s) +
+      '</span><span class="pip">' + suitSVG(c.s) + "</span></div>";
+  }
+  function backHTML(mini){ return '<div class="pcard back' + (mini ? " mini" : "") + '"></div>'; }
+  function slotHTML(){ return '<div class="pcard slot"></div>'; }
+  function chipHTML(amount){
+    var cls = amount >= 1000 ? "c1000" : amount >= 500 ? "c500" : amount >= 100 ? "c100" : amount >= 20 ? "c20" : "c10";
+    return '<span class="chip sm ' + cls + '"></span>';
+  }
+  function esc(s){ return String(s).replace(/[&<>"']/g, function(m){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]; }); }
+
+  /* ---------- セットアップ ---------- */
+  var setup = { total: 4, humans: 1, chips: 1000, names: ["プレイヤー1","プレイヤー2","プレイヤー3","プレイヤー4","プレイヤー5","プレイヤー6"] };
+  var CPU_NAMES = ["レオン","マリア","ゴロー","サクラ","ヴィクトル","エマ"];
+  function segBuild(el, values, cur, cb){
+    el.innerHTML = "";
+    values.forEach(function(v){
+      var b = document.createElement("button");
+      b.type = "button"; b.textContent = v.label;
+      if (v.value === cur) b.className = "sel";
+      b.addEventListener("click", function(){ cb(v.value); });
+      el.appendChild(b);
+    });
+  }
+  function renderSetup(){
+    segBuild($("seg-total"), [2,3,4,5,6].map(function(n){ return { value:n, label:n + "人" }; }), setup.total, function(v){
+      setup.total = v; if (setup.humans > v) setup.humans = v; renderSetup();
+    });
+    segBuild($("seg-human"), [1,2,3,4,5,6].filter(function(n){ return n <= setup.total; }).map(function(n){ return { value:n, label:n + "人" }; }), setup.humans, function(v){
+      setup.humans = v; renderSetup();
+    });
+    segBuild($("seg-chips"), [500,1000,2000].map(function(n){ return { value:n, label:n.toLocaleString() }; }), setup.chips, function(v){
+      setup.chips = v; renderSetup();
+    });
+    var rows = $("name-rows"); rows.innerHTML = "";
+    for (var i = 0; i < setup.humans; i++){
+      (function(i){
+        var row = document.createElement("div"); row.className = "row";
+        var sp = document.createElement("span"); sp.textContent = "プレイヤー" + (i + 1);
+        var inp = document.createElement("input");
+        inp.type = "text"; inp.maxLength = 8; inp.value = setup.names[i];
+        inp.addEventListener("input", function(){ setup.names[i] = inp.value; });
+        row.appendChild(sp); row.appendChild(inp); rows.appendChild(row);
+      })(i);
+    }
+  }
+
+  /* ---------- ゲーム進行 ---------- */
+  var G = null, viewer = -1, cpuTimer = null, busy = false;
+  var STREET_NAMES = ["プリフロップ","フロップ","ターン","リバー"];
+  function startMatch(){
+    var defs = [];
+    for (var i = 0; i < setup.humans; i++)
+      defs.push({ name: setup.names[i].trim() || ("プレイヤー" + (i + 1)), human: true });
+    var ci = 0;
+    for (var k = setup.humans; k < setup.total; k++) defs.push({ name: CPU_NAMES[ci++ % CPU_NAMES.length], human: false });
+    G = createMatch(defs, setup.chips);
+    viewer = -1;
+    $("screen-setup").classList.add("hidden");
+    $("screen-game").classList.remove("hidden");
+    $("log").innerHTML = "";
+    startHand(G);
+    drive();
+  }
+  function drive(){
+    if (!G) return;
+    var st = advance(G);
+    render();
+    if (st === "over"){ setTimeout(showResult, 1000); return; }
+    var p = G.players[G.actor];
+    if (p.human){
+      viewer = -1; render();
+      $("handoff-name").textContent = p.name + " さんの番です";
+      $("ov-handoff").classList.remove("hidden");
+    } else {
+      $("action-panel").innerHTML = '<div class="waiting">' + esc(p.name) + " の番です…</div>";
+      cpuTimer = setTimeout(function(){
+        if (!G || G.handOver) return;
+        applyAction(G, G.actor, cpuDecide(G, G.actor));
+        drive();
+      }, 800);
+    }
+  }
+  function humanAct(act){
+    if (busy) return;
+    busy = true;
+    var pi = G.actor;
+    viewer = -1;
+    applyAction(G, pi, act);
+    busy = false;
+    drive();
+  }
+  $("btn-handoff-ok").addEventListener("click", function(){
+    $("ov-handoff").classList.add("hidden");
+    viewer = G.actor;
+    render();
+  });
+
+  /* ---------- 描画 ---------- */
+  function seatPos(i, n){
+    var ang = (90 + i * (360 / n)) * Math.PI / 180;
+    return { x: 50 + 43 * Math.cos(ang), y: 50 + 41 * Math.sin(ang) };
+  }
+  function render(){
+    if (!G) return;
+    $("tb-hand").innerHTML = "ハンド <b>" + G.handNo + "</b> ／ ディーラー: <b>" + esc(G.players[G.dealer].name) + "</b>";
+    $("street-tag").textContent = G.handOver ? "決着" : STREET_NAMES[G.street];
+    var board = $("board"); board.innerHTML = "";
+    for (var i = 0; i < 5; i++) board.innerHTML += G.board[i] ? cardHTML(G.board[i]) : slotHTML();
+    $("pot-main").textContent = "ポット " + potTotal(G).toLocaleString();
+    var sideInfo = "";
+    if (G.handOver && G.result && G.result.pots.length > 1)
+      sideInfo = "サイドポット含む " + G.result.pots.length + " ポット";
+    $("pot-sub").textContent = sideInfo;
+    // seats
+    var table = $("table");
+    table.querySelectorAll(".seat").forEach(function(el){ el.remove(); });
+    var n = G.players.length;
+    G.players.forEach(function(p, i){
+      var pos = seatPos(i, n);
+      var seat = document.createElement("div");
+      var cls = "seat";
+      if (!p.inHand) cls += " out";
+      else if (p.folded) cls += " folded";
+      if (G.actor === i && !G.handOver) cls += " turn";
+      seat.className = cls;
+      seat.style.left = pos.x + "%"; seat.style.top = pos.y + "%";
+      var showFace = p.inHand && p.hole.length === 2 &&
+        ((G.handOver && G.result && G.result.showdown && !p.folded) || viewer === i);
+      var cards = "";
+      if (p.inHand && p.hole.length === 2)
+        cards = showFace ? p.hole.map(function(c){ return cardHTML(c, { mini:true }); }).join("")
+                         : backHTML(true) + backHTML(true);
+      var status = "";
+      if (!p.inHand) status = p.chips <= 0 ? "脱落" : "観戦中";
+      else if (p.folded) status = "フォールド";
+      else if (p.allin) status = "オールイン";
+      else if (G.actor === i && !G.handOver) status = "考え中…";
+      else status = p.lastAction || "";
+      var bet = p.bet > 0 ? '<div class="bet">' + chipHTML(p.bet) + p.bet.toLocaleString() + "</div>" : "";
+      var dbtn = G.dealer === i && p.inHand ? '<span class="dbtn">D</span>' : "";
+      if (p.posTag && p.inHand && G.street === 0) status = p.posTag + (status ? " ・ " + status : "");
+      seat.innerHTML = bet + '<div class="cards">' + cards + '</div><div class="plate">' + dbtn +
+        '<div class="nm">' + esc(p.name) + (p.human ? "" : "（CPU）") + '</div>' +
+        '<div class="ch">' + p.chips.toLocaleString() + " チップ</div>" +
+        '<div class="st">' + esc(status) + "</div></div>";
+      table.appendChild(seat);
+    });
+    renderLog();
+    renderPanel();
+  }
+  function renderLog(){
+    var el = $("log");
+    el.innerHTML = G.log.slice(-40).map(function(line){
+      var hd = line.indexOf("―") === 0;
+      return '<div' + (hd ? ' class="hd"' : "") + ">" + esc(line) + "</div>";
+    }).join("");
+    el.scrollTop = el.scrollHeight;
+  }
+  function renderPanel(){
+    var panel = $("action-panel");
+    if (!G || G.handOver){ panel.innerHTML = '<div class="waiting">ハンド終了</div>'; return; }
+    var p = G.players[G.actor];
+    if (!p.human || viewer !== G.actor) return; // CPU番・受け渡し前は drive 側で表示
+    var L = legalFor(G, G.actor);
+    var html = "<h3>" + esc(p.name) + " の番です</h3>";
+    html += '<div class="my-cards">' + p.hole.map(function(c){ return cardHTML(c); }).join("") + "</div>";
+    html += '<div class="act-info">ポット <b>' + potTotal(G).toLocaleString() + "</b> ／ 現在のベット <b>" + G.currentBet.toLocaleString() + "</b>" +
+      (L.toCall > 0 ? " ／ コールには <b>" + L.callAmt.toLocaleString() + "</b>" : "") +
+      " ／ あなたのチップ <b>" + p.chips.toLocaleString() + "</b></div>";
+    html += '<div class="act-btns">';
+    html += '<button type="button" class="danger" id="ab-fold">フォールド</button>';
+    if (L.canCheck) html += '<button type="button" class="primary" id="ab-check">チェック</button>';
+    if (L.toCall > 0) html += '<button type="button" class="primary" id="ab-call">コール ' + L.callAmt.toLocaleString() + "</button>";
+    html += "</div>";
+    if (L.canRaise){
+      var isBet = G.currentBet === 0;
+      html += '<div class="raise-row"><div>' + (isBet ? "ベット" : "レイズ") + '額（このラウンドの合計）: <span class="raise-amt" id="raise-amt"></span></div>' +
+        '<input type="range" id="raise-slider" min="' + L.minTo + '" max="' + L.maxTo + '" step="10" value="' + L.minTo + '">' +
+        '<div class="quick">' +
+        '<button type="button" data-rq="min">最小</button>' +
+        '<button type="button" data-rq="half">ハーフポット</button>' +
+        '<button type="button" data-rq="pot">ポット</button>' +
+        '<button type="button" data-rq="max">オールイン</button></div>' +
+        '<button type="button" class="primary" id="ab-raise" style="width:100%"></button></div>';
+    } else if (L.maxTo > G.currentBet){
+      html += '<div class="raise-row"><button type="button" class="primary" id="ab-allin" style="width:100%">オールイン（合計 ' + L.maxTo.toLocaleString() + "）</button></div>";
+    }
+    panel.innerHTML = html;
+    var fold = $("ab-fold"); if (fold) fold.addEventListener("click", function(){ humanAct({ type:"fold" }); });
+    var chk = $("ab-check"); if (chk) chk.addEventListener("click", function(){ humanAct({ type:"check" }); });
+    var cal = $("ab-call"); if (cal) cal.addEventListener("click", function(){ humanAct({ type:"call" }); });
+    var allin = $("ab-allin"); if (allin) allin.addEventListener("click", function(){ humanAct({ type:"raise", to:L.maxTo }); });
+    if (L.canRaise){
+      var slider = $("raise-slider"), amt = $("raise-amt"), btn = $("ab-raise");
+      var sync = function(){
+        var v = parseInt(slider.value, 10);
+        amt.textContent = v.toLocaleString();
+        btn.textContent = (G.currentBet === 0 ? "ベットする" : "レイズする") + "（合計 " + v.toLocaleString() + "）" + (v === L.maxTo ? " オールイン" : "");
+      };
+      slider.addEventListener("input", sync); sync();
+      panel.querySelectorAll("[data-rq]").forEach(function(b){
+        b.addEventListener("click", function(){
+          var kind = b.getAttribute("data-rq"), v;
+          var pot = potTotal(G);
+          if (kind === "min") v = L.minTo;
+          else if (kind === "max") v = L.maxTo;
+          else if (kind === "pot") v = G.currentBet + (pot + L.toCall);
+          else v = G.currentBet + Math.round((pot + L.toCall) / 2 / 10) * 10;
+          v = Math.max(L.minTo, Math.min(L.maxTo, v));
+          slider.value = v; sync();
+        });
+      });
+      btn.addEventListener("click", function(){ humanAct({ type:"raise", to:parseInt(slider.value, 10) }); });
+    }
+  }
+
+  /* ---------- 結果・順位 ---------- */
+  function showResult(){
+    if (!G || !G.result) return;
+    render();
+    var res = G.result;
+    var html = "";
+    if (!res.showdown){
+      var w = res.pots[0].gains[0];
+      html += "<p>ほかの全員がフォールド。<b>" + esc(G.players[w.pi].name) + "</b> がポット <b>" + res.pots.reduce(function(s,p){ return s + p.amount; }, 0).toLocaleString() + "</b> を獲得しました。</p>";
+    } else {
+      html += '<div class="my-cards" style="margin-bottom:.6rem">' + G.board.map(function(c){ return cardHTML(c); }).join("") + "</div>";
+      G.players.forEach(function(p){
+        if (p.inHand && !p.folded)
+          html += "<p><b>" + esc(p.name) + "</b>：" + p.hole.map(function(c){ return rankLbl(c.r); }).join(" ") +
+            " → <b>" + handName(res.scores[p.idx]) + "</b></p>";
+      });
+      res.pots.forEach(function(pot, i){
+        html += '<div class="result-pot">' + (res.pots.length > 1 ? (i === 0 ? "メインポット" : "サイドポット " + i) + "：" : "ポット：") +
+          '<span class="amt">' + pot.amount.toLocaleString() + "</span><br />" +
+          pot.gains.map(function(g){ return esc(G.players[g.pi].name) + " が " + g.amt.toLocaleString() + " を獲得" + (g.hand ? "（" + esc(g.hand) + "）" : ""); }).join("<br />") + "</div>";
+      });
+    }
+    var busted = G.players.filter(function(p){ return p.chips === 0 && p.elimAt === G.handNo; });
+    if (busted.length) html += "<p>" + busted.map(function(p){ return esc(p.name); }).join("、") + " はチップがなくなり脱落しました。</p>";
+    $("result-body").innerHTML = html;
+    $("result-title").textContent = "ハンド " + G.handNo + " の結果";
+    var cont = activeIdxs(G).length >= 2 && G.players.some(function(p){ return p.human && p.chips > 0; });
+    $("btn-next-hand").textContent = cont ? "次のハンドへ" : "最終結果を見る";
+    $("ov-result").classList.remove("hidden");
+  }
+  var standingsShown = false;
+  function showStandings(title){
+    standingsShown = true;
+    var sorted = G.players.slice().sort(function(a, b){ return b.chips - a.chips || (a.elimAt || 999) - (b.elimAt || 999); });
+    var html = '<table class="standings"><tr><th>順位</th><th>プレイヤー</th><th style="text-align:right">チップ</th></tr>';
+    sorted.forEach(function(p, i){
+      html += "<tr><td>" + (i + 1) + "位</td><td>" + esc(p.name) + (p.human ? "" : "（CPU）") + (p.chips === 0 ? " ― 脱落" : "") + '</td><td class="n">' + p.chips.toLocaleString() + "</td></tr>";
+    });
+    html += "</table>";
+    $("result-body").innerHTML = html;
+    $("result-title").textContent = title;
+    $("btn-next-hand").textContent = "もう一度対戦";
+    $("ov-result").classList.remove("hidden");
+  }
+  $("btn-next-hand").addEventListener("click", function(){
+    $("ov-result").classList.add("hidden");
+    if (standingsShown){ standingsShown = false; startMatch(); return; }
+    var cont = G && activeIdxs(G).length >= 2 && G.players.some(function(p){ return p.human && p.chips > 0; });
+    if (!cont){ showStandings("最終結果"); return; }
+    viewer = -1;
+    startHand(G);
+    drive();
+  });
+  $("btn-to-title").addEventListener("click", function(){
+    if (cpuTimer) clearTimeout(cpuTimer);
+    G = null;
+    $("ov-result").classList.add("hidden");
+    $("screen-game").classList.add("hidden");
+    $("screen-setup").classList.remove("hidden");
+  });
+  $("btn-quit").addEventListener("click", function(){
+    if (!G) return;
+    if (cpuTimer) clearTimeout(cpuTimer);
+    showStandings("対戦を終了しました");
+  });
+  $("btn-start").addEventListener("click", startMatch);
+
+  /* ---------- ルール ---------- */
+  function exCards(str){ return '<span class="ex">' + str.split(" ").map(function(t){ return cardHTML(C(t), { mini:true }); }).join("") + "</span>"; }
+  function buildRules(){
+    var rows = [
+      ["ストレートフラッシュ", "同じスートで数字が5つ連続。Aまでつながるものはロイヤルストレートフラッシュ（最強）", "9s 8s 7s 6s 5s"],
+      ["フォーカード", "同じ数字が4枚", "Ks Kh Kd Kc 3d"],
+      ["フルハウス", "3枚組＋ペア", "Qs Qh Qd 8c 8d"],
+      ["フラッシュ", "同じスートが5枚（数字は不連続）", "Ad 9d 6d 4d 2d"],
+      ["ストレート", "数字が5つ連続（スートは不問）。A-2-3-4-5 も成立し、その場合は5が一番上", "9c 8d 7h 6s 5d"],
+      ["スリーカード", "同じ数字が3枚", "Jc Jh Jd 7s 2c"],
+      ["ツーペア", "ペアが2組", "Tc Th 4d 4s Kc"],
+      ["ワンペア", "ペアが1組", "8c 8h Ad 5s 3d"],
+      ["ハイカード", "役なし。一番大きな数字で勝負", "Ac Qd 9h 6s 3c"]
+    ];
+    var html = "";
+    html += "<h3>ゲームの進み方</h3>" +
+      "<p>テキサスホールデムは、全員共通の場札5枚と、各自の手札2枚を組み合わせて5枚の役を作るポーカーです。チップを最後まで残した1人が優勝です。</p>" +
+      "<ul><li>ディーラーボタン（D）の左隣がスモールブラインド（SB）10、その左がビッグブラインド（BB）20を強制ベットします。2人対戦ではディーラーがSBです。</li>" +
+      "<li>各プレイヤーに手札が2枚ずつ配られます。手札は受け渡し画面をはさんで本人のみ確認できます。</li></ul>";
+    html += "<h3>ベットの進み方（4つのラウンド）</h3>" +
+      "<table><tr><th>ラウンド</th><th>内容</th></tr>" +
+      "<tr><td>プリフロップ</td><td>手札2枚だけで勝負。BBの左隣から時計回りに行動します。最後にBBにはチェックかレイズかを選ぶ権利（オプション）があります。</td></tr>" +
+      "<tr><td>フロップ</td><td>場札3枚が開かれます。ボタンの左隣の生存者から行動します。</td></tr>" +
+      "<tr><td>ターン</td><td>場札4枚目が開かれ、再度ベットします。</td></tr>" +
+      "<tr><td>リバー</td><td>場札5枚目が開かれ、最後のベットをします。</td></tr>" +
+      "<tr><td>ショーダウン</td><td>残った全員が手札を開き、役の強さで勝敗を決めます。</td></tr></table>" +
+      "<h3>アクション</h3><ul>" +
+      "<li><b>チェック</b>：誰もベットしていないときに、チップを出さずに回す。</li>" +
+      "<li><b>ベット</b>：そのラウンドで最初にチップを出すこと。最小額はBB（20）。</li>" +
+      "<li><b>コール</b>：現在のベット額に合わせて同額を出す。</li>" +
+      "<li><b>レイズ</b>：現在のベット額より多く出す。上げる幅は、直前のベット／レイズ幅以上が必要です。</li>" +
+      "<li><b>フォールド</b>：降りる。そのハンドで出したチップは戻りません。</li>" +
+      "<li><b>オールイン</b>：手持ちチップをすべて出す。出した後はそのハンドの行動は終了します。</li></ul>" +
+      "<p>ベットラウンドは、残っている全員のベット額がそろい、全員が行動し終えるまで続きます。1人だけ残れば、その時点でそのハンドの勝者です。</p>";
+    html += "<h3>役の強さ（強い順）</h3><table><tr><th>役</th><th>説明</th><th>例</th></tr>";
+    rows.forEach(function(r){
+      html += "<tr><td><b>" + r[0] + "</b></td><td>" + r[1] + "</td><td>" + exCards(r[2]) + "</td></tr>";
+    });
+    html += "</table><p>同じ役同士では、役を作る数字の大きさ、それでも同じなら残りのカード（キッカー）の大きさで比べます。まったく同じ強さなら引き分け（チョップ）で、ポットを等分します（端数はボタンの左隣の勝者から1ずつ配ります）。スート（マーク）の強弱はありません。</p>";
+    html += "<h3>サイドポット</h3>" +
+      "<p>オールインしたプレイヤーは、自分が出した額までのポットにしか権利がありません。たとえば A が100でオールイン、B と C が300ずつ出した場合、3人で争う300（100×3）のメインポットと、B と C だけで争う400（200×2）のサイドポットに分かれます。A はサイドポットをもらうことはできません。各ポットは、そのポットに権利のある人の中で一番強い役の人が獲得します。</p>";
+    html += "<h3>勝敗</h3><ul>" +
+      "<li>ショーダウンで一番強い役の人がポットを獲得します。同点ならチョップ（分割）です。</li>" +
+      "<li>ほかの全員がフォールドしたら、役を見せずにポットを獲得します。</li>" +
+      "<li>ハンド終了時にチップが0のプレイヤーは脱落。最後の1人になるか、人間のプレイヤーが全員脱落したら対戦終了です。</li></ul>";
+    html += "<h3>このゲームでの簡略化</h3><ul>" +
+      "<li>場札を開く前のバーンカード（1枚捨てる手順）は省略しています。</li>" +
+      "<li>チップが少なくレイズ幅に満たないオールイン（ショートオールイン）の場合、その前に行動済みの人はコールかフォールドのみで、再レイズはできません（本家ルール通り）。</li>" +
+      "<li>ブラインドは常時 10／20 固定で、チップが足りない場合はあるだけ出してオールインになります。</li></ul>";
+    $("rules-body").innerHTML = html;
+  }
+  function openRules(){ buildRules(); $("ov-rules").classList.remove("hidden"); }
+  $("btn-rules-setup").addEventListener("click", openRules);
+  $("btn-rules-game").addEventListener("click", openRules);
+  $("btn-rules-close").addEventListener("click", function(){ $("ov-rules").classList.add("hidden"); });
+
+  renderSetup();
+  </script>
+</body>
+</html>
