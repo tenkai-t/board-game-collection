@@ -1,0 +1,990 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>コリドール</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet" />
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
+      * { box-sizing: border-box; }
+      :root {
+        color-scheme: light dark;
+        --bg: #e9dcc3;
+        --bg-deep: #dcc9a4;
+        --panel: #f7efdb;
+        --panel-edge: #b99b62;
+        --ink: #3d2c17;
+        --ink-soft: #6d573a;
+        --wood: #a97c46;
+        --wood-dark: #7d5a2e;
+        --cell: #dcb87e;
+        --cell-edge: #b98f52;
+        --groove: #8a6538;
+        --fence: #5f4120;
+        --fence-light: #86602f;
+        --accent: #9c3a2b;
+        --p1: #b23a2b;
+        --p1-dark: #7e271b;
+        --p2: #2f5d8a;
+        --p2-dark: #1d3f61;
+        --target: rgba(255, 246, 214, 0.95);
+        --ok: #3f7a3a;
+        --ng: #b23a2b;
+        --shadow: 0 10px 24px rgba(61, 44, 23, 0.28);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #241a10;
+          --bg-deep: #191008;
+          --panel: #38291a;
+          --panel-edge: #6d5230;
+          --ink: #f0e2c8;
+          --ink-soft: #c3ab83;
+          --wood: #7d5a2e;
+          --wood-dark: #54391a;
+          --cell: #9a7443;
+          --cell-edge: #77572c;
+          --groove: #5b4020;
+          --fence: #2e1e0c;
+          --fence-light: #4c3418;
+          --accent: #d4694f;
+          --p1: #c0452f;
+          --p1-dark: #8c2b1b;
+          --p2: #3f74ab;
+          --p2-dark: #26507c;
+          --target: rgba(255, 240, 200, 0.95);
+          --shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
+        }
+      }
+      html, body { margin: 0; padding: 0; }
+      body {
+        font-family: "Zen Kaku Gothic New", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+        background:
+          repeating-linear-gradient(93deg, rgba(93, 62, 28, 0.05) 0 2px, transparent 2px 90px),
+          linear-gradient(160deg, var(--bg), var(--bg-deep));
+        color: var(--ink);
+        min-height: 100vh;
+      }
+      .wrap { max-width: 560px; margin: 0 auto; padding: 14px 14px 34px; }
+      h1.game-title {
+        font-size: 34px; font-weight: 900; letter-spacing: 0.14em; text-align: center;
+        margin: 10px 0 2px; color: var(--ink);
+      }
+      .subtitle { text-align: center; color: var(--ink-soft); font-size: 13px; margin: 0 0 14px; letter-spacing: 0.06em; }
+      .panel {
+        background: var(--panel);
+        border: 2px solid var(--panel-edge);
+        border-radius: 10px;
+        box-shadow: var(--shadow);
+        padding: 16px;
+      }
+      .hidden { display: none !important; }
+
+      /* ---------- setup ---------- */
+      .mode-grid { display: grid; gap: 10px; margin: 12px 0; }
+      .mode-btn {
+        display: flex; align-items: center; gap: 12px; text-align: left;
+        background: var(--panel); border: 2px solid var(--panel-edge); border-radius: 10px;
+        padding: 12px 14px; font: inherit; color: var(--ink); cursor: pointer; width: 100%;
+      }
+      .mode-btn.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+      .mode-btn .mode-name { font-weight: 900; font-size: 17px; display: block; }
+      .mode-btn .mode-desc { font-size: 12.5px; color: var(--ink-soft); display: block; margin-top: 2px; line-height: 1.5; }
+      .mini-pawns { display: flex; gap: 4px; flex: none; }
+      .mini-pawn { width: 22px; height: 26px; border-radius: 9px 9px 6px 6px; position: relative; box-shadow: inset 0 -5px 6px rgba(0,0,0,0.3), 0 2px 3px rgba(0,0,0,0.3); }
+      .mini-pawn::before { content: ""; position: absolute; left: 50%; top: 3px; transform: translateX(-50%); width: 10px; height: 10px; border-radius: 50%; background: inherit; box-shadow: inset 0 -3px 4px rgba(0,0,0,0.3); }
+      .mini-pawn.p1 { background: linear-gradient(180deg, var(--p1), var(--p1-dark)); }
+      .mini-pawn.p2 { background: linear-gradient(180deg, var(--p2), var(--p2-dark)); }
+      .big-btn {
+        display: block; width: 100%; font: inherit; font-weight: 900; font-size: 18px; letter-spacing: 0.08em;
+        background: linear-gradient(180deg, var(--wood), var(--wood-dark)); color: #fff8ea;
+        border: 2px solid var(--wood-dark); border-radius: 10px; padding: 13px; cursor: pointer;
+        box-shadow: 0 4px 0 var(--wood-dark), var(--shadow);
+      }
+      .big-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--wood-dark); }
+      .ghost-btn {
+        font: inherit; font-weight: 700; font-size: 14px; color: var(--ink);
+        background: transparent; border: 2px solid var(--panel-edge); border-radius: 10px;
+        padding: 9px 14px; cursor: pointer; min-height: 2.5rem;
+      }
+      .setup-note { font-size: 13px; line-height: 1.8; color: var(--ink-soft); margin: 12px 2px 0; }
+
+      /* ---------- game header ---------- */
+      .scoreboard { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: stretch; margin-bottom: 10px; }
+      .player-card {
+        border: 2px solid var(--panel-edge); border-radius: 10px; padding: 8px 10px; background: var(--panel);
+        transition: border-color 0.2s, box-shadow 0.2s;
+      }
+      .player-card.turn { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+      .player-card .who { display: flex; align-items: center; gap: 7px; font-weight: 900; font-size: 14px; }
+      .pawn-dot { width: 16px; height: 19px; border-radius: 7px 7px 5px 5px; flex: none; box-shadow: inset 0 -4px 5px rgba(0,0,0,0.3); }
+      .pawn-dot.p1 { background: linear-gradient(180deg, var(--p1), var(--p1-dark)); }
+      .pawn-dot.p2 { background: linear-gradient(180deg, var(--p2), var(--p2-dark)); }
+      .fence-count { margin-top: 5px; font-size: 11.5px; color: var(--ink-soft); display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+      .fc-label, .fc-left { white-space: nowrap; }
+      .fence-ticks { display: flex; gap: 2px; }
+      .fence-ticks i { width: 4px; height: 13px; border-radius: 2px; background: var(--fence-light); display: block; }
+      .fence-ticks i.used { background: color-mix(in srgb, var(--ink-soft) 30%, transparent); }
+      .vs-badge { align-self: center; font-weight: 900; color: var(--ink-soft); font-size: 13px; letter-spacing: 0.1em; }
+      .turn-banner {
+        text-align: center; font-weight: 900; font-size: 16px; margin: 2px 0 10px; min-height: 24px;
+      }
+      .turn-banner .t1 { color: var(--p1); }
+      .turn-banner .t2 { color: var(--p2); }
+
+      /* ---------- board ---------- */
+      .board-frame {
+        background:
+          repeating-linear-gradient(91deg, rgba(0,0,0,0.06) 0 2px, transparent 2px 64px),
+          linear-gradient(150deg, var(--wood), var(--wood-dark));
+        border: 3px solid var(--wood-dark);
+        border-radius: 14px;
+        padding: clamp(8px, 2.6vw, 14px);
+        box-shadow: var(--shadow);
+      }
+      .board-wrap { position: relative; width: 100%; aspect-ratio: 1 / 1; }
+      #board {
+        position: absolute; inset: 0;
+        display: grid;
+        grid-template-columns: repeat(8, 1fr 0.34fr) 1fr;
+        grid-template-rows: repeat(8, 1fr 0.34fr) 1fr;
+      }
+      .cell {
+        background: linear-gradient(145deg, var(--cell), color-mix(in srgb, var(--cell) 78%, var(--wood-dark)));
+        border-radius: 18%;
+        box-shadow: inset 0 2px 4px rgba(255,255,255,0.35), inset 0 -3px 5px rgba(74, 48, 16, 0.45);
+        position: relative;
+        display: flex; align-items: center; justify-content: center;
+      }
+      .cell.goal-b { outline: 2px dashed color-mix(in srgb, var(--p1) 55%, transparent); outline-offset: -4px; }
+      .cell.goal-t { outline: 2px dashed color-mix(in srgb, var(--p2) 55%, transparent); outline-offset: -4px; }
+      .cell.target { cursor: pointer; }
+      .cell.target::after {
+        content: ""; width: 34%; height: 34%; border-radius: 50%;
+        background: var(--target); opacity: 0.85;
+        box-shadow: 0 0 0 3px rgba(90, 60, 20, 0.35), 0 2px 5px rgba(0,0,0,0.3);
+        animation: pulse 1.1s ease-in-out infinite;
+      }
+      @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+      @media (prefers-reduced-motion: reduce) { .cell.target::after { animation: none; } }
+      .groove { position: relative; }
+      .groove.hot, .cross.hot { cursor: pointer; }
+      .groove.hot::after, .cross.hot::after {
+        content: ""; position: absolute; inset: 0; border-radius: 3px;
+        background: rgba(255, 240, 200, 0.0);
+      }
+      .groove.hot:hover::after, .cross.hot:hover::after { background: rgba(255, 240, 200, 0.35); }
+      .pawn {
+        width: 72%; height: 82%; border-radius: 38% 38% 26% 26% / 30% 30% 22% 22%;
+        position: relative; z-index: 2;
+        box-shadow: inset 0 -6px 8px rgba(0,0,0,0.35), inset 0 3px 4px rgba(255,255,255,0.35), 0 3px 5px rgba(0,0,0,0.4);
+      }
+      .pawn::before {
+        content: ""; position: absolute; left: 50%; top: 6%; transform: translateX(-50%);
+        width: 52%; height: 34%; border-radius: 50%;
+        background: inherit;
+        box-shadow: inset 0 -4px 6px rgba(0,0,0,0.3), inset 0 2px 3px rgba(255,255,255,0.4);
+      }
+      .pawn.p1 { background: linear-gradient(180deg, var(--p1), var(--p1-dark)); }
+      .pawn.p2 { background: linear-gradient(180deg, var(--p2), var(--p2-dark)); }
+      .fence-el {
+        position: absolute; z-index: 3; border-radius: 4px; pointer-events: none;
+        background:
+          repeating-linear-gradient(90deg, rgba(255,255,255,0.07) 0 3px, transparent 3px 14px),
+          linear-gradient(180deg, var(--fence-light), var(--fence));
+        box-shadow: 0 2px 4px rgba(0,0,0,0.45), inset 0 1px 2px rgba(255,255,255,0.25);
+      }
+      .fence-el.v { background:
+          repeating-linear-gradient(0deg, rgba(255,255,255,0.07) 0 3px, transparent 3px 14px),
+          linear-gradient(90deg, var(--fence-light), var(--fence)); }
+      .fence-el.preview { opacity: 0.75; outline: 2px solid var(--target); outline-offset: 1px; z-index: 4; }
+      .fence-el.preview.invalid { outline-color: var(--ng); opacity: 0.55; filter: saturate(0.4); }
+
+      /* ---------- controls ---------- */
+      .message { min-height: 42px; font-size: 13.5px; line-height: 1.6; color: var(--ink-soft); text-align: center; margin: 10px 2px 4px; }
+      .message .warn { color: var(--ng); font-weight: 700; }
+      .message .good { color: var(--ok); font-weight: 700; }
+      .controls { display: grid; gap: 8px; }
+      .seg-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .seg-btn {
+        font: inherit; font-weight: 900; font-size: 15px; padding: 11px 8px; cursor: pointer;
+        border-radius: 10px; border: 2px solid var(--panel-edge); background: var(--panel); color: var(--ink);
+        min-height: 3rem;
+      }
+      .seg-btn.selected { background: linear-gradient(180deg, var(--wood), var(--wood-dark)); color: #fff8ea; border-color: var(--wood-dark); }
+      .seg-btn:disabled { opacity: 0.45; cursor: default; }
+      .confirm-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .place-btn {
+        font: inherit; font-weight: 900; font-size: 16px; padding: 11px; cursor: pointer; min-height: 3rem;
+        border-radius: 10px; border: 2px solid var(--p1-dark); background: linear-gradient(180deg, var(--p1), var(--p1-dark)); color: #fff;
+      }
+      .place-btn:disabled { opacity: 0.4; cursor: default; }
+      .cancel-btn {
+        font: inherit; font-weight: 700; font-size: 15px; padding: 11px; cursor: pointer; min-height: 3rem;
+        border-radius: 10px; border: 2px solid var(--panel-edge); background: var(--panel); color: var(--ink);
+      }
+      .sub-actions { display: flex; gap: 8px; justify-content: center; margin-top: 12px; flex-wrap: wrap; }
+
+      /* ---------- overlays ---------- */
+      .overlay {
+        position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center;
+        background: rgba(30, 19, 8, 0.72); padding: 18px;
+      }
+      .overlay-card {
+        background: var(--panel); border: 2px solid var(--panel-edge); border-radius: 14px;
+        box-shadow: var(--shadow); padding: 24px 20px; max-width: 420px; width: 100%; text-align: center;
+        max-height: 86vh; overflow-y: auto;
+      }
+      .overlay-card h2 { margin: 0 0 8px; font-size: 22px; font-weight: 900; letter-spacing: 0.05em; }
+      .overlay-card p { font-size: 14px; line-height: 1.8; color: var(--ink-soft); margin: 6px 0 14px; }
+      .overlay-pawn { display: flex; justify-content: center; margin: 8px 0 4px; }
+      .overlay-pawn .pawn { width: 54px; height: 64px; }
+      .rules-card { text-align: left; }
+      .rules-card h2 { text-align: center; }
+      .rules-card h3 { font-size: 15px; font-weight: 900; margin: 16px 0 4px; color: var(--ink); }
+      .rules-card p, .rules-card li { font-size: 13.5px; line-height: 1.85; color: var(--ink-soft); }
+      .rules-card ul { margin: 4px 0; padding-left: 20px; }
+      .rules-diagram { display: flex; justify-content: center; margin: 8px 0; }
+      #btn-rules-close { position: sticky; bottom: 0; }
+      .win-title { font-size: 26px; }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <!-- ======== setup ======== -->
+      <section id="screen-setup">
+        <h1 class="game-title">コリドール</h1>
+        <p class="subtitle">フェンスで道をふさぎ合う、木の迷路盤の対戦ゲーム</p>
+        <div class="panel">
+          <div style="font-weight:900; font-size:15px;">あそび方をえらぶ</div>
+          <div class="mode-grid">
+            <button type="button" class="mode-btn selected" id="mode-2p">
+              <span class="mini-pawns"><span class="mini-pawn p1"></span><span class="mini-pawn p2"></span></span>
+              <span><span class="mode-name">ふたりで対戦</span>
+              <span class="mode-desc">スマホを交代で回して遊びます。手番が来るたびに受け渡し画面が出ます。</span></span>
+            </button>
+            <button type="button" class="mode-btn" id="mode-cpu">
+              <span class="mini-pawns"><span class="mini-pawn p1"></span><span class="mini-pawn p2"></span></span>
+              <span><span class="mode-name">CPUと対戦</span>
+              <span class="mode-desc">あなたは下の赤いコマ、CPUは上の青いコマです。ひとりで遊べます。</span></span>
+            </button>
+          </div>
+          <button type="button" class="big-btn" id="btn-start">ゲームスタート</button>
+          <div style="margin-top:10px; text-align:center;">
+            <button type="button" class="ghost-btn" id="btn-rules-setup">ルールを見る</button>
+          </div>
+          <p class="setup-note">
+            9×9の盤で、自分のコマを相手側の端まで先に進めた人の勝ちです。
+            手番では「コマを1マス進める」か「フェンスを1枚置く」のどちらかを行います。
+            フェンスは各10枚まで。相手の進路を完全には塞げません。
+          </p>
+        </div>
+      </section>
+
+      <!-- ======== game ======== -->
+      <section id="screen-game" class="hidden">
+        <div class="scoreboard">
+          <div class="player-card" id="card-p2">
+            <div class="who"><span class="pawn-dot p2"></span><span id="name-p2">プレイヤー2</span></div>
+            <div class="fence-count"><span class="fc-label">フェンス</span> <span class="fence-ticks" id="ticks-p2"></span><span class="fc-left" id="fleft-p2"></span></div>
+          </div>
+          <div class="vs-badge">VS</div>
+          <div class="player-card" id="card-p1">
+            <div class="who"><span class="pawn-dot p1"></span><span id="name-p1">プレイヤー1</span></div>
+            <div class="fence-count"><span class="fc-label">フェンス</span> <span class="fence-ticks" id="ticks-p1"></span><span class="fc-left" id="fleft-p1"></span></div>
+          </div>
+        </div>
+        <div class="turn-banner" id="turn-banner"></div>
+        <div class="board-frame">
+          <div class="board-wrap" id="board-wrap">
+            <div id="board"></div>
+            <div id="fence-layer"></div>
+          </div>
+        </div>
+        <p class="message" id="message"></p>
+        <div class="controls">
+          <div class="seg-row">
+            <button type="button" class="seg-btn selected" id="seg-move">コマを動かす</button>
+            <button type="button" class="seg-btn" id="seg-fence">フェンスを置く</button>
+          </div>
+          <div class="seg-row hidden" id="orient-row">
+            <button type="button" class="seg-btn selected" id="ori-h">横フェンス</button>
+            <button type="button" class="seg-btn" id="ori-v">縦フェンス</button>
+          </div>
+          <div class="confirm-row hidden" id="confirm-row">
+            <button type="button" class="place-btn" id="btn-place">ここに置く</button>
+            <button type="button" class="cancel-btn" id="btn-cancel-fence">やめる</button>
+          </div>
+        </div>
+        <div class="sub-actions">
+          <button type="button" class="ghost-btn" id="btn-rules-game">ルール</button>
+          <button type="button" class="ghost-btn" id="btn-restart">最初から</button>
+          <button type="button" class="ghost-btn" id="btn-to-title">タイトルへ</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- ======== handover overlay ======== -->
+    <div class="overlay hidden" id="overlay-handover">
+      <div class="overlay-card">
+        <div class="overlay-pawn"><div class="pawn" id="handover-pawn"></div></div>
+        <h2 id="handover-title">プレイヤー1 の番です</h2>
+        <p>スマホを渡してください。<br />準備ができたらボタンを押してください。</p>
+        <button type="button" class="big-btn" id="btn-handover-ok">準備OK</button>
+      </div>
+    </div>
+
+    <!-- ======== win overlay ======== -->
+    <div class="overlay hidden" id="overlay-win">
+      <div class="overlay-card">
+        <div class="overlay-pawn"><div class="pawn" id="win-pawn"></div></div>
+        <h2 class="win-title" id="win-title">プレイヤー1 の勝ち</h2>
+        <p id="win-detail"></p>
+        <button type="button" class="big-btn" id="btn-again">もう一度あそぶ</button>
+        <div style="margin-top:10px;">
+          <button type="button" class="ghost-btn" id="btn-win-title">タイトルへ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ======== rules overlay ======== -->
+    <div class="overlay hidden" id="overlay-rules">
+      <div class="overlay-card rules-card">
+        <h2>ルール</h2>
+        <h3>目的</h3>
+        <p>9×9の盤の上で、自分のコマを<strong>反対側の端の列</strong>まで先に進めた人の勝ちです。下の赤いコマは一番上の列、上の青いコマは一番下の列がゴールです（盤の破線の列）。</p>
+        <h3>手番にできること</h3>
+        <p>自分の番では、次のどちらか1つだけを行います。</p>
+        <ul>
+          <li>コマを1マス進める</li>
+          <li>フェンスを1枚置く（置けるのは各プレイヤー10枚まで）</li>
+        </ul>
+        <h3>コマの進め方</h3>
+        <ul>
+          <li>上下左右のとなり合うマスへ1マス進めます。ななめには進めません。</li>
+          <li>フェンスがある方向へは進めません。</li>
+          <li><strong>飛び越え：</strong>となりに相手のコマがあり、その先が空いていてフェンスもないときは、相手を飛び越えて2マス先へ進めます。</li>
+          <li><strong>横に避ける：</strong>相手の先が盤の端やフェンスでふさがれているときは、相手のとなりのマス（左右）へななめに進めます。</li>
+        </ul>
+        <div class="rules-diagram">
+          <svg width="168" height="112" viewBox="0 0 168 112" role="img" aria-label="飛び越えと横に避ける動きの図">
+            <g fill="none" stroke="#8a6538" stroke-width="2">
+              <rect x="4" y="4" width="48" height="48" rx="7" fill="#dcb87e"/>
+              <rect x="60" y="4" width="48" height="48" rx="7" fill="#dcb87e"/>
+              <rect x="116" y="4" width="48" height="48" rx="7" fill="#dcb87e"/>
+              <rect x="60" y="60" width="48" height="48" rx="7" fill="#dcb87e"/>
+            </g>
+            <path d="M28 28 H140" stroke="#3f7a3a" stroke-width="3" stroke-dasharray="5 4" marker-end="url(#arr)"/>
+            <path d="M28 28 L84 84" stroke="#3f7a3a" stroke-width="3" stroke-dasharray="5 4" marker-end="url(#arr)"/>
+            <defs><marker id="arr" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0 0 L7 3 L0 6 Z" fill="#3f7a3a"/></marker></defs>
+            <circle cx="28" cy="28" r="11" fill="#b23a2b" stroke="#7e271b" stroke-width="2"/>
+            <circle cx="84" cy="28" r="11" fill="#2f5d8a" stroke="#1d3f61" stroke-width="2"/>
+          </svg>
+        </div>
+        <p style="text-align:center; font-size:12px;">赤が青を飛び越える動きと、横に避ける動き</p>
+        <h3>フェンスの置き方</h3>
+        <ul>
+          <li>フェンスはマスとマスの間の溝に、2マス分の長さで置きます。横向き・縦向きどちらでも置けます。</li>
+          <li>すでにフェンスがある場所、重なる場所、交差する場所には置けません。</li>
+          <li>フェンスを置いても手番は終わります。置いたフェンスは動かせません。</li>
+          <li>置き方：「フェンスを置く」を選んで向きを決め、盤の溝や交点をタップすると仮置きされます。「ここに置く」で確定します。</li>
+        </ul>
+        <h3>進路を塞ぐことの禁止</h3>
+        <p>どちらのコマも、ゴールまでの道が<strong>少なくとも1本は残る</strong>置き方しかできません。相手（や自分）の進路を完全にふさぐフェンスは置けません。</p>
+        <h3>勝ち負け</h3>
+        <p>自分のコマが反対側の端の列に到着した時点で、そのプレイヤーの勝ちでゲーム終了です。</p>
+        <button type="button" class="big-btn" id="btn-rules-close" style="margin-top:14px;">閉じる</button>
+      </div>
+    </div>
+    <script>
+      "use strict";
+      // === LOGIC START ===
+      // Board model: cells (r,c) 0..8. Player 0 starts at bottom (row 8), goal row 0.
+      // Player 1 starts at top (row 0), goal row 8.
+      // H fence h[r][c] (r,c in 0..7) lies in the groove below row r, covering columns c and c+1:
+      //   it blocks movement between (r,c)-(r+1,c) and (r,c+1)-(r+1,c+1).
+      // V fence v[r][c] lies in the groove right of column c, covering rows r and r+1:
+      //   it blocks movement between (r,c)-(r,c+1) and (r+1,c)-(r+1,c+1).
+      var DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]]; // up, down, left, right
+
+      function newState() {
+        function grid() {
+          var g = [];
+          for (var i = 0; i < 8; i++) { g.push([false, false, false, false, false, false, false, false]); }
+          return g;
+        }
+        return {
+          pawns: [{ r: 8, c: 4 }, { r: 0, c: 4 }],
+          h: grid(), v: grid(),
+          fencesLeft: [10, 10],
+          turn: 0,
+          winner: -1,
+          moves: 0
+        };
+      }
+
+      // Is the edge from cell (r,c) in direction d blocked by a fence? (Board edge handled by caller.)
+      function edgeBlocked(S, r, c, d) {
+        if (d === 0) { // up: groove row r-1
+          return (c <= 7 && S.h[r - 1][c]) || (c >= 1 && S.h[r - 1][c - 1]);
+        }
+        if (d === 1) { // down: groove row r
+          return (c <= 7 && S.h[r][c]) || (c >= 1 && S.h[r][c - 1]);
+        }
+        if (d === 2) { // left: groove col c-1
+          return (r <= 7 && S.v[r][c - 1]) || (r >= 1 && S.v[r - 1][c - 1]);
+        }
+        // right: groove col c
+        return (r <= 7 && S.v[r][c]) || (r >= 1 && S.v[r - 1][c]);
+      }
+
+      function inBoard(r, c) { return r >= 0 && r <= 8 && c >= 0 && c <= 8; }
+
+      // Graph neighbours of a cell (fences only; pawns do not block pathfinding).
+      function cellNeighbors(S, r, c) {
+        var out = [];
+        for (var d = 0; d < 4; d++) {
+          var nr = r + DIRS[d][0], nc = c + DIRS[d][1];
+          if (!inBoard(nr, nc)) continue;
+          if (edgeBlocked(S, r, c, d)) continue;
+          out.push({ r: nr, c: nc });
+        }
+        return out;
+      }
+
+      // BFS distance from (r,c) to any cell in goalRow; -1 when unreachable.
+      function bfsDist(S, r, c, goalRow) {
+        if (r === goalRow) return 0;
+        var dist = {};
+        dist[r * 9 + c] = 0;
+        var queue = [{ r: r, c: c }];
+        var head = 0;
+        while (head < queue.length) {
+          var cur = queue[head++];
+          var cd = dist[cur.r * 9 + cur.c];
+          var ns = cellNeighbors(S, cur.r, cur.c);
+          for (var i = 0; i < ns.length; i++) {
+            var n = ns[i], k = n.r * 9 + n.c;
+            if (dist[k] === undefined) {
+              if (n.r === goalRow) return cd + 1;
+              dist[k] = cd + 1;
+              queue.push(n);
+            }
+          }
+        }
+        return -1;
+      }
+
+      function goalRowOf(p) { return p === 0 ? 0 : 8; }
+
+      function hasPath(S, p) {
+        var pw = S.pawns[p];
+        return bfsDist(S, pw.r, pw.c, goalRowOf(p)) >= 0;
+      }
+
+      // All legal pawn moves for player p, including jumps and diagonal sidesteps.
+      function legalMoves(S, p) {
+        var me = S.pawns[p], op = S.pawns[1 - p];
+        var out = [];
+        function add(r, c) {
+          for (var i = 0; i < out.length; i++) if (out[i].r === r && out[i].c === c) return;
+          out.push({ r: r, c: c });
+        }
+        for (var d = 0; d < 4; d++) {
+          var nr = me.r + DIRS[d][0], nc = me.c + DIRS[d][1];
+          if (!inBoard(nr, nc)) continue;
+          if (edgeBlocked(S, me.r, me.c, d)) continue;
+          if (nr !== op.r || nc !== op.c) { add(nr, nc); continue; }
+          // Face to face: try the straight jump over the opponent.
+          var jr = op.r + DIRS[d][0], jc = op.c + DIRS[d][1];
+          var jumpOk = inBoard(jr, jc) && !edgeBlocked(S, op.r, op.c, d);
+          if (jumpOk) { add(jr, jc); continue; }
+          // Jump blocked by board edge or a fence: diagonal sidesteps from the opponent's cell.
+          var perp = (d === 0 || d === 1) ? [2, 3] : [0, 1];
+          for (var k = 0; k < 2; k++) {
+            var pd = perp[k];
+            var sr = op.r + DIRS[pd][0], sc = op.c + DIRS[pd][1];
+            if (!inBoard(sr, sc)) continue;
+            if (edgeBlocked(S, op.r, op.c, pd)) continue;
+            add(sr, sc);
+          }
+        }
+        return out;
+      }
+
+      function isLegalMove(S, p, r, c) {
+        var ms = legalMoves(S, p);
+        for (var i = 0; i < ms.length; i++) if (ms[i].r === r && ms[i].c === c) return true;
+        return false;
+      }
+
+      // Fence legality. o: 'h' | 'v', anchor r,c in 0..7. Returns {ok, reason}.
+      function fenceCheck(S, p, o, r, c) {
+        if (r < 0 || r > 7 || c < 0 || c > 7) return { ok: false, reason: "盤の外には置けません" };
+        if (S.fencesLeft[p] <= 0) return { ok: false, reason: "フェンスがもう残っていません" };
+        if (o === "h") {
+          if (S.h[r][c]) return { ok: false, reason: "そこにはすでにフェンスがあります" };
+          if (S.v[r][c]) return { ok: false, reason: "フェンスが交差してしまいます" };
+          if ((c >= 1 && S.h[r][c - 1]) || (c <= 6 && S.h[r][c + 1])) return { ok: false, reason: "フェンスが重なってしまいます" };
+        } else {
+          if (S.v[r][c]) return { ok: false, reason: "そこにはすでにフェンスがあります" };
+          if (S.h[r][c]) return { ok: false, reason: "フェンスが交差してしまいます" };
+          if ((r >= 1 && S.v[r - 1][c]) || (r <= 6 && S.v[r + 1][c])) return { ok: false, reason: "フェンスが重なってしまいます" };
+        }
+        // Tentatively place, then both pawns must keep a path to their goal.
+        if (o === "h") S.h[r][c] = true; else S.v[r][c] = true;
+        var okPath = hasPath(S, 0) && hasPath(S, 1);
+        if (o === "h") S.h[r][c] = false; else S.v[r][c] = false;
+        if (!okPath) return { ok: false, reason: "進路が完全になくなってしまう置き方です" };
+        return { ok: true, reason: "" };
+      }
+
+      function placeFence(S, p, o, r, c) {
+        if (o === "h") S.h[r][c] = true; else S.v[r][c] = true;
+        S.fencesLeft[p]--;
+        S.moves++;
+        S.turn = 1 - S.turn;
+      }
+
+      // Move player p's pawn to (r,c); returns true when that move wins the game.
+      function doMove(S, p, r, c) {
+        S.pawns[p] = { r: r, c: c };
+        S.moves++;
+        if (r === goalRowOf(p)) { S.winner = p; return true; }
+        S.turn = 1 - S.turn;
+        return false;
+      }
+
+      // ---- CPU ----
+      // Score a position from player p's view: opponent distance minus own distance.
+      function positionScore(S, p) {
+        var me = S.pawns[p], op = S.pawns[1 - p];
+        var dMe = bfsDist(S, me.r, me.c, goalRowOf(p));
+        var dOp = bfsDist(S, op.r, op.c, goalRowOf(1 - p));
+        if (dMe < 0) dMe = 99;
+        if (dOp < 0) dOp = 99;
+        return dOp - dMe;
+      }
+
+      function cpuChoose(S, p) {
+        var moves = legalMoves(S, p);
+        var bestMove = null, bestMoveScore = -Infinity;
+        for (var i = 0; i < moves.length; i++) {
+          var m = moves[i];
+          var saved = S.pawns[p];
+          S.pawns[p] = { r: m.r, c: m.c };
+          var sc = positionScore(S, p);
+          if (m.r === goalRowOf(p)) sc += 1000;
+          sc += Math.random() * 0.01;
+          S.pawns[p] = saved;
+          if (sc > bestMoveScore) { bestMoveScore = sc; bestMove = m; }
+        }
+        var bestFence = null, bestFenceScore = -Infinity;
+        if (S.fencesLeft[p] > 0) {
+          var oris = ["h", "v"];
+          for (var oi = 0; oi < 2; oi++) {
+            for (var r = 0; r < 8; r++) {
+              for (var c = 0; c < 8; c++) {
+                var o = oris[oi];
+                if (!fenceCheck(S, p, o, r, c).ok) continue;
+                if (o === "h") S.h[r][c] = true; else S.v[r][c] = true;
+                var fs = positionScore(S, p) + Math.random() * 0.01;
+                if (o === "h") S.h[r][c] = false; else S.v[r][c] = false;
+                if (fs > bestFenceScore) { bestFenceScore = fs; bestFence = { o: o, r: r, c: c }; }
+              }
+            }
+          }
+        }
+        // Place a fence only when it is clearly better than the best move.
+        if (bestFence && bestFenceScore > bestMoveScore + 0.5) {
+          return { type: "fence", o: bestFence.o, r: bestFence.r, c: bestFence.c };
+        }
+        return { type: "move", r: bestMove.r, c: bestMove.c };
+      }
+      // === LOGIC END ===
+
+      // ---- UI ----
+      var $ = function (id) { return document.getElementById(id); };
+      var mode = "2p"; // '2p' | 'cpu'  (CPU plays player 1, top/blue)
+      var S = null;
+      var uiMode = "move"; // 'move' | 'fence'
+      var orient = "h";
+      var pending = null; // {o, r, c, ok, reason}
+      var busy = false; // CPU thinking / overlays
+
+      var boardEl = $("board"), fenceLayer = $("fence-layer");
+      var cellEls = []; // [r][c]
+      // Board geometry: cell = 1fr, groove = 0.34fr, total = 11.72 units.
+      var UNIT = 100 / 11.72, CELLW = UNIT * 1, GROOVEW = UNIT * 0.34, STEP = CELLW + GROOVEW;
+
+      function buildBoard() {
+        boardEl.innerHTML = "";
+        cellEls = [];
+        for (var gr = 0; gr < 17; gr++) {
+          for (var gc = 0; gc < 17; gc++) {
+            var el = document.createElement("div");
+            var r = Math.floor(gr / 2), c = Math.floor(gc / 2);
+            if (gr % 2 === 0 && gc % 2 === 0) {
+              el.className = "cell";
+              el.dataset.r = r; el.dataset.c = c;
+              if (r === 0) el.classList.add("goal-t");
+              if (r === 8) el.classList.add("goal-b");
+              if (!cellEls[r]) cellEls[r] = [];
+              cellEls[r][c] = el;
+            } else if (gr % 2 === 1 && gc % 2 === 0) {
+              el.className = "groove hseg";
+              el.dataset.gr = r; el.dataset.gc = c; // groove row r (0..7), segment col c (0..8)
+            } else if (gr % 2 === 0 && gc % 2 === 1) {
+              el.className = "groove vseg";
+              el.dataset.gr = r; el.dataset.gc = c; // segment row r (0..8), groove col c (0..7)
+            } else {
+              el.className = "cross";
+              el.dataset.cr = r; el.dataset.cc = c; // crossing anchor (0..7, 0..7)
+            }
+            boardEl.appendChild(el);
+          }
+        }
+        boardEl.addEventListener("click", onBoardClick);
+      }
+
+      function fencePos(o, r, c) {
+        // returns {left, top, width, height} in %
+        if (o === "h") {
+          return { left: c * STEP, top: r * STEP + CELLW, width: CELLW * 2 + GROOVEW, height: GROOVEW };
+        }
+        return { left: c * STEP + CELLW, top: r * STEP, width: GROOVEW, height: CELLW * 2 + GROOVEW };
+      }
+
+      function makeFenceEl(o, r, c, cls) {
+        var pos = fencePos(o, r, c);
+        var el = document.createElement("div");
+        el.className = "fence-el " + (o === "v" ? "v" : "h") + (cls ? " " + cls : "");
+        el.style.left = pos.left + "%";
+        el.style.top = pos.top + "%";
+        el.style.width = pos.width + "%";
+        el.style.height = pos.height + "%";
+        return el;
+      }
+
+      function render() {
+        if (!S) return;
+        // pawns & move targets
+        var targets = (uiMode === "move" && !busy && S.winner < 0) ? legalMoves(S, S.turn) : [];
+        for (var r = 0; r < 9; r++) {
+          for (var c = 0; c < 9; c++) {
+            var cell = cellEls[r][c];
+            cell.innerHTML = "";
+            cell.classList.remove("target");
+            for (var t = 0; t < targets.length; t++) {
+              if (targets[t].r === r && targets[t].c === c) cell.classList.add("target");
+            }
+          }
+        }
+        for (var p = 0; p < 2; p++) {
+          var pw = document.createElement("div");
+          pw.className = "pawn " + (p === 0 ? "p1" : "p2");
+          cellEls[S.pawns[p].r][S.pawns[p].c].appendChild(pw);
+        }
+        // fences
+        fenceLayer.innerHTML = "";
+        for (var fr = 0; fr < 8; fr++) {
+          for (var fc = 0; fc < 8; fc++) {
+            if (S.h[fr][fc]) fenceLayer.appendChild(makeFenceEl("h", fr, fc, ""));
+            if (S.v[fr][fc]) fenceLayer.appendChild(makeFenceEl("v", fr, fc, ""));
+          }
+        }
+        if (pending) {
+          fenceLayer.appendChild(makeFenceEl(pending.o, pending.r, pending.c, "preview" + (pending.ok ? "" : " invalid")));
+        }
+        // groove hot zones in fence mode
+        var hot = (uiMode === "fence" && !busy && S.winner < 0);
+        var segs = boardEl.querySelectorAll(".groove, .cross");
+        for (var i = 0; i < segs.length; i++) segs[i].classList.toggle("hot", hot);
+        // scoreboard
+        $("card-p1").classList.toggle("turn", S.turn === 0 && S.winner < 0);
+        $("card-p2").classList.toggle("turn", S.turn === 1 && S.winner < 0);
+        renderTicks(0); renderTicks(1);
+        $("fleft-p1").textContent = "残り" + S.fencesLeft[0] + "枚";
+        $("fleft-p2").textContent = "残り" + S.fencesLeft[1] + "枚";
+        var banner = $("turn-banner");
+        if (S.winner >= 0) {
+          banner.innerHTML = "";
+        } else if (S.turn === 0) {
+          banner.innerHTML = "<span class='t1'>" + playerName(0) + "</span> の番です";
+        } else {
+          banner.innerHTML = "<span class='t2'>" + playerName(1) + "</span> の番です";
+        }
+        // controls state
+        $("seg-move").classList.toggle("selected", uiMode === "move");
+        $("seg-fence").classList.toggle("selected", uiMode === "fence");
+        $("seg-fence").disabled = S.fencesLeft[S.turn] <= 0 || busy;
+        $("seg-move").disabled = busy;
+        $("orient-row").classList.toggle("hidden", uiMode !== "fence");
+        $("ori-h").classList.toggle("selected", orient === "h");
+        $("ori-v").classList.toggle("selected", orient === "v");
+        $("confirm-row").classList.toggle("hidden", !(uiMode === "fence" && pending));
+        if (pending) $("btn-place").disabled = !pending.ok || busy;
+      }
+
+      function renderTicks(p) {
+        var el = $(p === 0 ? "ticks-p1" : "ticks-p2");
+        el.innerHTML = "";
+        for (var i = 0; i < 10; i++) {
+          var t = document.createElement("i");
+          if (i >= S.fencesLeft[p]) t.className = "used";
+          el.appendChild(t);
+        }
+      }
+
+      function playerName(p) {
+        if (mode === "cpu") return p === 0 ? "あなた" : "CPU";
+        return p === 0 ? "プレイヤー1" : "プレイヤー2";
+      }
+
+      function setMessage(html) { $("message").innerHTML = html; }
+
+      function defaultMessage() {
+        if (!S || S.winner >= 0) return;
+        if (mode === "cpu" && S.turn === 1) { setMessage("CPUが考えています…"); return; }
+        if (uiMode === "move") {
+          setMessage("光っているマスをタップすると、コマが進みます。相手のコマのとなりでは、飛び越えや横に避ける動きもできます。");
+        } else if (!pending) {
+          setMessage("盤の溝や交点をタップすると、フェンスを仮置きできます。向きは下のボタンで切り替えます。");
+        }
+      }
+
+      function onBoardClick(ev) {
+        if (!S || busy || S.winner >= 0) return;
+        if (mode === "cpu" && S.turn === 1) return;
+        var el = ev.target;
+        while (el && el !== boardEl && !el.dataset) el = el.parentNode;
+        if (!el || el === boardEl) return;
+        if (uiMode === "move") {
+          if (el.classList.contains("cell")) {
+            var r = +el.dataset.r, c = +el.dataset.c;
+            if (isLegalMove(S, S.turn, r, c)) {
+              var won = doMove(S, S.turn, r, c);
+              afterAction(won);
+            }
+          }
+          return;
+        }
+        // fence mode: resolve an anchor from the tapped element
+        var anchor = null;
+        if (el.classList.contains("cross")) {
+          anchor = { r: +el.dataset.cr, c: +el.dataset.cc };
+        } else if (el.classList.contains("hseg")) {
+          var gr = +el.dataset.gr, gc = +el.dataset.gc;
+          if (orient === "h") {
+            anchor = pickAnchor("h", gr, Math.min(gc, 7), gc);
+          } else {
+            // vertical fence covering this groove segment: anchor row is gr or gr-1, col gc or gc-1
+            anchor = pickCrossAnchor(gr, gc, "segH");
+          }
+        } else if (el.classList.contains("vseg")) {
+          var vr = +el.dataset.gr, vc = +el.dataset.gc;
+          if (orient === "v") {
+            anchor = pickAnchor("v", Math.min(vr, 7), vc, vr);
+          } else {
+            anchor = pickCrossAnchor(vr, vc, "segV");
+          }
+        } else if (el.classList.contains("cell")) {
+          return;
+        }
+        if (anchor) setPending(anchor.r, anchor.c);
+      }
+
+      // For a segment tap in matching orientation, prefer the anchor that starts at the
+      // segment; fall back to the anchor that ends at it when the first is illegal.
+      function pickAnchor(o, r, c, segIndex) {
+        var first = { r: r, c: c };
+        var second = null;
+        if (o === "h") second = { r: r, c: segIndex - 1 };
+        else second = { r: segIndex - 1, c: c };
+        if (fenceCheck(S, S.turn, o, first.r, first.c).ok) return first;
+        if (second.c >= 0 && second.r >= 0 && fenceCheck(S, S.turn, o, second.r, second.c).ok) return second;
+        return first; // show the illegal preview with its reason
+      }
+
+      // For a segment tap in the *other* orientation, choose the crossing nearest the tap
+      // that yields a legal fence; otherwise the first candidate (to show the reason).
+      function pickCrossAnchor(a, b, kind) {
+        var cands;
+        if (kind === "segH") {
+          // horizontal groove segment: groove row a, segment col b. Vertical fences crossing
+          // near it have anchors (a-1|a, b-1|b).
+          cands = [
+            { r: a, c: b }, { r: a, c: b - 1 }, { r: a - 1, c: b }, { r: a - 1, c: b - 1 }
+          ];
+        } else {
+          // vertical groove segment: segment row a, groove col b. Horizontal fences near it
+          // have anchors (a-1|a, b-1|b) in (row, col) of the h-fence grid.
+          cands = [
+            { r: a, c: b }, { r: a - 1, c: b }, { r: a, c: b - 1 }, { r: a - 1, c: b - 1 }
+          ];
+        }
+        for (var i = 0; i < cands.length; i++) {
+          var cd = cands[i];
+          if (cd.r < 0 || cd.r > 7 || cd.c < 0 || cd.c > 7) continue;
+          if (fenceCheck(S, S.turn, orient, cd.r, cd.c).ok) return cd;
+        }
+        for (var j = 0; j < cands.length; j++) {
+          var cd2 = cands[j];
+          if (cd2.r >= 0 && cd2.r <= 7 && cd2.c >= 0 && cd2.c <= 7) return cd2;
+        }
+        return null;
+      }
+
+      function setPending(r, c) {
+        var chk = fenceCheck(S, S.turn, orient, r, c);
+        pending = { o: orient, r: r, c: c, ok: chk.ok, reason: chk.reason };
+        if (chk.ok) {
+          setMessage("<span class='good'>置けます。</span>「ここに置く」を押すと確定します。別の場所をタップすると仮置きを移せます。");
+        } else {
+          setMessage("<span class='warn'>" + chk.reason + "</span> 別の場所を選んでください。");
+        }
+        render();
+      }
+
+      function afterAction(won) {
+        pending = null;
+        uiMode = "move";
+        render();
+        if (won || S.winner >= 0) { showWin(); return; }
+        nextTurn();
+      }
+
+      function nextTurn() {
+        if (mode === "cpu" && S.turn === 1) {
+          busy = true;
+          render(); defaultMessage();
+          setTimeout(cpuTurn, 600);
+          return;
+        }
+        if (mode === "2p") {
+          busy = true;
+          render();
+          var p = S.turn;
+          $("handover-pawn").className = "pawn " + (p === 0 ? "p1" : "p2");
+          $("handover-title").textContent = playerName(p) + " の番です";
+          $("overlay-handover").classList.remove("hidden");
+          return;
+        }
+        render(); defaultMessage();
+      }
+
+      function cpuTurn() {
+        var act = cpuChoose(S, 1);
+        var won = false;
+        if (act.type === "move") {
+          won = doMove(S, 1, act.r, act.c);
+        } else {
+          placeFence(S, 1, act.o, act.r, act.c);
+        }
+        busy = false;
+        pending = null;
+        uiMode = "move";
+        render();
+        if (won || S.winner >= 0) { showWin(); return; }
+        defaultMessage();
+      }
+
+      function showWin() {
+        render();
+        var w = S.winner;
+        $("win-pawn").className = "pawn " + (w === 0 ? "p1" : "p2");
+        if (mode === "cpu") {
+          $("win-title").textContent = w === 0 ? "あなたの勝ち" : "CPUの勝ち";
+        } else {
+          $("win-title").textContent = playerName(w) + " の勝ち";
+        }
+        $("win-detail").textContent = "合計" + S.moves + "手で決着しました。";
+        $("overlay-win").classList.remove("hidden");
+      }
+
+      function startGame() {
+        S = newState();
+        uiMode = "move";
+        orient = "h";
+        pending = null;
+        busy = false;
+        $("name-p1").textContent = playerName(0) + "（下・赤）";
+        $("name-p2").textContent = playerName(1) + "（上・青）";
+        $("screen-setup").classList.add("hidden");
+        $("screen-game").classList.remove("hidden");
+        $("overlay-win").classList.add("hidden");
+        $("overlay-handover").classList.add("hidden");
+        render();
+        defaultMessage();
+        window.scrollTo(0, 0);
+      }
+
+      function toTitle() {
+        $("screen-game").classList.add("hidden");
+        $("overlay-win").classList.add("hidden");
+        $("overlay-handover").classList.add("hidden");
+        $("screen-setup").classList.remove("hidden");
+        window.scrollTo(0, 0);
+      }
+
+      // ---- wiring ----
+      buildBoard();
+      $("mode-2p").addEventListener("click", function () {
+        mode = "2p";
+        $("mode-2p").classList.add("selected");
+        $("mode-cpu").classList.remove("selected");
+      });
+      $("mode-cpu").addEventListener("click", function () {
+        mode = "cpu";
+        $("mode-cpu").classList.add("selected");
+        $("mode-2p").classList.remove("selected");
+      });
+      $("btn-start").addEventListener("click", startGame);
+      $("btn-again").addEventListener("click", startGame);
+      $("btn-to-title").addEventListener("click", toTitle);
+      $("btn-win-title").addEventListener("click", toTitle);
+      $("btn-restart").addEventListener("click", startGame);
+      $("seg-move").addEventListener("click", function () {
+        uiMode = "move"; pending = null; render(); defaultMessage();
+      });
+      $("seg-fence").addEventListener("click", function () {
+        if (S.fencesLeft[S.turn] <= 0) {
+          setMessage("<span class='warn'>フェンスはもう残っていません。</span> コマを動かしてください。");
+          return;
+        }
+        uiMode = "fence"; pending = null; render(); defaultMessage();
+      });
+      $("ori-h").addEventListener("click", function () {
+        orient = "h";
+        if (pending) setPending(pending.r, pending.c); else render();
+      });
+      $("ori-v").addEventListener("click", function () {
+        orient = "v";
+        if (pending) setPending(pending.r, pending.c); else render();
+      });
+      $("btn-cancel-fence").addEventListener("click", function () {
+        pending = null; render(); defaultMessage();
+      });
+      $("btn-place").addEventListener("click", function () {
+        if (!pending || !pending.ok) return;
+        placeFence(S, S.turn, pending.o, pending.r, pending.c);
+        afterAction(false);
+      });
+      $("btn-handover-ok").addEventListener("click", function () {
+        $("overlay-handover").classList.add("hidden");
+        busy = false;
+        render(); defaultMessage();
+      });
+      function openRules() { $("overlay-rules").classList.remove("hidden"); }
+      function closeRules() { $("overlay-rules").classList.add("hidden"); }
+      $("btn-rules-setup").addEventListener("click", openRules);
+      $("btn-rules-game").addEventListener("click", openRules);
+      $("btn-rules-close").addEventListener("click", closeRules);
+    </script>
+  </body>
+</html>
