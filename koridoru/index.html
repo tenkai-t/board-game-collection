@@ -230,6 +230,43 @@
       }
       .sub-actions { display: flex; gap: 8px; justify-content: center; margin-top: 12px; flex-wrap: wrap; }
 
+      /* ---------- difficulty & fence tray ---------- */
+      .diff-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 10px 0 2px; }
+      .fence-tray {
+        border: 2px dashed var(--panel-edge); border-radius: 10px; background: color-mix(in srgb, var(--panel) 70%, var(--bg));
+        padding: 10px; text-align: center;
+      }
+      .tray-label { font-size: 12.5px; font-weight: 700; color: var(--ink-soft); margin-bottom: 8px; }
+      .tray-slot { display: flex; align-items: center; justify-content: center; min-height: 68px; }
+      .tray-piece {
+        border-radius: 4px; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+        background:
+          repeating-linear-gradient(90deg, rgba(255,255,255,0.07) 0 3px, transparent 3px 14px),
+          linear-gradient(180deg, var(--fence-light), var(--fence));
+        box-shadow: 0 3px 6px rgba(0,0,0,0.4), inset 0 1px 2px rgba(255,255,255,0.25);
+      }
+      .tray-piece.h { width: 124px; height: 16px; }
+      .tray-piece.v { width: 16px; height: 64px;
+        background:
+          repeating-linear-gradient(0deg, rgba(255,255,255,0.07) 0 3px, transparent 3px 14px),
+          linear-gradient(90deg, var(--fence-light), var(--fence)); }
+      .tray-piece:active { cursor: grabbing; }
+      .tray-count { font-size: 12px; color: var(--ink-soft); margin-top: 6px; }
+      .slot-hint {
+        position: absolute; z-index: 2; border-radius: 4px; pointer-events: none;
+        background: rgba(84, 160, 74, 0.38); outline: 2px solid rgba(63, 122, 58, 0.75); outline-offset: -1px;
+      }
+      .drag-ghost {
+        position: fixed; z-index: 60; pointer-events: none; border-radius: 4px; opacity: 0.9;
+        background:
+          repeating-linear-gradient(90deg, rgba(255,255,255,0.07) 0 3px, transparent 3px 14px),
+          linear-gradient(180deg, var(--fence-light), var(--fence));
+        box-shadow: 0 6px 14px rgba(0,0,0,0.5), inset 0 1px 2px rgba(255,255,255,0.25);
+      }
+      .drag-ghost.v { background:
+          repeating-linear-gradient(0deg, rgba(255,255,255,0.07) 0 3px, transparent 3px 14px),
+          linear-gradient(90deg, var(--fence-light), var(--fence)); }
+
       /* ---------- overlays ---------- */
       .overlay {
         position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center;
@@ -253,7 +290,7 @@
       #btn-rules-close { position: sticky; bottom: 0; }
       .win-title { font-size: 26px; }
     </style>
-  <style id="bgc-nozoom">html,body{touch-action:manipulation}</style></head>
+  <style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
   <body>
     <main class="wrap">
       <!-- ======== setup ======== -->
@@ -271,8 +308,16 @@
             <button type="button" class="mode-btn" id="mode-cpu">
               <span class="mini-pawns"><span class="mini-pawn p1"></span><span class="mini-pawn p2"></span></span>
               <span><span class="mode-name">CPUと対戦</span>
-              <span class="mode-desc">あなたは下の赤いコマ、CPUは上の青いコマです。ひとりで遊べます。</span></span>
+              <span class="mode-desc">あなたは下の赤いコマ、CPUは上の青いコマです。ひとりで遊べます。難易度も選べます。</span></span>
             </button>
+          </div>
+          <div id="diff-block" class="hidden">
+            <div style="font-weight:900; font-size:15px;">CPUの難易度</div>
+            <div class="diff-row">
+              <button type="button" class="seg-btn diff-btn" data-diff="weak">よわい</button>
+              <button type="button" class="seg-btn diff-btn selected" data-diff="normal">ふつう</button>
+              <button type="button" class="seg-btn diff-btn" data-diff="strong">つよい</button>
+            </div>
           </div>
           <button type="button" class="big-btn" id="btn-start">ゲームスタート</button>
           <div style="margin-top:10px; text-align:center;">
@@ -315,6 +360,11 @@
           <div class="seg-row hidden" id="orient-row">
             <button type="button" class="seg-btn selected" id="ori-h">横フェンス</button>
             <button type="button" class="seg-btn" id="ori-v">縦フェンス</button>
+          </div>
+          <div class="fence-tray hidden" id="fence-tray">
+            <div class="tray-label">フェンス置き場：ドラッグして盤の溝までスライドさせ、離すと仮置きします</div>
+            <div class="tray-slot"><div class="tray-piece h" id="tray-piece"></div></div>
+            <div class="tray-count" id="tray-count"></div>
           </div>
           <div class="confirm-row hidden" id="confirm-row">
             <button type="button" class="place-btn" id="btn-place">ここに置く</button>
@@ -392,7 +442,14 @@
           <li>フェンスはマスとマスの間の溝に、2マス分の長さで置きます。横向き・縦向きどちらでも置けます。</li>
           <li>すでにフェンスがある場所、重なる場所、交差する場所には置けません。</li>
           <li>フェンスを置いても手番は終わります。置いたフェンスは動かせません。</li>
-          <li>置き方：「フェンスを置く」を選んで向きを決め、盤の溝や交点をタップすると仮置きされます。「ここに置く」で確定します。</li>
+          <li>置き方：「フェンスを置く」を選んで向き（横／縦）を決め、下のフェンス置き場からフェンスを<strong>ドラッグして盤の溝までスライド</strong>し、指を離すと仮置きされます。ドラッグ中は、置ける場所が緑色に光ります。「ここに置く」で確定します。盤の溝や交点をタップして仮置きすることもできます。</li>
+        </ul>
+        <h3>CPUの難易度</h3>
+        <p>CPUと対戦するときは、設定画面で難易度を3段階から選べます。</p>
+        <ul>
+          <li><strong>よわい：</strong>あまり考えず、ランダムに近い手を打ちます。ときどき思いつきでフェンスも置きます。</li>
+          <li><strong>ふつう：</strong>自分のゴールまでの最短ルートを進み、はっきり得なときだけフェンスを置きます。</li>
+          <li><strong>つよい：</strong>自分の最短ルートに加えて、相手の最短ルートを伸ばすフェンスや、相手の次の手まで読んで打ちます。</li>
         </ul>
         <h3>進路を塞ぐことの禁止</h3>
         <p>どちらのコマも、ゴールまでの道が<strong>少なくとも1本は残る</strong>置き方しかできません。相手（や自分）の進路を完全にふさぐフェンスは置けません。</p>
@@ -571,7 +628,107 @@
         return dOp - dMe;
       }
 
-      function cpuChoose(S, p) {
+      // Every legal fence placement for player p.
+      function allLegalFences(S, p) {
+        var out = [];
+        if (S.fencesLeft[p] <= 0) return out;
+        var oris = ["h", "v"];
+        for (var oi = 0; oi < 2; oi++) {
+          for (var r = 0; r < 8; r++) {
+            for (var c = 0; c < 8; c++) {
+              if (fenceCheck(S, p, oris[oi], r, c).ok) out.push({ o: oris[oi], r: r, c: c });
+            }
+          }
+        }
+        return out;
+      }
+
+      // Weak: near-random play. Mostly a random pawn move, sometimes a random
+      // legal fence; half the time it at least steps toward its goal so the
+      // game keeps moving.
+      function cpuWeak(S, p) {
+        var moves = legalMoves(S, p);
+        if (S.fencesLeft[p] > 0 && Math.random() < 0.22) {
+          var fences = allLegalFences(S, p);
+          if (fences.length > 0) {
+            var f = fences[Math.floor(Math.random() * fences.length)];
+            return { type: "fence", o: f.o, r: f.r, c: f.c };
+          }
+        }
+        if (Math.random() < 0.5) {
+          var dNow = bfsDist(S, S.pawns[p].r, S.pawns[p].c, goalRowOf(p));
+          var closer = [];
+          for (var i = 0; i < moves.length; i++) {
+            if (bfsDist(S, moves[i].r, moves[i].c, goalRowOf(p)) < dNow) closer.push(moves[i]);
+          }
+          if (closer.length > 0) {
+            var cm = closer[Math.floor(Math.random() * closer.length)];
+            return { type: "move", r: cm.r, c: cm.c };
+          }
+        }
+        var m = moves[Math.floor(Math.random() * moves.length)];
+        return { type: "move", r: m.r, c: m.c };
+      }
+
+      // Strong: reads one reply ahead. Every candidate (pawn move, or a fence near
+      // either pawn) is valued by the position score after the opponent's best
+      // pawn reply, so it advances its own shortest path while stretching the
+      // opponent's, and avoids handing the opponent an immediate win.
+      function cpuStrong(S, p) {
+        var opp = 1 - p;
+        function valueAfterReply() {
+          var replies = legalMoves(S, opp);
+          var worst = Infinity;
+          for (var i = 0; i < replies.length; i++) {
+            var rp = replies[i];
+            if (rp.r === goalRowOf(opp)) return -1000;
+            var saved = S.pawns[opp];
+            S.pawns[opp] = { r: rp.r, c: rp.c };
+            var sc = positionScore(S, p);
+            S.pawns[opp] = saved;
+            if (sc < worst) worst = sc;
+          }
+          return worst === Infinity ? positionScore(S, p) : worst;
+        }
+        var best = null, bestScore = -Infinity, bestMoveScore = -Infinity;
+        var moves = legalMoves(S, p);
+        for (var i = 0; i < moves.length; i++) {
+          var m = moves[i];
+          if (m.r === goalRowOf(p)) return { type: "move", r: m.r, c: m.c };
+          var savedM = S.pawns[p];
+          S.pawns[p] = { r: m.r, c: m.c };
+          var scM = valueAfterReply() + Math.random() * 0.001;
+          S.pawns[p] = savedM;
+          if (scM > bestMoveScore) bestMoveScore = scM;
+          if (scM > bestScore) { bestScore = scM; best = { type: "move", r: m.r, c: m.c }; }
+        }
+        if (S.fencesLeft[p] > 0) {
+          var all = allLegalFences(S, p);
+          for (var j = 0; j < all.length; j++) {
+            var f = all[j];
+            var near = false;
+            for (var q = 0; q < 2 && !near; q++) {
+              if (Math.abs(f.r - S.pawns[q].r) <= 2 && Math.abs(f.c - S.pawns[q].c) <= 2) near = true;
+              else if (Math.abs(f.r + 1 - S.pawns[q].r) <= 2 && Math.abs(f.c + 1 - S.pawns[q].c) <= 2) near = true;
+            }
+            if (!near) continue;
+            if (f.o === "h") S.h[f.r][f.c] = true; else S.v[f.r][f.c] = true;
+            var scF = valueAfterReply() + Math.random() * 0.001;
+            if (f.o === "h") S.h[f.r][f.c] = false; else S.v[f.r][f.c] = false;
+            // Spend a fence only when it clearly beats the best pawn move.
+            if (scF > bestScore && scF > bestMoveScore + 0.5) { bestScore = scF; best = { type: "fence", o: f.o, r: f.r, c: f.c }; }
+          }
+        }
+        return best;
+      }
+
+      function cpuChoose(S, p, diff) {
+        if (diff === "weak") return cpuWeak(S, p);
+        if (diff === "strong") return cpuStrong(S, p);
+        return cpuNormal(S, p);
+      }
+
+      function cpuNormal(S, p) {
         var moves = legalMoves(S, p);
         var bestMove = null, bestMoveScore = -Infinity;
         for (var i = 0; i < moves.length; i++) {
@@ -611,6 +768,7 @@
       // ---- UI ----
       var $ = function (id) { return document.getElementById(id); };
       var mode = "2p"; // '2p' | 'cpu'  (CPU plays player 1, top/blue)
+      var difficulty = "normal"; // 'weak' | 'normal' | 'strong'
       var S = null;
       var uiMode = "move"; // 'move' | 'fence'
       var orient = "h";
@@ -618,6 +776,7 @@
       var busy = false; // CPU thinking / overlays
 
       var boardEl = $("board"), fenceLayer = $("fence-layer");
+      var boardWrap = $("board-wrap"), trayPiece = $("tray-piece");
       var cellEls = []; // [r][c]
       // Board geometry: cell = 1fr, groove = 0.34fr, total = 11.72 units.
       var UNIT = 100 / 11.72, CELLW = UNIT * 1, GROOVEW = UNIT * 0.34, STEP = CELLW + GROOVEW;
@@ -727,6 +886,10 @@
         $("orient-row").classList.toggle("hidden", uiMode !== "fence");
         $("ori-h").classList.toggle("selected", orient === "h");
         $("ori-v").classList.toggle("selected", orient === "v");
+        $("fence-tray").classList.toggle("hidden", uiMode !== "fence");
+        trayPiece.className = "tray-piece " + (orient === "v" ? "v" : "h");
+        trayPiece.style.opacity = S.fencesLeft[S.turn] <= 0 ? "0.35" : "1";
+        $("tray-count").textContent = "あなたのフェンス残り " + S.fencesLeft[S.turn] + " 枚";
         $("confirm-row").classList.toggle("hidden", !(uiMode === "fence" && pending));
         if (pending) $("btn-place").disabled = !pending.ok || busy;
       }
@@ -754,7 +917,7 @@
         if (uiMode === "move") {
           setMessage("光っているマスをタップすると、コマが進みます。相手のコマのとなりでは、飛び越えや横に避ける動きもできます。");
         } else if (!pending) {
-          setMessage("盤の溝や交点をタップすると、フェンスを仮置きできます。向きは下のボタンで切り替えます。");
+          setMessage("下のフェンス置き場からフェンスをドラッグして、盤の溝までスライドさせてください。指を離すと仮置きされます（溝をタップしても仮置きできます）。向きはボタンで切り替えます。");
         }
       }
 
@@ -851,6 +1014,119 @@
         render();
       }
 
+      // ---- fence drag (slide) placement ----
+      // Drag a fence out of the tray onto the board: legal slots light up green,
+      // the snapped preview follows the finger, and releasing over the board
+      // turns it into the usual pending preview that 「ここに置く」 confirms.
+      var dragging = false;
+      var dragAnchor = null; // {r, c} currently snapped, null when off-board
+      var dragGhost = null, dragPreview = null, dragHints = null;
+
+      function clampAnchor(n) { return n < 0 ? 0 : (n > 7 ? 7 : n); }
+
+      // Nearest fence anchor for a point given in % of the board.
+      // Fence centres sit at (anchor * STEP + CELLW + GROOVEW/2) on both axes.
+      function anchorFromPoint(xPct, yPct) {
+        var off = CELLW + GROOVEW / 2;
+        return {
+          r: clampAnchor(Math.round((yPct - off) / STEP)),
+          c: clampAnchor(Math.round((xPct - off) / STEP))
+        };
+      }
+
+      function dragCleanup() {
+        if (dragGhost) { dragGhost.remove(); dragGhost = null; }
+        if (dragPreview) { dragPreview.remove(); dragPreview = null; }
+        if (dragHints) { dragHints.remove(); dragHints = null; }
+      }
+
+      function startDrag(ev) {
+        if (!S || busy || S.winner >= 0 || uiMode !== "fence") return;
+        if (mode === "cpu" && S.turn === 1) return;
+        if (S.fencesLeft[S.turn] <= 0) {
+          setMessage("<span class='warn'>フェンスはもう残っていません。</span> コマを動かしてください。");
+          return;
+        }
+        ev.preventDefault();
+        dragging = true;
+        dragAnchor = null;
+        try { trayPiece.setPointerCapture(ev.pointerId); } catch (e) { /* older browsers */ }
+        // Light up every legal slot for the current orientation.
+        dragHints = document.createElement("div");
+        var legal = allLegalFences(S, S.turn);
+        for (var i = 0; i < legal.length; i++) {
+          if (legal[i].o !== orient) continue;
+          var pos = fencePos(legal[i].o, legal[i].r, legal[i].c);
+          var hint = document.createElement("div");
+          hint.className = "slot-hint";
+          hint.style.left = pos.left + "%";
+          hint.style.top = pos.top + "%";
+          hint.style.width = pos.width + "%";
+          hint.style.height = pos.height + "%";
+          dragHints.appendChild(hint);
+        }
+        fenceLayer.appendChild(dragHints);
+        dragGhost = document.createElement("div");
+        dragGhost.className = "drag-ghost " + (orient === "v" ? "v" : "");
+        document.body.appendChild(dragGhost);
+        moveDrag(ev);
+      }
+
+      function moveDrag(ev) {
+        if (!dragging) return;
+        var rect = boardWrap.getBoundingClientRect();
+        var longPx = rect.width * (CELLW * 2 + GROOVEW) / 100;
+        var shortPx = rect.width * GROOVEW / 100;
+        var gw = orient === "h" ? longPx : shortPx;
+        var gh = orient === "h" ? shortPx : longPx;
+        dragGhost.style.width = gw + "px";
+        dragGhost.style.height = gh + "px";
+        dragGhost.style.left = (ev.clientX - gw / 2) + "px";
+        dragGhost.style.top = (ev.clientY - gh / 2) + "px";
+        var xPct = (ev.clientX - rect.left) / rect.width * 100;
+        var yPct = (ev.clientY - rect.top) / rect.height * 100;
+        if (xPct < -5 || xPct > 105 || yPct < -5 || yPct > 105) {
+          dragAnchor = null;
+          if (dragPreview) { dragPreview.remove(); dragPreview = null; }
+          return;
+        }
+        var a = anchorFromPoint(xPct, yPct);
+        dragAnchor = a;
+        var chk = fenceCheck(S, S.turn, orient, a.r, a.c);
+        if (!dragPreview) {
+          dragPreview = document.createElement("div");
+          fenceLayer.appendChild(dragPreview);
+        }
+        var pos = fencePos(orient, a.r, a.c);
+        dragPreview.className = "fence-el " + (orient === "v" ? "v" : "h") + " preview" + (chk.ok ? "" : " invalid");
+        dragPreview.style.left = pos.left + "%";
+        dragPreview.style.top = pos.top + "%";
+        dragPreview.style.width = pos.width + "%";
+        dragPreview.style.height = pos.height + "%";
+      }
+
+      function endDrag() {
+        if (!dragging) return;
+        dragging = false;
+        var a = dragAnchor;
+        dragAnchor = null;
+        dragCleanup();
+        if (a) {
+          setPending(a.r, a.c); // validates: illegal spots stay unplaceable
+        } else {
+          setMessage("盤の溝の上で指を離すと、フェンスを仮置きできます。緑色の場所が置ける場所です。");
+          render();
+        }
+      }
+
+      function cancelDrag() {
+        if (!dragging) return;
+        dragging = false;
+        dragAnchor = null;
+        dragCleanup();
+        render();
+      }
+
       function afterAction(won) {
         pending = null;
         uiMode = "move";
@@ -879,7 +1155,7 @@
       }
 
       function cpuTurn() {
-        var act = cpuChoose(S, 1);
+        var act = cpuChoose(S, 1, difficulty);
         var won = false;
         if (act.type === "move") {
           won = doMove(S, 1, act.r, act.c);
@@ -938,12 +1214,25 @@
         mode = "2p";
         $("mode-2p").classList.add("selected");
         $("mode-cpu").classList.remove("selected");
+        $("diff-block").classList.add("hidden");
       });
       $("mode-cpu").addEventListener("click", function () {
         mode = "cpu";
         $("mode-cpu").classList.add("selected");
         $("mode-2p").classList.remove("selected");
+        $("diff-block").classList.remove("hidden");
       });
+      var diffBtns = document.querySelectorAll(".diff-btn");
+      for (var db = 0; db < diffBtns.length; db++) {
+        diffBtns[db].addEventListener("click", function () {
+          difficulty = this.getAttribute("data-diff");
+          for (var k = 0; k < diffBtns.length; k++) diffBtns[k].classList.toggle("selected", diffBtns[k] === this);
+        });
+      }
+      trayPiece.addEventListener("pointerdown", startDrag);
+      trayPiece.addEventListener("pointermove", moveDrag);
+      trayPiece.addEventListener("pointerup", endDrag);
+      trayPiece.addEventListener("pointercancel", cancelDrag);
       $("btn-start").addEventListener("click", startGame);
       $("btn-again").addEventListener("click", startGame);
       $("btn-to-title").addEventListener("click", toTitle);
@@ -986,7 +1275,7 @@
       $("btn-rules-game").addEventListener("click", openRules);
       $("btn-rules-close").addEventListener("click", closeRules);
     </script>
-  <script>window.__PAGE_KEY__="koridoru";window.__PAGE_VER__="20261206-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
+  <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
 function on(){try{return localStorage.getItem(KEY)!=="0"}catch(e){return true}}
@@ -1002,5 +1291,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="koridoru";window.__PAGE_VER__="20261206-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
