@@ -1,0 +1,878 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>ブラックジャック</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;800&family=Zen+Old+Mincho:wght@700;900&display=swap" rel="stylesheet" />
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
+      * { box-sizing: border-box; }
+      :root {
+        --felt: #0a5a34;
+        --felt-deep: #064226;
+        --felt-edge: #04331d;
+        --rail: #4a2c17;
+        --rail-dark: #2e1a0d;
+        --gold: #c9a227;
+        --gold-bright: #ecd27a;
+        --cream: #f6efdd;
+        --ink: #1c1a14;
+        --card-red: #b3232a;
+        --card-black: #22242a;
+        --panel-bg: #0d2f21;
+        --btn: #14532d;
+        --shadow: rgba(0,0,0,.45);
+      }
+      html, body { margin: 0; padding: 0; }
+      body {
+        font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif;
+        background: #101410;
+        color: var(--cream);
+        min-height: 100vh;
+      }
+      @media (prefers-color-scheme: light) {
+        body { background: #23281f; }
+      }
+      .serif { font-family: "Zen Old Mincho", "Hiragino Mincho ProN", serif; }
+      .latin { font-family: "Playfair Display", "Zen Old Mincho", serif; }
+
+      /* ---------- layout ---------- */
+      .wrap { max-width: 880px; margin: 0 auto; padding: 10px 10px 28px; }
+      .topbar {
+        display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+        padding: 6px 2px 10px;
+      }
+      .bank {
+        display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+        font-size: 15px;
+      }
+      .bank .item b { color: var(--gold-bright); font-size: 18px; font-variant-numeric: tabular-nums; }
+      .bank .label { font-size: 11px; letter-spacing: .12em; opacity: .75; display: block; }
+      .topbar .spacer { flex: 1; }
+      .tbtn {
+        background: #1d3a28; color: var(--cream); border: 1px solid var(--gold);
+        border-radius: 8px; padding: 6px 14px; font-size: 14px; cursor: pointer;
+        min-width: 44px;
+      }
+      .tbtn:active { transform: translateY(1px); }
+
+      /* ---------- table ---------- */
+      .table {
+        position: relative;
+        background: radial-gradient(ellipse 120% 90% at 50% 30%, #0e6b3e 0%, var(--felt) 45%, var(--felt-deep) 78%, var(--felt-edge) 100%);
+        border: 14px solid var(--rail);
+        border-radius: 46% / 120px;
+        border-radius: 60px;
+        box-shadow: inset 0 0 0 3px #6b4423, inset 0 0 60px rgba(0,0,0,.5), 0 18px 40px var(--shadow);
+        padding: 20px 14px 26px;
+        overflow: hidden;
+      }
+      @media (max-width: 560px) {
+        .table { border-width: 9px; border-radius: 34px; padding: 14px 8px 20px; }
+      }
+      .felt-print {
+        position: absolute; left: 50%; top: 40%; transform: translate(-50%,-50%);
+        text-align: center; pointer-events: none; user-select: none; width: 92%;
+      }
+      .felt-print .bj {
+        font-family: "Playfair Display", serif; font-weight: 800;
+        font-size: clamp(17px, 4.6vw, 30px); letter-spacing: .28em;
+        color: rgba(246,239,221,.30);
+      }
+      .felt-print .pay {
+        margin-top: 4px; font-size: clamp(11px, 2.8vw, 15px); letter-spacing: .3em;
+        color: rgba(246,239,221,.26);
+      }
+      .felt-print .arc {
+        margin: 10px auto 0; width: min(430px, 86%); height: 44px;
+        border-top: 2px solid rgba(201,162,39,.35); border-radius: 50%;
+      }
+      .zone { position: relative; z-index: 2; min-height: 118px; }
+      .zone-head {
+        display: flex; align-items: center; gap: 10px; justify-content: center;
+        margin-bottom: 6px; min-height: 26px;
+      }
+      .zone-name {
+        font-size: 12px; letter-spacing: .3em; color: rgba(246,239,221,.85);
+      }
+      .total-badge {
+        background: rgba(0,0,0,.55); border: 1px solid var(--gold);
+        color: var(--gold-bright); border-radius: 999px; padding: 2px 12px;
+        font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums;
+        min-width: 44px; text-align: center;
+      }
+      .total-badge.soft { background: #5a4300; }
+      .hand-row { display: flex; justify-content: center; gap: 22px; flex-wrap: wrap; }
+      .phand { text-align: center; padding: 6px 8px; border-radius: 14px; }
+      .phand.active { outline: 2px solid var(--gold-bright); outline-offset: 2px; background: rgba(0,0,0,.18); }
+      .phand .hand-meta {
+        margin-top: 6px; font-size: 13px; display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap;
+      }
+      .hand-result { font-weight: 800; }
+      .hand-result.win { color: #8be08b; }
+      .hand-result.lose { color: #ff9d94; }
+      .hand-result.push { color: #e8e2cd; }
+      .hand-result.bj { color: var(--gold-bright); }
+      .cards { display: flex; justify-content: center; min-height: 96px; }
+      .cards .pcard:not(:first-child) { margin-left: -34px; }
+      @media (max-width: 560px) { .cards .pcard:not(:first-child) { margin-left: -40px; } }
+
+      /* ---------- playing cards (original CSS art) ---------- */
+      .pcard {
+        position: relative; flex: 0 0 auto;
+        width: 68px; height: 96px; border-radius: 8px;
+        background: linear-gradient(145deg, #ffffff 0%, #f3efe4 70%, #e7e0cd 100%);
+        box-shadow: 0 3px 8px rgba(0,0,0,.45), inset 0 0 0 1px #cfc7ae;
+        color: var(--card-black);
+        animation: deal .28s ease-out;
+      }
+      @media (max-width: 560px) { .pcard { width: 58px; height: 82px; } .cards { min-height: 84px; } }
+      @keyframes deal { from { transform: translateY(-16px) rotate(-3deg); opacity: 0; } to { transform: none; opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { .pcard { animation: none; } }
+      .pcard.red { color: var(--card-red); }
+      .pcard .corner { position: absolute; top: 4px; left: 6px; text-align: center; line-height: 1.05; }
+      .pcard .corner .r { font-family: "Playfair Display", serif; font-weight: 800; font-size: 17px; }
+      .pcard .corner .s { font-size: 13px; }
+      .pcard .corner.br { top: auto; left: auto; bottom: 4px; right: 6px; transform: rotate(180deg); }
+      .pcard .pip {
+        position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+        font-size: 40px; opacity: .92;
+      }
+      @media (max-width: 560px) { .pcard .pip { font-size: 32px; } .pcard .corner .r { font-size: 15px; } }
+      .pcard.back {
+        background:
+          repeating-linear-gradient(45deg, #8e1f28 0 6px, #a52a33 6px 12px),
+          #8e1f28;
+        box-shadow: 0 3px 8px rgba(0,0,0,.45), inset 0 0 0 4px #f3efe4, inset 0 0 0 6px #8e1f28;
+      }
+      .pcard.back::after {
+        content: ""; position: absolute; inset: 12px; border: 1.5px solid rgba(246,239,221,.65); border-radius: 5px;
+      }
+
+      /* ---------- chips (original CSS art) ---------- */
+      .chip {
+        --c: #888;
+        width: 56px; height: 56px; border-radius: 50%;
+        background: radial-gradient(circle, var(--c) 58%, #00000022 59%), var(--c);
+        border: 5px dashed #f6efdd;
+        box-shadow: 0 3px 6px rgba(0,0,0,.5), inset 0 0 0 2px rgba(0,0,0,.25);
+        color: #fff; font-weight: 800; font-size: 13px;
+        display: inline-flex; align-items: center; justify-content: center;
+        cursor: pointer; padding: 0; font-variant-numeric: tabular-nums;
+        text-shadow: 0 1px 2px rgba(0,0,0,.6);
+      }
+      .chip:active { transform: translateY(2px); }
+      .chip:disabled { opacity: .35; cursor: default; }
+      .chip.c10 { --c: #2b50aa; }
+      .chip.c50 { --c: #b3232a; }
+      .chip.c100 { --c: #23252b; }
+      .chip.c500 { --c: #6d3fa0; background-color: #6d3fa0; }
+      .chip.c1000 { --c: #b8860b; }
+      .chip.mini { width: 30px; height: 30px; border-width: 3px; font-size: 9px; cursor: default; vertical-align: -8px; }
+      .bet-stack { display: inline-flex; align-items: center; gap: 6px; }
+
+      /* ---------- message & controls ---------- */
+      .msg {
+        position: relative; z-index: 3;
+        min-height: 30px; text-align: center; font-size: 17px; font-weight: 700;
+        padding: 8px 10px; margin: 2px auto; max-width: 92%; width: fit-content;
+        color: var(--cream); background: rgba(0,0,0,.38); border-radius: 10px;
+      }
+      .msg .sub { display: block; font-size: 13px; font-weight: 400; opacity: .85; margin-top: 2px; }
+      .controls {
+        display: flex; justify-content: center; align-items: center; gap: 10px;
+        flex-wrap: wrap; padding: 12px 4px 0; min-height: 62px;
+      }
+      .abtn {
+        border-radius: 10px; border: 1px solid #00000055; padding: 10px 20px;
+        font-size: 16px; font-weight: 800; cursor: pointer; color: #fff;
+        box-shadow: 0 4px 0 rgba(0,0,0,.35); min-width: 92px;
+      }
+      .abtn:active { transform: translateY(2px); box-shadow: 0 2px 0 rgba(0,0,0,.35); }
+      .abtn:disabled { opacity: .38; cursor: default; box-shadow: none; }
+      .abtn.hit { background: #1c6fb8; }
+      .abtn.stand { background: #b3541e; }
+      .abtn.double { background: #7a4fa3; }
+      .abtn.split { background: #0f766e; }
+      .abtn.deal { background: #a8851c; color: #fff8dd; font-size: 18px; padding: 12px 30px; }
+      .abtn.ghost { background: #2c2f2a; color: var(--cream); border: 1px solid #ffffff33; }
+      .abtn.ins { background: #31572c; }
+      .chip-rack { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; padding-top: 4px; }
+      .shoe-info { text-align: center; font-size: 12px; opacity: .7; padding-top: 8px; }
+      .stats {
+        display: flex; gap: 16px; justify-content: center; flex-wrap: wrap;
+        font-size: 13px; opacity: .9; padding: 14px 4px 0; font-variant-numeric: tabular-nums;
+      }
+
+      /* ---------- modals ---------- */
+      .overlay {
+        position: fixed; inset: 0; background: rgba(5,10,7,.72);
+        display: none; align-items: flex-start; justify-content: center;
+        overflow-y: auto; padding: 18px 10px; z-index: 50;
+      }
+      .overlay.open { display: flex; }
+      .sheet {
+        background: #123526; color: var(--cream); border: 1px solid var(--gold);
+        border-radius: 14px; max-width: 640px; width: 100%; padding: 20px 20px 24px;
+        box-shadow: 0 20px 50px rgba(0,0,0,.6);
+      }
+      .sheet h2 { margin: 0 0 4px; font-size: 22px; }
+      .sheet h3 { margin: 18px 0 6px; font-size: 16px; color: var(--gold-bright); border-bottom: 1px solid #ffffff2a; padding-bottom: 4px; }
+      .sheet p, .sheet li { font-size: 14.5px; line-height: 1.75; }
+      .sheet ul { margin: 4px 0; padding-left: 20px; }
+      .sheet table { border-collapse: collapse; width: 100%; margin: 6px 0; font-size: 14px; }
+      .sheet th, .sheet td { border: 1px solid #ffffff2e; padding: 6px 8px; text-align: left; }
+      .sheet th { background: #ffffff14; }
+      .sheet .close-row { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+      .field { margin: 12px 0; }
+      .field label { display: block; font-size: 13px; letter-spacing: .06em; margin-bottom: 6px; opacity: .9; }
+      .field select {
+        width: 100%; background: #0b2417; color: var(--cream); border: 1px solid #ffffff44;
+        border-radius: 8px; padding: 8px 10px; font-size: 15px;
+      }
+      .seg { display: flex; gap: 8px; flex-wrap: wrap; }
+      .seg button {
+        flex: 1; min-width: 76px; background: #0b2417; color: var(--cream);
+        border: 1px solid #ffffff44; border-radius: 8px; padding: 8px 6px; font-size: 14px; cursor: pointer;
+      }
+      .seg button.on { background: var(--gold); color: #241a00; font-weight: 800; border-color: var(--gold); }
+      .note { font-size: 12.5px; opacity: .8; line-height: 1.7; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="topbar">
+        <div class="bank">
+          <span class="item"><span class="label">所持チップ</span><b id="bankroll">1,000</b></span>
+          <span class="item"><span class="label">現在のベット</span><b id="betTotal">0</b></span>
+          <span class="item"><span class="label">山札</span><b id="shoeLeft">312</b> 枚</span>
+        </div>
+        <div class="spacer"></div>
+        <button class="tbtn" id="btnRulesTop" type="button">ルール</button>
+        <button class="tbtn" id="btnSettings" type="button">設定</button>
+      </div>
+
+      <div class="table" id="table">
+        <div class="felt-print" aria-hidden="true">
+          <div class="bj">BLACKJACK</div>
+          <div class="pay">BLACKJACK PAYS 3 TO 2</div>
+          <div class="arc"></div>
+        </div>
+
+        <div class="zone" id="dealerZone">
+          <div class="zone-head">
+            <span class="zone-name">ディーラー</span>
+            <span class="total-badge" id="dealerTotal" hidden></span>
+          </div>
+          <div class="cards" id="dealerCards"></div>
+        </div>
+
+        <div class="msg" id="msg">チップを選んでベットし、「配る」を押してください<span class="sub">ブラックジャックは 3:2 で支払われます</span></div>
+
+        <div class="zone" id="playerZone">
+          <div class="zone-head">
+            <span class="zone-name">あなた</span>
+          </div>
+          <div class="hand-row" id="playerHands"></div>
+        </div>
+      </div>
+
+      <div class="controls" id="controls"></div>
+      <div class="chip-rack" id="chipRack"></div>
+      <div class="shoe-info" id="shoeInfo"></div>
+
+      <div class="stats" id="stats"></div>
+    </div>
+
+    <!-- ルール -->
+    <div class="overlay" id="rulesOverlay" role="dialog" aria-modal="true" aria-label="ルール">
+      <div class="sheet">
+        <h2 class="serif">ブラックジャックのルール</h2>
+        <p>ディーラーと対戦するカードゲームです。手札の合計を <b>21</b> に近づけ、ディーラーより大きく、かつ21を超えない（バーストしない）ことが目的です。</p>
+
+        <h3>手札の数え方</h3>
+        <ul>
+          <li>2〜10：そのままの数字</li>
+          <li>J・Q・K：すべて <b>10</b></li>
+          <li>A：<b>1 または 11</b> のうち有利な方で数えます。Aを含む手で11として数えても21を超えない場合、その手は「ソフト」と呼びます（例：A＋6＝ソフト17）。11で数えると超える場合は自動で1になります（例：A＋6＋9＝16）。</li>
+        </ul>
+
+        <h3>進み方</h3>
+        <ul>
+          <li>チップでベットし、「配る」を押すと、あなたとディーラーに2枚ずつ配られます。ディーラーのカードは1枚だけ表向きです。</li>
+          <li>最初の2枚が A＋10点札なら「ブラックジャック」で、直ちに勝ちです（ディーラーもブラックジャックの場合は引き分け）。</li>
+          <li>ディーラーの表向きカードが A のときは「インシュアランス（保険）」を賭けられます。保険金はベットの半額で、ディーラーがブラックジャックなら 2:1 で支払われます（賭け金の3倍が戻ります）。外れた場合は保険金を失います。</li>
+        </ul>
+
+        <h3>あなたの行動</h3>
+        <table>
+          <tr><th>ヒット</th><td>カードを1枚引きます。21を超えるとバーストで即負けです。</td></tr>
+          <tr><th>スタンド</th><td>その手札で勝負を終え、次の手（スプリット時）またはディーラーの番へ進みます。</td></tr>
+          <tr><th>ダブルダウン</th><td>最初の2枚のときだけ使えます。ベットを2倍にして、1枚だけ引いて強制スタンドします。スプリット後の手でも使えます（スプリットした A の手は除く）。</td></tr>
+          <tr><th>スプリット</th><td>最初の2枚が同じ数（10・J・Q・K は同じ扱い）のとき、同じ額をもう1口ベットして2つの手に分けられます。最大4手まで再スプリットできます。A をスプリットした場合は各手に1枚だけ配られ、追加の行動はできません（その21はブラックジャックにはなりません）。</td></tr>
+        </table>
+
+        <h3>ディーラーの決まり</h3>
+        <ul>
+          <li>あなたの行動がすべて終わると、ディーラーは伏せカードをめくります。</li>
+          <li>ディーラーは合計が <b>16以下なら必ず引き、17以上なら必ず止まります</b>（ソフト17でも止まります。設定で「ソフト17でヒット」に変更できます）。</li>
+        </ul>
+
+        <h3>勝敗と配当</h3>
+        <table>
+          <tr><th>ブラックジャック</th><td><b>3:2</b>（ベット10なら15の勝ち分。合計25が戻ります）</td></tr>
+          <tr><th>通常の勝ち</th><td>1:1（ベットと同額の勝ち分）</td></tr>
+          <tr><th>引き分け（プッシュ）</th><td>ベットがそのまま戻ります</td></tr>
+          <tr><th>負け／バースト</th><td>ベットを失います</td></tr>
+          <tr><th>ディーラーのバースト</th><td>残っている手はすべて勝ちです</td></tr>
+        </table>
+        <p>ディーラーより21に近い方が勝ちです。同点は引き分けです。</p>
+
+        <h3>このゲームでの簡略化</h3>
+        <ul>
+          <li>対戦はあなた1人対ディーラーです（多人数の同席プレイはありません）。</li>
+          <li>サレンダー（降参）と5カードチャーリーは採用していません。</li>
+          <li>山札が残り少なくなると、ラウンドの合間に自動で新しい山札に切り替わります。</li>
+        </ul>
+
+        <div class="close-row">
+          <button class="abtn deal" id="btnCloseRules" type="button">閉じる</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 設定 -->
+    <div class="overlay" id="settingsOverlay" role="dialog" aria-modal="true" aria-label="設定">
+      <div class="sheet">
+        <h2 class="serif">設定</h2>
+        <p class="note">変更は「新しいゲーム」から適用されます。進行中のラウンドには影響しません。</p>
+        <div class="field">
+          <label>デッキ数</label>
+          <div class="seg" id="segDecks">
+            <button type="button" data-v="1">1 デッキ</button>
+            <button type="button" data-v="2">2 デッキ</button>
+            <button type="button" data-v="4">4 デッキ</button>
+            <button type="button" data-v="6">6 デッキ</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>開始チップ</label>
+          <div class="seg" id="segBank">
+            <button type="button" data-v="500">500</button>
+            <button type="button" data-v="1000">1,000</button>
+            <button type="button" data-v="5000">5,000</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>ディーラーのソフト17</label>
+          <div class="seg" id="segSoft">
+            <button type="button" data-v="stand">止まる（標準）</button>
+            <button type="button" data-v="hit">ヒットする</button>
+          </div>
+        </div>
+        <div class="close-row">
+          <button class="abtn ghost" id="btnRulesFromSettings" type="button">ルールを見る</button>
+          <button class="abtn ghost" id="btnCloseSettings" type="button">閉じる</button>
+          <button class="abtn deal" id="btnNewGame" type="button">新しいゲーム</button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+    'use strict';
+    /* ================= CORE LOGIC (pure, testable) ================= */
+    // === CORE START ===
+    var SUITS = ['spade', 'heart', 'diamond', 'club'];
+    var RANKS = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+
+    function cardPoint(rank) {
+      if (rank === 'A') return 11;
+      if (rank === 'K' || rank === 'Q' || rank === 'J') return 10;
+      return parseInt(rank, 10);
+    }
+    function makeShoe(numDecks) {
+      var cards = [];
+      for (var d = 0; d < numDecks; d++)
+        for (var s = 0; s < SUITS.length; s++)
+          for (var r = 0; r < RANKS.length; r++)
+            cards.push({ rank: RANKS[r], suit: SUITS[s] });
+      // Fisher-Yates
+      for (var i = cards.length - 1; i > 0; i--) {
+        var j = Math.floor(Math.random() * (i + 1));
+        var t = cards[i]; cards[i] = cards[j]; cards[j] = t;
+      }
+      return cards;
+    }
+    // cards: [{rank, suit}] -> { total, soft } soft = an ace counted as 11
+    function handValue(cards) {
+      var total = 0, aces = 0;
+      for (var i = 0; i < cards.length; i++) {
+        total += cardPoint(cards[i].rank);
+        if (cards[i].rank === 'A') aces++;
+      }
+      var softAces = aces;
+      while (total > 21 && softAces > 0) { total -= 10; softAces--; }
+      return { total: total, soft: softAces > 0 };
+    }
+    function isBust(cards) { return handValue(cards).total > 21; }
+    function isBlackjack(cards) { return cards.length === 2 && handValue(cards).total === 21; }
+    function isPair(cards) {
+      return cards.length === 2 && cardPoint(cards[0].rank) === cardPoint(cards[1].rank);
+    }
+    function dealerShouldHit(cards, hitSoft17) {
+      var v = handValue(cards);
+      if (v.total < 17) return true;
+      if (v.total === 17 && v.soft && hitSoft17) return true;
+      return false;
+    }
+    // Settle one player hand against dealer. bet = hand's wager.
+    // Returns { result, returned } where returned = chips given back to player.
+    function settleHand(playerCards, dealerCards, bet, wasSplit) {
+      var p = handValue(playerCards).total;
+      var d = handValue(dealerCards).total;
+      var pBJ = !wasSplit && isBlackjack(playerCards);
+      var dBJ = isBlackjack(dealerCards);
+      if (p > 21) return { result: 'bust', returned: 0 };
+      if (pBJ && dBJ) return { result: 'push', returned: bet };
+      if (pBJ) return { result: 'blackjack', returned: bet + Math.floor(bet * 1.5) };
+      if (dBJ) return { result: 'lose', returned: 0 };
+      if (d > 21) return { result: 'win', returned: bet * 2 };
+      if (p > d) return { result: 'win', returned: bet * 2 };
+      if (p < d) return { result: 'lose', returned: 0 };
+      return { result: 'push', returned: bet };
+    }
+    // === CORE END ===
+
+    /* ================= GAME STATE ================= */
+    var settings = { decks: 6, startBank: 1000, hitSoft17: false };
+    var S = null;
+
+    function newGame() {
+      S = {
+        bankroll: settings.startBank,
+        shoe: makeShoe(settings.decks),
+        cutAt: Math.floor(settings.decks * 52 * 0.25),
+        phase: 'betting', // betting | insurance | player | dealer | settled
+        bet: 0, lastBet: 0,
+        hands: [], active: 0,
+        dealer: [], dealerRevealed: false,
+        insurance: 0, insuranceOffered: false,
+        results: [],
+        stats: { rounds: 0, wins: 0, losses: 0, pushes: 0, blackjacks: 0 }
+      };
+      render();
+      setMsg('チップを選んでベットし、「配る」を押してください', 'ブラックジャックは 3:2 で支払われます');
+    }
+
+    function draw() {
+      if (S.shoe.length === 0) {
+        // Emergency reshuffle excluding cards on the table
+        var used = {};
+        var mark = function (c) { used[c.rank + '|' + c.suit] = (used[c.rank + '|' + c.suit] || 0) + 1; };
+        S.dealer.forEach(mark);
+        S.hands.forEach(function (h) { h.cards.forEach(mark); });
+        var fresh = makeShoe(settings.decks);
+        S.shoe = fresh.filter(function (c) {
+          var k = c.rank + '|' + c.suit;
+          if (used[k] > 0) { used[k]--; return false; }
+          return true;
+        });
+      }
+      return S.shoe.pop();
+    }
+
+    /* ---------- betting ---------- */
+    function addChip(v) {
+      if (S.phase !== 'betting' && S.phase !== 'settled') return;
+      if (S.phase === 'settled') resetTable();
+      if (S.bet + v > S.bankroll) { setMsg('所持チップが足りません', ''); return; }
+      S.bet += v;
+      render();
+    }
+    function clearBet() { S.bet = 0; render(); }
+    function rebet() {
+      if (S.bankroll < S.lastBet) { setMsg('所持チップが足りません', ''); return; }
+      resetTable();
+      S.bet = S.lastBet;
+      render();
+    }
+    function resetTable() {
+      S.hands = []; S.dealer = []; S.results = [];
+      S.dealerRevealed = false; S.insurance = 0; S.insuranceOffered = false;
+      S.bet = 0; S.active = 0; S.phase = 'betting';
+    }
+
+    function deal() {
+      if (S.bet <= 0 || S.bet > S.bankroll) return;
+      if (S.shoe.length < S.cutAt) {
+        S.shoe = makeShoe(settings.decks);
+        setMsg('新しい山札に切り替えました', '');
+      }
+      S.bankroll -= S.bet;
+      S.lastBet = S.bet;
+      S.hands = [{ cards: [], bet: S.bet, doubled: false, done: false, fromSplit: false, splitAces: false }];
+      S.dealer = [];
+      S.results = [];
+      S.dealerRevealed = false;
+      S.insurance = 0;
+      S.active = 0;
+      // deal order: player, dealer(up), player, dealer(hole)
+      S.hands[0].cards.push(draw());
+      S.dealer.push(draw());
+      S.hands[0].cards.push(draw());
+      S.dealer.push(draw());
+      S.stats.rounds++;
+
+      var up = S.dealer[0];
+      if (up.rank === 'A') {
+        S.phase = 'insurance';
+        S.insuranceOffered = true;
+        render();
+        setMsg('ディーラーの表カードは A です。インシュアランス（保険）を賭けますか？',
+               '保険金はベットの半額（' + Math.floor(S.bet / 2) + '）。ディーラーがブラックジャックなら 2:1 で支払われます');
+        return;
+      }
+      afterInsurance();
+    }
+
+    function takeInsurance() {
+      var cost = Math.floor(S.bet / 2);
+      if (S.bankroll < cost) { declineInsurance(); return; }
+      S.bankroll -= cost;
+      S.insurance = cost;
+      afterInsurance();
+    }
+    function declineInsurance() { S.insurance = 0; afterInsurance(); }
+
+    // After insurance decision: dealer peeks when upcard is A or 10-value.
+    function afterInsurance() {
+      var up = S.dealer[0];
+      var upVal = cardPoint(up.rank);
+      var dealerBJ = isBlackjack(S.dealer);
+      var playerBJ = isBlackjack(S.hands[0].cards);
+      if ((up.rank === 'A' || upVal === 10) && dealerBJ) {
+        S.dealerRevealed = true;
+        var gain = 0, notes = [];
+        if (S.insurance > 0) { gain += S.insurance * 3; notes.push('インシュアランス的中（+' + (S.insurance * 2) + '）'); }
+        if (playerBJ) {
+          gain += S.hands[0].bet;
+          S.results = [{ result: 'push', returned: S.hands[0].bet }];
+          S.stats.pushes++;
+          notes.push('両者ブラックジャックで引き分け');
+        } else {
+          S.results = [{ result: 'lose', returned: 0 }];
+          S.stats.losses++;
+          notes.push('ディーラーのブラックジャックです');
+        }
+        S.bankroll += gain;
+        S.phase = 'settled';
+        render();
+        setMsg('ディーラーはブラックジャックでした', notes.join(' ／ '));
+        return;
+      }
+      if (S.insurance > 0) {
+        // insurance lost silently into the round; note shown at settle
+      }
+      if (playerBJ) {
+        S.dealerRevealed = true;
+        var ret = S.hands[0].bet + Math.floor(S.hands[0].bet * 1.5);
+        S.bankroll += ret;
+        S.results = [{ result: 'blackjack', returned: ret }];
+        S.stats.blackjacks++; S.stats.wins++;
+        S.phase = 'settled';
+        render();
+        setMsg('ブラックジャック！ 3:2 で +' + Math.floor(S.hands[0].bet * 1.5) + ' です', S.insurance > 0 ? 'インシュアランスは外れました' : '');
+        return;
+      }
+      S.phase = 'player';
+      render();
+      setMsg('あなたの番です', 'ヒット／スタンド／ダブルダウン' + (canSplit(S.hands[0]) ? '／スプリット' : '') + ' を選んでください');
+    }
+
+    /* ---------- player actions ---------- */
+    function curHand() { return S.hands[S.active]; }
+    function canDouble(h) {
+      return h.cards.length === 2 && !h.splitAces && S.bankroll >= h.bet;
+    }
+    function canSplit(h) {
+      return h.cards.length === 2 && !h.splitAces && isPair(h.cards) &&
+             S.hands.length < 4 && S.bankroll >= h.bet;
+    }
+    function actHit() {
+      var h = curHand(); if (!h || h.done) return;
+      h.cards.push(draw());
+      if (handValue(h.cards).total >= 21) { h.done = true; advance(); }
+      else render();
+    }
+    function actStand() {
+      var h = curHand(); if (!h) return;
+      h.done = true; advance();
+    }
+    function actDouble() {
+      var h = curHand(); if (!h || !canDouble(h)) return;
+      S.bankroll -= h.bet;
+      h.bet *= 2; h.doubled = true;
+      h.cards.push(draw());
+      h.done = true;
+      advance();
+    }
+    function actSplit() {
+      var h = curHand(); if (!h || !canSplit(h)) return;
+      S.bankroll -= h.bet;
+      var second = h.cards.pop();
+      var isAces = h.cards[0].rank === 'A';
+      var nh = { cards: [second], bet: h.bet, doubled: false, done: false, fromSplit: true, splitAces: isAces };
+      h.fromSplit = true; h.splitAces = isAces;
+      S.hands.splice(S.active + 1, 0, nh);
+      h.cards.push(draw());
+      if (isAces) {
+        h.done = true;
+        nh.cards.push(draw());
+        nh.done = true;
+        advance();
+      } else if (handValue(h.cards).total === 21) {
+        h.done = true; advance();
+      } else {
+        render();
+      }
+    }
+    function advance() {
+      // move to next unfinished hand, dealing its pending second card
+      while (S.active < S.hands.length) {
+        var h = S.hands[S.active];
+        if (!h.done) {
+          if (h.cards.length === 1) {
+            h.cards.push(draw());
+            if (handValue(h.cards).total === 21 || h.splitAces) { h.done = true; S.active++; continue; }
+          }
+          render();
+          setMsg('あなたの番です（手 ' + (S.active + 1) + ' / ' + S.hands.length + '）', '');
+          return;
+        }
+        S.active++;
+      }
+      dealerTurn();
+    }
+
+    /* ---------- dealer & settle ---------- */
+    function dealerTurn() {
+      S.phase = 'dealer';
+      S.dealerRevealed = true;
+      var anyAlive = S.hands.some(function (h) { return !isBust(h.cards); });
+      if (anyAlive) {
+        while (dealerShouldHit(S.dealer, settings.hitSoft17)) S.dealer.push(draw());
+      }
+      settleAll();
+    }
+    function settleAll() {
+      var totalBack = 0, lines = [];
+      S.results = S.hands.map(function (h, i) {
+        var r = settleHand(h.cards, S.dealer, h.bet, h.fromSplit);
+        totalBack += r.returned;
+        var net = r.returned - h.bet;
+        if (r.result === 'blackjack') { S.stats.blackjacks++; S.stats.wins++; }
+        else if (r.result === 'win') S.stats.wins++;
+        else if (r.result === 'push') S.stats.pushes++;
+        else S.stats.losses++;
+        var label = { blackjack: 'ブラックジャック', win: '勝ち', push: '引き分け', lose: '負け', bust: 'バースト' }[r.result];
+        lines.push('手' + (i + 1) + '：' + label + (net > 0 ? ' +' + net : net < 0 ? ' ' + net : ' ±0'));
+        return r;
+      });
+      S.bankroll += totalBack;
+      S.phase = 'settled';
+      render();
+      var dv = handValue(S.dealer);
+      var head = isBust(S.dealer) ? 'ディーラーがバースト（' + dv.total + '）しました'
+               : 'ディーラーは ' + dv.total + ' で止まりました';
+      var extra = S.insurance > 0 ? 'インシュアランスは外れました' : '';
+      setMsg(head, (S.hands.length > 1 ? lines.join(' ／ ') : lines[0].replace('手1：', '')) + (extra ? ' ／ ' + extra : ''));
+    }
+
+    /* ================= RENDERING ================= */
+    var SUIT_GLYPH = { spade: '♠', heart: '♥', diamond: '♦', club: '♣' };
+    var $ = function (id) { return document.getElementById(id); };
+
+    function fmt(n) { return n.toLocaleString('ja-JP'); }
+    function setMsg(main, sub) {
+      $('msg').innerHTML = '';
+      $('msg').appendChild(document.createTextNode(main));
+      if (sub) {
+        var s = document.createElement('span');
+        s.className = 'sub'; s.textContent = sub;
+        $('msg').appendChild(s);
+      }
+    }
+    function cardEl(card, faceDown) {
+      var el = document.createElement('div');
+      if (faceDown) { el.className = 'pcard back'; return el; }
+      var red = card.suit === 'heart' || card.suit === 'diamond';
+      el.className = 'pcard' + (red ? ' red' : '');
+      var g = SUIT_GLYPH[card.suit];
+      el.innerHTML =
+        '<div class="corner"><div class="r">' + card.rank + '</div><div class="s">' + g + '</div></div>' +
+        '<div class="pip">' + g + '</div>' +
+        '<div class="corner br"><div class="r">' + card.rank + '</div><div class="s">' + g + '</div></div>';
+      return el;
+    }
+    function totalText(cards, hideHole) {
+      if (hideHole) {
+        return String(cardPoint(cards[0].rank));
+      }
+      var v = handValue(cards);
+      if (v.soft && v.total !== 21) return v.total - 10 + ' / ' + v.total;
+      return String(v.total);
+    }
+
+    function render() {
+      $('bankroll').textContent = fmt(S.bankroll);
+      var committed = S.bet;
+      if (S.phase !== 'betting' && S.phase !== 'settled') committed = S.hands.reduce(function (a, h) { return a + h.bet; }, 0);
+      if (S.phase === 'settled') committed = S.hands.reduce(function (a, h) { return a + h.bet; }, 0) || S.bet;
+      $('betTotal').textContent = fmt(committed);
+      $('shoeLeft').textContent = S.shoe.length;
+
+      // dealer
+      var dc = $('dealerCards'); dc.innerHTML = '';
+      S.dealer.forEach(function (c, i) {
+        dc.appendChild(cardEl(c, i === 1 && !S.dealerRevealed));
+      });
+      var dt = $('dealerTotal');
+      if (S.dealer.length) {
+        dt.hidden = false;
+        dt.textContent = totalText(S.dealer, !S.dealerRevealed);
+        dt.className = 'total-badge' + (!S.dealerRevealed || handValue(S.dealer).soft ? '' : '');
+      } else dt.hidden = true;
+
+      // player hands
+      var ph = $('playerHands'); ph.innerHTML = '';
+      if (!S.hands.length) {
+        var empty = document.createElement('div');
+        empty.className = 'cards';
+        ph.appendChild(empty);
+      }
+      S.hands.forEach(function (h, i) {
+        var wrap = document.createElement('div');
+        wrap.className = 'phand' + (S.phase === 'player' && i === S.active ? ' active' : '');
+        var row = document.createElement('div'); row.className = 'cards';
+        h.cards.forEach(function (c) { row.appendChild(cardEl(c, false)); });
+        wrap.appendChild(row);
+        var meta = document.createElement('div'); meta.className = 'hand-meta';
+        var badge = document.createElement('span');
+        badge.className = 'total-badge' + (handValue(h.cards).soft ? ' soft' : '');
+        badge.textContent = totalText(h.cards, false);
+        meta.appendChild(badge);
+        var bet = document.createElement('span');
+        bet.textContent = 'ベット ' + fmt(h.bet) + (h.doubled ? '（ダブル）' : '');
+        meta.appendChild(bet);
+        if (S.results[i]) {
+          var r = document.createElement('span');
+          var res = S.results[i].result;
+          r.className = 'hand-result ' + (res === 'blackjack' ? 'bj' : res === 'win' ? 'win' : res === 'push' ? 'push' : 'lose');
+          r.textContent = { blackjack: 'ブラックジャック', win: '勝ち', push: '引き分け', lose: '負け', bust: 'バースト' }[res];
+          meta.appendChild(r);
+        }
+        wrap.appendChild(meta);
+        ph.appendChild(wrap);
+      });
+
+      renderControls();
+      renderStats();
+      $('shoeInfo').textContent = settings.decks + ' デッキ使用 ／ 残り ' + S.shoe.length + ' 枚' +
+        (settings.hitSoft17 ? ' ／ ディーラーはソフト17でヒット' : ' ／ ディーラーは17でスタンド');
+    }
+
+    function renderStats() {
+      var st = S.stats;
+      $('stats').textContent =
+        'ラウンド ' + st.rounds + '　勝ち ' + st.wins + '　負け ' + st.losses +
+        '　引き分け ' + st.pushes + '　ブラックジャック ' + st.blackjacks + ' 回';
+    }
+
+    function mkBtn(label, cls, fn, disabled) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'abtn ' + cls; b.textContent = label;
+      b.disabled = !!disabled;
+      b.addEventListener('click', fn);
+      return b;
+    }
+
+    function renderControls() {
+      var c = $('controls'); c.innerHTML = '';
+      var rack = $('chipRack'); rack.innerHTML = '';
+      if (S.phase === 'betting' || S.phase === 'settled') {
+        [10, 50, 100, 500, 1000].forEach(function (v) {
+          var ch = document.createElement('button');
+          ch.type = 'button'; ch.className = 'chip c' + v; ch.textContent = v >= 1000 ? '1K' : String(v);
+          ch.disabled = S.bankroll - (S.phase === 'settled' ? 0 : S.bet) < v && S.bet + v > S.bankroll;
+          ch.addEventListener('click', function () { addChip(v); });
+          rack.appendChild(ch);
+        });
+        if (S.phase === 'settled' && S.lastBet > 0) {
+          c.appendChild(mkBtn('同じ額で再ベット', 'ghost', rebet, S.bankroll < S.lastBet));
+        }
+        c.appendChild(mkBtn('クリア', 'ghost', clearBet, S.bet === 0));
+        c.appendChild(mkBtn('配る', 'deal', function () { deal(); render(); }, S.bet === 0 || S.bet > S.bankroll));
+        if (S.bankroll === 0 && S.bet === 0) {
+          c.appendChild(mkBtn('チップを補充して続ける', 'deal', function () {
+            S.bankroll = settings.startBank; resetTable(); render();
+            setMsg('チップを ' + fmt(settings.startBank) + ' に補充しました', '');
+          }));
+        }
+      } else if (S.phase === 'insurance') {
+        var cost = Math.floor(S.bet / 2);
+        c.appendChild(mkBtn('保険をかける（' + fmt(cost) + '）', 'ins', takeInsurance, S.bankroll < cost));
+        c.appendChild(mkBtn('保険をかけない', 'ghost', declineInsurance));
+      } else if (S.phase === 'player') {
+        var h = curHand();
+        c.appendChild(mkBtn('ヒット', 'hit', actHit));
+        c.appendChild(mkBtn('スタンド', 'stand', actStand));
+        c.appendChild(mkBtn('ダブルダウン', 'double', actDouble, !canDouble(h)));
+        c.appendChild(mkBtn('スプリット', 'split', actSplit, !canSplit(h)));
+      }
+    }
+
+    /* ================= MODALS & SETTINGS ================= */
+    function openOv(id) { $(id).classList.add('open'); }
+    function closeOv(id) { $(id).classList.remove('open'); }
+    $('btnRulesTop').addEventListener('click', function () { openOv('rulesOverlay'); });
+    $('btnCloseRules').addEventListener('click', function () { closeOv('rulesOverlay'); });
+    $('btnSettings').addEventListener('click', function () { syncSettingsUI(); openOv('settingsOverlay'); });
+    $('btnCloseSettings').addEventListener('click', function () { closeOv('settingsOverlay'); });
+    $('btnRulesFromSettings').addEventListener('click', function () { closeOv('settingsOverlay'); openOv('rulesOverlay'); });
+    $('btnNewGame').addEventListener('click', function () { closeOv('settingsOverlay'); newGame(); });
+    document.querySelectorAll('.overlay').forEach(function (ov) {
+      ov.addEventListener('click', function (e) { if (e.target === ov) ov.classList.remove('open'); });
+    });
+
+    function segWire(id, key, parse) {
+      $(id).querySelectorAll('button').forEach(function (b) {
+        b.addEventListener('click', function () {
+          settings[key] = parse(b.dataset.v);
+          syncSettingsUI();
+        });
+      });
+    }
+    function syncSettingsUI() {
+      var mark = function (id, val) {
+        $(id).querySelectorAll('button').forEach(function (b) {
+          b.classList.toggle('on', b.dataset.v === String(val));
+        });
+      };
+      mark('segDecks', settings.decks);
+      mark('segBank', settings.startBank);
+      mark('segSoft', settings.hitSoft17 ? 'hit' : 'stand');
+    }
+    segWire('segDecks', 'decks', function (v) { return parseInt(v, 10); });
+    segWire('segBank', 'startBank', function (v) { return parseInt(v, 10); });
+    segWire('segSoft', 'hitSoft17', function (v) { return v === 'hit'; });
+    syncSettingsUI();
+
+    newGame();
+    </script>
+  </body>
+</html>
