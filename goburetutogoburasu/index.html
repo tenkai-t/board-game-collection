@@ -1,0 +1,848 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>ゴブレットゴブラース</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet" />
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
+      * { box-sizing: border-box; }
+      :root{
+        --bg:#e9f6ef;
+        --bg-dot:#d7ecdf;
+        --panel:#ffffff;
+        --ink:#22423a;
+        --ink-soft:#5b7a71;
+        --accent:#ff7a59;
+        --accent-ink:#ffffff;
+        --p0:#2f9fd8;
+        --p0-dark:#1f7bab;
+        --p0-soft:#dff2fb;
+        --p1:#ff8b3d;
+        --p1-dark:#d96c1e;
+        --p1-soft:#ffecd9;
+        --board:#f2c078;
+        --board-edge:#dda452;
+        --cell:#fff7e9;
+        --cell-line:#e3ac5c;
+        --good:#2fae5f;
+        --warn:#e0483e;
+        --shadow:0 4px 0 rgba(34,66,58,.14);
+      }
+      @media (prefers-color-scheme: dark){
+        :root{
+          --bg:#131f1c;
+          --bg-dot:#1a2a26;
+          --panel:#1f2f2b;
+          --ink:#e9f4f0;
+          --ink-soft:#9db8b0;
+          --accent:#ff8a6b;
+          --p0-soft:#17394a;
+          --p1-soft:#4a2f16;
+          --board:#7a5a33;
+          --board-edge:#5f4525;
+          --cell:#2e2119;
+          --cell-line:#54401f;
+          --shadow:0 4px 0 rgba(0,0,0,.4);
+        }
+      }
+      html,body{ margin:0; padding:0; }
+      body{
+        font-family:"M PLUS Rounded 1c","Hiragino Maru Gothic ProN",sans-serif;
+        background:var(--bg);
+        background-image:radial-gradient(var(--bg-dot) 2.2px, transparent 2.3px);
+        background-size:26px 26px;
+        color:var(--ink);
+        -webkit-tap-highlight-color:transparent;
+      }
+      #app{ max-width:480px; margin:0 auto; padding:14px 14px 30px; }
+      .hidden{ display:none !important; }
+
+      /* ---------- 共通ボタン ---------- */
+      .btn{
+        font-family:inherit; font-weight:800; font-size:1rem;
+        border:none; border-radius:999px; cursor:pointer;
+        padding:.55em 1.3em; min-height:2.75rem;
+        background:var(--panel); color:var(--ink);
+        box-shadow:var(--shadow);
+      }
+      .btn:active{ transform:translateY(2px); box-shadow:none; }
+      .btn-primary{ background:var(--accent); color:var(--accent-ink); font-size:1.15rem; padding:.7em 2em; }
+      .btn-small{ font-size:.85rem; padding:.4em 1em; min-height:2.25rem; }
+      .btn:disabled{ opacity:.45; cursor:default; }
+
+      /* ---------- セットアップ画面 ---------- */
+      .game-title{
+        text-align:center; font-size:1.7rem; font-weight:800; letter-spacing:.04em;
+        margin:18px 0 2px;
+      }
+      .game-sub{ text-align:center; color:var(--ink-soft); font-weight:700; margin:0 0 14px; font-size:.95rem; }
+      .title-monsters{ display:flex; justify-content:center; align-items:flex-end; gap:6px; margin:6px 0 4px; }
+      .title-monsters .tm{ line-height:0; }
+      .panel{
+        background:var(--panel); border-radius:20px; padding:18px 16px;
+        box-shadow:var(--shadow); margin:14px 0;
+      }
+      .panel h2{ margin:0 0 10px; font-size:1.05rem; }
+      .mode-cards{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+      .mode-card{
+        font-family:inherit; text-align:left; cursor:pointer;
+        border:3px solid transparent; border-radius:16px; padding:12px;
+        background:var(--bg); color:var(--ink); min-height:5.2rem;
+      }
+      .mode-card .mc-title{ font-weight:800; font-size:1.02rem; display:block; margin-bottom:4px; }
+      .mode-card .mc-desc{ font-size:.8rem; color:var(--ink-soft); font-weight:700; line-height:1.45; display:block; }
+      .mode-card.selected{ border-color:var(--accent); background:var(--panel); box-shadow:var(--shadow); }
+      .setup-actions{ display:flex; flex-direction:column; align-items:center; gap:12px; margin-top:18px; }
+      .mini-note{ font-size:.82rem; color:var(--ink-soft); font-weight:700; text-align:center; line-height:1.6; }
+
+      /* ---------- ゲーム画面 ---------- */
+      .topbar{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+      .topbar .tb-btns{ display:flex; gap:8px; }
+      .turn-banner{
+        text-align:center; font-weight:800; font-size:1.12rem;
+        border-radius:999px; padding:.5em 1em; margin:4px 0 10px;
+        transition:background .2s;
+      }
+      .turn-banner.p0{ background:var(--p0-soft); color:var(--p0-dark); }
+      .turn-banner.p1{ background:var(--p1-soft); color:var(--p1-dark); }
+      @media (prefers-color-scheme: dark){
+        .turn-banner.p0{ color:#8fd2f2; } .turn-banner.p1{ color:#ffb27a; }
+      }
+      .reserve-zone{ margin:2px 0; }
+      .reserve-label{ font-size:.8rem; font-weight:800; color:var(--ink-soft); margin:0 2px 4px; display:flex; justify-content:space-between; }
+      .reserve-row{ display:flex; gap:10px; justify-content:center; }
+      .reserve-slot{
+        position:relative; flex:1; max-width:104px;
+        background:var(--panel); border-radius:16px; border:3px solid transparent;
+        display:flex; flex-direction:column; align-items:center; justify-content:flex-end;
+        padding:6px 2px 4px; min-height:5.4rem; box-shadow:var(--shadow);
+        font-family:inherit; color:var(--ink);
+      }
+      button.reserve-slot{ cursor:pointer; }
+      button.reserve-slot:active{ transform:translateY(2px); box-shadow:none; }
+      .reserve-slot.selected{ border-color:var(--accent); transform:translateY(-3px); }
+      .reserve-slot.empty{ opacity:.35; box-shadow:none; }
+      .reserve-slot .rs-monster{ line-height:0; pointer-events:none; }
+      .reserve-slot .rs-meta{ display:flex; align-items:center; gap:6px; margin-top:2px; pointer-events:none; }
+      .size-badge{
+        font-weight:800; font-size:.78rem; border-radius:999px; padding:.05em .6em;
+        background:var(--bg); color:var(--ink);
+      }
+      .count-badge{ font-weight:800; font-size:.85rem; color:var(--ink-soft); }
+
+      #board-wrap{ margin:10px auto; max-width:430px; }
+      #board{
+        display:grid; grid-template-columns:repeat(3,1fr); gap:9px;
+        background:var(--board); border:4px solid var(--board-edge);
+        border-radius:22px; padding:10px; box-shadow:var(--shadow);
+      }
+      .cell{
+        position:relative; aspect-ratio:1/1; border-radius:16px;
+        background:var(--cell); border:2px solid var(--cell-line);
+        cursor:pointer; padding:0; font-family:inherit; overflow:hidden;
+      }
+      .cell.selected{ outline:4px solid var(--accent); outline-offset:-2px; }
+      .cell.hint::after{
+        content:""; position:absolute; left:50%; top:50%; width:22px; height:22px;
+        transform:translate(-50%,-50%); border-radius:50%;
+        background:var(--accent); opacity:.45;
+      }
+      .cell.win-cell{ outline:4px solid var(--good); outline-offset:-2px; background:#e6f9ec; }
+      @media (prefers-color-scheme: dark){ .cell.win-cell{ background:#17301f; } }
+      .cell.shake{ animation:shake .3s; }
+      @keyframes shake{ 0%,100%{transform:translateX(0)} 25%{transform:translateX(-5px)} 75%{transform:translateX(5px)} }
+      .rim{
+        position:absolute; left:50%; transform:translateX(-50%);
+        height:11px; border-radius:7px; border:2px solid rgba(0,0,0,.18);
+      }
+      .rim.rp0{ background:var(--p0); } .rim.rp1{ background:var(--p1); }
+      .piece{
+        position:absolute; left:50%; bottom:5%; transform:translateX(-50%);
+        line-height:0; pointer-events:none;
+      }
+      .piece svg{ display:block; width:100%; height:auto; }
+      .piece.drop .piece-inner{ animation:drop .38s ease-out; display:block; }
+      @keyframes drop{ 0%{ transform:translateY(-30px) scale(.92); } 60%{ transform:translateY(3px) scale(1.02); } 100%{ transform:translateY(0) scale(1); } }
+      @media (prefers-reduced-motion: reduce){
+        .piece.drop .piece-inner{ animation:none; }
+        .cell.shake{ animation:none; }
+      }
+      #message{
+        min-height:3.2em; text-align:center; font-weight:800; font-size:.98rem;
+        line-height:1.55; padding:8px 10px; border-radius:14px;
+        background:var(--panel); box-shadow:var(--shadow); margin-top:10px;
+      }
+      #message.warn{ color:var(--warn); }
+      #stack-info{
+        text-align:center; font-size:.85rem; font-weight:700; color:var(--ink-soft);
+        min-height:1.5em; margin-top:8px; line-height:1.5;
+      }
+      .game-actions{ display:flex; justify-content:center; gap:10px; margin-top:12px; flex-wrap:wrap; }
+
+      /* ---------- モーダル ---------- */
+      .modal-back{
+        position:fixed; inset:0; background:rgba(20,35,30,.55);
+        display:flex; align-items:center; justify-content:center; padding:16px; z-index:50;
+      }
+      .modal{
+        background:var(--panel); color:var(--ink); border-radius:22px;
+        max-width:440px; width:100%; max-height:88vh; overflow-y:auto;
+        padding:22px 20px; box-shadow:0 10px 30px rgba(0,0,0,.3);
+      }
+      .modal h2{ margin:0 0 8px; font-size:1.3rem; text-align:center; }
+      .modal .winner-monster{ text-align:center; line-height:0; margin:6px 0; }
+      .modal .winner-text{ text-align:center; font-weight:800; font-size:1.15rem; line-height:1.6; }
+      .modal .winner-reason{ text-align:center; color:var(--ink-soft); font-weight:700; font-size:.9rem; line-height:1.6; margin-top:4px; }
+      .modal-actions{ display:flex; flex-direction:column; gap:10px; align-items:center; margin-top:16px; }
+      .rules-body{ font-size:.92rem; line-height:1.75; font-weight:500; }
+      .rules-body h3{ font-size:1rem; margin:16px 0 4px; color:var(--accent); }
+      .rules-body h3:first-child{ margin-top:4px; }
+      .rules-body p{ margin:4px 0; }
+      .rules-body ul{ margin:4px 0; padding-left:1.3em; }
+      .rules-body li{ margin:3px 0; }
+      .rules-fig{ display:flex; align-items:flex-end; justify-content:center; gap:14px; margin:8px 0 2px; }
+      .rules-fig figure{ margin:0; text-align:center; }
+      .rules-fig figcaption{ font-size:.75rem; font-weight:800; color:var(--ink-soft); margin-top:2px; }
+      .rules-fig .fig-monster{ line-height:0; }
+      .win-lines-note{ background:var(--bg); border-radius:12px; padding:8px 12px; }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+
+      <!-- ===== セットアップ画面 ===== -->
+      <section id="screen-setup">
+        <div class="title-monsters" aria-hidden="true">
+          <span class="tm" data-monster="0,2" data-w="64"></span>
+          <span class="tm" data-monster="1,3" data-w="92"></span>
+          <span class="tm" data-monster="0,1" data-w="48"></span>
+          <span class="tm" data-monster="1,2" data-w="64"></span>
+        </div>
+        <h1 class="game-title">ゴブレットゴブラース</h1>
+        <p class="game-sub">かぶせて かくして 3つならべる モンスターの陣取りゲーム</p>
+
+        <div class="panel">
+          <h2>あそぶ人数を えらんでね</h2>
+          <div class="mode-cards">
+            <button type="button" class="mode-card" id="mode-2p">
+              <span class="mc-title">2人で対戦</span>
+              <span class="mc-desc">スマホを渡し合って、友だちや家族と対戦します。</span>
+            </button>
+            <button type="button" class="mode-card selected" id="mode-cpu">
+              <span class="mc-title">コンピュータと対戦</span>
+              <span class="mc-desc">1人で遊べます。あなたは「あお」モンスターです。</span>
+            </button>
+          </div>
+          <div class="setup-actions">
+            <button type="button" class="btn btn-primary" id="btn-start">ゲームスタート</button>
+            <button type="button" class="btn" id="btn-rules-setup">ルールをみる</button>
+          </div>
+        </div>
+        <p class="mini-note">自分の色を タテ・ヨコ・ナナメ のどれかで3つ並べたら勝ち。<br />大きいコマは 小さいコマに かぶせて隠すことができます。</p>
+      </section>
+
+      <!-- ===== ゲーム画面 ===== -->
+      <section id="screen-game" class="hidden">
+        <div class="topbar">
+          <button type="button" class="btn btn-small" id="btn-to-title">タイトルへ</button>
+          <div class="tb-btns">
+            <button type="button" class="btn btn-small" id="btn-rules-game">ルール</button>
+            <button type="button" class="btn btn-small" id="btn-restart">最初から</button>
+          </div>
+        </div>
+
+        <div id="turn-banner" class="turn-banner p0">あおの番です</div>
+
+        <div class="reserve-zone" id="zone-top"></div>
+
+        <div id="board-wrap"><div id="board" role="grid" aria-label="3×3の盤"></div></div>
+
+        <div class="reserve-zone" id="zone-bottom"></div>
+
+        <div id="message" role="status"></div>
+        <div id="stack-info"></div>
+      </section>
+    </div>
+
+    <!-- ===== 結果モーダル ===== -->
+    <div id="result-modal" class="modal-back hidden">
+      <div class="modal">
+        <h2 id="result-title">けっか</h2>
+        <div class="winner-monster" id="result-monster"></div>
+        <div class="winner-text" id="result-text"></div>
+        <div class="winner-reason" id="result-reason"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary" id="btn-again">もう一度あそぶ</button>
+          <button type="button" class="btn" id="btn-result-title">タイトルにもどる</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== ルールモーダル ===== -->
+    <div id="rules-modal" class="modal-back hidden">
+      <div class="modal">
+        <h2>ルール（あそびかた）</h2>
+        <div class="rules-body">
+          <h3>ゲームの目的</h3>
+          <p>自分の色のモンスターを、盤の上で <strong>タテ・ヨコ・ナナメのどれか1列に3つ</strong> 並べたら勝ちです。見えている（一番上の）コマだけで数えます。</p>
+
+          <h3>コマは3つの大きさ</h3>
+          <div class="rules-fig">
+            <figure><span class="fig-monster" data-monster="0,3" data-w="76"></span><figcaption>大（2個）</figcaption></figure>
+            <figure><span class="fig-monster" data-monster="0,2" data-w="58"></span><figcaption>中（2個）</figcaption></figure>
+            <figure><span class="fig-monster" data-monster="0,1" data-w="40"></span><figcaption>小（2個）</figcaption></figure>
+          </div>
+          <p>1人ぶんのコマは全部で6個（大・中・小が2個ずつ）。はじめは全員、手もとに6個あります。</p>
+
+          <h3>自分の番にできること（どちらか1つ）</h3>
+          <ul>
+            <li><strong>置く</strong>：手もとのコマを1個、盤の好きなマスに置く。</li>
+            <li><strong>動かす</strong>：盤にある自分のコマを1個、別のマスへ動かす。動かせるのは<strong>一番上に見えているコマだけ</strong>です（下に隠れているコマは動かせません）。</li>
+          </ul>
+
+          <h3>大きいコマで かぶせる</h3>
+          <div class="rules-fig">
+            <figure><span class="fig-monster" data-monster="1,1" data-w="40"></span><figcaption>小さいコマ</figcaption></figure>
+            <figure><span class="fig-monster" data-monster="0,3" data-w="76"></span><figcaption>大きいコマで…</figcaption></figure>
+            <figure><span class="fig-monster" data-monster="0,3" data-w="76"></span><figcaption>かぶせて隠せる！</figcaption></figure>
+          </div>
+          <ul>
+            <li>大きいコマは、自分より<strong>小さいコマの上に かぶせて</strong>置くことができます。下のコマは隠れて見えなくなります。</li>
+            <li>かぶせる相手は、自分のコマでも<strong>相手のコマでもOK</strong>。相手のコマを隠すのも作戦のうちです。</li>
+            <li>小さいコマは ほかのコマにかぶせられません。同じ大きさ同士も かぶせられません。</li>
+            <li>マスの下に何が隠れているかは、マスをタップすると下の表示で確認できます。</li>
+          </ul>
+
+          <h3>いちばん大事な注意</h3>
+          <p>かぶせたコマを<strong>持ち上げて動かすと、下に隠れていたコマが見える</strong>ようになります。そのとき、下から出てきた色で<strong>相手の列が3つそろってしまったら、その時点で相手の勝ち</strong>です。自分の列が同時にそろっても、持ち上げて相手の列を出したほうが負けになります。</p>
+          <p>反対に、動かしたことで<strong>自分の色の列が下から出てきて そろうこともあります</strong>。かぶせる・動かす前に、下に何があるか よく思い出してね。</p>
+
+          <h3>勝ち負け</h3>
+          <div class="win-lines-note">
+            <p>・自分の番の終わりに、自分の色が3つ並んでいたら自分の勝ち。<br />・コマを持ち上げて相手の色が3つ並んだら、その場で相手の勝ち。<br />・動かせるコマが1つもなくなったら引き分けです。</p>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary" id="btn-rules-close">とじる</button>
+        </div>
+      </div>
+    </div>
+
+<script>
+"use strict";
+/*__CORE_START__*/
+/* ===== ゲームのコアロジック（DOMに依存しない） =====
+   プレイヤー: 0=あお, 1=オレンジ
+   コマ: {p: プレイヤー, size: 1=小, 2=中, 3=大}
+   board: 9マス、各マスは下→上の順にコマを積んだ配列 */
+var LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+
+function coreNewGame(){
+  return {
+    board: [[],[],[],[],[],[],[],[],[]],
+    reserve: [ {1:2, 2:2, 3:2}, {1:2, 2:2, 3:2} ],
+    turn: 0,
+    winner: null,     /* null=継続中, 0/1=勝者 */
+    winReason: null,  /* 'line' | 'reveal' */
+    winLine: null,
+    draw: false,
+    plies: 0
+  };
+}
+function coreTop(state, cell){
+  var s = state.board[cell];
+  return s.length ? s[s.length-1] : null;
+}
+function coreHasLine(state, p){
+  for (var i=0; i<LINES.length; i++){
+    var L = LINES[i], ok = true;
+    for (var j=0; j<3; j++){
+      var t = coreTop(state, L[j]);
+      if (!t || t.p !== p){ ok = false; break; }
+    }
+    if (ok) return L.slice();
+  }
+  return null;
+}
+function coreCanCover(state, cell, size){
+  var t = coreTop(state, cell);
+  return !t || t.size < size;
+}
+function coreLegalMoves(state, p){
+  var moves = [];
+  if (state.winner !== null || state.draw) return moves;
+  var size, c, f, d, t;
+  for (size=1; size<=3; size++){
+    if (state.reserve[p][size] > 0){
+      for (c=0; c<9; c++){
+        if (coreCanCover(state, c, size)) moves.push({type:"place", size:size, to:c});
+      }
+    }
+  }
+  for (f=0; f<9; f++){
+    t = coreTop(state, f);
+    if (t && t.p === p){
+      for (d=0; d<9; d++){
+        if (d !== f && coreCanCover(state, d, t.size)) moves.push({type:"move", from:f, to:d, size:t.size});
+      }
+    }
+  }
+  return moves;
+}
+function coreClone(state){ return JSON.parse(JSON.stringify(state)); }
+
+/* 手を適用した新しい状態を返す。
+   勝利判定の順序（公式ルール準拠）:
+   1) コマを持ち上げた瞬間に相手の列が見えたら相手の勝ち（reveal）
+   2) 手の完了後、自分の列がそろっていたら自分の勝ち（line）
+   3) それ以外で相手の列が見えていたら相手の勝ち（安全側の確認） */
+function coreApply(state, move){
+  var p = state.turn, opp = 1 - p;
+  var s = coreClone(state);
+  var liftedRevealLine = null;
+  if (move.type === "move"){
+    var piece = s.board[move.from].pop();
+    liftedRevealLine = coreHasLine(s, opp);   /* 持ち上げた瞬間の判定 */
+    s.board[move.to].push(piece);
+  } else {
+    s.reserve[p][move.size]--;
+    s.board[move.to].push({p:p, size:move.size});
+  }
+  s.plies++;
+  if (liftedRevealLine){
+    s.winner = opp; s.winReason = "reveal"; s.winLine = liftedRevealLine;
+    return s;
+  }
+  var myLine = coreHasLine(s, p);
+  if (myLine){
+    s.winner = p; s.winReason = "line"; s.winLine = myLine;
+    return s;
+  }
+  var oppLine = coreHasLine(s, opp);
+  if (oppLine){
+    s.winner = opp; s.winReason = "reveal"; s.winLine = oppLine;
+    return s;
+  }
+  s.turn = opp;
+  if (coreLegalMoves(s, opp).length === 0) s.draw = true;
+  return s;
+}
+
+/* ===== CPU の思考 ===== */
+function aiEvaluate(s, p){
+  var opp = 1 - p, sc = 0, i, j;
+  for (i=0; i<LINES.length; i++){
+    var L = LINES[i], mine=0, theirs=0, empty=0;
+    for (j=0; j<3; j++){
+      var t = coreTop(s, L[j]);
+      if (!t) empty++;
+      else if (t.p === p) mine++;
+      else theirs++;
+    }
+    if (mine === 3) sc += 5000;
+    if (theirs === 3) sc -= 5000;
+    if (mine === 2 && empty === 1) sc += 48;
+    if (theirs === 2 && empty === 1) sc -= 58;
+    if (mine === 1 && theirs === 0) sc += 6;
+    if (theirs === 1 && mine === 0) sc -= 5;
+  }
+  /* 中央と角の支配 */
+  var center = coreTop(s, 4);
+  if (center && center.p === p) sc += 7;
+  if (center && center.p === opp) sc -= 7;
+  /* 相手のコマを隠している分だけ有利 */
+  for (i=0; i<9; i++){
+    var st = s.board[i];
+    for (j=0; j<st.length-1; j++){
+      if (st[j].p === opp) sc += 5 + st[j].size * 2;
+      else sc -= 2;
+    }
+  }
+  return sc;
+}
+function aiChoose(state, p){
+  var moves = coreLegalMoves(state, p);
+  if (!moves.length) return null;
+  var best = null, bestScore = -Infinity, i, k;
+  for (i=0; i<moves.length; i++){
+    var m = moves[i];
+    var s1 = coreApply(state, m);
+    var score = Math.random() * 6;
+    if (s1.winner === p) score += 1000000;
+    else if (s1.winner === 1 - p) score -= 1000000;
+    else {
+      /* 相手に即勝ちの手があるか */
+      var oppMoves = coreLegalMoves(s1, 1 - p);
+      var oppCanWin = false;
+      for (k=0; k<oppMoves.length; k++){
+        if (coreApply(s1, oppMoves[k]).winner === 1 - p){ oppCanWin = true; break; }
+      }
+      if (oppCanWin) score -= 50000;
+      /* 自分に次の即勝ちがあるか */
+      var myMoves = coreLegalMoves(s1, p);
+      var iCanWin = false;
+      for (k=0; k<myMoves.length; k++){
+        if (coreApply(s1, myMoves[k]).winner === p){ iCanWin = true; break; }
+      }
+      if (iCanWin) score += 20000;
+      score += aiEvaluate(s1, p);
+      if (m.type === "place" && m.to === 4) score += 4;
+      if (m.type === "move"){
+        var destTop = coreTop(state, m.to);
+        if (destTop && destTop.p === 1 - p) score += 10; /* 相手のコマを隠す */
+      } else {
+        var dTop = coreTop(state, m.to);
+        if (dTop && dTop.p === 1 - p) score += 10;
+      }
+    }
+    if (score > bestScore){ bestScore = score; best = m; }
+  }
+  return best;
+}
+/*__CORE_END__*/
+
+/* ===== モンスター描画（オリジナルSVG） ===== */
+var BODY = ["#2f9fd8", "#ff8b3d"];
+var BODY_DARK = ["#1f7bab", "#d96c1e"];
+var BELLY = ["#bfe7f7", "#ffd9ae"];
+function monsterSVG(p, size){
+  var body = BODY[p], dark = BODY_DARK[p], belly = BELLY[p];
+  var deco = "";
+  if (size === 3){
+    deco = '<path d="M26 26 L18 8 L38 16 Z" fill="' + dark + '"/>' +
+           '<path d="M74 26 L82 8 L62 16 Z" fill="' + dark + '"/>';
+  } else if (size === 2){
+    deco = '<path d="M50 14 L42 0 L62 6 Z" fill="' + dark + '"/>';
+  } else {
+    deco = '<path d="M50 16 C46 8 40 6 36 8 C42 10 44 14 45 18 Z" fill="#57b368"/>' +
+           '<path d="M50 16 C54 8 60 6 64 8 C58 10 56 14 55 18 Z" fill="#57b368"/>';
+  }
+  var teeth = (size === 1)
+    ? '<path d="M42 66 L46 66 L44 71 Z M56 66 L60 66 L58 71 Z" fill="#ffffff"/>'
+    : '<path d="M38 65 L43 65 L40.5 71 Z M48 66 L53 66 L50.5 72 Z M58 65 L63 65 L60.5 71 Z" fill="#ffffff"/>';
+  return '<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="モンスター">' +
+    deco +
+    '<ellipse cx="34" cy="93" rx="11" ry="6" fill="' + dark + '"/>' +
+    '<ellipse cx="66" cy="93" rx="11" ry="6" fill="' + dark + '"/>' +
+    '<path d="M50 12 C74 12 88 32 88 56 C88 80 72 94 50 94 C28 94 12 80 12 56 C12 32 26 12 50 12 Z" fill="' + body + '"/>' +
+    '<ellipse cx="50" cy="74" rx="24" ry="17" fill="' + belly + '" opacity="0.85"/>' +
+    '<circle cx="36" cy="42" r="9" fill="#ffffff"/><circle cx="64" cy="42" r="9" fill="#ffffff"/>' +
+    '<circle cx="37" cy="44" r="4.6" fill="#22303a"/><circle cx="63" cy="44" r="4.6" fill="#22303a"/>' +
+    '<circle cx="38.5" cy="42" r="1.7" fill="#ffffff"/><circle cx="64.5" cy="42" r="1.7" fill="#ffffff"/>' +
+    '<path d="M34 62 C40 72 60 72 66 62 C60 58 40 58 34 62 Z" fill="#7a3b2e"/>' +
+    teeth +
+    '<circle cx="22" cy="58" r="5" fill="#ffffff" opacity="0.28"/><circle cx="78" cy="58" r="5" fill="#ffffff" opacity="0.28"/>' +
+    '</svg>';
+}
+
+/* ===== UI ===== */
+var PNAME = ["あお", "オレンジ"];
+var SNAME = {1:"小", 2:"中", 3:"大"};
+var state = null;
+var mode = "cpu";           /* 'cpu' | '2p' */
+var sel = null;             /* {kind:'reserve', size} | {kind:'board', from} */
+var busy = false;           /* CPU思考中 */
+var lastMoveTo = -1;
+var msgOverride = null;     /* {text, warn} */
+
+function $(id){ return document.getElementById(id); }
+function isHumanTurn(){
+  if (!state || state.winner !== null || state.draw) return false;
+  return mode === "2p" || state.turn === 0;
+}
+function selectedSize(){
+  if (!sel) return 0;
+  if (sel.kind === "reserve") return sel.size;
+  var t = coreTop(state, sel.from);
+  return t ? t.size : 0;
+}
+function legalDests(){
+  var res = {};
+  if (!sel || !state) return res;
+  var size = selectedSize();
+  if (!size) return res;
+  for (var c=0; c<9; c++){
+    if (sel.kind === "board" && c === sel.from) continue;
+    if (coreCanCover(state, c, size)) res[c] = true;
+  }
+  return res;
+}
+/* 盤のコマを持ち上げたときに相手の列が出るか（警告用シミュレーション） */
+function liftWarning(from){
+  var s = coreClone(state);
+  s.board[from].pop();
+  return !!coreHasLine(s, 1 - state.turn);
+}
+
+function stackText(c){
+  var st = state.board[c];
+  if (!st.length) return "";
+  var parts = [];
+  for (var i = st.length - 1; i >= 0; i--){
+    parts.push(SNAME[st[i].size] + "（" + PNAME[st[i].p] + "）");
+  }
+  return "このマスは 上から " + parts.join(" → ") + " の順に重なっています。";
+}
+
+function render(){
+  if (!state) return;
+  /* ターンバナー */
+  var banner = $("turn-banner");
+  if (state.winner !== null){
+    banner.textContent = PNAME[state.winner] + "の勝ち！";
+    banner.className = "turn-banner p" + state.winner;
+  } else if (state.draw){
+    banner.textContent = "引き分けです";
+    banner.className = "turn-banner";
+  } else {
+    banner.textContent = PNAME[state.turn] + "の番です" + (mode === "cpu" && state.turn === 1 ? "（考え中…）" : "");
+    banner.className = "turn-banner p" + state.turn;
+  }
+  renderReserve($("zone-top"), 1 - state.turn, false);
+  renderReserve($("zone-bottom"), state.turn, true);
+  renderBoard();
+  renderMessage();
+}
+function renderReserve(zone, player, isActiveZone){
+  var isTurn = state.turn === player && state.winner === null && !state.draw;
+  var interactive = isActiveZone && isTurn && isHumanTurn() && !busy;
+  var html = '<div class="reserve-label"><span>' + PNAME[player] + "の手もと" + (isTurn ? "（いまの番）" : "") + '</span><span>' + (isActiveZone ? "下が今のプレイヤー" : "") + "</span></div>";
+  html += '<div class="reserve-row">';
+  [3,2,1].forEach(function(size){
+    var count = state.reserve[player][size];
+    var w = size === 3 ? 52 : size === 2 ? 42 : 32;
+    var inner =
+      '<span class="rs-monster" style="width:' + w + 'px">' + monsterSVG(player, size) + "</span>" +
+      '<span class="rs-meta"><span class="size-badge">' + SNAME[size] + '</span><span class="count-badge">×' + count + "</span></span>";
+    var cls = "reserve-slot" + (count === 0 ? " empty" : "") +
+      (sel && sel.kind === "reserve" && isActiveZone && sel.size === size ? " selected" : "");
+    if (interactive && count > 0){
+      html += '<button type="button" class="' + cls + '" data-reserve="' + size + '" aria-label="' + PNAME[player] + "の" + SNAME[size] + "コマを選ぶ\">" + inner + "</button>";
+    } else {
+      html += '<div class="' + cls + '">' + inner + "</div>";
+    }
+  });
+  html += "</div>";
+  zone.innerHTML = html;
+  if (interactive){
+    var btns = zone.querySelectorAll("[data-reserve]");
+    btns.forEach(function(b){
+      b.addEventListener("click", function(){ onReserveTap(parseInt(b.getAttribute("data-reserve"), 10)); });
+    });
+  }
+}
+
+function renderBoard(){
+  var board = $("board");
+  var dests = legalDests();
+  var html = "";
+  for (var c=0; c<9; c++){
+    var st = state.board[c];
+    var cls = "cell";
+    if (sel && sel.kind === "board" && sel.from === c) cls += " selected";
+    if (dests[c]) cls += " hint";
+    if (state.winLine && state.winLine.indexOf(c) >= 0) cls += " win-cell";
+    html += '<button type="button" class="' + cls + '" data-cell="' + c + '" role="gridcell" aria-label="マス' + (c+1) + '">';
+    /* 下に隠れているコマの縁（リム） */
+    for (var i=0; i<st.length-1; i++){
+      var w = st[i].size === 3 ? 88 : st[i].size === 2 ? 68 : 48;
+      html += '<span class="rim rp' + st[i].p + '" style="width:' + w + '%;bottom:' + (3 + i * 9) + 'px"></span>';
+    }
+    var t = coreTop(state, c);
+    if (t){
+      var pw = t.size === 3 ? 92 : t.size === 2 ? 72 : 52;
+      html += '<span class="piece' + (c === lastMoveTo ? " drop" : "") + '" style="width:' + pw + '%"><span class="piece-inner">' + monsterSVG(t.p, t.size) + "</span></span>";
+    }
+    html += "</button>";
+  }
+  board.innerHTML = html;
+  board.querySelectorAll("[data-cell]").forEach(function(b){
+    b.addEventListener("click", function(){ onCellTap(parseInt(b.getAttribute("data-cell"), 10)); });
+  });
+}
+
+function renderMessage(){
+  var el = $("message");
+  if (msgOverride){
+    el.textContent = msgOverride.text;
+    el.className = msgOverride.warn ? "warn" : "";
+    return;
+  }
+  el.className = "";
+  if (state.winner !== null || state.draw){ el.textContent = "おつかれさま！もう一度遊ぶときは下のボタンか、けっか画面からどうぞ。"; return; }
+  if (!isHumanTurn()){ el.textContent = "コンピュータが考えています…"; return; }
+  if (!sel){
+    el.textContent = PNAME[state.turn] + "の番：手もとのコマか、盤の自分のコマをタップしてね。";
+  } else if (sel.kind === "reserve"){
+    el.textContent = SNAME[sel.size] + "のコマを置くマスをタップしてね（小さいコマには かぶせられるよ）。";
+  } else {
+    el.textContent = "動かす先のマスをタップしてね。やめるときは同じコマをもう一度タップ。";
+    if (liftWarning(sel.from)){
+      el.textContent = "注意！このコマを持ち上げると、下から相手の列がそろってしまいます。";
+      el.className = "warn";
+    }
+  }
+}
+
+function setMessage(text, warn){ msgOverride = {text:text, warn:!!warn}; renderMessage(); }
+function clearMessage(){ msgOverride = null; }
+
+function onReserveTap(size){
+  if (busy || !isHumanTurn()) return;
+  clearMessage();
+  if (sel && sel.kind === "reserve" && sel.size === size){ sel = null; }
+  else sel = {kind:"reserve", size:size};
+  $("stack-info").textContent = "";
+  render();
+}
+
+function onCellTap(c){
+  if (!state || state.winner !== null || state.draw) { showStackInfo(c); return; }
+  if (busy || !isHumanTurn()){ showStackInfo(c); return; }
+  var t = coreTop(state, c);
+  /* 選択中 → 移動/配置を試みる */
+  if (sel){
+    if (sel.kind === "board" && sel.from === c){ sel = null; clearMessage(); render(); return; }
+    var dests = legalDests();
+    if (dests[c]){
+      var m = sel.kind === "reserve"
+        ? {type:"place", size:sel.size, to:c}
+        : {type:"move", from:sel.from, to:c, size:selectedSize()};
+      doMove(m);
+      return;
+    }
+    /* 置けないマス：自分のコマなら選び直し、それ以外はエラー表示 */
+    if (t && t.p === state.turn){
+      sel = {kind:"board", from:c};
+      clearMessage(); render(); return;
+    }
+    shakeCell(c);
+    setMessage("そこには置けません。かぶせられるのは、自分より小さいコマの上だけです。", true);
+    return;
+  }
+  /* 未選択 → 自分のコマを選ぶ / それ以外は重なり表示 */
+  if (t && t.p === state.turn){
+    sel = {kind:"board", from:c};
+    clearMessage();
+    showStackInfo(c);
+    render();
+  } else {
+    showStackInfo(c);
+  }
+}
+
+function showStackInfo(c){
+  if (!state) return;
+  var txt = stackText(c);
+  $("stack-info").textContent = txt || "このマスは空っぽです。";
+}
+
+function shakeCell(c){
+  var b = $("board").querySelector('[data-cell="' + c + '"]');
+  if (b){ b.classList.remove("shake"); void b.offsetWidth; b.classList.add("shake"); }
+}
+
+function doMove(m){
+  state = coreApply(state, m);
+  lastMoveTo = m.to;
+  sel = null;
+  clearMessage();
+  render();
+  showStackInfo(m.to);
+  if (state.winner !== null || state.draw){
+    setTimeout(showResult, 550);
+    return;
+  }
+  maybeAi();
+}
+
+function maybeAi(){
+  if (mode !== "cpu" || !state || state.turn !== 1 || state.winner !== null || state.draw) return;
+  busy = true;
+  render();
+  setTimeout(function(){
+    var m = aiChoose(state, 1);
+    busy = false;
+    if (m) doMove(m);
+    else { render(); }
+  }, 700);
+}
+
+function showResult(){
+  var modal = $("result-modal");
+  var title = $("result-title"), monster = $("result-monster"), text = $("result-text"), reason = $("result-reason");
+  if (state.draw){
+    title.textContent = "引き分け";
+    monster.innerHTML = '<span style="display:inline-block;width:70px">' + monsterSVG(0,2) + '</span><span style="display:inline-block;width:70px">' + monsterSVG(1,2) + "</span>";
+    text.textContent = "動かせるコマがなくなって、引き分けになりました。";
+    reason.textContent = "";
+  } else {
+    var w = state.winner;
+    title.textContent = "けっか";
+    monster.innerHTML = '<span style="display:inline-block;width:110px">' + monsterSVG(w, 3) + "</span>";
+    text.textContent = PNAME[w] + "モンスターの勝ち！";
+    if (state.winReason === "reveal"){
+      var loser = 1 - w;
+      reason.textContent = PNAME[loser] + "がコマを持ち上げたら、下から" + PNAME[w] + "の列がそろって出てきました。";
+    } else {
+      reason.textContent = PNAME[w] + "の色が3つ並びました。";
+    }
+  }
+  modal.classList.remove("hidden");
+}
+
+function startGame(){
+  state = coreNewGame();
+  sel = null; busy = false; lastMoveTo = -1; msgOverride = null;
+  $("stack-info").textContent = "";
+  $("result-modal").classList.add("hidden");
+  $("screen-setup").classList.add("hidden");
+  $("screen-game").classList.remove("hidden");
+  render();
+}
+function toTitle(){
+  state = null; sel = null; busy = false;
+  $("result-modal").classList.add("hidden");
+  $("screen-game").classList.add("hidden");
+  $("screen-setup").classList.remove("hidden");
+}
+
+/* ===== イベント配線 ===== */
+$("mode-2p").addEventListener("click", function(){
+  mode = "2p";
+  $("mode-2p").classList.add("selected");
+  $("mode-cpu").classList.remove("selected");
+});
+$("mode-cpu").addEventListener("click", function(){
+  mode = "cpu";
+  $("mode-cpu").classList.add("selected");
+  $("mode-2p").classList.remove("selected");
+});
+$("btn-start").addEventListener("click", startGame);
+$("btn-restart").addEventListener("click", startGame);
+$("btn-again").addEventListener("click", startGame);
+$("btn-to-title").addEventListener("click", toTitle);
+$("btn-result-title").addEventListener("click", toTitle);
+$("btn-rules-setup").addEventListener("click", function(){ $("rules-modal").classList.remove("hidden"); });
+$("btn-rules-game").addEventListener("click", function(){ $("rules-modal").classList.remove("hidden"); });
+$("btn-rules-close").addEventListener("click", function(){ $("rules-modal").classList.add("hidden"); });
+$("rules-modal").addEventListener("click", function(e){ if (e.target === this) this.classList.add("hidden"); });
+$("result-modal").addEventListener("click", function(e){ if (e.target === this) this.classList.add("hidden"); });
+
+/* ルール内・タイトルのモンスター絵を流し込む */
+document.querySelectorAll("[data-monster]").forEach(function(el){
+  var parts = el.getAttribute("data-monster").split(",");
+  var w = parseInt(el.getAttribute("data-w") || "60", 10);
+  el.style.display = "inline-block";
+  el.style.width = w + "px";
+  el.innerHTML = monsterSVG(parseInt(parts[0],10), parseInt(parts[1],10));
+});
+</script>
+  </body>
+</html>
