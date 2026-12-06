@@ -120,6 +120,7 @@
         position:relative; box-shadow:var(--shadow); flex:none;
       }
       .die .pip{ position:absolute; width:13px; height:13px; border-radius:50%; background:#33513a; transform:translate(-50%,-50%); }
+      .die .cross-mark{ position:absolute; left:50%; top:50%; transform:translate(-50%,-54%); font-size:2.4rem; font-weight:800; color:var(--danger); line-height:1; }
       .die.hidden-die{ background:var(--wood); border-color:var(--wood-dark); display:flex; align-items:center; justify-content:center; color:#fff; font-weight:800; font-size:1.3rem; }
       .sum-line{ text-align:center; font-weight:800; font-size:1.15rem; }
       @keyframes shakeAnim{
@@ -176,7 +177,7 @@
         button{ transition:none; }
       }
     </style>
-  </head>
+  <style id="bgc-nozoom">html,body{touch-action:manipulation}</style></head>
   <body>
     <div class="wrap">
 
@@ -258,8 +259,9 @@
         <h3>手番の流れ</h3>
         <ul>
           <li>受け渡し画面が出たら、スマホを手番の人に渡します。本人だけが次の画面を見てください。</li>
-          <li>コップの中で3つのサイコロを振ります。サイコロは1〜3の目で、本人だけが出た目と合計を確認できます。</li>
-          <li>合計を<strong>そのまま言う</strong>か、<strong>違う数字（3〜9）を言ってごまかす</strong>か選びます。橋のコマは「言った数字」の分だけ進みます。</li>
+          <li>コップの中でサイコロを1つ振ります。サイコロは6面で、出目は<strong>1・2・3・4・×・×</strong>（×が2面）です。本人だけが出た目を確認できます。</li>
+          <li>出た目を<strong>そのまま言う</strong>か、<strong>違う数字（1〜4）を言ってごまかす</strong>か選びます。橋のコマは「言った数字」の分だけ進みます。</li>
+          <li><strong>×が出たら</strong>、本当の数字はありません。どの数字（1〜4）を言ってもウソになります。信じてもらえれば言った分だけ進めますが、うたがわれると必ずばれてコマが落ちます。</li>
           <li>次の人が「信じる」か「うたがう」かを選びます。</li>
         </ul>
         <h3>信じたとき</h3>
@@ -292,15 +294,18 @@
     var BRIDGE_LEN = 18;   /* マス数：この分進めば向こう岸 */
     var PAWNS_EACH = 6;    /* 1人のコマ数 */
     var NEED_CROSS = 3;    /* 勝ちに必要なゴール数 */
-    var DIE_MIN = 1, DIE_MAX = 3, DICE_N = 3;
-    var ANN_MIN = 3, ANN_MAX = 9; /* 言える数字の範囲（合計の最小〜最大） */
+    var DIE_FACES = [1, 2, 3, 4, "×", "×"]; /* サイコロ1個・6面（×が2面） */
+    var DICE_N = 1;
+    var ANN_MIN = 1, ANN_MAX = 4; /* 言える数字の範囲 */
 
     function coreRollDice(rng){
       var out = [];
-      for (var i = 0; i < DICE_N; i++) out.push(DIE_MIN + Math.floor(rng() * (DIE_MAX - DIE_MIN + 1)));
+      for (var i = 0; i < DICE_N; i++) out.push(DIE_FACES[Math.floor(rng() * DIE_FACES.length)]);
       return out;
     }
-    function coreSum(dice){ var s = 0; for (var i = 0; i < dice.length; i++) s += dice[i]; return s; }
+    /* 本当の目：数字ならその数字、×なら "×"（どの数字を言ってもウソになる） */
+    function coreSum(dice){ return dice[0]; }
+    function coreIsCross(face){ return face === "×"; }
     function coreRemaining(p){ return PAWNS_EACH - p.crossed - p.fallen; }
     function coreCanStillWin(p){ return p.crossed + coreRemaining(p) >= NEED_CROSS; }
     function coreNewPlayer(name, color, cpu){
@@ -337,7 +342,7 @@
     }
     /*
       1手番の解決。
-      announcer: 言った人, decider: 判断した人, announced: 言った数字, trueSum: 本当の合計, believed: 信じたか
+      announcer: 言った人, decider: 判断した人, announced: 言った数字, trueSum: 本当の目（数字または×）, believed: 信じたか
       返り値: { crossed:boolean, fellIdx:-1|playerIndex, winner:player|null }
     */
     function coreResolve(players, aIdx, dIdx, announced, trueSum, believed){
@@ -359,8 +364,16 @@
       if (survivor) result.winner = survivor;
       return result;
     }
-    /* CPU: 発表する数字を決める。rng は 0..1 */
+    /* CPU: 発表する数字を決める。rng は 0..1 。×が出たら必ずウソを言う */
     function coreCpuAnnounce(trueSum, rng){
+      if (coreIsCross(trueSum)){
+        var all = [];
+        for (var a = ANN_MIN; a <= ANN_MAX; a++) all.push(a);
+        /* 大きめの数字を少し好む */
+        var wall = [];
+        for (var j = 0; j < all.length; j++){ var wj = all[j] >= 3 ? 3 : 1; for (var kj = 0; kj < wj; kj++) wall.push(all[j]); }
+        return wall[Math.floor(rng() * wall.length)];
+      }
       var lieChance = 0.32;
       if (rng() < lieChance){
         var options = [];
@@ -374,7 +387,7 @@
     }
     /* CPU: うたがうかどうか。announced が大きいほど疑いやすい */
     function coreCpuDoubt(announced, rng){
-      var p = 0.22 + (announced - ANN_MIN) * 0.075;
+      var p = 0.22 + (announced - ANN_MIN) * 0.11;
       if (p < 0.08) p = 0.08; if (p > 0.8) p = 0.8;
       return rng() < p;
     }
@@ -472,9 +485,9 @@
         '<path d="M 32 30 L 88 30 L 85 48 L 35 48 Z" fill="#b9834a"/>' +
         '<ellipse cx="60" cy="29" rx="28" ry="6" fill="#7c4f22"/>' +
         '<ellipse cx="60" cy="28" rx="22" ry="4" fill="#54350f"/>' +
-        '<circle cx="48" cy="72" r="5" fill="#fffdf2" opacity="0.9"/>' +
-        '<circle cx="66" cy="82" r="5" fill="#fffdf2" opacity="0.9"/>' +
-        '<circle cx="62" cy="62" r="5" fill="#fffdf2" opacity="0.9"/>' +
+        '<rect x="47" y="58" width="26" height="26" rx="5" fill="#fffdf2" opacity="0.92"/>' +
+        '<circle cx="54" cy="65" r="2.6" fill="#33513a"/><circle cx="66" cy="65" r="2.6" fill="#33513a"/>' +
+        '<circle cx="54" cy="77" r="2.6" fill="#33513a"/><circle cx="66" cy="77" r="2.6" fill="#33513a"/>' +
       '</svg>';
     }
     function faceSVG(color, dark){
@@ -565,7 +578,7 @@
       }
       return {
         players: players, turn: 0,
-        dice: null, trueSum: 0, announced: null, decider: -1,
+        dice: null, trueSum: null, announced: null, decider: -1,
         winner: null, winBySurvival: false, log: "ゲームスタート！ " + players[0].name + " さんの番です。"
       };
     }
@@ -722,11 +735,13 @@
 
     function diceRowHTML(dice, reveal){
       var html = '<div class="dice-row">';
-      for (var i = 0; i < 3; i++){
+      for (var i = 0; i < dice.length; i++){
         if (!reveal) html += '<div class="die hidden-die">？</div>';
-        else {
+        else if (dice[i] === "×") {
+          html += '<div class="die" aria-label="サイコロの目 ×"><span class="cross-mark">×</span></div>';
+        } else {
           html += '<div class="die" aria-label="サイコロの目 ' + dice[i] + '">';
-          var spots = { 1:[[50,50]], 2:[[30,30],[70,70]], 3:[[26,26],[50,50],[74,74]] }[dice[i]];
+          var spots = { 1:[[50,50]], 2:[[30,30],[70,70]], 3:[[26,26],[50,50],[74,74]], 4:[[30,30],[70,30],[30,70],[70,70]] }[dice[i]];
           for (var k = 0; k < spots.length; k++)
             html += '<span class="pip" style="left:' + spots[k][0] + '%;top:' + spots[k][1] + '%"></span>';
           html += '</div>';
@@ -734,6 +749,7 @@
       }
       return html + '</div>';
     }
+    function faceLabel(face){ return face === "×" ? "×" : String(face); }
 
     function rollPhase(){
       var cur = G.players[G.turn];
@@ -763,8 +779,13 @@
       area.innerHTML = "";
       var holder = el("div"); holder.innerHTML = diceRowHTML(G.dice, true);
       area.appendChild(holder.firstChild);
-      area.appendChild(el("p", "sum-line", "出た目の合計は " + G.trueSum + " です"));
-      area.appendChild(el("p", "pass-note", "この合計をそのまま言っても、違う数字を言ってごまかしてもかまいません。"));
+      if (coreIsCross(G.trueSum)){
+        area.appendChild(el("p", "sum-line", "出た目は × です"));
+        area.appendChild(el("p", "pass-note", "×には本当の数字がありません。どの数字を言ってもウソになります。信じてもらえれば進めます。"));
+      } else {
+        area.appendChild(el("p", "sum-line", "出た目は " + G.trueSum + " です"));
+        area.appendChild(el("p", "pass-note", "この目をそのまま言っても、違う数字を言ってごまかしてもかまいません。"));
+      }
       var b = phaseButton("言う数字を決める");
       b.addEventListener("click", announcePhase);
       var w = el("div"); w.style.marginTop = "10px"; w.appendChild(b); area.appendChild(w);
@@ -775,15 +796,17 @@
       setPhase("");
       var box = phaseBox();
       box.appendChild(el("h2", null, "何と言う？"));
-      box.appendChild(el("p", null, "本当の合計は " + G.trueSum + "。言う数字の分だけコマが進みます。"));
+      box.appendChild(el("p", null, coreIsCross(G.trueSum)
+        ? "出た目は ×。どの数字を言ってもウソになります。言う数字の分だけコマが進みます。"
+        : "本当の目は " + G.trueSum + "。言う数字の分だけコマが進みます。"));
       var grid = el("div", "num-grid");
-      var selected = G.trueSum;
+      var selected = coreIsCross(G.trueSum) ? ANN_MAX : G.trueSum;
       var tag = el("p", "truth-tag true", "ほんとうの数字です");
       var buttons = [];
       function refresh(){
         for (var i = 0; i < buttons.length; i++) buttons[i].classList.toggle("on", parseInt(buttons[i].getAttribute("data-v"), 10) === selected);
         if (selected === G.trueSum){ tag.className = "truth-tag true"; tag.textContent = "ほんとうの数字です"; }
-        else { tag.className = "truth-tag lie"; tag.textContent = "ウソの数字です（本当は " + G.trueSum + "）"; }
+        else { tag.className = "truth-tag lie"; tag.textContent = "ウソの数字です（本当は " + faceLabel(G.trueSum) + "）"; }
       }
       for (var v = ANN_MIN; v <= ANN_MAX; v++){
         var nb = el("button", null, String(v));
@@ -916,7 +939,7 @@
       /* うたがった：サイコロ公開 */
       var holder = el("div"); holder.innerHTML = diceRowHTML(G.dice, true);
       box.appendChild(holder.firstChild);
-      box.appendChild(el("p", "sum-line", "本当の合計は " + G.trueSum + " でした"));
+      box.appendChild(el("p", "sum-line", "本当の目は " + faceLabel(G.trueSum) + " でした"));
       if (res.truth){
         box.appendChild(el("div", "verdict good", "ほんとうだった！"));
         box.appendChild(el("p", null, "疑った " + dec.name + " さんのコマが1つ川に落ちます。" + ann.name + " さんは " + G.announced + " マス進みます。"));
@@ -963,7 +986,7 @@
     $("title-scene").innerHTML = bridgeSceneSVG("title", false);
     renderNameList();
     </script>
-  <script>window.__PAGE_KEY__="tiyaotiyao";window.__PAGE_VER__="20261206-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
+  <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
 function on(){try{return localStorage.getItem(KEY)!=="0"}catch(e){return true}}
@@ -979,5 +1002,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="tiyaotiyao";window.__PAGE_VER__="20261206-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
