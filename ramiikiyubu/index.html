@@ -1,0 +1,1103 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>ラミィキューブ</title>
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2rem; }
+    </style>
+    <style>
+      :root{
+        --felt:#17603f;
+        --felt-deep:#0e4630;
+        --felt-edge:#093322;
+        --panel:#fffdf4;
+        --panel-ink:#22302a;
+        --ink-on-felt:#f4f1e4;
+        --ink-dim:#cfe3d4;
+        --brass:#c9a227;
+        --brass-dark:#9a7b14;
+        --tile:#f8f2dd;
+        --tile-edge:#c9b98d;
+        --danger:#b3372c;
+        --ok:#2e7d4f;
+        --page:#e9e4d2;
+        --shadow:0 10px 28px rgba(6,30,20,.35);
+        --tw-table:clamp(25px,6.8vw,38px);
+        --tw-rack:clamp(34px,9.6vw,50px);
+      }
+      @media (prefers-color-scheme: dark){
+        :root{
+          --felt:#125034;
+          --felt-deep:#0a3823;
+          --felt-edge:#062617;
+          --panel:#1d2622;
+          --panel-ink:#ece7d6;
+          --page:#101613;
+          --shadow:0 10px 28px rgba(0,0,0,.6);
+        }
+      }
+      *{ box-sizing:border-box; }
+      html,body{ margin:0; padding:0; }
+      body{
+        font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Yu Gothic",Meiryo,system-ui,sans-serif;
+        background:var(--page);
+        color:var(--panel-ink);
+        -webkit-tap-highlight-color:transparent;
+      }
+      .hidden{ display:none !important; }
+
+      /* ---------- 共通ボタン ---------- */
+      .btn{
+        font:inherit; font-weight:700; cursor:pointer;
+        border:1px solid var(--brass-dark);
+        background:linear-gradient(180deg,#e8cd6d,#c9a227);
+        color:#2c2303; border-radius:10px;
+        padding:.5rem 1rem; min-height:44px;
+        box-shadow:0 2px 0 rgba(0,0,0,.25);
+      }
+      .btn:active{ transform:translateY(1px); box-shadow:none; }
+      .btn.sub{
+        background:var(--panel); color:var(--panel-ink);
+        border:1px solid rgba(120,110,70,.5);
+      }
+      .btn.ghost{
+        background:rgba(255,255,255,.08); color:var(--ink-on-felt);
+        border:1px solid rgba(255,255,255,.35);
+        min-height:40px; padding:.35rem .8rem;
+      }
+      .btn:disabled{ opacity:.45; cursor:not-allowed; transform:none; }
+      .btn.danger-armed{ background:var(--danger); border-color:#7e231b; color:#fff; }
+
+      /* ---------- セットアップ画面 ---------- */
+      #setupScreen{
+        min-height:100dvh; display:flex; align-items:flex-start; justify-content:center;
+        background:radial-gradient(120% 90% at 50% 0%, var(--felt) 0%, var(--felt-deep) 70%, var(--felt-edge) 100%);
+        padding:28px 16px 48px;
+      }
+      .setup-card{
+        width:min(560px,100%); background:var(--panel); color:var(--panel-ink);
+        border-radius:16px; box-shadow:var(--shadow); padding:26px 24px 28px;
+        border-top:6px solid var(--brass);
+      }
+      .setup-card h1{ margin:0 0 4px; font-size:1.65rem; letter-spacing:.06em; }
+      .setup-card .lead{ margin:0 0 20px; color:inherit; opacity:.78; font-size:.92rem; line-height:1.6; }
+      .setup-tile-row{ display:flex; gap:5px; margin:14px 0 22px; }
+      .field{ margin-bottom:20px; }
+      .field > .label{ font-weight:800; font-size:.9rem; margin-bottom:8px; display:block; }
+      .seg{ display:flex; gap:8px; flex-wrap:wrap; }
+      .seg button{
+        font:inherit; font-weight:700; cursor:pointer; min-height:44px;
+        padding:.45rem 1.1rem; border-radius:10px;
+        border:2px solid rgba(120,110,70,.45); background:transparent; color:inherit;
+      }
+      .seg button.on{ border-color:var(--brass-dark); background:rgba(201,162,39,.18); }
+      .setup-actions{ display:flex; gap:10px; flex-wrap:wrap; margin-top:6px; }
+      .setup-actions .btn{ flex:1 1 160px; font-size:1.02rem; }
+
+      /* ---------- ゲーム画面 ---------- */
+      #gameScreen{
+        min-height:100dvh; display:flex; flex-direction:column;
+        background:radial-gradient(130% 100% at 50% 0%, var(--felt) 0%, var(--felt-deep) 72%, var(--felt-edge) 100%);
+        color:var(--ink-on-felt);
+      }
+      .topbar{
+        display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+        padding:10px 12px; border-bottom:1px solid rgba(255,255,255,.16);
+      }
+      .topbar .pool-info{ font-weight:800; font-size:.92rem; }
+      .topbar .spacer{ flex:1; }
+      .turn-banner{
+        padding:10px 14px 2px; font-size:1.06rem; font-weight:800; letter-spacing:.03em;
+      }
+      .turn-banner .sub{ display:block; font-size:.83rem; font-weight:600; color:var(--ink-dim); margin-top:2px; min-height:1.2em; }
+      .opponents{ display:flex; gap:8px; flex-wrap:wrap; padding:8px 12px 2px; }
+      .opp{
+        display:flex; align-items:center; gap:8px;
+        background:rgba(0,0,0,.22); border:1px solid rgba(255,255,255,.14);
+        border-radius:10px; padding:6px 10px; font-size:.85rem; font-weight:700;
+      }
+      .opp.active{ outline:2px solid var(--brass); }
+      .opp .meld-badge{
+        font-size:.68rem; font-weight:800; padding:2px 7px; border-radius:99px;
+        background:rgba(255,255,255,.16); color:var(--ink-dim);
+      }
+      .opp .meld-badge.done{ background:var(--brass); color:#2c2303; }
+      .tileback{
+        width:16px; height:22px; border-radius:3px; flex:none;
+        background:linear-gradient(180deg,#fdfaf0,#e9dfc2);
+        box-shadow:inset 0 0 0 2px var(--tile), inset 0 0 0 3.5px #b7a678, 0 1px 2px rgba(0,0,0,.4);
+      }
+      .table-wrap{ padding:10px 12px 4px; }
+      .table-title{ font-size:.8rem; font-weight:800; color:var(--ink-dim); letter-spacing:.08em; margin-bottom:6px; }
+      #tableArea{ display:flex; flex-wrap:wrap; gap:8px; align-content:flex-start; min-height:74px; }
+      .table-empty{ color:var(--ink-dim); font-size:.88rem; padding:14px 4px; }
+      .set{
+        display:flex; gap:3px; padding:6px; border-radius:10px; cursor:pointer;
+        background:rgba(0,0,0,.20); border:1px solid rgba(255,255,255,.16);
+      }
+      .set.fresh{ border-color:var(--brass); box-shadow:0 0 0 1px var(--brass); }
+      .log{
+        margin:8px 12px 0; font-size:.82rem; color:var(--ink-dim); line-height:1.55;
+        min-height:2.6em;
+      }
+      .log div:first-child{ color:var(--ink-on-felt); font-weight:700; }
+
+      /* ---------- タイル ---------- */
+      .tile{
+        width:var(--tw-table); aspect-ratio:3/4; flex:none;
+        display:flex; align-items:center; justify-content:center;
+        background:linear-gradient(180deg,#fffdf4 0%, var(--tile) 55%, #eee3c4 100%);
+        border-radius:5px;
+        box-shadow:0 2px 0 var(--tile-edge), 0 3px 5px rgba(0,0,0,.35);
+        font-size:calc(var(--tw-table)*.56); font-weight:800; line-height:1;
+        user-select:none; -webkit-user-select:none;
+      }
+      .tile.c-red{ color:#c0272d; } .tile.c-blue{ color:#1c4fc4; }
+      .tile.c-orange{ color:#dd7600; } .tile.c-black{ color:#232323; }
+      .tile.joker svg{ width:82%; height:82%; display:block; }
+      .rack-bar .tile, .holding-area .tile{ width:var(--tw-rack); font-size:calc(var(--tw-rack)*.56); cursor:pointer; }
+      .tile.selected{ outline:3px solid var(--brass); outline-offset:1px; transform:translateY(-7px); }
+      .tile.just-played{ outline:2px solid rgba(255,255,255,.65); outline-offset:1px; }
+
+      /* ---------- 下部操作エリア ---------- */
+      .dock{
+        position:sticky; bottom:0; margin-top:auto;
+        background:linear-gradient(180deg, rgba(0,0,0,.10), rgba(0,0,0,.34));
+        border-top:1px solid rgba(255,255,255,.18);
+        padding:10px 12px calc(12px + env(safe-area-inset-bottom));
+        backdrop-filter:blur(2px);
+      }
+      .holding-area{ margin-bottom:10px; }
+      .holding-area .ha-label{ font-size:.78rem; font-weight:800; color:#ffd968; margin-bottom:5px; }
+      .holding-area .ha-row{
+        display:flex; gap:5px; flex-wrap:wrap; min-height:var(--tw-rack);
+        background:rgba(255,217,104,.10); border:1px dashed rgba(255,217,104,.55);
+        border-radius:10px; padding:6px;
+      }
+      .rack-bar{
+        background:linear-gradient(180deg,#8a6134,#6f4b24);
+        border-radius:12px; padding:10px 10px 12px;
+        box-shadow:inset 0 2px 0 rgba(255,255,255,.25), inset 0 -3px 0 rgba(0,0,0,.35), var(--shadow);
+      }
+      .rack-bar .rack-label{ font-size:.78rem; font-weight:800; color:#ffe9bd; margin-bottom:6px; display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+      .rack-bar .rack-label button{
+        font:inherit; font-size:.75rem; font-weight:700; cursor:pointer;
+        background:rgba(0,0,0,.25); color:#ffe9bd; border:1px solid rgba(255,233,189,.4);
+        border-radius:7px; padding:2px 10px; min-height:32px;
+      }
+      #rackRow{ display:flex; gap:5px; flex-wrap:wrap; }
+      .controls{ display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+      .controls .btn{ flex:1 1 130px; }
+      .sel-info{ font-size:.82rem; font-weight:700; color:var(--ink-dim); margin-top:8px; min-height:1.3em; }
+
+      /* ---------- モーダル ---------- */
+      .modal-back{
+        position:fixed; inset:0; background:rgba(4,20,13,.66);
+        display:flex; align-items:center; justify-content:center; padding:16px; z-index:50;
+      }
+      .modal{
+        background:var(--panel); color:var(--panel-ink);
+        width:min(620px,100%); max-height:88dvh; overflow:auto;
+        border-radius:14px; box-shadow:var(--shadow); padding:22px 22px 24px;
+        border-top:6px solid var(--brass);
+      }
+      .modal h2{ margin:0 0 12px; font-size:1.25rem; }
+      .modal h3{ margin:18px 0 6px; font-size:1rem; border-left:5px solid var(--brass); padding-left:8px; }
+      .modal p, .modal li{ font-size:.9rem; line-height:1.7; }
+      .modal ul{ margin:4px 0 8px; padding-left:1.25em; }
+      .modal .close-row{
+        margin-top:18px; display:flex; gap:10px; flex-wrap:wrap;
+        position:sticky; bottom:0; background:var(--panel);
+        padding:12px 0 4px; box-shadow:0 -10px 14px -12px rgba(0,0,0,.35);
+      }
+      .modal .close-row .btn{ flex:1 1 140px; }
+      .mini-sets{ display:flex; gap:14px; flex-wrap:wrap; margin:8px 0 4px; }
+      .mini-set{ display:flex; gap:3px; align-items:center; }
+      .mini-set .tile{ --tw-table:30px; cursor:default; }
+      .mini-cap{ font-size:.78rem; opacity:.75; margin-top:3px; }
+      table.score{ width:100%; border-collapse:collapse; margin-top:10px; font-size:.92rem; }
+      table.score th, table.score td{ padding:7px 8px; border-bottom:1px solid rgba(120,110,70,.3); text-align:left; }
+      table.score td.num, table.score th.num{ text-align:right; font-variant-numeric:tabular-nums; }
+      table.score tr.winner td{ font-weight:800; }
+      .winner-line{ font-size:1.15rem; font-weight:800; margin:2px 0 4px; }
+      @media (max-width:480px){
+        .setup-card{ padding:20px 16px 22px; }
+        .modal{ padding:18px 16px 20px; }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- ================= セットアップ ================= -->
+    <section id="setupScreen">
+      <div class="setup-card">
+        <h1>ラミィキューブ</h1>
+        <p class="lead">数字タイルを「ラン（同じ色の連番）」と「グループ（同じ数字・違う色）」の役にして場に出し、手持ちタイルをすべてなくした人の勝ちです。CPUと対戦します。</p>
+        <div class="setup-tile-row" id="setupTiles" aria-hidden="true"></div>
+        <div class="field">
+          <span class="label" id="lblCpuCount">CPUの人数（合計2〜4人）</span>
+          <div class="seg" role="group" aria-labelledby="lblCpuCount" id="segCpuCount">
+            <button type="button" data-v="1">1人（2人対戦）</button>
+            <button type="button" data-v="2" class="on">2人（3人対戦）</button>
+            <button type="button" data-v="3">3人（4人対戦）</button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="label" id="lblCpuLevel">CPUの強さ</span>
+          <div class="seg" role="group" aria-labelledby="lblCpuLevel" id="segCpuLevel">
+            <button type="button" data-v="normal" class="on">ふつう</button>
+            <button type="button" data-v="strong">つよい</button>
+          </div>
+        </div>
+        <div class="setup-actions">
+          <button type="button" class="btn sub" id="btnRulesSetup">ルールを見る</button>
+          <button type="button" class="btn" id="btnStart">ゲームスタート</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= ゲーム ================= -->
+    <section id="gameScreen" class="hidden">
+      <div class="topbar">
+        <span class="pool-info" id="poolInfo">山札 0枚</span>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" id="btnRulesGame">ルール</button>
+        <button type="button" class="btn ghost" id="btnQuit">やめる</button>
+      </div>
+      <div class="turn-banner"><span id="turnText">あなたの番です</span><span class="sub" id="turnSub"></span></div>
+      <div class="opponents" id="opponents"></div>
+      <div class="table-wrap">
+        <div class="table-title">場の役</div>
+        <div id="tableArea"></div>
+      </div>
+      <div class="log" id="log"></div>
+      <div class="dock">
+        <div class="holding-area hidden" id="holdingArea">
+          <div class="ha-label">作業エリア（場から取ったタイル：ターンの終わりまでにすべて場へ戻してください）</div>
+          <div class="ha-row" id="holdingRow"></div>
+        </div>
+        <div class="rack-bar">
+          <div class="rack-label">
+            <span id="rackLabel">あなたのタイル</span>
+            <span>
+              <button type="button" id="btnSortNum">数字順に並べ替え</button>
+              <button type="button" id="btnSortColor">色順に並べ替え</button>
+            </span>
+          </div>
+          <div id="rackRow"></div>
+        </div>
+        <div class="controls">
+          <button type="button" class="btn" id="btnPlaySet">選んだタイルを役として出す</button>
+          <button type="button" class="btn sub" id="btnUndo">ターンの最初に戻す</button>
+          <button type="button" class="btn sub" id="btnDraw">1枚引いて終える</button>
+          <button type="button" class="btn" id="btnEnd">この内容で終える</button>
+        </div>
+        <div class="sel-info" id="selInfo"></div>
+      </div>
+    </section>
+
+    <!-- ================= ルール ================= -->
+    <div class="modal-back hidden" id="rulesModal">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+        <h2 id="rulesTitle">ラミィキューブのルール</h2>
+        <h3>目的</h3>
+        <p>手持ちのタイルをすべて場に出し切った人の勝ちです。タイルは1〜13の数字タイル4色（赤・青・オレンジ・黒）が各2セットと、ジョーカー2枚の合計106枚。各プレイヤーは最初に14枚ずつ持ちます。</p>
+        <h3>役の作り方（3枚以上）</h3>
+        <div class="mini-sets">
+          <div><div class="mini-set" id="miniRun"></div><div class="mini-cap">ラン：同じ色の連番</div></div>
+          <div><div class="mini-set" id="miniGroup"></div><div class="mini-cap">グループ：同じ数字・全部違う色</div></div>
+        </div>
+        <ul>
+          <li><strong>ラン</strong>：同じ色で数字が続いた並び（3枚以上）。13の次に1は続きません。</li>
+          <li><strong>グループ</strong>：同じ数字で、色がすべて違う組み合わせ（3〜4枚）。</li>
+        </ul>
+        <h3>自分のターンの進め方</h3>
+        <ul>
+          <li>手持ちタイルで役を作って場に出すか、場の役にタイルを付け足します。出せるものがなければ（出したくなければ）山札から1枚引いてターン終了です。</li>
+          <li>このゲームでは、タイルを選んで「役として出す」ボタンで新しい役を作り、場の役をタップすると選んだタイルを付け足せます。</li>
+        </ul>
+        <h3>初回30点ルール</h3>
+        <ul>
+          <li>初めて場に出すときは、自分が出す役の合計が<strong>30点以上</strong>必要です（タイルの数字の合計。ジョーカーは代わりになった数字として数えます）。</li>
+          <li>初回メルドのターンでは、場にある他人の役を使ったり、付け足したりはできません。自分のタイルだけで30点以上を作ってください。</li>
+          <li>30点に届かない間は、毎ターン山札から1枚引くことになります。</li>
+        </ul>
+        <h3>場の組み替え（初回メルドのあと）</h3>
+        <ul>
+          <li>初回メルドを済ませたあとは、場のタイルを自由に組み替えて、自分のタイルを混ぜ込むことができます。場の役をタップすると、そのタイルを「作業エリア」に取り出せます。</li>
+          <li>ただし、<strong>組み替えだけのターンはできません</strong>。必ず自分のタイルを1枚以上場に出してください。</li>
+          <li>ターンの終わりに、場のすべての役が正しい形（3枚以上のラン／グループ）になっていて、作業エリアにタイルが残っていないことが必要です。うまくいかないときは「ターンの最初に戻す」でやり直せます。</li>
+        </ul>
+        <h3>ジョーカー</h3>
+        <ul>
+          <li>ジョーカーは、どの色・どの数字のタイルの代わりにもなります。</li>
+          <li>場の役の中のジョーカーは、組み替えで取り出して別の役に使い直すことができます（取り出したジョーカーは、そのターンのうちに必ず場で使ってください）。</li>
+          <li>ゲーム終了時に手持ちにジョーカーが残っていると、1枚につき<strong>30点</strong>のマイナスとして数えます。</li>
+        </ul>
+        <h3>勝敗と得点</h3>
+        <ul>
+          <li>手持ちタイルをすべて出し切った人が上がり（勝ち）です。勝者は、他の全員の手持ちに残ったタイルの合計点をすべてもらいます。残した人は自分の残り点がそのままマイナスになります。</li>
+          <li>山札が尽きたあとは引く代わりにパスになります。全員が続けてパスしたらゲーム終了で、その時点で手持ちの合計点が一番小さい人が勝ちです（同点なら枚数の少ない方、それも同じなら引き分け勝ち）。勝者は各敗者との点差分をもらいます。</li>
+        </ul>
+        <h3>このゲームでの簡略化</h3>
+        <ul>
+          <li>1ターンの制限時間（本家では1〜2分）は設けていません。</li>
+          <li>得点は1ゲームごとの計算です（本家のマッチ制・200点先取などは行いません）。</li>
+          <li>ジョーカーの「ぴったりのタイルとの交換」は、組み替え（取り出して使い直す）で代用しています。</li>
+          <li>CPUの「ふつう」は役作りと場の役への付け足しまで、「つよい」はそれに加えて場の組み替えも行います。</li>
+        </ul>
+        <div class="close-row">
+          <button type="button" class="btn" id="btnCloseRules">閉じる</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= 結果 ================= -->
+    <div class="modal-back hidden" id="resultModal">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+        <h2 id="resultTitle">結果</h2>
+        <p class="winner-line" id="winnerLine"></p>
+        <p id="resultNote" style="margin:0; font-size:.88rem; opacity:.8;"></p>
+        <table class="score">
+          <thead><tr><th>プレイヤー</th><th class="num">残り点</th><th class="num">得点</th></tr></thead>
+          <tbody id="scoreBody"></tbody>
+        </table>
+        <div class="close-row">
+          <button type="button" class="btn sub" id="btnBackSetup">設定に戻る</button>
+          <button type="button" class="btn" id="btnRematch">同じ設定でもう一度</button>
+        </div>
+      </div>
+    </div>
+
+<script id="logic">
+/* ================================================================
+   ラミィキューブ 純粋ロジック（DOM非依存。Nodeで単体テスト可能）
+   タイル: {id, color:'red'|'blue'|'orange'|'black'|'joker', num:1-13 (jokerは0)}
+   役(セット): {id, tiles:[tile,...]}
+   ================================================================ */
+'use strict';
+const RC_COLORS = ['red', 'blue', 'orange', 'black'];
+function rcIsJoker(t) { return t.color === 'joker'; }
+function rcMakeDeck() {
+  const d = []; let id = 1;
+  for (let copy = 0; copy < 2; copy++)
+    for (const c of RC_COLORS)
+      for (let n = 1; n <= 13; n++) d.push({ id: id++, color: c, num: n });
+  d.push({ id: id++, color: 'joker', num: 0 });
+  d.push({ id: id++, color: 'joker', num: 0 });
+  return d;
+}
+function rcShuffle(a, rng) {
+  const r = rng || Math.random;
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(r() * (i + 1));
+    const t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+/* 役の判定。有効なら {valid:true, kind, value}（valueは成立する解釈の最大合計）。
+   無効なら {valid:false}。ジョーカーはワイルド。 */
+function rcAnalyzeSet(tiles) {
+  if (!tiles || tiles.length < 3) return { valid: false };
+  const real = tiles.filter(t => !rcIsJoker(t));
+  let best = -1, kind = null;
+  /* グループ: 同じ数字・色は全部違う・3〜4枚 */
+  if (tiles.length <= 4) {
+    if (real.length === 0) {
+      const v = 13 * tiles.length;
+      if (v > best) { best = v; kind = 'group'; }
+    } else if (real.every(t => t.num === real[0].num)) {
+      const cols = new Set(real.map(t => t.color));
+      if (cols.size === real.length) {
+        const v = real[0].num * tiles.length;
+        if (v > best) { best = v; kind = 'group'; }
+      }
+    }
+  }
+  /* ラン: 同じ色・連番（1〜13の範囲内）・3枚以上 */
+  if (real.length === 0) {
+    const L = tiles.length; let v = 0;
+    for (let n = 14 - L; n <= 13; n++) v += n;
+    if (v > best) { best = v; kind = 'run'; }
+  } else if (real.every(t => t.color === real[0].color)) {
+    const nums = real.map(t => t.num);
+    if (new Set(nums).size === nums.length) {
+      const L = tiles.length, mn = Math.min.apply(null, nums), mx = Math.max.apply(null, nums);
+      if (mx - mn <= L - 1) {
+        const sMin = Math.max(1, mx - L + 1), sMax = Math.min(mn, 14 - L);
+        if (sMax >= sMin) {
+          let v = 0; for (let n = sMax; n < sMax + L; n++) v += n;
+          if (v > best) { best = v; kind = 'run'; }
+        }
+      }
+    }
+  }
+  return best >= 0 ? { valid: true, kind: kind, value: best } : { valid: false };
+}
+function rcRackSum(rack) {
+  return rack.reduce((s, t) => s + (rcIsJoker(t) ? 30 : t.num), 0);
+}
+/* 手持ちから作れる役の候補を列挙（検証済みのものだけ返す） */
+function rcCandidateSets(tiles) {
+  const cands = [];
+  const jokers = tiles.filter(rcIsJoker);
+  const byNum = {};
+  tiles.forEach(t => { if (!rcIsJoker(t)) { (byNum[t.num] = byNum[t.num] || []).push(t); } });
+  for (const num in byNum) {
+    const byColor = {};
+    byNum[num].forEach(t => { byColor[t.color] = t; });
+    const distinct = Object.values(byColor);
+    if (distinct.length >= 3) cands.push(distinct.slice(0, 4));
+    else if (distinct.length === 2 && jokers.length >= 1) cands.push([distinct[0], distinct[1], jokers[0]]);
+    else if (distinct.length === 1 && jokers.length >= 2) cands.push([distinct[0], jokers[0], jokers[1]]);
+  }
+  for (const c of RC_COLORS) {
+    const arr = tiles.filter(t => t.color === c).sort((a, b) => a.num - b.num);
+    const seen = new Set(), uniq = [];
+    arr.forEach(t => { if (!seen.has(t.num)) { seen.add(t.num); uniq.push(t); } });
+    let i = 0;
+    while (i < uniq.length) {
+      let j = i;
+      while (j + 1 < uniq.length && uniq[j + 1].num === uniq[j].num + 1) j++;
+      if (j - i + 1 >= 3) for (let a = i; a <= j; a++) for (let b = a + 2; b <= j; b++) cands.push(uniq.slice(a, b + 1));
+      i = j + 1;
+    }
+    if (jokers.length >= 1) {
+      for (let a = 0; a < uniq.length; a++) for (let b = a + 1; b < uniq.length; b++) {
+        const span = uniq[b].num - uniq[a].num + 1, count = b - a + 1;
+        if (count >= 2 && span === count + 1) cands.push(uniq.slice(a, b + 1).concat([jokers[0]]));
+        if (count >= 2 && span === count) cands.push(uniq.slice(a, b + 1).concat([jokers[0]]));
+      }
+      if (jokers.length >= 2) for (let a = 0; a < uniq.length; a++) cands.push([uniq[a], jokers[0], jokers[1]]);
+    }
+  }
+  const seenKey = new Set(), out = [];
+  for (const s of cands) {
+    const key = s.map(t => t.id).sort((x, y) => x - y).join(',');
+    if (seenKey.has(key)) continue;
+    seenKey.add(key);
+    if (rcAnalyzeSet(s).valid) out.push(s);
+  }
+  return out;
+}
+/* 互いに重ならない役の組み合わせを貪欲に選ぶ */
+function rcPickDisjointSets(tiles, maximizeValue) {
+  const cands = rcCandidateSets(tiles).map(s => ({ tiles: s, value: rcAnalyzeSet(s).value }));
+  cands.sort((a, b) => maximizeValue
+    ? (b.value - a.value) || (b.tiles.length - a.tiles.length)
+    : (b.tiles.length - a.tiles.length) || (b.value - a.value));
+  const used = new Set(), picked = [];
+  for (const c of cands) {
+    if (c.tiles.every(t => !used.has(t.id))) {
+      picked.push(c); c.tiles.forEach(t => used.add(t.id));
+    }
+  }
+  return picked;
+}
+function rcNewGame(playerDefs, rng) {
+  const deck = rcShuffle(rcMakeDeck(), rng);
+  const state = {
+    players: playerDefs.map(d => ({ name: d.name, cpu: !!d.cpu, rack: [], melded: false })),
+    table: [], pool: deck, turn: 0, nextSetId: 1, passes: 0, over: false
+  };
+  state.players.forEach(p => { p.rack = state.pool.splice(0, 14); });
+  return state;
+}
+function rcPlayNewSet(state, player, tiles) {
+  tiles.forEach(t => {
+    const i = player.rack.indexOf(t);
+    if (i >= 0) player.rack.splice(i, 1);
+  });
+  state.table.push({ id: state.nextSetId++, tiles: tiles.slice() });
+}
+/* つよいCPU用の簡単な組み替え:
+   場のタイル1〜2枚（取り除いても元の役が崩れないもの）を自分のタイルと組み合わせて新しい役を作る */
+function rcCpuManipulate(state, p, ev) {
+  const tryMove = sources => {
+    const bySet = {};
+    sources.forEach(({ set, tile }) => { (bySet[set.id] = bySet[set.id] || { set: set, tiles: [] }).tiles.push(tile); });
+    for (const k in bySet) {
+      const g = bySet[k];
+      g.rem = g.set.tiles.filter(t => g.tiles.indexOf(t) < 0);
+      if (g.rem.length > 0 && (g.rem.length < 3 || !rcAnalyzeSet(g.rem).valid)) return false;
+    }
+    const extra = sources.map(s => s.tile);
+    const cands = rcCandidateSets(p.rack.concat(extra));
+    for (const c of cands) {
+      if (extra.some(t => c.indexOf(t) < 0)) continue;      /* 取ったタイルは全部使う */
+      const rackTiles = c.filter(t => extra.indexOf(t) < 0);
+      if (!rackTiles.length) continue;                       /* 自分のタイルを1枚以上使う */
+      if (rackTiles.some(t => p.rack.indexOf(t) < 0)) continue;
+      for (const k in bySet) bySet[k].set.tiles = bySet[k].rem;
+      state.table = state.table.filter(s => s.tiles.length > 0);
+      rackTiles.forEach(t => p.rack.splice(p.rack.indexOf(t), 1));
+      state.table.push({ id: state.nextSetId++, tiles: c.slice() });
+      ev.push(p.name + ' が場を組み替えて役を出した（残り ' + p.rack.length + ' 枚）');
+      return true;
+    }
+    return false;
+  };
+  /* 手札のタイルと役を作れる見込みのある場タイルだけを候補にする（探索の絞り込み） */
+  const relevant = t => {
+    if (rcIsJoker(t)) return true;
+    return p.rack.some(r => rcIsJoker(r) || r.num === t.num ||
+      (r.color === t.color && Math.abs(r.num - t.num) <= 2));
+  };
+  for (const s of state.table) for (const t of s.tiles.slice()) {
+    if (relevant(t) && tryMove([{ set: s, tile: t }])) return true;
+  }
+  if (p.rack.length <= 6) {
+    const allSrc = [];
+    state.table.forEach(s => s.tiles.forEach(t => allSrc.push({ set: s, tile: t })));
+    const rel = allSrc.filter(x => relevant(x.tile));
+    for (let i = 0; i < rel.length; i++) for (let j = i + 1; j < rel.length; j++) {
+      if (tryMove([rel[i], rel[j]])) return true;
+    }
+    /* 相方同士で組になるペア（手札と直接関係なくても橋渡しになる場合） */
+    for (let i = 0; i < allSrc.length; i++) for (let j = i + 1; j < allSrc.length; j++) {
+      const a = allSrc[i].tile, b = allSrc[j].tile;
+      if (relevant(a) || relevant(b)) continue;
+      const bridge = rcIsJoker(a) || rcIsJoker(b) || a.num === b.num ||
+        (a.color === b.color && Math.abs(a.num - b.num) <= 2);
+      if (bridge && tryMove([allSrc[i], allSrc[j]])) return true;
+    }
+  }
+  return false;
+}
+/* CPUが場に出し続ける処理。1つでも出したら true */
+function rcCpuContinue(state, p, strong, ev) {
+  let any = false, manipTries = 0;
+  for (let guard = 0; guard < 80; guard++) {
+    const picked = rcPickDisjointSets(p.rack, false);
+    if (picked.length) {
+      rcPlayNewSet(state, p, picked[0].tiles);
+      any = true; ev.push(p.name + ' が役を出した（残り ' + p.rack.length + ' 枚）');
+      continue;
+    }
+    let appended = false;
+    for (const t of p.rack.slice()) {
+      let done = false;
+      for (const s of state.table) {
+        if (rcAnalyzeSet(s.tiles.concat([t])).valid) {
+          s.tiles.push(t);
+          p.rack.splice(p.rack.indexOf(t), 1);
+          appended = true; any = true; done = true;
+          ev.push(p.name + ' が場の役にタイルを付け足した（残り ' + p.rack.length + ' 枚）');
+          break;
+        }
+      }
+      if (done) break;
+    }
+    if (appended) continue;
+    if (strong && manipTries < 2 && rcCpuManipulate(state, p, ev)) { manipTries++; any = true; continue; }
+    break;
+  }
+  return any;
+}
+/* CPUの1ターン全体を実行。{played, events} を返す */
+function rcCpuTurn(state, pi, strong) {
+  const p = state.players[pi];
+  const ev = [];
+  const draw = () => {
+    if (state.pool.length) {
+      p.rack.push(state.pool.pop());
+      ev.push(p.name + ' はタイルを1枚引いた（残り ' + p.rack.length + ' 枚）');
+    } else {
+      ev.push(p.name + ' はパスした');
+    }
+  };
+  if (!p.melded) {
+    const picked = rcPickDisjointSets(p.rack, true);
+    const total = picked.reduce((s, c) => s + c.value, 0);
+    if (picked.length && total >= 30) {
+      picked.forEach(c => rcPlayNewSet(state, p, c.tiles));
+      p.melded = true;
+      ev.push(p.name + ' が ' + total + ' 点で初回メルド（残り ' + p.rack.length + ' 枚）');
+      rcCpuContinue(state, p, strong, ev);
+      return { played: true, events: ev };
+    }
+    draw();
+    return { played: false, events: ev };
+  }
+  if (rcCpuContinue(state, p, strong, ev)) return { played: true, events: ev };
+  draw();
+  return { played: false, events: ev };
+}
+function rcSerializeTable(table) {
+  return table.map(s => s.tiles.map(t => t.id).sort((a, b) => a - b).join(',')).sort().join('|');
+}
+/* 人間のターン終了時の検証。
+   ctx: {holding:[], createdIds:[], turnStartRackIds:[], snapshotSer:string}
+   戻り値: {ok, error?, meldValue?, played?} */
+function rcValidateHumanTurn(state, pi, ctx) {
+  const p = state.players[pi];
+  if (ctx.holding.length > 0) return { ok: false, error: 'holding' };
+  for (const s of state.table) {
+    if (s.tiles.length < 3 || !rcAnalyzeSet(s.tiles).valid) return { ok: false, error: 'invalidSet' };
+  }
+  const onTable = new Set();
+  state.table.forEach(s => s.tiles.forEach(t => onTable.add(t.id)));
+  const playedRack = ctx.turnStartRackIds.filter(id => onTable.has(id)).length;
+  const changed = rcSerializeTable(state.table) !== ctx.snapshotSer;
+  if (!p.melded) {
+    let v = 0;
+    for (const s of state.table) if (ctx.createdIds.indexOf(s.id) >= 0) v += rcAnalyzeSet(s.tiles).value;
+    if (v < 30) return { ok: false, error: 'meldShort', meldValue: v };
+    return { ok: true, meldValue: v, played: true };
+  }
+  if (changed && playedRack === 0) return { ok: false, error: 'manipOnly' };
+  if (!changed) return { ok: false, error: 'noPlay' };
+  return { ok: true, played: true };
+}
+/* 終局時の得点計算。exhaustion=true のときは残り点最小の人が勝ち */
+function rcComputeScores(state, exhaustion) {
+  const sums = state.players.map(p => rcRackSum(p.rack));
+  let winners = [];
+  if (!exhaustion) {
+    winners = [state.players.findIndex(p => p.rack.length === 0)];
+  } else {
+    const ms = Math.min.apply(null, sums);
+    let cand = state.players.map((p, i) => i).filter(i => sums[i] === ms);
+    const mc = Math.min.apply(null, cand.map(i => state.players[i].rack.length));
+    winners = cand.filter(i => state.players[i].rack.length === mc);
+  }
+  const scores = state.players.map((p, i) => {
+    if (winners.indexOf(i) >= 0) return 0;
+    if (!exhaustion) return -sums[i];
+    return -(sums[i] - sums[winners[0]]);
+  });
+  let gain = 0;
+  scores.forEach(s => { if (s < 0) gain += -s; });
+  const each = Math.floor(gain / winners.length);
+  let rem = gain - each * winners.length;
+  winners.forEach((w, k) => { scores[w] = each + (k === 0 ? rem : 0); });
+  return { scores: scores, winners: winners, sums: sums };
+}
+/* 起動時セルフテスト（コンソール出力のみ） */
+(function rcSelfTest() {
+  const T = (color, num) => ({ id: Math.floor(Math.random() * 1e9), color: color, num: num });
+  const J = () => T('joker', 0);
+  const cases = [
+    [[T('red', 5), T('blue', 5), T('black', 5)], true],
+    [[T('red', 5), T('red', 5), T('black', 5)], false],
+    [[T('red', 3), T('red', 4), T('red', 5)], true],
+    [[T('red', 12), T('red', 13), T('red', 1)], false],
+    [[T('blue', 7), J(), T('blue', 9)], true],
+    [[T('orange', 13), J(), J()], true],
+    [[T('black', 1), T('black', 2)], false],
+    [[T('red', 9), T('blue', 9), T('orange', 9), T('black', 9), J()], false]
+  ];
+  let fails = 0;
+  cases.forEach(c => { if (rcAnalyzeSet(c[0]).valid !== c[1]) fails++; });
+  if (fails) console.warn('[ラミィキューブ] セルフテスト失敗: ' + fails + ' 件');
+  else console.log('[ラミィキューブ] セルフテスト合格 (' + cases.length + ' 件)');
+})();
+</script>
+
+<script>
+/* ================================================================
+   UI 制御
+   ================================================================ */
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const settings = { cpuCount: 2, level: 'normal' };
+  let S = null;               // ゲーム状態
+  let ui = null;              // 人間ターン用の一時状態
+  let busy = false;           // CPU進行中フラグ
+  let quitArmed = false, quitTimer = null;
+  let logLines = [];
+
+  const COLOR_CLASS = { red: 'c-red', blue: 'c-blue', orange: 'c-orange', black: 'c-black' };
+  const JOKER_SVG = '<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="21" r="12.5" fill="none" stroke="#c0272d" stroke-width="2.6"/><circle cx="15.4" cy="18" r="1.9" fill="#c0272d"/><circle cx="24.6" cy="18" r="1.9" fill="#c0272d"/><path d="M13.8 24.5 Q20 30.5 26.2 24.5" fill="none" stroke="#c0272d" stroke-width="2.6" stroke-linecap="round"/><path d="M20 2.5 L21.8 7 L26.5 7.2 L22.8 10.2 L24 14.8 L20 12.2 L16 14.8 L17.2 10.2 L13.5 7.2 L18.2 7 Z" fill="#c0272d"/></svg>';
+
+  const COLOR_NAME = { red: '赤', blue: '青', orange: 'オレンジ', black: '黒' };
+  function tileEl(t, opts) {
+    opts = opts || {};
+    const d = document.createElement('div');
+    d.className = 'tile ' + (rcIsJoker(t) ? 'joker' : COLOR_CLASS[t.color]);
+    if (opts.selected) d.className += ' selected';
+    if (opts.fresh) d.className += ' just-played';
+    if (rcIsJoker(t)) d.innerHTML = JOKER_SVG;
+    else d.textContent = t.num;
+    d.title = rcIsJoker(t) ? 'ジョーカー' : (t.num + '');
+    if (!opts.plain) {
+      d.setAttribute('role', 'button');
+      d.setAttribute('aria-label', rcIsJoker(t) ? 'ジョーカー' : COLOR_NAME[t.color] + 'の' + t.num);
+    }
+    return d;
+  }
+  function sortRack(rack, mode) {
+    const order = { red: 0, blue: 1, orange: 2, black: 3, joker: 4 };
+    rack.sort((a, b) => mode === 'num'
+      ? ((a.num || 99) - (b.num || 99)) || (order[a.color] - order[b.color])
+      : (order[a.color] - order[b.color]) || ((a.num || 99) - (b.num || 99)));
+  }
+  function log(msg) {
+    logLines.unshift(msg);
+    logLines = logLines.slice(0, 3);
+    $('log').innerHTML = '';
+    logLines.forEach(m => {
+      const d = document.createElement('div'); d.textContent = m; $('log').appendChild(d);
+    });
+  }
+  function human() { return S.players[0]; }
+  function isHumanTurn() { return S && !S.over && S.turn === 0 && !busy; }
+
+  /* ---------- ターン開始時のスナップショット ---------- */
+  function beginHumanTurn() {
+    ui = {
+      selected: new Set(),
+      holding: [],
+      createdIds: [],
+      turnStartRackIds: human().rack.map(t => t.id),
+      snapshotTable: S.table.map(s => ({ id: s.id, tiles: s.tiles.slice() })),
+      snapshotRack: human().rack.slice(),
+      snapshotSer: rcSerializeTable(S.table)
+    };
+  }
+  function restoreSnapshot() {
+    S.table = ui.snapshotTable.map(s => ({ id: s.id, tiles: s.tiles.slice() }));
+    human().rack = ui.snapshotRack.slice();
+    ui.holding = [];
+    ui.selected = new Set();
+    ui.createdIds = [];
+  }
+
+  /* ---------- 描画 ---------- */
+  function render() {
+    if (!S) return;
+    $('poolInfo').textContent = '山札 ' + S.pool.length + ' 枚';
+    const cur = S.players[S.turn];
+    $('turnText').textContent = S.over ? 'ゲーム終了' : (S.turn === 0 ? 'あなたの番です' : cur.name + ' の番です');
+    const h = human();
+    $('turnSub').textContent = S.over ? '' :
+      (h.melded ? '初回メルド済み' : '初回メルドには合計30点以上が必要です') +
+      (S.pool.length === 0 ? ' ／ 山札は尽きました（出せなければパス）' : '');
+
+    const opp = $('opponents'); opp.innerHTML = '';
+    S.players.forEach((p, i) => {
+      const d = document.createElement('div');
+      d.className = 'opp' + (S.turn === i && !S.over ? ' active' : '');
+      const back = document.createElement('span'); back.className = 'tileback';
+      const nm = document.createElement('span'); nm.textContent = (i === 0 ? 'あなた' : p.name) + ' ・ ' + p.rack.length + ' 枚';
+      const badge = document.createElement('span');
+      badge.className = 'meld-badge' + (p.melded ? ' done' : '');
+      badge.textContent = p.melded ? 'メルド済み' : '未メルド';
+      d.appendChild(back); d.appendChild(nm); d.appendChild(badge);
+      opp.appendChild(d);
+    });
+
+    const ta = $('tableArea'); ta.innerHTML = '';
+    if (!S.table.length) {
+      const e = document.createElement('div'); e.className = 'table-empty';
+      e.textContent = 'まだ役は出ていません。';
+      ta.appendChild(e);
+    }
+    S.table.forEach(set => {
+      const sd = document.createElement('div');
+      sd.className = 'set' + (ui && ui.createdIds.indexOf(set.id) >= 0 ? ' fresh' : '');
+      set.tiles.forEach(t => {
+        const te = tileEl(t);
+        te.addEventListener('click', ev => { ev.stopPropagation(); onTableTileClick(set.id, t.id); });
+        sd.appendChild(te);
+      });
+      sd.addEventListener('click', () => onTableSetClick(set.id));
+      ta.appendChild(sd);
+    });
+
+    const ha = $('holdingArea');
+    if (ui && ui.holding.length) {
+      ha.classList.remove('hidden');
+      const hr = $('holdingRow'); hr.innerHTML = '';
+      ui.holding.forEach(t => {
+        const te = tileEl(t, { selected: ui.selected.has(t.id) });
+        te.addEventListener('click', () => toggleSelect(t.id));
+        hr.appendChild(te);
+      });
+    } else ha.classList.add('hidden');
+
+    const rr = $('rackRow'); rr.innerHTML = '';
+    h.rack.forEach(t => {
+      const te = tileEl(t, { selected: ui ? ui.selected.has(t.id) : false });
+      te.addEventListener('click', () => toggleSelect(t.id));
+      rr.appendChild(te);
+    });
+    $('rackLabel').firstChild.textContent = 'あなたのタイル（' + h.rack.length + ' 枚）';
+
+    const myTurn = isHumanTurn();
+    const changed = ui ? (rcSerializeTable(S.table) !== ui.snapshotSer || ui.holding.length > 0) : false;
+    $('btnPlaySet').disabled = !myTurn || !ui || ui.selected.size === 0;
+    $('btnUndo').disabled = !myTurn || !changed;
+    $('btnDraw').disabled = !myTurn || changed;
+    $('btnEnd').disabled = !myTurn || !changed;
+    $('btnDraw').textContent = S.pool.length ? '1枚引いて終える' : 'パスして終える';
+    const selTiles = selectedTiles();
+    if (!myTurn) $('selInfo').textContent = '';
+    else if (selTiles.length) {
+      const a = rcAnalyzeSet(selTiles);
+      $('selInfo').textContent = selTiles.length + ' 枚選択中' +
+        (selTiles.length >= 3 ? (a.valid ? '（この組み合わせは役になります：' + a.value + ' 点）' : '（この組み合わせでは役になりません）') : '');
+    } else {
+      $('selInfo').textContent = h.melded
+        ? 'タイルを選んで役として出すか、場の役をタップして付け足せます。場の役のタイルをタップすると作業エリアに取り出せます。'
+        : 'タイルを選んで役として出してください（初回は合計30点以上）。';
+    }
+  }
+  function selectedTiles() {
+    if (!ui) return [];
+    const out = [];
+    human().rack.forEach(t => { if (ui.selected.has(t.id)) out.push(t); });
+    ui.holding.forEach(t => { if (ui.selected.has(t.id)) out.push(t); });
+    return out;
+  }
+
+  /* ---------- 人間の操作 ---------- */
+  function toggleSelect(id) {
+    if (!isHumanTurn()) return;
+    if (ui.selected.has(id)) ui.selected.delete(id); else ui.selected.add(id);
+    render();
+  }
+  function removeFromSources(tiles) {
+    tiles.forEach(t => {
+      let i = human().rack.indexOf(t); if (i >= 0) human().rack.splice(i, 1);
+      i = ui.holding.indexOf(t); if (i >= 0) ui.holding.splice(i, 1);
+    });
+  }
+  function onPlaySet() {
+    if (!isHumanTurn()) return;
+    const sel = selectedTiles();
+    if (sel.length < 3) { log('役は3枚以上で作ってください。'); return; }
+    const a = rcAnalyzeSet(sel);
+    if (!a.valid) { log('その組み合わせでは役になりません（ラン：同じ色の連番／グループ：同じ数字で全部違う色）。'); return; }
+    removeFromSources(sel);
+    const set = { id: S.nextSetId++, tiles: sel.slice() };
+    S.table.push(set);
+    ui.createdIds.push(set.id);
+    ui.selected = new Set();
+    log('役を出しました（' + a.value + ' 点）。');
+    render();
+  }
+  function onTableSetClick(setId) {
+    if (!isHumanTurn() || !ui || ui.selected.size === 0) return;
+    tryAppend(setId);
+  }
+  function onTableTileClick(setId, tileId) {
+    if (!isHumanTurn()) return;
+    if (ui.selected.size > 0) { tryAppend(setId); return; }
+    const p = human();
+    if (!p.melded) { log('初回メルドが終わるまでは、場のタイルを動かせません。'); return; }
+    const set = S.table.find(s => s.id === setId);
+    if (!set) return;
+    const i = set.tiles.findIndex(t => t.id === tileId);
+    if (i < 0) return;
+    const t = set.tiles.splice(i, 1)[0];
+    if (!set.tiles.length) S.table.splice(S.table.indexOf(set), 1);
+    ui.holding.push(t);
+    log('タイルを作業エリアに取り出しました。ターンの終わりまでに場へ戻してください。');
+    render();
+  }
+  function tryAppend(setId) {
+    const set = S.table.find(s => s.id === setId);
+    if (!set) return;
+    const p = human();
+    if (!p.melded && ui.createdIds.indexOf(setId) < 0) {
+      log('初回メルドのターンでは、すでにある場の役には付け足せません。');
+      return;
+    }
+    const sel = selectedTiles();
+    if (!rcAnalyzeSet(set.tiles.concat(sel)).valid) {
+      log('その役には付け足せません（付けたあとも正しい役になる組み合わせにしてください）。');
+      return;
+    }
+    removeFromSources(sel);
+    sel.forEach(t => set.tiles.push(t));
+    ui.selected = new Set();
+    log('場の役にタイルを付け足しました。');
+    render();
+  }
+  function onUndo() {
+    if (!isHumanTurn()) return;
+    restoreSnapshot();
+    log('ターンの最初に戻しました。');
+    render();
+  }
+  function onDraw() {
+    if (!isHumanTurn()) return;
+    if (S.pool.length) {
+      const t = S.pool.pop();
+      human().rack.push(t);
+      log('タイルを1枚引きました。');
+    } else log('山札がないためパスしました。');
+    finishHumanTurn(false);
+  }
+  function onEnd() {
+    if (!isHumanTurn()) return;
+    const res = rcValidateHumanTurn(S, 0, {
+      holding: ui.holding, createdIds: ui.createdIds,
+      turnStartRackIds: ui.turnStartRackIds, snapshotSer: ui.snapshotSer
+    });
+    if (!res.ok) {
+      const msgs = {
+        holding: '作業エリアにタイルが残っています。すべて場に戻してください。',
+        invalidSet: '場に不完全な役があります（3枚未満、または形が崩れています）。組み替え直すか「ターンの最初に戻す」を押してください。',
+        meldShort: '初回メルドは合計30点以上が必要です（現在 ' + res.meldValue + ' 点）。',
+        manipOnly: '組み替えだけのターンはできません。自分のタイルを1枚以上場に出してください。',
+        noPlay: 'タイルを出していないので終われません。出すか、1枚引いてください。'
+      };
+      log(msgs[res.error] || 'その内容では終われません。');
+      return;
+    }
+    if (!human().melded) {
+      human().melded = true;
+      log('初回メルド成立（' + res.meldValue + ' 点）。');
+    } else log('ターンを終えました。');
+    finishHumanTurn(true);
+  }
+  function finishHumanTurn(played) {
+    ui = null;
+    if (human().rack.length === 0) { endGame(false); return; }
+    afterTurn(played);
+    advance();
+  }
+
+  /* ---------- ターン進行 ---------- */
+  function afterTurn(played) {
+    if (S.pool.length === 0) {
+      if (played) S.passes = 0;
+      else {
+        S.passes++;
+        if (S.passes >= S.players.length) { endGame(true); return; }
+      }
+    } else S.passes = 0;
+  }
+  function advance() {
+    if (S.over) return;
+    S.turn = (S.turn + 1) % S.players.length;
+    render();
+    if (S.players[S.turn].cpu) runCpuTurns();
+    else beginHumanTurn(), render();
+  }
+  function runCpuTurns() {
+    busy = true; render();
+    const step = () => {
+      if (S.over) { busy = false; render(); return; }
+      const pi = S.turn;
+      if (!S.players[pi].cpu) { busy = false; beginHumanTurn(); render(); return; }
+      const res = rcCpuTurn(S, pi, settings.level === 'strong');
+      res.events.forEach(log);
+      if (S.players[pi].rack.length === 0) { busy = false; endGame(false); return; }
+      afterTurn(res.played);
+      if (S.over) { busy = false; render(); return; }
+      S.turn = (S.turn + 1) % S.players.length;
+      render();
+      setTimeout(step, 850);
+    };
+    setTimeout(step, 650);
+  }
+
+  /* ---------- 終局 ---------- */
+  function endGame(exhaustion) {
+    S.over = true;
+    const r = rcComputeScores(S, exhaustion);
+    const names = r.winners.map(i => S.players[i].name === 'あなた' ? 'あなた' : S.players[i].name);
+    $('winnerLine').textContent = exhaustion
+      ? '山札が尽きて全員パス：' + names.join(' と ') + ' の勝ち'
+      : names.join('') + ' の上がり！';
+    $('resultNote').textContent = exhaustion
+      ? '手持ちの合計点が一番小さかったプレイヤーの勝ちです。'
+      : '勝者は他の全員の残り点を合計してもらいます。';
+    const tb = $('scoreBody'); tb.innerHTML = '';
+    S.players.forEach((p, i) => {
+      const tr = document.createElement('tr');
+      if (r.winners.indexOf(i) >= 0) tr.className = 'winner';
+      const td1 = document.createElement('td'); td1.textContent = p.name + (r.winners.indexOf(i) >= 0 ? '（勝ち）' : '');
+      const td2 = document.createElement('td'); td2.className = 'num'; td2.textContent = r.sums[i] + ' 点';
+      const td3 = document.createElement('td'); td3.className = 'num'; td3.textContent = (r.scores[i] > 0 ? '+' : '') + r.scores[i] + ' 点';
+      tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3);
+      tb.appendChild(tr);
+    });
+    log(exhaustion ? '全員がパスしたためゲーム終了。' : S.players[r.winners[0]].name + ' が上がりました。');
+    render();
+    $('resultModal').classList.remove('hidden');
+  }
+
+  /* ---------- ゲーム開始 ---------- */
+  function startGame() {
+    const defs = [{ name: 'あなた', cpu: false }];
+    for (let i = 1; i <= settings.cpuCount; i++) defs.push({ name: 'CPU ' + i, cpu: true });
+    S = rcNewGame(defs);
+    sortRack(human().rack, 'num');
+    logLines = [];
+    log('ゲーム開始。あなたの番です。初回メルドは合計30点以上です。');
+    $('setupScreen').classList.add('hidden');
+    $('gameScreen').classList.remove('hidden');
+    $('resultModal').classList.add('hidden');
+    beginHumanTurn();
+    render();
+  }
+
+  /* ---------- セットアップ画面のタイル装飾 ---------- */
+  function decoTiles() {
+    const row = $('setupTiles');
+    [{ color: 'red', num: 7 }, { color: 'blue', num: 7 }, { color: 'orange', num: 7 }, { color: 'black', num: 7 }, { color: 'joker', num: 0 }]
+      .forEach(t => { const e = tileEl(t, { plain: true }); e.style.setProperty('--tw-table', '44px'); row.appendChild(e); });
+    const mr = $('miniRun');
+    [{ color: 'blue', num: 4 }, { color: 'blue', num: 5 }, { color: 'blue', num: 6 }].forEach(t => mr.appendChild(tileEl(t, { plain: true })));
+    const mg = $('miniGroup');
+    [{ color: 'red', num: 9 }, { color: 'blue', num: 9 }, { color: 'black', num: 9 }].forEach(t => mg.appendChild(tileEl(t, { plain: true })));
+  }
+
+  /* ---------- イベント ---------- */
+  function segWire(id, fn) {
+    $(id).querySelectorAll('button').forEach(b => {
+      b.addEventListener('click', () => {
+        $(id).querySelectorAll('button').forEach(x => x.classList.remove('on'));
+        b.classList.add('on'); fn(b.dataset.v);
+      });
+    });
+  }
+  segWire('segCpuCount', v => { settings.cpuCount = parseInt(v, 10); });
+  segWire('segCpuLevel', v => { settings.level = v; });
+  $('btnStart').addEventListener('click', startGame);
+  $('btnRulesSetup').addEventListener('click', () => $('rulesModal').classList.remove('hidden'));
+  $('btnRulesGame').addEventListener('click', () => $('rulesModal').classList.remove('hidden'));
+  $('btnCloseRules').addEventListener('click', () => $('rulesModal').classList.add('hidden'));
+  $('rulesModal').addEventListener('click', e => { if (e.target === $('rulesModal')) $('rulesModal').classList.add('hidden'); });
+  $('btnPlaySet').addEventListener('click', onPlaySet);
+  $('btnUndo').addEventListener('click', onUndo);
+  $('btnDraw').addEventListener('click', onDraw);
+  $('btnEnd').addEventListener('click', onEnd);
+  $('btnSortNum').addEventListener('click', () => { if (S && !busy) { sortRack(human().rack, 'num'); render(); } });
+  $('btnSortColor').addEventListener('click', () => { if (S && !busy) { sortRack(human().rack, 'color'); render(); } });
+  $('btnRematch').addEventListener('click', () => { $('resultModal').classList.add('hidden'); startGame(); });
+  $('btnBackSetup').addEventListener('click', () => {
+    $('resultModal').classList.add('hidden');
+    $('gameScreen').classList.add('hidden');
+    $('setupScreen').classList.remove('hidden');
+  });
+  $('btnQuit').addEventListener('click', () => {
+    if (!quitArmed) {
+      quitArmed = true;
+      $('btnQuit').textContent = '本当にやめる？';
+      $('btnQuit').classList.add('danger-armed');
+      quitTimer = setTimeout(() => {
+        quitArmed = false; $('btnQuit').textContent = 'やめる'; $('btnQuit').classList.remove('danger-armed');
+      }, 3000);
+      return;
+    }
+    clearTimeout(quitTimer);
+    quitArmed = false; $('btnQuit').textContent = 'やめる'; $('btnQuit').classList.remove('danger-armed');
+    busy = false; S = null; ui = null;
+    $('gameScreen').classList.add('hidden');
+    $('setupScreen').classList.remove('hidden');
+  });
+
+  decoTiles();
+})();
+</script>
+</body>
+</html>
