@@ -1,0 +1,1507 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>スパイト＆マリス</title>
+    <style>
+      :root {
+        --page-bg: #e9e2d2;
+        --page-ink: #2b2620;
+        --rail: #6d4c2f;
+        --rail-dark: #4a3018;
+        --felt-1: #2f7d4e;
+        --felt-2: #175732;
+        --felt-3: #0d3d22;
+        --gold: #d9a441;
+        --gold-soft: #f0cd7e;
+        --card-face: #fffdf4;
+        --card-edge: #d8d2c0;
+        --card-back-1: #8c2f39;
+        --card-back-2: #5f1d26;
+        --ink-dark: #263238;
+        --ink-red: #b3273a;
+        --panel: #fffaf0;
+        --panel-line: #cbbd97;
+        --btn-main: #175732;
+        --btn-main-ink: #fdf6df;
+        --glow: #ffd94d;
+        --slot-line: rgba(255, 246, 214, 0.55);
+        --slot-ink: rgba(255, 246, 214, 0.85);
+        --shadow: 0 10px 24px rgba(20, 30, 20, 0.35);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --page-bg: #12160f;
+          --page-ink: #e8e2d2;
+          --panel: #1e241a;
+          --panel-line: #4c5540;
+          --card-face: #f7f2df;
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        background: var(--page-bg);
+        color: var(--page-ink);
+        font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Yu Gothic", "Noto Sans JP", sans-serif;
+        -webkit-tap-highlight-color: transparent;
+      }
+      button { font-family: inherit; cursor: pointer; }
+      .serif { font-family: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif; }
+
+      #app { max-width: 620px; margin: 0 auto; padding: 10px 10px 28px; }
+
+      /* ---------- top bar ---------- */
+      .topbar {
+        display: flex; align-items: center; gap: 8px;
+        padding: 4px 2px 10px;
+      }
+      .topbar .spacer { flex: 1; }
+      .tbtn {
+        min-height: 40px; padding: 8px 14px;
+        border-radius: 999px; border: 1.5px solid var(--rail-dark);
+        background: var(--panel); color: var(--page-ink);
+        font-size: 14px; font-weight: 700;
+        box-shadow: 0 2px 0 var(--rail-dark);
+      }
+      .tbtn:active { transform: translateY(2px); box-shadow: none; }
+      .turn-chip {
+        min-height: 40px; display: inline-flex; align-items: center; gap: 8px;
+        padding: 6px 14px; border-radius: 999px;
+        background: var(--rail-dark); color: var(--gold-soft);
+        font-weight: 800; font-size: 14px; letter-spacing: 0.04em;
+      }
+      .turn-chip .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--gold); }
+      .turn-chip.cpu .dot { background: #e2574c; }
+
+      /* ---------- table ---------- */
+      .table {
+        background: linear-gradient(160deg, var(--rail), var(--rail-dark));
+        border-radius: 26px;
+        padding: 10px;
+        box-shadow: var(--shadow);
+      }
+      .felt {
+        border-radius: 18px;
+        background:
+          radial-gradient(ellipse 120% 90% at 50% 38%, var(--felt-1) 0%, var(--felt-2) 55%, var(--felt-3) 100%);
+        box-shadow: inset 0 0 0 2px rgba(217, 164, 65, 0.5), inset 0 0 42px rgba(0,0,0,0.45);
+        padding: 12px 10px 14px;
+        color: #fdf6df;
+      }
+      .seat-label {
+        display: flex; align-items: center; gap: 8px;
+        font-size: 13px; font-weight: 800; letter-spacing: 0.08em;
+        color: var(--gold-soft); margin: 2px 2px 6px;
+      }
+      .seat-label .who {
+        background: rgba(0,0,0,0.35); border: 1px solid rgba(217,164,65,0.6);
+        padding: 3px 10px; border-radius: 999px;
+      }
+      .seat-label .handcount { color: #fdf6df; font-weight: 600; letter-spacing: 0; }
+
+      .piles-row { display: flex; gap: 8px; align-items: flex-start; }
+      .pile-group { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+      .pile-cap { font-size: 11px; font-weight: 700; color: var(--slot-ink); text-align: center; line-height: 1.25; min-height: 14px; }
+      .pile-cap b { color: #fff; }
+
+      .center-area {
+        margin: 12px 0;
+        padding: 10px 6px 8px;
+        border-top: 1.5px dashed rgba(217,164,65,0.45);
+        border-bottom: 1.5px dashed rgba(217,164,65,0.45);
+      }
+      .center-row { display: flex; gap: 8px; align-items: flex-start; justify-content: center; }
+      .stock-col { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+
+      .divider-note { text-align: center; font-size: 12px; color: var(--slot-ink); margin-top: 6px; }
+
+      /* ---------- cards ---------- */
+      .card {
+        --w: 52px;
+        width: var(--w); height: calc(var(--w) * 1.42);
+        border-radius: calc(var(--w) * 0.11);
+        background: var(--card-face);
+        border: 1px solid var(--card-edge);
+        box-shadow: 0 2px 5px rgba(0,0,0,0.35);
+        position: relative; flex: none;
+        padding: 0; color: var(--ink-dark);
+        display: block;
+      }
+      button.card { text-align: left; }
+      .card .corner {
+        position: absolute; top: 4%; left: 7%;
+        display: flex; flex-direction: column; align-items: center;
+        line-height: 1; font-weight: 800;
+      }
+      .card .corner .rk { font-size: calc(var(--w) * 0.30); }
+      .card .corner svg { width: calc(var(--w) * 0.24); height: calc(var(--w) * 0.24); margin-top: 1px; }
+      .card .corner.br { top: auto; left: auto; bottom: 4%; right: 7%; transform: rotate(180deg); }
+      .card .pip { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+      .card .pip svg { width: calc(var(--w) * 0.52); height: calc(var(--w) * 0.52); }
+      .card.red { color: var(--ink-red); }
+      .card .wild-tag {
+        position: absolute; left: 50%; bottom: 9%; transform: translateX(-50%);
+        background: var(--ink-red); color: #fff;
+        font-size: calc(var(--w) * 0.16); font-weight: 800; letter-spacing: 0.06em;
+        padding: 1px 5px; border-radius: 4px; white-space: nowrap;
+      }
+      .card .eff-badge {
+        position: absolute; top: -8px; right: -8px; z-index: 3;
+        background: var(--rail-dark); color: var(--gold-soft);
+        border: 1.5px solid var(--gold);
+        font-size: 11px; font-weight: 800; border-radius: 999px; padding: 2px 7px;
+      }
+      .card.back {
+        background:
+          repeating-linear-gradient(45deg, rgba(255,255,255,0.10) 0 5px, rgba(0,0,0,0.10) 5px 10px),
+          linear-gradient(150deg, var(--card-back-1), var(--card-back-2));
+        border-color: #47151d;
+        box-shadow: inset 0 0 0 3px rgba(240,205,126,0.55), 0 2px 5px rgba(0,0,0,0.35);
+      }
+      .card.back .emblem { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+      .card.back .emblem svg { width: calc(var(--w) * 0.5); height: calc(var(--w) * 0.5); opacity: 0.9; }
+      .card.mini { --w: 40px; }
+      .card.pilecard { --w: clamp(46px, 13.5vw, 58px); }
+      .card.handcard { --w: clamp(58px, 17.5vw, 74px); }
+
+      .stackwrap { position: relative; display: inline-block; }
+      .stackwrap .under1, .stackwrap .under2 {
+        position: absolute; inset: 0; border-radius: 8px;
+        background: var(--card-face); border: 1px solid var(--card-edge);
+        box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+      }
+      .stackwrap .under1 { transform: translate(2.5px, 2.5px); }
+      .stackwrap .under2 { transform: translate(5px, 5px); }
+      .count-badge {
+        position: absolute; top: -9px; left: -9px; z-index: 4;
+        min-width: 24px; height: 24px; padding: 0 6px;
+        border-radius: 999px; background: var(--gold); color: #3a2a08;
+        border: 1.5px solid #8a6414;
+        font-size: 12.5px; font-weight: 900;
+        display: flex; align-items: center; justify-content: center;
+      }
+
+      .slot {
+        --w: clamp(46px, 13.5vw, 58px);
+        width: var(--w); height: calc(var(--w) * 1.42);
+        border-radius: calc(var(--w) * 0.11);
+        border: 2px dashed var(--slot-line);
+        color: var(--slot-ink);
+        display: flex; align-items: center; justify-content: center;
+        font-size: 11px; font-weight: 700; text-align: center; line-height: 1.3;
+        background: rgba(0,0,0,0.12); flex: none; padding: 2px;
+      }
+      button.slot { font-family: inherit; }
+
+      .playable { outline: 3px solid var(--glow); outline-offset: 1px; }
+      .selected { outline: 3.5px solid #fff; outline-offset: 2px; transform: translateY(-7px); }
+      .card { transition: transform 0.12s ease, outline-color 0.12s ease; }
+      .targetable { outline: 3.5px solid var(--glow); outline-offset: 2px; animation: pulse 0.9s ease-in-out infinite; cursor: pointer; }
+      @keyframes pulse { 0%,100% { outline-offset: 2px; } 50% { outline-offset: 5px; } }
+      @media (prefers-reduced-motion: reduce) { .targetable { animation: none; } .card { transition: none; } }
+      .dim { opacity: 0.55; }
+
+      /* ---------- hand & controls ---------- */
+      .hand-row { display: flex; gap: 7px; justify-content: center; margin-top: 4px; flex-wrap: nowrap; }
+      .hand-row .card { touch-action: manipulation; }
+      .hintbar {
+        margin: 10px 2px 0; min-height: 42px;
+        background: rgba(0,0,0,0.38); border: 1px solid rgba(217,164,65,0.55);
+        border-radius: 12px; padding: 9px 12px;
+        font-size: 13.5px; line-height: 1.5; color: #fdf6df;
+        display: flex; align-items: center; gap: 10px;
+      }
+      .hintbar .grow { flex: 1; }
+      .passbtn {
+        min-height: 38px; padding: 7px 16px; border-radius: 999px; flex: none;
+        background: var(--gold); color: #3a2a08; border: 1.5px solid #8a6414;
+        font-weight: 900; font-size: 14px;
+      }
+      .logbox {
+        margin: 10px 2px 0; font-size: 12.5px; line-height: 1.55;
+        color: rgba(253,246,223,0.92);
+        background: rgba(0,0,0,0.25); border-radius: 10px; padding: 7px 11px;
+        min-height: 38px;
+      }
+      .logbox div + div { border-top: 1px dotted rgba(253,246,223,0.25); }
+
+      /* ---------- screens & panels ---------- */
+      .screen { display: none; }
+      .screen.on { display: block; }
+      .panel {
+        background: var(--panel); border: 1.5px solid var(--panel-line);
+        border-radius: 18px; padding: 20px 18px; box-shadow: var(--shadow);
+      }
+      .panel h1 { margin: 0 0 4px; font-size: 27px; letter-spacing: 0.05em; }
+      .panel h2 { margin: 0 0 8px; font-size: 19px; }
+      .panel p { line-height: 1.75; font-size: 14.5px; margin: 8px 0; }
+      .title-art { display: flex; gap: 8px; justify-content: center; margin: 12px 0 4px; }
+      .opt-group { margin: 16px 0 4px; }
+      .opt-label { font-size: 13px; font-weight: 800; letter-spacing: 0.06em; margin-bottom: 7px; }
+      .seg { display: flex; gap: 8px; flex-wrap: wrap; }
+      .seg button {
+        min-height: 44px; padding: 9px 16px; border-radius: 12px;
+        border: 1.5px solid var(--panel-line); background: transparent;
+        color: var(--page-ink); font-size: 14.5px; font-weight: 700;
+      }
+      .seg button.sel { background: var(--btn-main); color: var(--btn-main-ink); border-color: var(--btn-main); }
+      .bigbtn {
+        display: block; width: 100%; min-height: 54px; margin-top: 18px;
+        border-radius: 14px; border: none;
+        background: var(--btn-main); color: var(--btn-main-ink);
+        font-size: 17px; font-weight: 900; letter-spacing: 0.08em;
+        box-shadow: 0 3px 0 rgba(0,0,0,0.35);
+      }
+      .bigbtn:active { transform: translateY(2px); box-shadow: none; }
+      .subbtn {
+        display: block; width: 100%; min-height: 48px; margin-top: 10px;
+        border-radius: 14px; border: 1.5px solid var(--panel-line);
+        background: transparent; color: var(--page-ink);
+        font-size: 15px; font-weight: 800;
+      }
+      .result-big { font-size: 30px; text-align: center; margin: 6px 0 2px; }
+      .result-stats { display: flex; gap: 10px; justify-content: center; margin: 14px 0 4px; flex-wrap: wrap; }
+      .stat {
+        background: rgba(127, 110, 60, 0.12); border: 1px solid var(--panel-line);
+        border-radius: 12px; padding: 8px 14px; text-align: center; min-width: 92px;
+      }
+      .stat .n { font-size: 20px; font-weight: 900; }
+      .stat .l { font-size: 11.5px; font-weight: 700; opacity: 0.75; }
+
+      /* ---------- rules modal ---------- */
+      .modal-veil {
+        position: fixed; inset: 0; background: rgba(10, 14, 8, 0.62);
+        display: none; align-items: flex-start; justify-content: center;
+        padding: 18px 10px; overflow-y: auto; z-index: 50;
+      }
+      .modal-veil.on { display: flex; }
+      .modal {
+        background: var(--panel); color: var(--page-ink);
+        border-radius: 18px; border: 1.5px solid var(--panel-line);
+        max-width: 560px; width: 100%; padding: 20px 18px 16px;
+        box-shadow: var(--shadow);
+      }
+      .modal-head h2 { font-size: 18.5px; white-space: nowrap; }
+      .modal-head {
+        position: sticky; top: -20px; z-index: 3;
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        background: var(--panel); padding: 12px 0 10px; margin: -12px 0 2px;
+        border-bottom: 1.5px solid var(--panel-line);
+      }
+      .modal-head .xbtn {
+        min-height: 40px; padding: 7px 16px; border-radius: 999px; flex: none;
+        border: 1.5px solid var(--panel-line); background: transparent;
+        color: var(--page-ink); font-size: 14px; font-weight: 800;
+      }
+      .modal h3 { margin: 18px 0 5px; font-size: 15.5px; border-left: 5px solid var(--gold); padding-left: 8px; }
+      .modal p, .modal li { font-size: 14px; line-height: 1.75; }
+      .modal ul { margin: 4px 0 8px; padding-left: 20px; }
+      .modal .close-row { display: flex; gap: 8px; margin-top: 16px; }
+      .modal .close-row .bigbtn { margin-top: 0; }
+      .fig-row { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; }
+      .fig-row .cap { font-size: 12.5px; line-height: 1.6; flex: 1; }
+      @media (max-width: 380px) {
+        .piles-row { gap: 6px; }
+        .center-row { gap: 6px; }
+        .hand-row { gap: 5px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div class="topbar">
+        <span class="turn-chip" id="turnChip"><span class="dot"></span><span id="turnChipText">設定画面</span></span>
+        <span class="spacer"></span>
+        <button class="tbtn" id="btnRulesTop" type="button">ルール</button>
+        <button class="tbtn" id="btnRestartTop" type="button">最初から</button>
+      </div>
+
+      <!-- ===== start / settings ===== -->
+      <section class="screen on" id="screenStart">
+        <div class="panel">
+          <h1 class="serif">スパイト＆マリス</h1>
+          <p>2人対戦のトランプゲーム。CPUと交互にカードを出し合い、自分の<strong>ゴールパイル</strong>を先に全部なくした方の勝ちです。中央の山にはAからQへ順番にしか出せません。キングは好きな数字の代わりになるワイルドカードです。</p>
+          <div class="title-art" id="titleArt" aria-hidden="true"></div>
+          <div class="opt-group">
+            <div class="opt-label">ゴールパイルの枚数</div>
+            <div class="seg" id="segGoal">
+              <button type="button" data-v="10">10枚（短い対戦）</button>
+              <button type="button" data-v="15">15枚</button>
+              <button type="button" data-v="20" class="sel">20枚（標準）</button>
+            </div>
+          </div>
+          <div class="opt-group">
+            <div class="opt-label">CPUの強さ</div>
+            <div class="seg" id="segCpu">
+              <button type="button" data-v="1" class="sel">ふつう</button>
+              <button type="button" data-v="2">つよい</button>
+            </div>
+          </div>
+          <div class="opt-group">
+            <div class="opt-label">先手</div>
+            <div class="seg" id="segFirst">
+              <button type="button" data-v="0" class="sel">あなた</button>
+              <button type="button" data-v="1">CPU</button>
+            </div>
+          </div>
+          <button class="bigbtn" id="btnStart" type="button">ゲームをはじめる</button>
+          <button class="subbtn" id="btnRulesStart" type="button">ルールを見る</button>
+        </div>
+      </section>
+
+      <!-- ===== game ===== -->
+      <section class="screen" id="screenGame">
+        <div class="table">
+          <div class="felt">
+            <div class="seat-label"><span class="who">CPU</span><span class="handcount" id="cpuHandInfo"></span></div>
+            <div class="piles-row" id="cpuPiles"></div>
+
+            <div class="center-area">
+              <div class="center-row" id="centerRow"></div>
+              <div class="divider-note">中央スタック：A→2→3…→Q の順に重ねる（Kはワイルド）</div>
+            </div>
+
+            <div class="seat-label"><span class="who">あなた</span><span class="handcount" id="myHandInfo"></span></div>
+            <div class="piles-row" id="myPiles"></div>
+            <div class="hand-row" id="handRow"></div>
+            <div class="hintbar"><span class="grow" id="hintText"></span><button class="passbtn" id="btnPass" type="button" style="display:none">パス</button></div>
+            <div class="logbox" id="logBox" aria-live="polite"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== result ===== -->
+      <section class="screen" id="screenResult">
+        <div class="panel">
+          <div class="result-big serif" id="resultTitle"></div>
+          <p id="resultDetail" style="text-align:center"></p>
+          <div class="result-stats" id="resultStats"></div>
+          <button class="bigbtn" id="btnAgain" type="button">もう一度あそぶ</button>
+          <button class="subbtn" id="btnBackSettings" type="button">設定に戻る</button>
+          <button class="subbtn" id="btnRulesResult" type="button">ルールを見る</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- ===== rules modal ===== -->
+    <div class="modal-veil" id="rulesVeil">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+        <div class="modal-head">
+          <h2 class="serif" id="rulesTitle">スパイト＆マリスのルール</h2>
+          <button class="xbtn" id="btnCloseRulesTop" type="button">閉じる</button>
+        </div>
+        <p>2人で対戦するトランプゲームです。このページではCPUが相手をします。カードは2組104枚を使い、数字だけで勝負します（マークは関係ありません）。</p>
+
+        <h3>1. ゲームの目的と勝敗</h3>
+        <p>各プレイヤーには、裏向きの山に表向きの1枚が乗った<strong>ゴールパイル</strong>があります。<strong>自分のゴールパイルのカードをすべて中央に出し切ったプレイヤーの勝ち</strong>です。途中で手札や山札が尽きて誰も動けなくなった場合は、ゴールパイルの残りが少ない方の勝ち（同数なら引き分け）です。</p>
+
+        <h3>2. 場の構成</h3>
+        <ul>
+          <li><strong>ゴールパイル</strong>：自分の左端の山。一番上のカードだけを中央に出せます。出せば次のカードがめくれます。</li>
+          <li><strong>手札</strong>：5枚。自分の番の初めに、5枚になるまで山札から補充します。</li>
+          <li><strong>捨て札置き場</strong>：自分の前に4か所。番の終わりに手札を1枚ここへ捨てます。一番上のカードだけを中央に出せます。</li>
+          <li><strong>中央スタック</strong>：2人共通の山が4つ。ここへカードを出してゲームが進みます。</li>
+          <li><strong>山札</strong>：手札の補充用。尽きたら、完成した中央スタックのカードを混ぜ直して山札に戻します。</li>
+        </ul>
+
+        <h3>3. 中央スタックへの出し方</h3>
+        <ul>
+          <li>中央スタックは<strong>Aから始めて、2、3、4…と1つずつ大きい数字を重ね、Qで完成</strong>します。空の場所にはA（またはキング）しか置けません。</li>
+          <li><strong>キングはワイルド</strong>で、必要な数字の代わりとしてどの山にも出せます。</li>
+          <li>Qまで12枚そろった山は完成として取り除かれ、その場所は空きます（またAから始められます）。</li>
+          <li>出せるカードは光ります。カードをタップして選び、光った中央スタックをタップすると出せます。</li>
+        </ul>
+
+        <h3>4. 自分の番の流れ</h3>
+        <ul>
+          <li>（1）手札が5枚になるまで山札から引きます。</li>
+          <li>（2）手札・ゴールパイルの一番上・捨て札置き場の一番上から、出せるカードを好きなだけ中央へ出します。出さずに終わってもかまいません。</li>
+          <li>（3）途中で<strong>手札を全部出し切ったら、その場で5枚引き直して</strong>続けて出せます。</li>
+          <li>（4）最後に<strong>手札から1枚を自分の捨て札置き場のどれかに捨てて</strong>、番が終わります。手札のカードを選んでから、捨てたい場所をタップしてください。</li>
+          <li>手札が1枚もなく捨てられないときは「パス」ボタンで番を終えます。</li>
+        </ul>
+
+        <h3>5. 捨て札置き場の使い方</h3>
+        <ul>
+          <li>捨てる場所は自由で、どのカードの上にも重ねられます。ただし<strong>出せるのは一番上のカードだけ</strong>です。</li>
+          <li>コツ：たとえば「8」の上に「7」を重ねるように、<strong>大きい数字の上に1つ小さい数字</strong>を重ねておくと、中央で7が必要になったときに7→8と続けて出せます。</li>
+          <li>キングは貴重なワイルドです。ほかに捨てるカードがあるときは温存しましょう。</li>
+        </ul>
+
+        <h3>6. ゴールパイルを出すコツ</h3>
+        <p>勝敗はゴールパイルの減り方で決まります。ゴールパイルの一番上が次に出せる数字のときは最優先で出しましょう。手札や捨て札置き場のカードを先に出すことで、ゴールパイルのカードが出せる数字になることもあります。</p>
+
+        <div class="close-row">
+          <button class="bigbtn" id="btnCloseRules" type="button">閉じる</button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+    'use strict';
+    /* ============================================================
+       スパイト＆マリス コアロジック（DOM非依存・単体テスト対象）
+       ルール要約:
+       - 2組104枚。各プレイヤー: ゴールパイル(設定枚数)・手札5枚・捨て札置き場4か所
+       - 中央スタック4つ: A→Qへ昇順、Kはワイルド、12枚で完成し取り除く
+       - 番の初めに手札を5枚まで補充。手札を出し切ったら5枚引き直す
+       - 番の終わりに手札1枚を自分の捨て札置き場へ捨てる
+       - ゴールパイルを出し切ったプレイヤーの勝ち
+       - 山札が尽きたら完成した中央スタックを混ぜ直して山札にする
+       ============================================================ */
+    function mulberry32(seed) {
+      return function () {
+        seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    const SM = (function () {
+      const NUM_CENTERS = 4, NUM_SIDES = 4, HAND_SIZE = 5, STACK_MAX = 12;
+
+      function makeCards() {
+        const cards = []; let id = 0;
+        for (let d = 0; d < 2; d++)
+          for (let s = 0; s < 4; s++)
+            for (let r = 1; r <= 13; r++) cards.push({ id: id++, rank: r, suit: s });
+        return cards;
+      }
+      function shuffle(a, rng) {
+        for (let i = a.length - 1; i > 0; i--) {
+          const j = Math.floor(rng() * (i + 1));
+          const t = a[i]; a[i] = a[j]; a[j] = t;
+        }
+        return a;
+      }
+      function newGame(opts) {
+        opts = opts || {};
+        const rng = opts.rng || Math.random;
+        const goalSize = opts.goalSize || 20;
+        const deck = shuffle(makeCards(), rng);
+        let i = 0;
+        const players = [0, 1].map(function () {
+          return { goal: [], hand: [], sides: [[], [], [], []] };
+        });
+        for (let p = 0; p < 2; p++) for (let k = 0; k < goalSize; k++) players[p].goal.push(deck[i++]);
+        for (let p = 0; p < 2; p++) for (let k = 0; k < HAND_SIZE; k++) players[p].hand.push(deck[i++]);
+        return {
+          players: players,
+          stock: deck.slice(i),
+          centers: [[], [], [], []],
+          completed: [],
+          turn: opts.first === 1 ? 1 : 0,
+          over: false, winner: -1, draw: false, stalemate: false,
+          turnPlays: 0, passStreak: 0, totalTurns: 0,
+          playsBy: [0, 0],
+          rng: rng
+        };
+      }
+      function topOf(arr) { return arr.length ? arr[arr.length - 1] : null; }
+      function neededRank(stack) { return stack.length + 1; }
+      function canPlayOn(card, stack) {
+        const n = neededRank(stack);
+        if (n > STACK_MAX) return false;
+        return card.rank === n || card.rank === 13;
+      }
+      function sourcesOf(state, p) {
+        const pl = state.players[p]; const out = [];
+        const g = topOf(pl.goal);
+        if (g) out.push({ from: 'goal', index: pl.goal.length - 1, card: g });
+        pl.sides.forEach(function (s, i) {
+          const c = topOf(s);
+          if (c) out.push({ from: 'side', index: i, card: c });
+        });
+        pl.hand.forEach(function (c, i) { out.push({ from: 'hand', index: i, card: c }); });
+        return out;
+      }
+      function legalPlays(state, p) {
+        const out = [];
+        sourcesOf(state, p).forEach(function (src) {
+          state.centers.forEach(function (st, ci) {
+            if (canPlayOn(src.card, st)) out.push({ from: src.from, index: src.index, card: src.card, center: ci });
+          });
+        });
+        return out;
+      }
+      function drawCards(state, p, n) {
+        const pl = state.players[p]; let drawn = 0;
+        while (drawn < n) {
+          if (state.stock.length === 0) {
+            if (state.completed.length === 0) break;
+            state.stock = shuffle(state.completed.slice(), state.rng);
+            state.completed = [];
+          }
+          pl.hand.push(state.stock.pop()); drawn++;
+        }
+        return drawn;
+      }
+      function drawUpToFive(state, p) {
+        const pl = state.players[p];
+        return drawCards(state, p, Math.max(0, HAND_SIZE - pl.hand.length));
+      }
+      function applyPlay(state, p, move) {
+        const pl = state.players[p];
+        let card;
+        if (move.from === 'goal') card = pl.goal.pop();
+        else if (move.from === 'side') card = pl.sides[move.index].pop();
+        else card = pl.hand.splice(move.index, 1)[0];
+        if (!card || card.id !== move.card.id) throw new Error('applyPlay: card mismatch');
+        const st = state.centers[move.center];
+        st.push(card);
+        state.turnPlays++; state.playsBy[p]++; state.passStreak = 0;
+        let completedNow = false;
+        if (st.length === STACK_MAX) {
+          state.completed = state.completed.concat(st);
+          state.centers[move.center] = [];
+          completedNow = true;
+        }
+        let refilled = 0;
+        if (move.from === 'goal' && pl.goal.length === 0) {
+          state.over = true; state.winner = p;
+        } else if (move.from === 'hand' && pl.hand.length === 0) {
+          refilled = drawCards(state, p, HAND_SIZE);
+        }
+        return { card: card, completedNow: completedNow, refilled: refilled };
+      }
+      function applyDiscard(state, p, handIndex, sideIndex) {
+        const pl = state.players[p];
+        const card = pl.hand.splice(handIndex, 1)[0];
+        if (!card) throw new Error('applyDiscard: no card');
+        pl.sides[sideIndex].push(card);
+        state.passStreak = 0;
+        return card;
+      }
+      function endTurn(state) {
+        state.totalTurns++;
+        state.turn = 1 - state.turn;
+        state.turnPlays = 0;
+      }
+      function beginTurn(state, p) {
+        drawUpToFive(state, p);
+        const pl = state.players[p];
+        if (pl.hand.length === 0 && legalPlays(state, p).length === 0) return 'stuck';
+        return 'ok';
+      }
+      function registerPass(state) {
+        state.passStreak++;
+        if (state.passStreak >= 2) {
+          const g0 = state.players[0].goal.length, g1 = state.players[1].goal.length;
+          state.over = true; state.stalemate = true;
+          if (g0 < g1) state.winner = 0;
+          else if (g1 < g0) state.winner = 1;
+          else { state.winner = -1; state.draw = true; }
+          return true;
+        }
+        return false;
+      }
+      function countAll(state) {
+        let n = state.stock.length + state.completed.length;
+        state.centers.forEach(function (s) { n += s.length; });
+        state.players.forEach(function (pl) {
+          n += pl.goal.length + pl.hand.length;
+          pl.sides.forEach(function (s) { n += s.length; });
+        });
+        return n;
+      }
+
+      /* ---------- CPU ---------- */
+      function goalPlayableAfter(state, p, centerIdx, newNeeded) {
+        const g = topOf(state.players[p].goal);
+        if (!g) return false;
+        if (g.rank === 13) return true;
+        for (let i = 0; i < NUM_CENTERS; i++) {
+          const n = i === centerIdx ? newNeeded : neededRank(state.centers[i]);
+          if (n <= STACK_MAX && g.rank === n) return true;
+        }
+        return false;
+      }
+      function scorePlay(state, p, mv) {
+        let sc = 0;
+        const st = state.centers[mv.center];
+        if (mv.from === 'goal') sc += 100;
+        if (st.length === STACK_MAX - 1) sc += 25; // 完成させる
+        const newNeeded = st.length + 2 > STACK_MAX ? 1 : st.length + 2;
+        if (goalPlayableAfter(state, p, mv.center, newNeeded)) sc += 45;
+        if (mv.from === 'side') {
+          const side = state.players[p].sides[mv.index];
+          const under = side.length >= 2 ? side[side.length - 2] : null;
+          if (under) {
+            if (under.rank === 13) sc += 30;
+            else for (let i = 0; i < NUM_CENTERS; i++) {
+              const n = i === mv.center ? newNeeded : neededRank(state.centers[i]);
+              if (n <= STACK_MAX && under.rank === n) { sc += 30; break; }
+            }
+          }
+        }
+        if (mv.from === 'hand') sc += 10;
+        return sc;
+      }
+      function kingWorth(state, p, mv, level) {
+        const st = state.centers[mv.center];
+        if (st.length === STACK_MAX - 1) return true; // 完成
+        const newNeeded = st.length + 2;
+        if (newNeeded <= STACK_MAX && goalPlayableAfter(state, p, mv.center, newNeeded)) return true;
+        if (level >= 2 && mv.from === 'side') {
+          const side = state.players[p].sides[mv.index];
+          const under = side.length >= 2 ? side[side.length - 2] : null;
+          if (under && under.rank !== 13) {
+            for (let i = 0; i < NUM_CENTERS; i++) {
+              const n = i === mv.center ? newNeeded : neededRank(state.centers[i]);
+              if (n <= STACK_MAX && under.rank === n) return true;
+            }
+          }
+        }
+        return false;
+      }
+      function kingUnlockScore(state, p, mv) {
+        // ワイルドを使った後にどれだけ出せるカードが増えるか
+        const st = state.centers[mv.center];
+        let sc = 0;
+        if (st.length === STACK_MAX - 1) sc += 25; // 完成
+        const newNeeded = st.length + 2 > STACK_MAX ? 1 : st.length + 2;
+        if (goalPlayableAfter(state, p, mv.center, newNeeded)) sc += 100;
+        sourcesOf(state, p).forEach(function (src) {
+          if (src.card === mv.card) return;
+          for (let i = 0; i < NUM_CENTERS; i++) {
+            const n = i === mv.center ? newNeeded : neededRank(state.centers[i]);
+            if (n <= STACK_MAX && (src.card.rank === n || src.card.rank === 13)) { sc += 10; break; }
+          }
+        });
+        if (mv.from === 'goal') sc += 50;
+        return sc;
+      }
+      function cpuChoosePlay(state, p, level) {
+        const plays = legalPlays(state, p);
+        if (!plays.length) return null;
+        const nonKing = plays.filter(function (m) { return m.card.rank !== 13 || m.from === 'goal'; });
+        if (!nonKing.length) {
+          // ワイルドしか出せない状況。捨て札で番を終えられる場合は温存するが、
+          // 手札が空で他に動けない場合は詰み回避のため最も活きる使い方をする
+          const good = plays.filter(function (m) { return kingWorth(state, p, m, level); });
+          const pool = good.length ? good : (state.players[p].hand.length === 0 ? plays : []);
+          if (!pool.length) return null;
+          let bestK = null, bestKS = -Infinity;
+          pool.forEach(function (m) {
+            const sc = kingUnlockScore(state, p, m);
+            if (sc > bestKS) { bestKS = sc; bestK = m; }
+          });
+          return bestK;
+        }
+        let best = null, bestScore = -Infinity;
+        nonKing.forEach(function (m) {
+          const sc = scorePlay(state, p, m);
+          if (sc > bestScore) { bestScore = sc; best = m; }
+        });
+        return best;
+      }
+      function cpuChooseDiscard(state, p, level) {
+        const pl = state.players[p];
+        if (!pl.hand.length) return null;
+        const needs = state.centers.map(neededRank);
+        let best = null, bestScore = -Infinity;
+        pl.hand.forEach(function (c, hi) {
+          let base = 0;
+          if (c.rank === 13) base -= 1000;
+          else {
+            if (needs.some(function (n) { return c.rank === n; })) base -= 200; // 今出せるカードは捨てない
+            let dmin = 12;
+            needs.forEach(function (n) { const d = (c.rank - n + 12) % 12; if (d < dmin) dmin = d; });
+            base += dmin * 3;
+            if (level >= 2) {
+              const g = topOf(pl.goal);
+              if (g && g.rank !== 13 && c.rank === g.rank) base -= 25; // ゴールと同じ数字は残す
+            }
+          }
+          pl.sides.forEach(function (s, si) {
+            let sc = base - s.length * 2; // 1か所に積み上げすぎない
+            const t = topOf(s);
+            if (!t) sc -= 5;
+            else if (t.rank === c.rank + 1) sc += 40; // 降順に積む（例: 8の上に7）
+            else if (t.rank === c.rank) sc -= 15;
+            else if (t.rank === 13) sc -= 10;
+            if (sc > bestScore) { bestScore = sc; best = { handIndex: hi, sideIndex: si, card: c }; }
+          });
+        });
+        return best;
+      }
+      function cpuTakeTurn(state, p, level) {
+        const steps = [];
+        let guard = 0;
+        while (guard++ < 300 && !state.over) {
+          const mv = cpuChoosePlay(state, p, level);
+          if (!mv) break;
+          const res = applyPlay(state, p, mv);
+          steps.push({ type: 'play', move: mv, card: res.card, completedNow: res.completedNow, refilled: res.refilled });
+        }
+        if (state.over) return steps;
+        const pl = state.players[p];
+        if (pl.hand.length) {
+          const d = cpuChooseDiscard(state, p, level);
+          const card = applyDiscard(state, p, d.handIndex, d.sideIndex);
+          steps.push({ type: 'discard', card: card, sideIndex: d.sideIndex });
+        } else {
+          steps.push({ type: 'pass' });
+        }
+        return steps;
+      }
+      function simulate(seed, goalSize, level) {
+        const rng = mulberry32(seed);
+        const st = newGame({ goalSize: goalSize, rng: rng, first: seed % 2 });
+        let turns = 0;
+        while (!st.over && turns < 5000) {
+          const p = st.turn;
+          if (beginTurn(st, p) === 'stuck') {
+            if (registerPass(st)) break;
+            endTurn(st); turns++; continue;
+          }
+          cpuTakeTurn(st, p, level || 1);
+          if (st.over) break;
+          endTurn(st); turns++;
+        }
+        return {
+          over: st.over, winner: st.winner, draw: st.draw, stalemate: st.stalemate,
+          turns: turns, total: countAll(st),
+          goalLeft: [st.players[0].goal.length, st.players[1].goal.length]
+        };
+      }
+
+      /* ---------- self tests ---------- */
+      function runTests() {
+        const results = [];
+        function t(name, fn) {
+          try { fn(); results.push({ name: name, ok: true }); }
+          catch (e) { results.push({ name: name, ok: false, err: String(e && e.message || e) }); }
+        }
+        function eq(a, b, msg) { if (a !== b) throw new Error((msg || 'eq') + ': ' + a + ' !== ' + b); }
+        function ok(v, msg) { if (!v) throw new Error(msg || 'not ok'); }
+        function card(rank, suit) { return { id: 9000 + rank * 10 + (suit || 0), rank: rank, suit: suit || 0 }; }
+        function emptyState() {
+          const st = newGame({ goalSize: 20, rng: mulberry32(1) });
+          st.players = [0, 1].map(function () { return { goal: [], hand: [], sides: [[], [], [], []] }; });
+          st.stock = []; st.centers = [[], [], [], []]; st.completed = [];
+          st.over = false; st.winner = -1; st.draw = false; st.passStreak = 0; st.turnPlays = 0;
+          return st;
+        }
+
+        t('デッキは104枚・各ランク8枚・id一意', function () {
+          const cs = makeCards();
+          eq(cs.length, 104, 'count');
+          const seen = {};
+          cs.forEach(function (c) { ok(!seen[c.id], 'dup id'); seen[c.id] = 1; });
+          for (let r = 1; r <= 13; r++) eq(cs.filter(function (c) { return c.rank === r; }).length, 8, 'rank ' + r);
+        });
+        t('初期配布: ゴール20・手札5・山札64・総数104', function () {
+          const st = newGame({ goalSize: 20, rng: mulberry32(42) });
+          eq(st.players[0].goal.length, 20); eq(st.players[1].goal.length, 20);
+          eq(st.players[0].hand.length, 5); eq(st.players[1].hand.length, 5);
+          eq(st.stock.length, 104 - 40 - 10); eq(countAll(st), 104);
+          const st10 = newGame({ goalSize: 10, rng: mulberry32(7) });
+          eq(st10.stock.length, 104 - 20 - 10); eq(countAll(st10), 104);
+        });
+        t('canPlayOn: 空はAとKのみ、昇順、Qで上限', function () {
+          ok(canPlayOn(card(1), [])); ok(canPlayOn(card(13), []));
+          ok(!canPlayOn(card(2), [])); ok(!canPlayOn(card(12), []));
+          const st1 = [card(1)];
+          ok(canPlayOn(card(2), st1)); ok(canPlayOn(card(13), st1)); ok(!canPlayOn(card(3), st1));
+          const st11 = []; for (let r = 1; r <= 11; r++) st11.push(card(r));
+          ok(canPlayOn(card(12), st11)); ok(!canPlayOn(card(11), st11));
+        });
+        t('legalPlays: 出せるカードの判定（手札・ゴール・捨て札の一番上だけ）', function () {
+          const st = emptyState();
+          st.centers[0] = [card(1), card(2)]; // 次は3
+          st.players[0].hand = [card(3), card(5)];
+          st.players[0].goal = [card(9), card(3, 1)]; // 一番上は3
+          st.players[0].sides[0] = [card(3, 2), card(7)]; // 一番上は7（下の3は出せない）
+          st.players[0].sides[1] = [card(13)]; // Kはワイルド
+          const plays = legalPlays(st, 0);
+          const keys = plays.map(function (m) { return m.from + ':' + m.card.rank + '->' + m.center; }).sort();
+          ok(keys.indexOf('hand:3->0') >= 0, 'hand 3');
+          ok(keys.indexOf('goal:3->0') >= 0, 'goal 3');
+          ok(keys.indexOf('side:13->0') >= 0, 'side K center0');
+          ok(keys.indexOf('side:13->1') >= 0, 'side K empty center');
+          ok(!plays.some(function (m) { return m.card.rank === 7; }), 'side top 7 not playable');
+          ok(!plays.some(function (m) { return m.from === 'side' && m.card.rank === 3; }), 'buried 3 not playable');
+          ok(!plays.some(function (m) { return m.card.rank === 5; }), 'hand 5 not playable');
+          ok(!plays.some(function (m) { return m.card.rank === 9; }), 'buried goal 9 not playable');
+        });
+        t('applyPlay: ゴールから出すと減り、一番上がめくれる', function () {
+          const st = emptyState();
+          st.players[0].goal = [card(4), card(1)];
+          const mv = legalPlays(st, 0).filter(function (m) { return m.from === 'goal'; })[0];
+          const res = applyPlay(st, 0, mv);
+          eq(res.card.rank, 1); eq(st.players[0].goal.length, 1);
+          eq(topOf(st.players[0].goal).rank, 4); eq(st.centers[0].length, 1);
+        });
+        t('勝敗: ゴール最後の1枚を出すと即勝利', function () {
+          const st = emptyState();
+          st.players[0].goal = [card(1)];
+          st.players[1].goal = [card(2), card(3)];
+          const mv = legalPlays(st, 0)[0];
+          applyPlay(st, 0, mv);
+          ok(st.over, 'over'); eq(st.winner, 0);
+        });
+        t('Kはゴールの一番上でも常に出せる（ワイルド）', function () {
+          const st = emptyState();
+          st.centers[0] = [card(1), card(2), card(3), card(4), card(5)]; // 次は6
+          st.players[0].goal = [card(9), card(13)];
+          const plays = legalPlays(st, 0).filter(function (m) { return m.from === 'goal'; });
+          eq(plays.length, 4); // 4つの中央すべてに出せる
+        });
+        t('中央スタック完成: Qで12枚そろうと取り除かれ完成プールへ', function () {
+          const st = emptyState();
+          for (let r = 1; r <= 11; r++) st.centers[0].push(card(r));
+          st.players[0].hand = [card(12), card(5)]; // 5は出せないので手札は空にならない
+          const mv = legalPlays(st, 0)[0];
+          const res = applyPlay(st, 0, mv);
+          ok(res.completedNow, 'completed flag');
+          eq(st.centers[0].length, 0); eq(st.completed.length, 12);
+          eq(neededRank(st.centers[0]), 1);
+        });
+        t('Kで完成させることもできる', function () {
+          const st = emptyState();
+          for (let r = 1; r <= 11; r++) st.centers[0].push(card(r));
+          st.players[0].hand = [card(13), card(5)];
+          const res = applyPlay(st, 0, legalPlays(st, 0)[0]);
+          ok(res.completedNow); eq(st.completed.length, 12);
+        });
+        t('手札を出し切って引く際、完成したばかりの山も山札に戻りうる', function () {
+          const st = emptyState();
+          for (let r = 1; r <= 11; r++) st.centers[0].push(card(r));
+          st.players[0].hand = [card(12)]; // これを出すと完成＋手札0→補充で完成プールが山札へ
+          const res = applyPlay(st, 0, legalPlays(st, 0)[0]);
+          ok(res.completedNow); eq(res.refilled, 5);
+          eq(st.players[0].hand.length, 5);
+          eq(st.stock.length + st.completed.length, 7); // 12枚中5枚引いた残り
+        });
+        t('手札補充: 番の初めに5枚まで引く', function () {
+          const st = emptyState();
+          st.players[0].hand = [card(2), card(4)];
+          for (let i = 0; i < 10; i++) st.stock.push(card(6, i % 4));
+          eq(drawUpToFive(st, 0), 3);
+          eq(st.players[0].hand.length, 5); eq(st.stock.length, 7);
+        });
+        t('山札が尽きたら完成プールを混ぜ直して引く', function () {
+          const st = emptyState();
+          st.players[0].hand = [card(2)];
+          for (let r = 1; r <= 12; r++) st.completed.push(card(r));
+          const drawn = drawUpToFive(st, 0);
+          eq(drawn, 4); eq(st.players[0].hand.length, 5);
+          eq(st.stock.length + st.completed.length, 8);
+          eq(st.completed.length, 0);
+        });
+        t('手札を全部出すと5枚引き直す', function () {
+          const st = emptyState();
+          st.players[0].hand = [card(1)];
+          for (let i = 0; i < 9; i++) st.stock.push(card(8, i % 4));
+          const res = applyPlay(st, 0, legalPlays(st, 0)[0]);
+          eq(res.refilled, 5); eq(st.players[0].hand.length, 5); eq(st.stock.length, 4);
+        });
+        t('捨て札: 手札から捨て札置き場へ移り番が交代する', function () {
+          const st = emptyState();
+          st.players[0].hand = [card(5), card(9)];
+          const c = applyDiscard(st, 0, 1, 2);
+          eq(c.rank, 9); eq(st.players[0].hand.length, 1);
+          eq(topOf(st.players[0].sides[2]).rank, 9);
+          endTurn(st); eq(st.turn, 1);
+        });
+        t('捨て札置き場は一番上だけ出せる（下のカードは埋もれる）', function () {
+          const st = emptyState();
+          st.players[0].sides[0] = [card(1), card(8)]; // 下にA、上に8
+          const plays = legalPlays(st, 0);
+          ok(!plays.some(function (m) { return m.card.rank === 1; }), 'buried A');
+          st.centers[0] = [card(1), card(2), card(3), card(4), card(5), card(6), card(7)]; // 次は8
+          ok(legalPlays(st, 0).some(function (m) { return m.from === 'side' && m.card.rank === 8; }), 'top 8 playable');
+        });
+        t('CPUの捨て札選択が合法（手札の範囲内・置き場0-3）', function () {
+          for (let seed = 1; seed <= 60; seed++) {
+            const st = newGame({ goalSize: 15, rng: mulberry32(seed) });
+            const d = cpuChooseDiscard(st, 0, seed % 2 + 1);
+            ok(d && d.handIndex >= 0 && d.handIndex < 5, 'handIndex seed ' + seed);
+            ok(d.sideIndex >= 0 && d.sideIndex <= 3, 'sideIndex seed ' + seed);
+            eq(d.card, st.players[0].hand[d.handIndex]);
+          }
+        });
+        t('CPUターン全体が合法で総数が保存される', function () {
+          for (let seed = 1; seed <= 40; seed++) {
+            const st = newGame({ goalSize: 15, rng: mulberry32(seed * 3) });
+            let guard = 0;
+            while (!st.over && guard++ < 400) {
+              const p = st.turn;
+              if (beginTurn(st, p) === 'stuck') { if (registerPass(st)) break; endTurn(st); continue; }
+              cpuTakeTurn(st, p, 1);
+              eq(countAll(st), 104, 'conservation seed ' + seed);
+              if (st.over) break;
+              endTurn(st);
+            }
+            ok(st.over, 'finished seed ' + seed);
+          }
+        });
+        t('詰み判定: 両者パスでゴール残りが少ない方の勝ち', function () {
+          const st = emptyState();
+          st.players[0].goal = [card(5), card(6), card(7)];
+          st.players[1].goal = [card(5), card(6)];
+          eq(beginTurn(st, 0), 'stuck'); ok(!registerPass(st));
+          eq(beginTurn(st, 1), 'stuck'); ok(registerPass(st));
+          ok(st.over && st.stalemate); eq(st.winner, 1);
+        });
+        t('詰み判定: ゴール同数なら引き分け', function () {
+          const st = emptyState();
+          st.players[0].goal = [card(5), card(6)];
+          st.players[1].goal = [card(8), card(9)];
+          registerPass(st); ok(registerPass(st));
+          ok(st.over && st.draw); eq(st.winner, -1);
+        });
+        t('シミュレーション300戦: 全て決着し総数104・勝者はゴール0', function () {
+          for (let seed = 1; seed <= 300; seed++) {
+            const r = simulate(seed, seed % 3 === 0 ? 20 : 10, seed % 2 + 1);
+            ok(r.over, 'over seed ' + seed);
+            eq(r.total, 104, 'total seed ' + seed);
+            if (!r.draw && !r.stalemate) eq(r.goalLeft[r.winner], 0, 'winner goal empty seed ' + seed);
+            if (r.draw) eq(r.goalLeft[0], r.goalLeft[1], 'draw equal goals seed ' + seed);
+          }
+        });
+
+        const passed = results.filter(function (r) { return r.ok; }).length;
+        return { total: results.length, passed: passed, failed: results.length - passed, results: results };
+      }
+
+      return {
+        NUM_CENTERS: NUM_CENTERS, NUM_SIDES: NUM_SIDES, HAND_SIZE: HAND_SIZE, STACK_MAX: STACK_MAX,
+        makeCards: makeCards, newGame: newGame, topOf: topOf, neededRank: neededRank,
+        canPlayOn: canPlayOn, sourcesOf: sourcesOf, legalPlays: legalPlays,
+        drawCards: drawCards, drawUpToFive: drawUpToFive,
+        applyPlay: applyPlay, applyDiscard: applyDiscard, endTurn: endTurn,
+        beginTurn: beginTurn, registerPass: registerPass, countAll: countAll,
+        cpuChoosePlay: cpuChoosePlay, cpuChooseDiscard: cpuChooseDiscard, cpuTakeTurn: cpuTakeTurn,
+        simulate: simulate, runTests: runTests
+      };
+    })();
+    window.SM = SM;
+    </script>
+
+    <script>
+    'use strict';
+    /* ============================================================
+       UI層
+       ============================================================ */
+    const RANK_LABEL = { 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };
+    function rankLabel(r) { return RANK_LABEL[r] || String(r); }
+    const SUIT_PATHS = [
+      // spade
+      '<path d="M12 2.5c.8 3.2 3 5.9 5.2 8.2 1.5 1.6 2.8 3.1 2.8 5a4.6 4.6 0 0 1-7.6 3.5c.3 1.9 1.1 3.4 2.4 4.8h-5.6c1.3-1.4 2.1-2.9 2.4-4.8A4.6 4.6 0 0 1 4 15.7c0-1.9 1.3-3.4 2.8-5C9 8.4 11.2 5.7 12 2.5z"/>',
+      // heart
+      '<path d="M12 21.5C6.2 16.9 3 13.3 3 9.6 3 6.9 5 5 7.5 5c1.8 0 3.5 1 4.5 2.6C13 6 14.7 5 16.5 5 19 5 21 6.9 21 9.6c0 3.7-3.2 7.3-9 11.9z"/>',
+      // diamond
+      '<path d="M12 2.5 19 12l-7 9.5L5 12z"/>',
+      // club
+      '<circle cx="12" cy="8" r="4.4"/><circle cx="6.6" cy="14.6" r="4.4"/><circle cx="17.4" cy="14.6" r="4.4"/><path d="M11 13.5h2c.2 3 .9 5.4 2.6 7.5H8.4c1.7-2.1 2.4-4.5 2.6-7.5z"/>'
+    ];
+    const CROWN_PATH = '<path d="M3 18.5 2 7l5.2 3.6L12 5l4.8 5.6L22 7l-1 11.5z"/><rect x="3" y="18.5" width="18" height="2.4" rx="1"/>';
+    function suitSVG(suit, color) {
+      return '<svg viewBox="0 0 24 24" fill="' + color + '" aria-hidden="true">' + SUIT_PATHS[suit] + '</svg>';
+    }
+    function suitColor(card) { return (card.suit === 1 || card.suit === 2) ? '#b3273a' : '#263238'; }
+
+    function cardFaceHTML(card, opts) {
+      opts = opts || {};
+      const col = suitColor(card);
+      const red = (card.suit === 1 || card.suit === 2) ? ' red' : '';
+      const rl = rankLabel(card.rank);
+      let pip;
+      if (card.rank === 13) {
+        pip = '<svg viewBox="0 0 24 24" fill="#8a6414" aria-hidden="true">' + CROWN_PATH + '</svg>';
+      } else if (card.rank === 1) {
+        pip = suitSVG(card.suit, col);
+      } else {
+        pip = '<div style="display:flex;flex-direction:column;align-items:center;line-height:1">'
+          + '<span style="font-size:calc(var(--w)*0.44);font-weight:900">' + rl + '</span>'
+          + '<span style="width:calc(var(--w)*0.3);height:calc(var(--w)*0.3);display:block">' + suitSVG(card.suit, col) + '</span></div>';
+      }
+      const wild = card.rank === 13 ? '<span class="wild-tag">ワイルド</span>' : '';
+      const eff = opts.effRank ? '<span class="eff-badge">' + rankLabel(opts.effRank) + 'として使用</span>' : '';
+      return '<span class="corner"><span class="rk">' + rl + '</span>' + suitSVG(card.suit, col) + '</span>'
+        + '<span class="pip">' + pip + '</span>'
+        + '<span class="corner br"><span class="rk">' + rl + '</span>' + suitSVG(card.suit, col) + '</span>'
+        + wild + eff;
+    }
+    function cardBackHTML() {
+      return '<span class="emblem"><svg viewBox="0 0 24 24" fill="#f0cd7e" aria-hidden="true">' + SUIT_PATHS[0] + '</svg></span>';
+    }
+    function el(html) {
+      const d = document.createElement('div');
+      d.innerHTML = html.trim();
+      return d.firstElementChild;
+    }
+    function makeCardEl(card, cls, opts) {
+      opts = opts || {};
+      const b = document.createElement(opts.button ? 'button' : 'div');
+      if (opts.button) b.type = 'button';
+      b.className = 'card' + ((card.suit === 1 || card.suit === 2) ? ' red' : '') + (cls ? ' ' + cls : '');
+      b.innerHTML = cardFaceHTML(card, opts);
+      if (opts.label) b.setAttribute('aria-label', opts.label);
+      return b;
+    }
+    function makeBackEl(cls) {
+      const d = document.createElement('div');
+      d.className = 'card back ' + (cls || '');
+      d.innerHTML = cardBackHTML();
+      return d;
+    }
+
+    /* ---------- app state ---------- */
+    const settings = { goalSize: 20, cpuLevel: 1, first: 0 };
+    let G = null;              // game state (SM)
+    let selected = null;       // {from:'hand'|'goal'|'side', index, card}
+    let lock = true;           // input lock (CPU turn / animations)
+    let humanTurn = false;
+    let logs = [];
+    const HUMAN = 0, CPU = 1;
+
+    const $ = function (id) { return document.getElementById(id); };
+    function showScreen(name) {
+      ['screenStart', 'screenGame', 'screenResult'].forEach(function (id) {
+        $(id).classList.toggle('on', id === name);
+      });
+    }
+    function setChip(text, isCpu) {
+      $('turnChipText').textContent = text;
+      $('turnChip').classList.toggle('cpu', !!isCpu);
+    }
+    function log(msg) {
+      logs.push(msg);
+      if (logs.length > 3) logs.shift();
+      $('logBox').innerHTML = logs.map(function (m) { return '<div>' + m + '</div>'; }).join('');
+    }
+    function clearLog() { logs = []; $('logBox').innerHTML = ''; }
+
+    /* ---------- settings screen ---------- */
+    function bindSeg(id, key) {
+      $(id).addEventListener('click', function (e) {
+        const b = e.target.closest('button');
+        if (!b) return;
+        settings[key] = parseInt(b.dataset.v, 10);
+        Array.prototype.forEach.call($(id).children, function (c) {
+          c.classList.toggle('sel', c === b);
+        });
+      });
+    }
+    bindSeg('segGoal', 'goalSize');
+    bindSeg('segCpu', 'cpuLevel');
+    bindSeg('segFirst', 'first');
+
+    (function titleArt() {
+      const wrap = $('titleArt');
+      const demo = [
+        { id: 1, rank: 1, suit: 0 }, { id: 2, rank: 12, suit: 1 },
+        { id: 3, rank: 13, suit: 2 }, { id: 4, rank: 7, suit: 3 }
+      ];
+      demo.forEach(function (c, i) {
+        const e = makeCardEl(c, 'pilecard');
+        e.style.transform = 'rotate(' + [-7, -2, 3, 8][i] + 'deg)';
+        wrap.appendChild(e);
+      });
+    })();
+
+    /* ---------- rendering ---------- */
+    function pileSlotEl(text) {
+      const d = document.createElement('div');
+      d.className = 'slot';
+      d.textContent = text;
+      return d;
+    }
+    function goalPileEl(player, isHuman) {
+      const pl = G.players[player];
+      const group = document.createElement('div');
+      group.className = 'pile-group';
+      const wrap = document.createElement('div');
+      wrap.className = 'stackwrap';
+      if (pl.goal.length) {
+        if (pl.goal.length > 1) {
+          const u2 = document.createElement('div'); u2.className = 'under2'; wrap.appendChild(u2);
+          const u1 = document.createElement('div'); u1.className = 'under1'; wrap.appendChild(u1);
+        }
+        const top = SM.topOf(pl.goal);
+        const playable = isHuman && humanTurn && !lock && canHumanPlay(top);
+        const isSel = selected && selected.from === 'goal' && player === HUMAN;
+        const c = makeCardEl(top, 'pilecard', {
+          button: isHuman,
+          label: 'ゴールパイルの一番上 ' + rankLabel(top.rank)
+        });
+        if (playable) c.classList.add('playable');
+        if (isSel) c.classList.add('selected');
+        if (isHuman) c.addEventListener('click', function () { onSelectSource({ from: 'goal', index: pl.goal.length - 1, card: top }); });
+        wrap.appendChild(c);
+        const badge = document.createElement('span');
+        badge.className = 'count-badge';
+        badge.textContent = pl.goal.length;
+        wrap.appendChild(badge);
+      } else {
+        wrap.appendChild(pileSlotEl('ゴール\n空'));
+      }
+      group.appendChild(wrap);
+      const cap = document.createElement('div');
+      cap.className = 'pile-cap';
+      cap.innerHTML = 'ゴールパイル<br>残り <b>' + pl.goal.length + '</b> 枚';
+      group.appendChild(cap);
+      return group;
+    }
+    function sidePileEl(player, si, isHuman) {
+      const pl = G.players[player];
+      const s = pl.sides[si];
+      const group = document.createElement('div');
+      group.className = 'pile-group';
+      const top = SM.topOf(s);
+      if (top) {
+        const wrap = document.createElement('div');
+        wrap.className = 'stackwrap';
+        if (s.length > 1) {
+          const u1 = document.createElement('div'); u1.className = 'under1'; wrap.appendChild(u1);
+        }
+        const playable = isHuman && humanTurn && !lock && canHumanPlay(top);
+        const isSel = selected && selected.from === 'side' && selected.index === si && player === HUMAN;
+        const c = makeCardEl(top, 'pilecard', {
+          button: isHuman,
+          label: '捨て札置き場' + (si + 1) + 'の一番上 ' + rankLabel(top.rank)
+        });
+        if (playable) c.classList.add('playable');
+        if (isSel) c.classList.add('selected');
+        if (isHuman) {
+          c.addEventListener('click', function (e) {
+            e.stopPropagation();
+            // 手札を選択中なら「ここへ捨てる」、そうでなければこのカードを選択
+            if (selected && selected.from === 'hand') { onSideTarget(si); return; }
+            onSelectSource({ from: 'side', index: si, card: top });
+          });
+        }
+        wrap.appendChild(c);
+        if (s.length > 1) {
+          const badge = document.createElement('span');
+          badge.className = 'count-badge';
+          badge.textContent = s.length;
+          wrap.appendChild(badge);
+        }
+        group.appendChild(wrap);
+      } else {
+        const slotB = document.createElement('button');
+        slotB.type = 'button';
+        slotB.className = 'slot';
+        slotB.textContent = '捨て札 ' + (si + 1);
+        slotB.setAttribute('aria-label', '捨て札置き場' + (si + 1) + '（空）');
+        if (isHuman) slotB.addEventListener('click', function () { onSideTarget(si); });
+        group.appendChild(slotB);
+      }
+      // 捨てる先としてのクリック受け（カードがある場合も上のラッパで受ける）
+      if (isHuman && top) {
+        group.style.cursor = 'pointer';
+        group.addEventListener('click', function () {
+          if (selected && selected.from === 'hand') onSideTarget(si);
+        });
+      }
+      const cap = document.createElement('div');
+      cap.className = 'pile-cap';
+      cap.textContent = '捨て札 ' + (si + 1);
+      group.appendChild(cap);
+      return group;
+    }
+    function centerEl(ci) {
+      const st = G.centers[ci];
+      const group = document.createElement('div');
+      group.className = 'pile-group';
+      const needed = SM.neededRank(st);
+      const isTarget = selected && humanTurn && !lock && SM.canPlayOn(selected.card, st);
+      if (st.length) {
+        const top = SM.topOf(st);
+        const eff = top.rank === 13 ? st.length : null; // Kはその位置の数字として使われた
+        const c = makeCardEl(top, 'pilecard', { effRank: eff, button: true, label: '中央スタック' + (ci + 1) + ' 次は' + rankLabel(needed) });
+        if (isTarget) {
+          c.classList.add('targetable');
+          c.style.cursor = 'pointer';
+          c.addEventListener('click', function () { onCenterTarget(ci); });
+        }
+        group.appendChild(c);
+      } else {
+        const slotB = document.createElement('button');
+        slotB.type = 'button';
+        slotB.className = 'slot';
+        slotB.textContent = 'Aから';
+        if (isTarget) {
+          slotB.classList.add('targetable');
+          slotB.addEventListener('click', function () { onCenterTarget(ci); });
+        }
+        group.appendChild(slotB);
+      }
+      const cap = document.createElement('div');
+      cap.className = 'pile-cap';
+      cap.innerHTML = st.length
+        ? '次は <b>' + rankLabel(needed) + '</b>（' + st.length + '/12）'
+        : '次は <b>A</b>（0/12）';
+      group.appendChild(cap);
+      return group;
+    }
+    function stockEl() {
+      const group = document.createElement('div');
+      group.className = 'pile-group';
+      if (G.stock.length) {
+        const wrap = document.createElement('div');
+        wrap.className = 'stackwrap';
+        const u1 = document.createElement('div'); u1.className = 'under1'; u1.style.background = '#7c2733'; wrap.appendChild(u1);
+        const b = makeBackEl('pilecard');
+        wrap.appendChild(b);
+        const badge = document.createElement('span');
+        badge.className = 'count-badge';
+        badge.textContent = G.stock.length;
+        wrap.appendChild(badge);
+        group.appendChild(wrap);
+      } else {
+        group.appendChild(pileSlotEl('山札\nなし'));
+      }
+      const cap = document.createElement('div');
+      cap.className = 'pile-cap';
+      cap.innerHTML = '山札<br>完成 <b>' + (G.completed.length / 12) + '</b> 山';
+      group.appendChild(cap);
+      return group;
+    }
+    function renderPiles() {
+      const cpuRow = $('cpuPiles'); cpuRow.innerHTML = '';
+      cpuRow.appendChild(goalPileEl(CPU, false));
+      for (let i = 0; i < 4; i++) cpuRow.appendChild(sidePileEl(CPU, i, false));
+      $('cpuHandInfo').textContent = '手札 ' + G.players[CPU].hand.length + ' 枚';
+
+      const centerRow = $('centerRow'); centerRow.innerHTML = '';
+      for (let i = 0; i < 4; i++) centerRow.appendChild(centerEl(i));
+      centerRow.appendChild(stockEl());
+
+      const myRow = $('myPiles'); myRow.innerHTML = '';
+      myRow.appendChild(goalPileEl(HUMAN, true));
+      for (let i = 0; i < 4; i++) myRow.appendChild(sidePileEl(HUMAN, i, true));
+      $('myHandInfo').textContent = '手札 ' + G.players[HUMAN].hand.length + ' 枚';
+
+      const handRow = $('handRow'); handRow.innerHTML = '';
+      G.players[HUMAN].hand.forEach(function (card, i) {
+        const playable = humanTurn && !lock && canHumanPlay(card);
+        const isSel = selected && selected.from === 'hand' && selected.index === i;
+        const c = makeCardEl(card, 'handcard', { button: true, label: '手札 ' + rankLabel(card.rank) });
+        if (playable) c.classList.add('playable');
+        if (isSel) c.classList.add('selected');
+        c.addEventListener('click', function () { onSelectSource({ from: 'hand', index: i, card: card }); });
+        handRow.appendChild(c);
+      });
+      updateHint();
+    }
+    function canHumanPlay(card) {
+      return G.centers.some(function (st) { return SM.canPlayOn(card, st); });
+    }
+    function updateHint() {
+      const hint = $('hintText');
+      const passBtn = $('btnPass');
+      passBtn.style.display = 'none';
+      if (!G || G.over) { hint.textContent = ''; return; }
+      if (!humanTurn || lock) {
+        hint.textContent = 'CPUの番です…';
+        return;
+      }
+      if (selected) {
+        if (selected.from === 'hand') {
+          hint.textContent = '「' + rankLabel(selected.card.rank) + '」を選択中。中央の光る山に出すか、自分の捨て札置き場に捨てると番が終わります。';
+        } else {
+          hint.textContent = '「' + rankLabel(selected.card.rank) + '」を選択中。中央の光る山をタップすると出せます。もう一度タップで選択解除。';
+        }
+        return;
+      }
+      const plays = SM.legalPlays(G, HUMAN);
+      const hand = G.players[HUMAN].hand;
+      if (plays.length) {
+        hint.textContent = '出せるカードが光っています。タップして選んでください。捨て札置き場へ1枚捨てると番が終わります。';
+      } else if (hand.length) {
+        hint.textContent = '今は出せるカードがありません。手札を1枚選んで、自分の捨て札置き場に捨ててください。';
+      } else {
+        hint.textContent = '手札がなく、出せるカードもありません。';
+        passBtn.style.display = '';
+      }
+    }
+
+    /* ---------- human actions ---------- */
+    function onSelectSource(src) {
+      if (!humanTurn || lock || !G || G.over) return;
+      if (selected && selected.from === src.from && selected.index === src.index) {
+        selected = null;
+      } else {
+        selected = src;
+      }
+      renderPiles();
+    }
+    function onCenterTarget(ci) {
+      if (!selected || !humanTurn || lock) return;
+      if (!SM.canPlayOn(selected.card, G.centers[ci])) return;
+      const mv = { from: selected.from, index: selected.index, card: selected.card, center: ci };
+      const fromName = mv.from === 'goal' ? 'ゴールパイル' : mv.from === 'side' ? '捨て札置き場' : '手札';
+      const res = SM.applyPlay(G, HUMAN, mv);
+      selected = null;
+      log('あなた：' + fromName + 'の「' + rankLabel(res.card.rank) + '」を中央に出しました。' + (res.completedNow ? ' 中央スタックが1つ完成！' : '') + (res.refilled ? ' 手札を出し切ったので5枚引き直しました。' : ''));
+      renderPiles();
+      if (G.over) { finishGame(); return; }
+    }
+    function onSideTarget(si) {
+      if (!selected || selected.from !== 'hand' || !humanTurn || lock) return;
+      const card = SM.applyDiscard(G, HUMAN, selected.index, si);
+      selected = null;
+      log('あなた：「' + rankLabel(card.rank) + '」を捨て札置き場' + (si + 1) + 'に捨てました。');
+      renderPiles();
+      endHumanTurn();
+    }
+    $('btnPass').addEventListener('click', function () {
+      if (!humanTurn || lock || !G || G.over) return;
+      if (G.players[HUMAN].hand.length) return;
+      selected = null;
+      log('あなた：出せるカードがないためパスしました。');
+      if (SM.registerPass(G)) { renderPiles(); finishGame(); return; }
+      endHumanTurn();
+    });
+    function endHumanTurn() {
+      humanTurn = false;
+      SM.endTurn(G);
+      renderPiles();
+      cpuTurn();
+    }
+
+    /* ---------- CPU turn ---------- */
+    function wait(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
+    async function cpuTurn() {
+      if (G.over) return;
+      lock = true; humanTurn = false;
+      setChip('CPUの番', true);
+      renderPiles();
+      await wait(650);
+      const status = SM.beginTurn(G, CPU);
+      renderPiles();
+      if (status === 'stuck') {
+        log('CPU：出せるカードがなくパスしました。');
+        await wait(500);
+        if (SM.registerPass(G)) { finishGame(); return; }
+        SM.endTurn(G);
+        startHumanTurn();
+        return;
+      }
+      let guard = 0;
+      while (guard++ < 300 && !G.over) {
+        const mv = SM.cpuChoosePlay(G, CPU, settings.cpuLevel);
+        if (!mv) break;
+        const fromName = mv.from === 'goal' ? 'ゴールパイル' : mv.from === 'side' ? '捨て札置き場' : '手札';
+        const res = SM.applyPlay(G, CPU, mv);
+        log('CPU：' + fromName + 'の「' + rankLabel(res.card.rank) + '」を中央に出しました。' + (res.completedNow ? ' 中央スタックが1つ完成！' : ''));
+        renderPiles();
+        if (G.over) { finishGame(); return; }
+        await wait(620);
+      }
+      if (G.over) { finishGame(); return; }
+      const pl = G.players[CPU];
+      if (pl.hand.length) {
+        const d = SM.cpuChooseDiscard(G, CPU, settings.cpuLevel);
+        const card = SM.applyDiscard(G, CPU, d.handIndex, d.sideIndex);
+        log('CPU：「' + rankLabel(card.rank) + '」を捨て札置き場' + (d.sideIndex + 1) + 'に捨てました。');
+        renderPiles();
+        await wait(550);
+      } else {
+        log('CPU：手札がないため捨て札なしで番を終えました。');
+        await wait(400);
+      }
+      SM.endTurn(G);
+      startHumanTurn();
+    }
+    function startHumanTurn() {
+      if (G.over) { finishGame(); return; }
+      const status = SM.beginTurn(G, HUMAN);
+      humanTurn = true; lock = false; selected = null;
+      setChip('あなたの番', false);
+      renderPiles();
+      if (status === 'stuck') {
+        log('あなたの番：手札が引けず、出せるカードもありません。「パス」を押してください。');
+        renderPiles();
+      }
+    }
+
+    /* ---------- game flow ---------- */
+    function startGame() {
+      G = SM.newGame({ goalSize: settings.goalSize, first: settings.first });
+      selected = null; logs = [];
+      showScreen('screenGame');
+      clearLog();
+      log('対戦開始。ゴールパイル ' + settings.goalSize + ' 枚を先に出し切った方の勝ちです。');
+      if (settings.first === 1) {
+        humanTurn = false; lock = true;
+        setChip('CPUの番', true);
+        renderPiles();
+        cpuTurn();
+      } else {
+        // 先手の初回は配布済みの5枚から（beginTurnは補充のみで実質無変化）
+        SM.beginTurn(G, HUMAN);
+        humanTurn = true; lock = false;
+        setChip('あなたの番', false);
+        renderPiles();
+      }
+    }
+    function finishGame() {
+      lock = true; humanTurn = false;
+      renderPiles();
+      const mine = G.players[HUMAN].goal.length, cpu = G.players[CPU].goal.length;
+      let title, detail;
+      if (G.draw) {
+        title = '引き分け';
+        detail = '両者とも動けなくなり、ゴールパイルの残りが同数でした。';
+        setChip('引き分け', false);
+      } else if (G.winner === HUMAN) {
+        title = 'あなたの勝ち！';
+        detail = G.stalemate
+          ? '両者とも動けなくなり、ゴールパイルの残りが少なかったあなたの勝ちです。'
+          : 'ゴールパイルを全部出し切りました！';
+        setChip('あなたの勝ち', false);
+      } else {
+        title = 'CPUの勝ち';
+        detail = G.stalemate
+          ? '両者とも動けなくなり、ゴールパイルの残りが少なかったCPUの勝ちです。'
+          : 'CPUがゴールパイルを全部出し切りました。';
+        setChip('CPUの勝ち', true);
+      }
+      $('resultTitle').textContent = title;
+      $('resultDetail').textContent = detail;
+      $('resultStats').innerHTML =
+        '<div class="stat"><div class="n">' + G.totalTurns + '</div><div class="l">総ターン数</div></div>'
+        + '<div class="stat"><div class="n">' + mine + ' 枚</div><div class="l">あなたのゴール残り</div></div>'
+        + '<div class="stat"><div class="n">' + cpu + ' 枚</div><div class="l">CPUのゴール残り</div></div>'
+        + '<div class="stat"><div class="n">' + G.playsBy[HUMAN] + ' 枚</div><div class="l">あなたが出した枚数</div></div>';
+      setTimeout(function () { showScreen('screenResult'); }, 900);
+    }
+
+    /* ---------- buttons ---------- */
+    $('btnStart').addEventListener('click', startGame);
+    $('btnAgain').addEventListener('click', startGame);
+    $('btnBackSettings').addEventListener('click', function () { showScreen('screenStart'); setChip('設定画面', false); });
+    $('btnRestartTop').addEventListener('click', function () { showScreen('screenStart'); setChip('設定画面', false); });
+    function openRules() { $('rulesVeil').classList.add('on'); }
+    function closeRules() { $('rulesVeil').classList.remove('on'); }
+    $('btnRulesTop').addEventListener('click', openRules);
+    $('btnRulesStart').addEventListener('click', openRules);
+    $('btnRulesResult').addEventListener('click', openRules);
+    $('btnCloseRules').addEventListener('click', closeRules);
+    $('btnCloseRulesTop').addEventListener('click', closeRules);
+    $('rulesVeil').addEventListener('click', function (e) { if (e.target === this) closeRules(); });
+
+    // self-test をURLパラメータで実行できるように（検証用）
+    if (/[?&]selftest=1/.test(location.search)) {
+      const r = SM.runTests();
+      const pre = document.createElement('pre');
+      pre.id = 'selftestOutput';
+      pre.style.cssText = 'white-space:pre-wrap;font-size:12px;padding:12px;';
+      pre.textContent = 'SELFTEST ' + r.passed + '/' + r.total + ' passed\n'
+        + r.results.map(function (x) { return (x.ok ? 'PASS ' : 'FAIL ') + x.name + (x.ok ? '' : ' :: ' + x.err); }).join('\n');
+      document.body.appendChild(pre);
+    }
+    </script>
+  </body>
+</html>

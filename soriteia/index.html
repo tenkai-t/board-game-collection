@@ -1,0 +1,1004 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>ソリティア</title>
+<style>
+  :root{
+    --felt:#0b5d2e; --felt2:#084a24; --felt-edge:#063a1c;
+    --gold:#e8c766; --ink:#1c1c1c; --red:#c0272d; --black:#232323;
+    --card-w: clamp(40px, 12.2vw, 96px);
+    --card-h: calc(var(--card-w) * 1.4);
+    --radius: calc(var(--card-w) * 0.09);
+    --panel:#0e3d21; --panel-line:#2c7a47;
+    --text:#f2f5ef; --muted:#bcd6c2;
+  }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ margin:0; padding:0; }
+  body{
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
+    color:var(--text);
+    background:
+      radial-gradient(120% 90% at 50% 0%, #12703a 0%, var(--felt) 45%, var(--felt2) 78%, var(--felt-edge) 100%);
+    min-height:100vh;
+    user-select:none; -webkit-user-select:none;
+    touch-action:manipulation;
+  }
+  /* felt texture */
+  body::before{
+    content:""; position:fixed; inset:0; pointer-events:none; opacity:.35; mix-blend-mode:overlay;
+    background-image:radial-gradient(rgba(255,255,255,.06) 1px, transparent 1px), radial-gradient(rgba(0,0,0,.08) 1px, transparent 1px);
+    background-size:5px 5px, 7px 7px; background-position:0 0, 2px 3px;
+  }
+  .wrap{ max-width:980px; margin:0 auto; padding:10px 10px 28px; position:relative; }
+
+  /* ---------- top bar ---------- */
+  header.topbar{
+    display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between;
+    padding:8px 4px 10px;
+  }
+  .stats{ display:flex; gap:14px; flex-wrap:wrap; font-size:14px; color:var(--muted); }
+  .stats b{ color:#fff; font-variant-numeric:tabular-nums; font-size:15px; }
+  .controls{ display:flex; gap:8px; flex-wrap:wrap; }
+  button.btn{
+    min-height:40px; min-width:44px; padding:8px 14px; border-radius:9px; cursor:pointer;
+    border:1px solid #d9b84a; background:linear-gradient(#fdf6d8,#f3df9a); color:#3a2c05;
+    font-weight:700; font-size:14px; font-family:inherit; box-shadow:0 2px 0 rgba(0,0,0,.35);
+  }
+  button.btn:active{ transform:translateY(1px); box-shadow:none; }
+  button.btn.ghost{
+    background:rgba(0,0,0,.25); color:#eaf3ec; border-color:var(--panel-line); box-shadow:none; font-weight:600;
+  }
+  button.btn:disabled{ opacity:.45; cursor:default; transform:none; }
+
+  .hintbar{
+    min-height:26px; font-size:14px; color:#ffe9a3; padding:2px 6px 6px; line-height:1.5;
+  }
+  .hintbar:empty{ padding-bottom:0; }
+
+  /* ---------- board ---------- */
+  .board{ display:flex; flex-direction:column; gap:calc(var(--card-w) * 0.28); }
+  .row-top{ display:flex; gap:calc(var(--card-w) * 0.14); align-items:flex-start; }
+  .row-top .spacer{ flex:1; }
+  .foundations{ display:flex; gap:calc(var(--card-w) * 0.14); }
+
+  .pile{
+    width:var(--card-w); height:var(--card-h); border-radius:var(--radius); position:relative; flex:none;
+  }
+  .slot{
+    border:2px dashed rgba(255,255,255,.35); background:rgba(0,0,0,.14);
+    display:flex; align-items:center; justify-content:center;
+  }
+  .slot .slotmark{ width:55%; opacity:.30; }
+  .slot.targetable{ border-color:var(--gold); box-shadow:0 0 0 3px rgba(232,199,102,.35), 0 0 14px rgba(232,199,102,.5); }
+  .slot.hinted{ border-color:#7ee2a0; box-shadow:0 0 0 3px rgba(126,226,160,.4), 0 0 14px rgba(126,226,160,.55); }
+
+  .tableau{ display:flex; gap:calc(var(--card-w) * 0.14); align-items:flex-start; }
+  .tcol{ width:var(--card-w); flex:none; position:relative; min-height:var(--card-h); }
+  .tcol .slot{ position:absolute; top:0; left:0; width:var(--card-w); height:var(--card-h); }
+
+  /* ---------- cards ---------- */
+  .card{
+    position:absolute; width:var(--card-w); height:var(--card-h); border-radius:var(--radius);
+    background:linear-gradient(160deg,#ffffff,#f1efe9); color:var(--black);
+    box-shadow:0 1px 3px rgba(0,0,0,.45), inset 0 0 0 1px rgba(0,0,0,.08);
+    cursor:pointer; overflow:hidden;
+  }
+  .card.red{ color:var(--red); }
+  .card .corner{ position:absolute; display:flex; flex-direction:column; align-items:center; line-height:1; }
+  .card .corner.tl{ top:4%; left:6%; }
+  .card .corner.br{ bottom:4%; right:6%; transform:rotate(180deg); }
+  .card .rank{ font-weight:800; font-size:calc(var(--card-w) * 0.24); letter-spacing:-.02em; font-family:Georgia,"Times New Roman",serif; }
+  .card .corner svg{ width:calc(var(--card-w) * 0.17); height:calc(var(--card-w) * 0.17); margin-top:1px; }
+  .card .pip{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; }
+  .card .pip svg{ width:calc(var(--card-w) * 0.52); height:calc(var(--card-w) * 0.52); opacity:.92; }
+  .card.facecard .pip svg{ width:calc(var(--card-w) * 0.62); height:calc(var(--card-w) * 0.62); }
+  .card.back{
+    background:
+      repeating-linear-gradient(45deg, rgba(255,255,255,.14) 0 6px, transparent 6px 12px),
+      repeating-linear-gradient(-45deg, rgba(255,255,255,.14) 0 6px, transparent 6px 12px),
+      linear-gradient(150deg,#b3313a,#7e1f28);
+    box-shadow:0 1px 3px rgba(0,0,0,.45), inset 0 0 0 3px #f5ead2, inset 0 0 0 5px #8e2530;
+    cursor:pointer;
+  }
+  .card.selected{ box-shadow:0 0 0 3px var(--gold), 0 6px 14px rgba(0,0,0,.5); transform:translateY(-6px); z-index:60 !important; }
+  .card.hinted{ box-shadow:0 0 0 3px #7ee2a0, 0 4px 12px rgba(0,0,0,.5); }
+  .card.notouch{ cursor:default; }
+
+  .stockcount{
+    position:absolute; right:-6px; top:-6px; background:#123f24; border:1px solid var(--panel-line);
+    color:#eaf3ec; font-size:11px; font-weight:700; border-radius:999px; padding:2px 7px; z-index:5;
+  }
+  .recycle-mark{ width:52%; opacity:.55; }
+
+  /* ---------- welcome / panels ---------- */
+  .overlay{
+    position:fixed; inset:0; background:rgba(3,25,12,.72); display:none; align-items:center; justify-content:center;
+    padding:16px; z-index:200;
+  }
+  .overlay.open{ display:flex; }
+  .panel{
+    background:linear-gradient(#115231,#0c4226); border:1px solid var(--panel-line); border-radius:16px;
+    max-width:560px; width:100%; max-height:88vh; overflow:auto; padding:22px 22px 18px;
+    box-shadow:0 18px 50px rgba(0,0,0,.55);
+  }
+  .panel h2{ margin:0 0 6px; font-size:22px; color:#fff; }
+  .panel h3{ margin:18px 0 6px; font-size:16px; color:var(--gold); }
+  .panel p, .panel li{ font-size:14.5px; line-height:1.75; color:#e7f0e9; }
+  .panel ul{ margin:6px 0; padding-left:20px; }
+  .panel .row{ display:flex; gap:8px; flex-wrap:wrap; margin-top:18px; }
+  .seg{ display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; }
+  .seg button{
+    min-height:44px; padding:8px 16px; border-radius:9px; cursor:pointer; font-family:inherit; font-size:14px; font-weight:700;
+    background:rgba(0,0,0,.3); color:#dfeee2; border:1px solid var(--panel-line);
+  }
+  .seg button.on{ background:linear-gradient(#fdf6d8,#f3df9a); color:#3a2c05; border-color:#d9b84a; }
+  .setlabel{ font-size:13px; color:var(--muted); margin-top:14px; }
+  .winstats{ display:flex; gap:18px; flex-wrap:wrap; margin-top:10px; font-size:15px; }
+  .winstats b{ color:var(--gold); font-size:19px; }
+  .suitdemo{ display:inline-flex; gap:10px; vertical-align:middle; margin:4px 0; }
+  .suitdemo span{ display:inline-flex; align-items:center; gap:4px; font-size:13px; color:#e7f0e9; }
+  .suitdemo svg{ width:16px; height:16px; }
+
+  footer.note{ text-align:center; color:rgba(230,245,235,.55); font-size:12px; padding:14px 0 4px; }
+
+  @media (max-width:480px){
+    .stats{ gap:10px; font-size:13px; }
+    button.btn{ padding:8px 10px; font-size:13px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="stats">
+      <span>スコア <b id="stScore">0</b></span>
+      <span>手数 <b id="stMoves">0</b></span>
+      <span>時間 <b id="stTime">0:00</b></span>
+      <span>山札 <b id="stDraw">1枚引き</b></span>
+    </div>
+    <div class="controls">
+      <button class="btn ghost" id="btnUndo" type="button">元に戻す</button>
+      <button class="btn ghost" id="btnHint" type="button">ヒント</button>
+      <button class="btn ghost" id="btnAuto" type="button" style="display:none">自動で組札へ</button>
+      <button class="btn ghost" id="btnRulesTop" type="button">ルール</button>
+      <button class="btn ghost" id="btnSettings" type="button">設定</button>
+      <button class="btn" id="btnNew" type="button">新しいゲーム</button>
+    </div>
+  </header>
+
+  <div class="hintbar" id="hintbar" role="status" aria-live="polite"></div>
+
+  <div class="board" id="board">
+    <div class="row-top">
+      <div class="pile" id="stockPile"></div>
+      <div class="pile" id="wastePile"></div>
+      <div class="spacer"></div>
+      <div class="foundations" id="foundations"></div>
+    </div>
+    <div class="tableau" id="tableau"></div>
+  </div>
+
+  <footer class="note">カードをタップして選び、置きたい場所をタップすると移動します。ダブルタップで組札へ自動移動します。</footer>
+</div>
+
+<!-- ルール -->
+<div class="overlay" id="rulesOverlay" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+  <div class="panel">
+    <h2 id="rulesTitle">ソリティア（クロンダイク）のルール</h2>
+    <p>52枚のカードをすべて組札（ファウンデーション）にそろえればクリアです。1人で遊ぶ、世界でいちばん有名なカードゲームです。</p>
+
+    <h3>場の構成</h3>
+    <ul>
+      <li><b>場札（タブロー）</b>：下段の7列。最初は左から1枚・2枚…7枚と配られ、各列の一番上だけ表向きです。</li>
+      <li><b>組札（ファウンデーション）</b>：右上の4つの空き枠。ここに完成させていきます。</li>
+      <li><b>山札（ストック）</b>：左上の裏向きの山。残りの24枚です。</li>
+      <li><b>捨て札（ウェイスト）</b>：山札の右隣。山札からめくったカードを置く場所です。</li>
+    </ul>
+
+    <h3>場札の並べ方</h3>
+    <ul>
+      <li>場札の上には、<b>色が交互</b>（赤の上に黒、黒の上に赤）で、<b>数字が1つ小さい</b>カードだけを重ねられます。例：赤の8の上には黒の7だけ。</li>
+      <li>表向きのカードは、重なったまま何枚でもまとめて移動できます。</li>
+      <li>場札を動かして裏向きのカードが一番上になったら、そのカードを表に返せます。</li>
+      <li>空になった列には、<b>K（キング）</b>だけを置けます（Kから始まる重なりも可）。</li>
+    </ul>
+
+    <h3>組札の作り方</h3>
+    <ul>
+      <li>組札は<b>同じスート（マーク）</b>で、<b>A→2→3→…→Q→K</b>の順に積み上げます。</li>
+      <li>
+        <span class="suitdemo">
+          <span><svg viewBox="0 0 100 100"><path fill="#232323" d="M50 4 C58 26 88 44 88 68 a19 19 0 1 1 -30 -13 c1 10 4 17 9 23 H33 c5 -6 8 -13 9 -23 a19 19 0 1 1 -30 -13 C12 44 42 26 50 4 Z"/></svg>スペード</span>
+          <span><svg viewBox="0 0 100 100"><path fill="#c0272d" d="M50 92 C20 66 6 48 6 31 A20 20 0 0 1 50 22 A20 20 0 0 1 94 31 C94 48 80 66 50 92 Z"/></svg>ハート</span>
+          <span><svg viewBox="0 0 100 100"><path fill="#c0272d" d="M50 4 L88 50 L50 96 L12 50 Z"/></svg>ダイヤ</span>
+          <span><svg viewBox="0 0 100 100"><path fill="#232323" d="M50 6 a17 17 0 1 1 -0.1 0 M26 40 a17 17 0 1 1 -0.1 0 M74 40 a17 17 0 1 1 -0.1 0 M50 44 c1 12 4 24 10 34 H40 c6 -10 9 -22 10 -34 Z"/></svg>クラブ</span>
+        </span>
+      </li>
+      <li>4つの組札すべてにKまで積み上がればクリアです。</li>
+    </ul>
+
+    <h3>山札のめくり方</h3>
+    <ul>
+      <li>山札をタップすると、設定した枚数（1枚引き／3枚引き）だけ捨て札にめくられます。使えるのは捨て札の一番上だけです。</li>
+      <li>山札が尽きたら、捨て札の山をタップすると裏返して山札に戻し、また最初からめくれます（回数制限なし）。</li>
+    </ul>
+
+    <h3>勝敗</h3>
+    <ul>
+      <li><b>勝ち</b>：4つの組札に全52枚がそろった時点でクリアです。</li>
+      <li><b>行き詰まり</b>：出せるカードがなくなったら負けではありませんが、それ以上進めません。「ヒント」で動かせる手を確認するか、「元に戻す」や「新しいゲーム」を使ってください。場札がすべて表向きで山札が空のときは「自動で組札へ」ボタンで一気に仕上げられます。</li>
+    </ul>
+
+    <h3>操作とスコア</h3>
+    <ul>
+      <li>カードをタップで選択 → 置き場所をタップで移動。カードのダブルタップで組札へ自動移動を試みます。</li>
+      <li>スコア：捨て札→場札 +5／組札へ +10／場札の裏返し +5／組札→場札 −15／山札の再循環 −20（1枚引き）・−5（3枚引き）。0未満にはなりません。</li>
+    </ul>
+
+    <div class="row">
+      <button class="btn" id="btnCloseRules" type="button">閉じる</button>
+    </div>
+  </div>
+</div>
+
+<!-- 設定 -->
+<div class="overlay" id="settingsOverlay" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <div class="panel">
+    <h2 id="settingsTitle">設定</h2>
+    <div class="setlabel">山札のめくり方（次の新しいゲームから反映されます）</div>
+    <div class="seg" id="segDraw">
+      <button type="button" data-draw="1">1枚引き（やさしい）</button>
+      <button type="button" data-draw="3">3枚引き（標準）</button>
+    </div>
+    <div class="setlabel">遊び方の確認</div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn ghost" id="btnRulesFromSettings" type="button">ルールを見る</button>
+    </div>
+    <div class="row">
+      <button class="btn" id="btnCloseSettings" type="button">閉じる</button>
+      <button class="btn ghost" id="btnNewFromSettings" type="button">この設定で新しいゲーム</button>
+    </div>
+  </div>
+</div>
+
+<!-- クリア -->
+<div class="overlay" id="winOverlay" role="dialog" aria-modal="true" aria-labelledby="winTitle">
+  <div class="panel">
+    <h2 id="winTitle">クリア！</h2>
+    <p>4つの組札にすべてのカードがそろいました。お見事です。</p>
+    <div class="winstats">
+      <span>スコア <b id="winScore">0</b></span>
+      <span>手数 <b id="winMoves">0</b></span>
+      <span>時間 <b id="winTime">0:00</b></span>
+    </div>
+    <div class="row">
+      <button class="btn" id="btnNewFromWin" type="button">もう一度遊ぶ</button>
+      <button class="btn ghost" id="btnCloseWin" type="button">盤面を見る</button>
+    </div>
+  </div>
+</div>
+
+<!-- はじめの案内 -->
+<div class="overlay open" id="startOverlay" role="dialog" aria-modal="true" aria-labelledby="startTitle">
+  <div class="panel">
+    <h2 id="startTitle">ソリティア</h2>
+    <p>52枚のカードを、AからKまで同じマークで組札にそろえる1人用カードゲームです。場札は「赤と黒を交互に、数字を1つずつ下げて」重ねていきます。</p>
+    <div class="setlabel">山札のめくり方</div>
+    <div class="seg" id="segDrawStart">
+      <button type="button" data-draw="1">1枚引き（やさしい）</button>
+      <button type="button" data-draw="3">3枚引き（標準）</button>
+    </div>
+    <div class="row">
+      <button class="btn" id="btnStart" type="button">ゲームをはじめる</button>
+      <button class="btn ghost" id="btnRulesFromStart" type="button">ルールを見る</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   ソリティア（クロンダイク）— ロジックとUI
+   カード: { suit:0..3 (♠♥♦♣), rank:1..13, faceUp:bool }
+   ============================================================ */
+var SUITS = [
+  { name:"スペード", color:"black" },
+  { name:"ハート",   color:"red"   },
+  { name:"ダイヤ",   color:"red"   },
+  { name:"クラブ",   color:"black" }
+];
+var RANKS = ["A","2","3","4","5","6","7","8","9","10","J","Q","K"];
+
+/* オリジナルのスート絵（SVGパス） */
+function suitSVG(suit, color){
+  var fill = (color === "red") ? "#c0272d" : "#232323";
+  var d;
+  if (suit === 0) d = "M50 4 C58 26 88 44 88 68 a19 19 0 1 1 -30 -13 c1 10 4 17 9 23 H33 c5 -6 8 -13 9 -23 a19 19 0 1 1 -30 -13 C12 44 42 26 50 4 Z";
+  else if (suit === 1) d = "M50 92 C20 66 6 48 6 31 A20 20 0 0 1 50 22 A20 20 0 0 1 94 31 C94 48 80 66 50 92 Z";
+  else if (suit === 2) d = "M50 4 L88 50 L50 96 L12 50 Z";
+  else d = "M50 8 a16 16 0 1 1 -0.1 0 M27 42 a16 16 0 1 1 -0.1 0 M73 42 a16 16 0 1 1 -0.1 0 M50 46 c1 12 4 23 10 32 H40 c6 -9 9 -20 10 -32 Z";
+  return '<svg viewBox="0 0 100 100" aria-hidden="true"><path fill="'+fill+'" d="'+d+'"/></svg>';
+}
+/* 絵札の中央絵（王冠・オリジナル図案） */
+function faceSVG(rank, suit){
+  var fill = (SUITS[suit].color === "red") ? "#c0272d" : "#232323";
+  var inner = "";
+  if (rank === 11) inner = '<path fill="'+fill+'" d="M20 68 L26 34 L42 52 L50 28 L58 52 L74 34 L80 68 Z"/><rect x="20" y="70" width="60" height="7" fill="'+fill+'"/>';
+  else if (rank === 12) inner = '<path fill="'+fill+'" d="M22 66 L30 30 L50 50 L70 30 L78 66 Z"/><circle cx="30" cy="27" r="6" fill="'+fill+'"/><circle cx="70" cy="27" r="6" fill="'+fill+'"/><circle cx="50" cy="22" r="7" fill="'+fill+'"/><rect x="22" y="68" width="56" height="7" fill="'+fill+'"/>';
+  else inner = '<path fill="'+fill+'" d="M18 70 L24 26 L40 46 L50 20 L60 46 L76 26 L82 70 Z"/><circle cx="24" cy="22" r="6" fill="'+fill+'"/><circle cx="50" cy="15" r="7" fill="'+fill+'"/><circle cx="76" cy="22" r="6" fill="'+fill+'"/><rect x="18" y="72" width="64" height="8" fill="'+fill+'"/>';
+  return '<svg viewBox="0 0 100 100" aria-hidden="true">'+inner+'</svg>';
+}
+
+/* ---------------- 状態 ---------------- */
+var state = null;
+var drawCount = 1;
+var selection = null;   /* {type:'waste'} | {type:'tableau', col, idx} | {type:'foundation', f} */
+var hintMarks = [];     /* [{kind:'card'|'slot', ...}] */
+var undoStack = [];
+var timerId = null, elapsed = 0, started = false, won = false;
+
+function newDeck(){
+  var d = [];
+  for (var s = 0; s < 4; s++) for (var r = 1; r <= 13; r++) d.push({ suit:s, rank:r, faceUp:false });
+  for (var i = d.length - 1; i > 0; i--){
+    var j = Math.floor(Math.random() * (i + 1));
+    var t = d[i]; d[i] = d[j]; d[j] = t;
+  }
+  return d;
+}
+
+function newGame(){
+  var deck = newDeck();
+  var tableau = [[],[],[],[],[],[],[]];
+  for (var c = 0; c < 7; c++){
+    for (var k = 0; k <= c; k++){
+      var card = deck.pop();
+      card.faceUp = (k === c);
+      tableau[c].push(card);
+    }
+  }
+  state = {
+    stock: deck,               /* 末尾が上 */
+    waste: [],
+    foundations: [[],[],[],[]],
+    tableau: tableau,
+    score: 0, moves: 0
+  };
+  selection = null; hintMarks = []; undoStack = [];
+  elapsed = 0; started = false; won = false;
+  stopTimer();
+  say("");
+  render();
+}
+
+function snapshot(){
+  return JSON.stringify(state);
+}
+function pushHistory(){
+  undoStack.push(snapshot());
+  if (undoStack.length > 300) undoStack.shift();
+}
+function undo(){
+  if (!undoStack.length) return;
+  state = JSON.parse(undoStack.pop());
+  selection = null; hintMarks = [];
+  say("1手戻しました。");
+  render();
+}
+
+/* ---------------- 判定ロジック ---------------- */
+function isRed(card){ return SUITS[card.suit].color === "red"; }
+
+/* 場札への配置可否：色交互・降順、空列はKのみ */
+function canPlaceOnTableau(moving, destCol){
+  var col = state.tableau[destCol];
+  if (!col.length) return moving.rank === 13;
+  var top = col[col.length - 1];
+  if (!top.faceUp) return false;
+  return isRed(top) !== isRed(moving) && top.rank === moving.rank + 1;
+}
+/* 組札への配置可否：同スート・Aから昇順 */
+function canPlaceOnFoundation(card, f){
+  var pile = state.foundations[f];
+  if (!pile.length) return card.rank === 1;
+  var top = pile[pile.length - 1];
+  return top.suit === card.suit && card.rank === top.rank + 1;
+}
+function foundationFor(card){
+  for (var f = 0; f < 4; f++) if (canPlaceOnFoundation(card, f)) return f;
+  return -1;
+}
+function isWin(){
+  var n = 0;
+  for (var f = 0; f < 4; f++) n += state.foundations[f].length;
+  return n === 52;
+}
+function allFaceUpAndStockEmpty(){
+  if (state.stock.length || state.waste.length) return false;
+  for (var c = 0; c < 7; c++)
+    for (var i = 0; i < state.tableau[c].length; i++)
+      if (!state.tableau[c][i].faceUp) return false;
+  return true;
+}
+
+/* 移動元のカード列を取得 */
+function movingCards(sel){
+  if (!sel) return null;
+  if (sel.type === "waste"){
+    if (!state.waste.length) return null;
+    return [state.waste[state.waste.length - 1]];
+  }
+  if (sel.type === "foundation"){
+    var p = state.foundations[sel.f];
+    if (!p.length) return null;
+    return [p[p.length - 1]];
+  }
+  if (sel.type === "tableau"){
+    var col = state.tableau[sel.col];
+    if (sel.idx < 0 || sel.idx >= col.length || !col[sel.idx].faceUp) return null;
+    return col.slice(sel.idx);
+  }
+  return null;
+}
+function removeFromSource(sel, count){
+  if (sel.type === "waste") state.waste.pop();
+  else if (sel.type === "foundation") state.foundations[sel.f].pop();
+  else if (sel.type === "tableau"){
+    state.tableau[sel.col].splice(sel.idx, count);
+    flipTop(sel.col);
+  }
+}
+function flipTop(colIdx){
+  var col = state.tableau[colIdx];
+  if (col.length && !col[col.length - 1].faceUp){
+    col[col.length - 1].faceUp = true;
+    addScore(5);
+  }
+}
+function addScore(n){ state.score = Math.max(0, state.score + n); }
+
+function startTimerIfNeeded(){
+  if (started) return;
+  started = true;
+  timerId = setInterval(function(){
+    elapsed++;
+    var el = document.getElementById("stTime");
+    if (el) el.textContent = fmtTime(elapsed);
+  }, 1000);
+}
+function stopTimer(){ if (timerId){ clearInterval(timerId); timerId = null; } }
+function fmtTime(sec){
+  var m = Math.floor(sec / 60), s = sec % 60;
+  return m + ":" + (s < 10 ? "0" : "") + s;
+}
+
+/* ---------------- 移動の実行 ---------------- */
+function doMove(sel, dest){
+  var cards = movingCards(sel);
+  if (!cards || !cards.length) return false;
+  var first = cards[0];
+
+  if (dest.type === "foundation"){
+    if (cards.length !== 1) { say("組札へは1枚ずつしか置けません。"); return false; }
+    if (!canPlaceOnFoundation(first, dest.f)){ say("組札には同じマークでAから順にしか置けません。"); return false; }
+    pushHistory();
+    removeFromSource(sel, 1);
+    state.foundations[dest.f].push(first);
+    addScore(10);
+  } else if (dest.type === "tableau"){
+    if (sel.type === "tableau" && sel.col === dest.col) { selection = null; render(); return false; }
+    if (!canPlaceOnTableau(first, dest.col)){
+      say(state.tableau[dest.col].length
+        ? "場札には「色が交互・数字が1つ小さい」カードだけ重ねられます。"
+        : "空の列にはK（キング）だけ置けます。");
+      return false;
+    }
+    pushHistory();
+    removeFromSource(sel, cards.length);
+    if (sel.type === "foundation") addScore(-15);
+    else if (sel.type === "waste") addScore(5);
+    for (var i = 0; i < cards.length; i++) state.tableau[dest.col].push(cards[i]);
+  } else {
+    return false;
+  }
+  state.moves++;
+  selection = null; hintMarks = [];
+  startTimerIfNeeded();
+  afterAction();
+  return true;
+}
+
+function drawFromStock(){
+  if (won) return;
+  if (state.stock.length){
+    pushHistory();
+    var n = Math.min(drawCount, state.stock.length);
+    for (var i = 0; i < n; i++){
+      var c = state.stock.pop();
+      c.faceUp = true;
+      state.waste.push(c);
+    }
+    state.moves++;
+    startTimerIfNeeded();
+  } else if (state.waste.length){
+    pushHistory();
+    while (state.waste.length){
+      var w = state.waste.pop();
+      w.faceUp = false;
+      state.stock.push(w);
+    }
+    addScore(drawCount === 1 ? -20 : -5);
+    state.moves++;
+    startTimerIfNeeded();
+  }
+  selection = null; hintMarks = [];
+  afterAction();
+}
+function afterAction(){
+  render();
+  if (!won && isWin()){
+    won = true; stopTimer();
+    document.getElementById("winScore").textContent = state.score;
+    document.getElementById("winMoves").textContent = state.moves;
+    document.getElementById("winTime").textContent = fmtTime(elapsed);
+    openOverlay("winOverlay");
+  }
+}
+
+/* ダブルタップ/ダブルクリック：組札へ自動移動 */
+function tryAutoFoundation(sel){
+  var cards = movingCards(sel);
+  if (!cards || cards.length !== 1) return false;
+  var f = foundationFor(cards[0]);
+  if (f < 0) return false;
+  return doMove(sel, { type:"foundation", f:f });
+}
+/* 自動仕上げ：安全に組札へ送り続ける */
+function autoComplete(){
+  var guard = 0, movedAny = false;
+  while (guard++ < 200){
+    var moved = false;
+    if (state.waste.length){
+      var wf = foundationFor(state.waste[state.waste.length - 1]);
+      if (wf >= 0){
+        pushHistoryOnce(movedAny); movedAny = true;
+        state.foundations[wf].push(state.waste.pop());
+        addScore(10); state.moves++; moved = true;
+      }
+    }
+    for (var c = 0; c < 7 && !moved; c++){
+      var col = state.tableau[c];
+      if (col.length){
+        var f = foundationFor(col[col.length - 1]);
+        if (f >= 0){
+          pushHistoryOnce(movedAny); movedAny = true;
+          state.foundations[f].push(col.pop());
+          addScore(10); state.moves++; moved = true;
+        }
+      }
+    }
+    if (!moved) break;
+  }
+  selection = null; hintMarks = [];
+  startTimerIfNeeded();
+  afterAction();
+}
+var _autoHistPushed = false;
+function pushHistoryOnce(already){
+  if (!already) pushHistory();
+}
+
+/* ---------------- ヒント ---------------- */
+function findHints(){
+  var hints = [];
+  var sources = [];
+  if (state.waste.length) sources.push({ sel:{type:"waste"}, card: state.waste[state.waste.length-1], label:"捨て札の " + cardName(state.waste[state.waste.length-1]) });
+  for (var f = 0; f < 4; f++){
+    var fp = state.foundations[f];
+    if (fp.length) sources.push({ sel:{type:"foundation", f:f}, card: fp[fp.length-1], label:"組札の " + cardName(fp[fp.length-1]), fromFoundation:true });
+  }
+  for (var c = 0; c < 7; c++){
+    var col = state.tableau[c];
+    for (var i = 0; i < col.length; i++){
+      if (!col[i].faceUp) continue;
+      sources.push({ sel:{type:"tableau", col:c, idx:i}, card: col[i], label:"場札の " + cardName(col[i]), stackLen: col.length - i, reveals: i > 0 && !col[i-1].faceUp });
+    }
+  }
+  for (var s = 0; s < sources.length; s++){
+    var src = sources[s];
+    /* 組札へ */
+    if (src.stackLen === undefined || src.stackLen === 1){
+      if (!src.fromFoundation){
+        var tf = foundationFor(src.card);
+        if (tf >= 0) hints.push({ sel:src.sel, dest:{type:"foundation", f:tf}, text: src.label + " を組札へ置けます。" , prio: src.sel.type === "tableau" && src.reveals ? 0 : 2 });
+      }
+    }
+    /* 場札へ */
+    for (var d = 0; d < 7; d++){
+      if (src.sel.type === "tableau" && src.sel.col === d) continue;
+      if (!canPlaceOnTableau(src.card, d)) continue;
+      var destCol = state.tableau[d];
+      /* 空列へのK移動で、元が単独Kだけの列なら無意味なので除外 */
+      if (!destCol.length && src.sel.type === "tableau" && src.sel.idx === 0) continue;
+      /* 組札から場札へ戻す手は優先度を下げる */
+      var prio = src.fromFoundation ? 5 : (src.reveals ? 0 : (destCol.length ? 1 : 3));
+      var destLabel = destCol.length ? ("場札の " + cardName(destCol[destCol.length-1]) + " の上") : "空いている列";
+      hints.push({ sel:src.sel, dest:{type:"tableau", col:d}, text: src.label + " を " + destLabel + " へ動かせます。", prio: prio });
+    }
+  }
+  hints.sort(function(a,b){ return a.prio - b.prio; });
+  return hints;
+}
+function cardName(card){
+  return SUITS[card.suit].name + "の" + RANKS[card.rank - 1];
+}
+function showHint(){
+  var hints = findHints();
+  hintMarks = [];
+  if (!hints.length){
+    if (state.stock.length || state.waste.length){
+      say("今は動かせるカードがありません。山札をめくってみましょう。");
+      hintMarks = [{ kind:"stock" }];
+    } else {
+      say("今は動かせる手がありません。行き詰まっていたら「元に戻す」か「新しいゲーム」を試してください。");
+    }
+    render();
+    return;
+  }
+  var h = hints[0];
+  say("ヒント：" + h.text + (hints.length > 1 ? "（ほかに " + (hints.length - 1) + " 手あります）" : ""));
+  if (h.sel.type === "waste") hintMarks.push({ kind:"waste" });
+  else if (h.sel.type === "foundation") hintMarks.push({ kind:"foundation", f:h.sel.f });
+  else hintMarks.push({ kind:"tcard", col:h.sel.col, idx:h.sel.idx });
+  if (h.dest.type === "foundation") hintMarks.push({ kind:"fslot", f:h.dest.f });
+  else hintMarks.push({ kind:"tslot", col:h.dest.col });
+  render();
+}
+function isHintedCard(kind, a, b){
+  for (var i = 0; i < hintMarks.length; i++){
+    var m = hintMarks[i];
+    if (m.kind !== kind) continue;
+    if (kind === "tcard" && m.col === a && m.idx === b) return true;
+    if (kind === "foundation" && m.f === a) return true;
+    if (kind === "waste" || kind === "stock") return true;
+  }
+  return false;
+}
+function isHintedSlot(kind, a){
+  for (var i = 0; i < hintMarks.length; i++){
+    var m = hintMarks[i];
+    if (m.kind !== kind) continue;
+    if (kind === "fslot" && m.f === a) return true;
+    if (kind === "tslot" && m.col === a) return true;
+  }
+  return false;
+}
+
+/* ---------------- 描画 ---------------- */
+var boardEl, stockEl, wasteEl, foundEl, tabEl, hintEl;
+function say(msg){ hintEl.textContent = msg; }
+
+function cardEl(card, opts){
+  var el = document.createElement("div");
+  el.className = "card" + (isRed(card) ? " red" : "") + (card.rank > 10 ? " facecard" : "");
+  var color = SUITS[card.suit].color;
+  var center = card.rank > 10 ? faceSVG(card.rank, card.suit) : suitSVG(card.suit, color);
+  el.innerHTML =
+    '<div class="corner tl"><span class="rank">'+RANKS[card.rank-1]+'</span>'+suitSVG(card.suit, color)+'</div>' +
+    '<div class="pip">'+center+'</div>' +
+    '<div class="corner br"><span class="rank">'+RANKS[card.rank-1]+'</span>'+suitSVG(card.suit, color)+'</div>';
+  if (opts && opts.cls) el.className += " " + opts.cls;
+  if (opts && opts.top !== undefined) el.style.top = opts.top + "px";
+  if (opts && opts.z) el.style.zIndex = opts.z;
+  return el;
+}
+function backEl(opts){
+  var el = document.createElement("div");
+  el.className = "card back";
+  if (opts && opts.top !== undefined) el.style.top = opts.top + "px";
+  if (opts && opts.z) el.style.zIndex = opts.z;
+  return el;
+}
+function offsets(){
+  var w = stockEl.clientWidth || 60;
+  return { down: Math.round(w * 0.20), up: Math.round(w * 0.30) };
+}
+
+function render(){
+  document.getElementById("stScore").textContent = state.score;
+  document.getElementById("stMoves").textContent = state.moves;
+  document.getElementById("stDraw").textContent = drawCount + "枚引き";
+  document.getElementById("btnUndo").disabled = !undoStack.length;
+  document.getElementById("btnAuto").style.display = allFaceUpAndStockEmpty() && !won ? "" : "none";
+
+  var off = offsets();
+
+  /* --- 山札 --- */
+  stockEl.innerHTML = "";
+  stockEl.className = "pile";
+  if (state.stock.length){
+    var b = backEl({ z: 2 });
+    if (isHintedCard("stock")) b.className += " hinted";
+    b.addEventListener("click", drawFromStock);
+    stockEl.appendChild(b);
+    var cnt = document.createElement("div");
+    cnt.className = "stockcount"; cnt.textContent = state.stock.length;
+    stockEl.appendChild(cnt);
+  } else {
+    var slot = document.createElement("div");
+    slot.className = "pile slot" + (state.waste.length ? "" : "");
+    slot.style.position = "absolute"; slot.style.inset = "0";
+    slot.innerHTML = '<svg class="recycle-mark" viewBox="0 0 100 100"><path fill="#ffffff" d="M50 12 a38 38 0 1 1 -27 11 l-6 -14 -4 26 26 -4 -13 -7 a30 30 0 1 0 24 -12 Z"/></svg>';
+    if (state.waste.length) slot.addEventListener("click", drawFromStock);
+    stockEl.appendChild(slot);
+  }
+
+  /* --- 捨て札 --- */
+  wasteEl.innerHTML = "";
+  wasteEl.className = "pile";
+  var showN = Math.min(state.waste.length, drawCount === 3 ? 3 : 1);
+  for (var wi = 0; wi < showN; wi++){
+    var wc = state.waste[state.waste.length - showN + wi];
+    var isTop = wi === showN - 1;
+    var wel = cardEl(wc, { z: wi + 1, cls: (isTop && selection && selection.type === "waste") ? "selected" : "" });
+    wel.style.left = (wi * Math.round(off.up * 0.55)) + "px";
+    if (isTop && isHintedCard("waste")) wel.className += " hinted";
+    if (isTop){
+      (function(el){
+        el.addEventListener("click", function(){ onTapSource({ type:"waste" }); });
+        el.addEventListener("dblclick", function(){ tryAutoFoundation({ type:"waste" }); });
+      })(wel);
+    } else wel.className += " notouch";
+    wasteEl.appendChild(wel);
+  }
+  if (showN > 1) wasteEl.style.width = "calc(var(--card-w) + " + Math.round(off.up * 0.55 * (showN - 1)) + "px)";
+
+  /* --- 組札 --- */
+  foundEl.innerHTML = "";
+  for (var f = 0; f < 4; f++){
+    var fpile = document.createElement("div");
+    fpile.className = "pile";
+    var pile = state.foundations[f];
+    if (!pile.length){
+      var fs = document.createElement("div");
+      fs.className = "pile slot" + (isHintedSlot("fslot", f) ? " hinted" : "") + (selection ? " targetable" : "");
+      fs.style.position = "absolute"; fs.style.inset = "0";
+      fs.innerHTML = '<div class="slotmark" style="font-family:Georgia,serif;font-weight:800;font-size:calc(var(--card-w)*0.5);color:#fff;text-align:center">A</div>';
+      (function(ff){ fs.addEventListener("click", function(){ onTapDest({ type:"foundation", f:ff }); }); })(f);
+      fpile.appendChild(fs);
+    } else {
+      var top = pile[pile.length - 1];
+      var fel = cardEl(top, { z: 2, cls: (selection && selection.type === "foundation" && selection.f === f) ? "selected" : "" });
+      if (isHintedCard("foundation", f)) fel.className += " hinted";
+      (function(ff, el){
+        el.addEventListener("click", function(){
+          if (selection && !(selection.type === "foundation" && selection.f === ff)) onTapDest({ type:"foundation", f:ff });
+          else onTapSource({ type:"foundation", f:ff });
+        });
+        el.addEventListener("dblclick", function(){ tryAutoFoundation({ type:"foundation", f:ff }); });
+      })(f, fel);
+      fpile.appendChild(fel);
+    }
+    foundEl.appendChild(fpile);
+  }
+
+  /* --- 場札 --- */
+  tabEl.innerHTML = "";
+  for (var c = 0; c < 7; c++){
+    var colEl = document.createElement("div");
+    colEl.className = "tcol";
+    var col = state.tableau[c];
+    var y = 0;
+    if (!col.length){
+      var ts = document.createElement("div");
+      ts.className = "slot" + (isHintedSlot("tslot", c) ? " hinted" : "") + (selection ? " targetable" : "");
+      (function(cc){ ts.addEventListener("click", function(){ onTapDest({ type:"tableau", col:cc }); }); })(c);
+      colEl.appendChild(ts);
+      colEl.style.height = "var(--card-h)";
+    }
+    for (var i = 0; i < col.length; i++){
+      var card = col[i];
+      var cel;
+      if (card.faceUp){
+        var isSel = selection && selection.type === "tableau" && selection.col === c && selection.idx === i;
+        cel = cardEl(card, { top: y, z: i + 1, cls: isSel ? "selected" : "" });
+        if (isHintedCard("tcard", c, i)) cel.className += " hinted";
+        if (i === col.length - 1 && isHintedSlot("tslot", c)) cel.className += " hinted";
+        (function(cc, ii, el){
+          el.addEventListener("click", function(){ onTapTableauCard(cc, ii); });
+          el.addEventListener("dblclick", function(){
+            if (ii === state.tableau[cc].length - 1) tryAutoFoundation({ type:"tableau", col:cc, idx:ii });
+          });
+        })(c, i, cel);
+      } else {
+        cel = backEl({ top: y, z: i + 1 });
+        cel.className += " notouch";
+      }
+      colEl.appendChild(cel);
+      y += card.faceUp ? off.up : off.down;
+    }
+    if (col.length) colEl.style.height = "calc(var(--card-h) + " + (y - (col[col.length-1].faceUp ? off.up : off.down)) + "px)";
+    tabEl.appendChild(colEl);
+  }
+}
+
+/* ---------------- タップ処理 ---------------- */
+function onTapSource(sel){
+  hintMarks = [];
+  if (selection && sameSel(selection, sel)){ selection = null; render(); return; }
+  var cards = movingCards(sel);
+  if (!cards || !cards.length){ selection = null; render(); return; }
+  selection = sel;
+  say("");
+  render();
+}
+function sameSel(a, b){
+  if (a.type !== b.type) return false;
+  if (a.type === "waste") return true;
+  if (a.type === "foundation") return a.f === b.f;
+  return a.col === b.col && a.idx === b.idx;
+}
+function onTapDest(dest){
+  if (!selection){ return; }
+  doMove(selection, dest);
+  render();
+}
+function onTapTableauCard(col, idx){
+  var card = state.tableau[col][idx];
+  if (!card.faceUp) return;
+  if (selection){
+    /* 選択中：この列への移動を試みる。失敗したらこのカードを選択し直す */
+    if (selection.type === "tableau" && selection.col === col){
+      if (selection.idx === idx){ selection = null; hintMarks = []; render(); return; }
+      selection = { type:"tableau", col:col, idx:idx }; hintMarks = []; say(""); render(); return;
+    }
+    var ok = doMove(selection, { type:"tableau", col:col });
+    if (!ok){
+      selection = { type:"tableau", col:col, idx:idx };
+      render();
+    }
+    return;
+  }
+  hintMarks = [];
+  selection = { type:"tableau", col:col, idx:idx };
+  say("");
+  render();
+}
+
+/* ---------------- オーバーレイ ---------------- */
+function openOverlay(id){ document.getElementById(id).classList.add("open"); }
+function closeOverlay(id){ document.getElementById(id).classList.remove("open"); }
+
+function syncSegs(){
+  var segs = ["segDraw", "segDrawStart"];
+  for (var i = 0; i < segs.length; i++){
+    var seg = document.getElementById(segs[i]);
+    if (!seg) continue;
+    var btns = seg.querySelectorAll("button");
+    for (var j = 0; j < btns.length; j++){
+      btns[j].classList.toggle("on", parseInt(btns[j].getAttribute("data-draw"), 10) === drawCount);
+    }
+  }
+}
+function bindSeg(id){
+  var seg = document.getElementById(id);
+  seg.addEventListener("click", function(e){
+    var b = e.target.closest("button");
+    if (!b) return;
+    drawCount = parseInt(b.getAttribute("data-draw"), 10);
+    syncSegs();
+  });
+}
+
+/* ---------------- 自己テスト（開発用検証） ---------------- */
+function runSelfTests(){
+  var saved = state, results = [];
+  function T(name, cond){ results.push({ name:name, ok: !!cond }); }
+  function mk(suit, rank, up){ return { suit:suit, rank:rank, faceUp: up !== false }; }
+  function baseState(){
+    return { stock:[], waste:[], foundations:[[],[],[],[]], tableau:[[],[],[],[],[],[],[]], score:0, moves:0 };
+  }
+  /* 場札判定：色交互・降順 */
+  state = baseState();
+  state.tableau[0] = [mk(1, 8)];               /* ハート8（赤） */
+  T("赤8の上に黒7は可", canPlaceOnTableau(mk(0,7), 0) === true);
+  T("赤8の上に赤7は不可", canPlaceOnTableau(mk(1,7), 0) === false);
+  T("赤8の上に黒8は不可", canPlaceOnTableau(mk(0,8), 0) === false);
+  T("赤8の上に黒6は不可", canPlaceOnTableau(mk(3,6), 0) === false);
+  T("空列にKは可", canPlaceOnTableau(mk(0,13), 1) === true);
+  T("空列にQは不可", canPlaceOnTableau(mk(0,12), 1) === false);
+  state.tableau[2] = [mk(0, 5, false)];
+  T("裏向きの上には不可", canPlaceOnTableau(mk(1,4), 2) === false);
+  /* 組札判定 */
+  state = baseState();
+  T("空の組札にAは可", canPlaceOnFoundation(mk(2,1), 0) === true);
+  T("空の組札に2は不可", canPlaceOnFoundation(mk(2,2), 0) === false);
+  state.foundations[1] = [mk(1,1), mk(1,2)];
+  T("同スート次順は可", canPlaceOnFoundation(mk(1,3), 1) === true);
+  T("異スートは不可", canPlaceOnFoundation(mk(0,3), 1) === false);
+  T("飛び順は不可", canPlaceOnFoundation(mk(1,4), 1) === false);
+  /* 山札の循環 */
+  state = baseState();
+  state.stock = [mk(0,1,false), mk(1,2,false), mk(2,3,false)];
+  var order = [];
+  drawFromStockSilent(); order.push(state.waste[state.waste.length-1].rank);
+  drawFromStockSilent(); order.push(state.waste[state.waste.length-1].rank);
+  drawFromStockSilent(); order.push(state.waste[state.waste.length-1].rank);
+  T("山札は上から順にめくれる", order.join(",") === "3,2,1");
+  drawFromStockSilent(); /* 再循環 */
+  T("再循環で山札が戻る", state.stock.length === 3 && state.waste.length === 0);
+  drawFromStockSilent();
+  T("再循環後も同じ順でめくれる", state.waste[state.waste.length-1].rank === 3);
+  function drawFromStockSilent(){
+    if (state.stock.length){
+      var c = state.stock.pop(); c.faceUp = true; state.waste.push(c);
+    } else if (state.waste.length){
+      while (state.waste.length){ var w = state.waste.pop(); w.faceUp = false; state.stock.push(w); }
+    }
+  }
+  /* クリア判定 */
+  state = baseState();
+  T("空では未クリア", isWin() === false);
+  for (var f = 0; f < 4; f++) for (var r = 1; r <= 13; r++) state.foundations[f].push(mk(f, r));
+  T("52枚そろえばクリア", isWin() === true);
+  state.foundations[3].pop();
+  T("51枚では未クリア", isWin() === false);
+  /* 配布の健全性：7列・合計52枚・重複なし */
+  state = saved;
+  var g = newDeck(); var seen = {};
+  var dup = false;
+  for (var i = 0; i < g.length; i++){ var key = g[i].suit + "-" + g[i].rank; if (seen[key]) dup = true; seen[key] = 1; }
+  T("デッキは52枚で重複なし", g.length === 52 && !dup);
+  var failed = results.filter(function(r){ return !r.ok; });
+  if (window.console){
+    console.log("[ソリティア自己テスト] " + (results.length - failed.length) + "/" + results.length + " 合格");
+    failed.forEach(function(r){ console.error("  失敗: " + r.name); });
+  }
+  state = saved;
+  return failed.length === 0;
+}
+
+/* ---------------- 初期化 ---------------- */
+document.addEventListener("DOMContentLoaded", function(){
+  boardEl = document.getElementById("board");
+  stockEl = document.getElementById("stockPile");
+  wasteEl = document.getElementById("wastePile");
+  foundEl = document.getElementById("foundations");
+  tabEl = document.getElementById("tableau");
+  hintEl = document.getElementById("hintbar");
+
+  bindSeg("segDraw"); bindSeg("segDrawStart"); syncSegs();
+  newGame();
+  runSelfTests();
+
+  document.getElementById("btnNew").addEventListener("click", function(){ newGame(); say("新しいゲームをはじめました。"); });
+  document.getElementById("btnUndo").addEventListener("click", undo);
+  document.getElementById("btnHint").addEventListener("click", showHint);
+  document.getElementById("btnAuto").addEventListener("click", autoComplete);
+  document.getElementById("btnRulesTop").addEventListener("click", function(){ openOverlay("rulesOverlay"); });
+  document.getElementById("btnSettings").addEventListener("click", function(){ openOverlay("settingsOverlay"); });
+  document.getElementById("btnCloseRules").addEventListener("click", function(){ closeOverlay("rulesOverlay"); });
+  document.getElementById("btnRulesFromSettings").addEventListener("click", function(){ closeOverlay("settingsOverlay"); openOverlay("rulesOverlay"); });
+  document.getElementById("btnRulesFromStart").addEventListener("click", function(){ openOverlay("rulesOverlay"); });
+  document.getElementById("btnCloseSettings").addEventListener("click", function(){ closeOverlay("settingsOverlay"); });
+  document.getElementById("btnNewFromSettings").addEventListener("click", function(){ closeOverlay("settingsOverlay"); newGame(); say("新しいゲームをはじめました。"); });
+  document.getElementById("btnStart").addEventListener("click", function(){ closeOverlay("startOverlay"); newGame(); });
+  ["rulesOverlay","settingsOverlay"].forEach(function(id){
+    document.getElementById(id).addEventListener("click", function(e){ if (e.target === this) closeOverlay(id); });
+  });
+  document.getElementById("btnNewFromWin").addEventListener("click", function(){ closeOverlay("winOverlay"); newGame(); });
+  document.getElementById("btnCloseWin").addEventListener("click", function(){ closeOverlay("winOverlay"); });
+
+  var resizeT = null;
+  window.addEventListener("resize", function(){
+    if (resizeT) clearTimeout(resizeT);
+    resizeT = setTimeout(render, 120);
+  });
+});
+</script>
+</body>
+</html>
