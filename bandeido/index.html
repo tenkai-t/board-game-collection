@@ -50,8 +50,9 @@
         color: var(--ink);
         min-height: 100vh;
         -webkit-tap-highlight-color: transparent;
+        touch-action: manipulation;
       }
-      button { font-family: inherit; cursor: pointer; }
+      button { font-family: inherit; cursor: pointer; touch-action: manipulation; }
       .wrap { max-width: 640px; margin: 0 auto; padding: 14px 14px 34px; }
       .hidden { display: none !important; }
 
@@ -130,7 +131,7 @@
         padding: 7px 7px 5px; text-align: center; position: relative; box-shadow: var(--shadow);
       }
       .hand-card svg { width: 68px; height: 68px; display: block; margin: 0 auto; border-radius: 7px; }
-      .hand-card .nm { font-size: 12.5px; font-weight: 800; margin-top: 3px; }
+      .hand-card .nm { font-size: 11.5px; font-weight: 800; margin-top: 3px; line-height: 1.35; }
       .hand-card.sel { border-color: var(--accent); outline: 3px solid rgba(232,163,61,0.4); }
       .hand-card .movebadge {
         position: absolute; top: -8px; right: -8px; background: var(--good); color: #fff;
@@ -179,7 +180,7 @@
       .ok-ng .box b.ok { color: var(--good); } .ok-ng .box b.ng { color: var(--danger); }
       footer.note { text-align: center; color: var(--ink-soft); font-size: 12px; margin-top: 18px; line-height: 1.7; }
     </style>
-  </head>
+  <style id="bgc-nozoom">html,body{touch-action:manipulation}</style></head>
   <body>
     <div class="wrap">
 
@@ -195,6 +196,7 @@
           <ul class="howto">
             <li>中央の牢屋から、トンネルが四方に伸びています。</li>
             <li>自分の番に手札のトンネルカードを1枚つなげて置き、出口を少しずつふさぎます。</li>
+            <li>トンネルの先に鉄格子がついた「ゆきどまり付き」のカードもあり、出口を直接ふさげます。</li>
             <li><strong>出口が0になれば全員の勝ち</strong>。山札と手札が尽きて出口が残れば、脱走成功で<strong>全員の負け</strong>です。</li>
           </ul>
           <div class="row-btns">
@@ -305,11 +307,19 @@
           <li>カードは「回転する」ボタンで90度ずつ回せます。置く前に向きを決めましょう。</li>
           <li>カードは、すでにあるカードの<strong>となり</strong>に置きます。どこか1か所以上、トンネル同士がつながっていなければ置けません。</li>
           <li><strong>つながりの合わせ方：</strong>接する辺どうしは、トンネルならトンネル同士、壁なら壁同士でなければいけません。トンネルを壁にぶつける置き方はできません。</li>
+          <li><strong>格子のある辺：</strong>トンネルの口に鉄格子がついた辺も「トンネルの口」として数えます。空いているトンネルの先に合わせれば置けますが、壁に合わせることはできません。</li>
         </ul>
         <div class="ok-ng">
           <div class="box"><b class="ok">置ける：</b>トンネルの先に、トンネルの口が合うように置く。壁どうしが接するのも大丈夫です。</div>
           <div class="box"><b class="ng">置けない：</b>トンネルの先に壁が来る置き方。どのカードともトンネルがつながらない置き方。</div>
         </div>
+
+        <h3>ゆきどまり付きのカード</h3>
+        <ul>
+          <li>T字や十字の仲間には、分岐の先に鉄格子がついた「ゆきどまり付き」のカードがあります（T字＋ゆきどまり、十字＋ゆきどまりなど）。分岐しながら、余った枝を格子でふさいでおけます。</li>
+          <li>格子のある辺は、空いているトンネルの先に合わせると、その出口をそのままふさげます。トンネルを伸ばさずに出口を減らせるので、勝ちへの近道です。</li>
+          <li>格子のある辺が空きマスに面しても、出口にはなりません（先がふさがっているため）。</li>
+        </ul>
 
         <h3>出口と勝ち負け</h3>
         <ul>
@@ -328,7 +338,7 @@
         <h3>この再現版について</h3>
         <ul>
           <li>1人でも遊べます（1人のときは渡し直し画面は出ません）。</li>
-          <li>カードは全56枚＋スタートカード1枚です。絵はすべてオリジナルで、公式の絵は使っていません。</li>
+          <li>カードは全69枚＋スタートカード1枚です。道の本数ごとに、1本道（ゆきどまり）9枚、2本道（まっすぐ・カーブ）21枚、3本道（T字とその変形）21枚、4本道（十字とその変形）18枚の構成です。絵はすべてオリジナルで、公式の絵は使っていません。</li>
         </ul>
         <button class="btn primary big" id="btnRulesClose" type="button">閉じる</button>
       </div>
@@ -337,35 +347,41 @@
     <script>
       "use strict";
       /* ================= pure game logic (DOM-free, testable) ================= */
-      // Edge bits: N=1, E=2, S=4, W=8. A tile is a bitmask of open (tunnel) edges.
+      // A tile is an array of 4 edge states [N, E, S, W]:
+      // 0 = wall, 1 = open tunnel, 2 = dead end (tunnel mouth sealed by an iron grate at the edge).
       var DIRS = [
-        { bit: 1, dx: 0, dy: -1, opp: 4 },
-        { bit: 2, dx: 1, dy: 0, opp: 8 },
-        { bit: 4, dx: 0, dy: 1, opp: 1 },
-        { bit: 8, dx: -1, dy: 0, opp: 2 }
+        { dx: 0, dy: -1, opp: 2 },
+        { dx: 1, dy: 0, opp: 3 },
+        { dx: 0, dy: 1, opp: 0 },
+        { dx: -1, dy: 0, opp: 1 }
       ];
-      function popcount(m) { var c = 0; while (m) { c += m & 1; m >>= 1; } return c; }
-      function rotateMaskOnce(m) {
-        var n = 0;
-        if (m & 1) n |= 2;
-        if (m & 2) n |= 4;
-        if (m & 4) n |= 8;
-        if (m & 8) n |= 1;
-        return n;
-      }
-      function rotateMask(m, rot) {
-        var r = ((rot % 4) + 4) % 4, out = m;
-        for (var i = 0; i < r; i++) out = rotateMaskOnce(out);
+      function countState(edges, v) { var c = 0; for (var i = 0; i < 4; i++) if (edges[i] === v) c++; return c; }
+      function rotateEdgesOnce(e) { return [e[3], e[0], e[1], e[2]]; }
+      function rotateEdges(edges, rot) {
+        var r = ((rot % 4) + 4) % 4, out = edges.slice();
+        for (var i = 0; i < r; i++) out = rotateEdgesOnce(out);
         return out;
       }
       function key(x, y) { return x + "," + y; }
 
-      // Deck composition (canonical base masks): dead-end 18, curve 14, straight 10, tee 11, cross 3 = 56
-      var DECK_SPEC = [ { mask: 1, n: 18 }, { mask: 3, n: 14 }, { mask: 5, n: 10 }, { mask: 7, n: 11 }, { mask: 15, n: 3 } ];
+      // Deck composition (canonical base edge patterns [N,E,S,W]), 69 cards total,
+      // grouped by number of tunnel paths (open mouths + grated dead ends):
+      // 1-path (dead end only) 9, 2-path (straight / curve) 21,
+      // 3-path (tee and variants) 21, 4-path (cross and variants) 18.
+      var DECK_SPEC = [
+        { edges: [1, 0, 0, 0], n: 9 },
+        { edges: [1, 0, 1, 0], n: 9 },
+        { edges: [1, 1, 0, 0], n: 12 },
+        { edges: [1, 1, 1, 0], n: 15 },
+        { edges: [1, 1, 2, 0], n: 6 },
+        { edges: [1, 1, 1, 1], n: 10 },
+        { edges: [2, 1, 1, 1], n: 5 },
+        { edges: [2, 1, 2, 1], n: 3 }
+      ];
       function buildDeck(rand) {
         rand = rand || Math.random;
         var deck = [];
-        DECK_SPEC.forEach(function (s) { for (var i = 0; i < s.n; i++) deck.push(s.mask); });
+        DECK_SPEC.forEach(function (s) { for (var i = 0; i < s.n; i++) deck.push(s.edges); });
         for (var i = deck.length - 1; i > 0; i--) {
           var j = Math.floor(rand() * (i + 1));
           var t = deck[i]; deck[i] = deck[j]; deck[j] = t;
@@ -375,12 +391,12 @@
       function createGame(numPlayers, rand) {
         var deck = buildDeck(rand);
         var board = new Map();
-        board.set(key(0, 0), { mask: 15, start: true });
+        board.set(key(0, 0), { edges: [1, 1, 1, 1], start: true });
         var hands = [];
         for (var p = 0; p < numPlayers; p++) hands.push([deck.pop(), deck.pop(), deck.pop()]);
         return { numPlayers: numPlayers, deck: deck, board: board, hands: hands, current: 0, placed: 0, turns: 0, over: null };
       }
-      function canPlace(board, x, y, mask) {
+      function canPlace(board, x, y, edges) {
         if (board.has(key(x, y))) return false;
         var hasNeighbor = false, connected = false;
         for (var i = 0; i < DIRS.length; i++) {
@@ -388,10 +404,11 @@
           var nb = board.get(key(x + d.dx, y + d.dy));
           if (!nb) continue;
           hasNeighbor = true;
-          var mine = (mask & d.bit) !== 0;
-          var theirs = (nb.mask & d.opp) !== 0;
-          if (mine !== theirs) return false;
-          if (mine && theirs) connected = true;
+          var mine = edges[i];
+          var theirs = nb.edges[d.opp];
+          // a tunnel mouth (open or grated dead end) must meet a tunnel mouth; a wall must meet a wall
+          if ((mine === 0) !== (theirs === 0)) return false;
+          if (mine > 0 && theirs > 0) connected = true;
         }
         return hasNeighbor && connected;
       }
@@ -401,7 +418,7 @@
           var parts = k.split(","), x = +parts[0], y = +parts[1];
           for (var i = 0; i < DIRS.length; i++) {
             var d = DIRS[i];
-            if ((tile.mask & d.bit) !== 0 && !board.has(key(x + d.dx, y + d.dy))) exits++;
+            if (tile.edges[i] === 1 && !board.has(key(x + d.dx, y + d.dy))) exits++;
           }
         });
         return exits;
@@ -417,20 +434,20 @@
         });
         return out;
       }
-      function validPlacementsFor(board, baseMask) {
+      function validPlacementsFor(board, baseEdges) {
         var cells = candidateCells(board), out = [];
         for (var c = 0; c < cells.length; c++) {
           for (var r = 0; r < 4; r++) {
-            if (canPlace(board, cells[c].x, cells[c].y, rotateMask(baseMask, r))) out.push({ x: cells[c].x, y: cells[c].y, rot: r });
+            if (canPlace(board, cells[c].x, cells[c].y, rotateEdges(baseEdges, r))) out.push({ x: cells[c].x, y: cells[c].y, rot: r });
           }
         }
         return out;
       }
-      function placementCellCount(board, baseMask) {
+      function placementCellCount(board, baseEdges) {
         var cells = candidateCells(board), n = 0;
         for (var c = 0; c < cells.length; c++) {
           for (var r = 0; r < 4; r++) {
-            if (canPlace(board, cells[c].x, cells[c].y, rotateMask(baseMask, r))) { n++; break; }
+            if (canPlace(board, cells[c].x, cells[c].y, rotateEdges(baseEdges, r))) { n++; break; }
           }
         }
         return n;
@@ -462,9 +479,9 @@
         var p = state.current;
         var base = state.hands[p][handIdx];
         if (base === undefined) return { ok: false, reason: "nocard" };
-        var mask = rotateMask(base, rot);
-        if (!canPlace(state.board, x, y, mask)) return { ok: false, reason: "illegal" };
-        state.board.set(key(x, y), { mask: mask, start: false });
+        var placedEdges = rotateEdges(base, rot);
+        if (!canPlace(state.board, x, y, placedEdges)) return { ok: false, reason: "illegal" };
+        state.board.set(key(x, y), { edges: placedEdges, start: false });
         state.placed++;
         refill(state, p, handIdx);
         var end = evaluateEnd(state);
@@ -490,7 +507,7 @@
         };
       }
       if (typeof module !== "undefined" && module.exports) {
-        module.exports = { DIRS: DIRS, popcount: popcount, rotateMask: rotateMask, buildDeck: buildDeck, createGame: createGame, canPlace: canPlace, countExits: countExits, candidateCells: candidateCells, validPlacementsFor: validPlacementsFor, placementCellCount: placementCellCount, handHasMove: handHasMove, evaluateEnd: evaluateEnd, doPlace: doPlace, doDiscard: doDiscard, mulberry32: mulberry32, DECK_SPEC: DECK_SPEC };
+        module.exports = { DIRS: DIRS, countState: countState, rotateEdges: rotateEdges, rotateMask: rotateEdges, buildDeck: buildDeck, createGame: createGame, canPlace: canPlace, countExits: countExits, candidateCells: candidateCells, validPlacementsFor: validPlacementsFor, placementCellCount: placementCellCount, handHasMove: handHasMove, evaluateEnd: evaluateEnd, doPlace: doPlace, doDiscard: doDiscard, mulberry32: mulberry32, DECK_SPEC: DECK_SPEC };
       }
 
       /* ================= UI ================= */
@@ -500,20 +517,36 @@
         var numPlayersSel = 2;
         var selIdx = 0, selRot = 0;
 
-        var TYPE_NAMES = { 1: "ゆきどまり", 3: "カーブ", 5: "まっすぐ", 7: "T字", 15: "十字" };
-        function typeName(base) { return TYPE_NAMES[base] || "トンネル"; }
+        function typeName(edges) {
+          var open = countState(edges, 1), cap = countState(edges, 2);
+          var paths = open + cap;
+          if (paths === 1) return "ゆきどまり";
+          if (paths === 2) {
+            var opp = (edges[0] > 0 && edges[2] > 0) || (edges[1] > 0 && edges[3] > 0);
+            return opp ? "まっすぐ" : "カーブ";
+          }
+          if (paths === 3) return cap > 0 ? "T字＋ゆきどまり" : "T字";
+          if (paths === 4) return cap > 0 ? "十字＋ゆきどまり" : "十字";
+          return "トンネル";
+        }
 
-        function tileSVG(mask, isStart) {
+        function tileSVG(edges, isStart) {
           var p = [];
           p.push('<rect x="0" y="0" width="48" height="48" fill="#7a5f3d"/>');
           p.push('<circle cx="8" cy="10" r="1.6" fill="#5f472a"/><circle cx="40" cy="36" r="1.6" fill="#5f472a"/><circle cx="39" cy="8" r="1.2" fill="#5f472a"/><circle cx="9" cy="40" r="1.2" fill="#5f472a"/><circle cx="24" cy="6" r="1.1" fill="#5f472a"/><circle cx="6" cy="24" r="1.1" fill="#5f472a"/>');
           var lines = "";
-          if (mask & 1) lines += '<line x1="24" y1="24" x2="24" y2="-2"/>';
-          if (mask & 2) lines += '<line x1="24" y1="24" x2="50" y2="24"/>';
-          if (mask & 4) lines += '<line x1="24" y1="24" x2="24" y2="50"/>';
-          if (mask & 8) lines += '<line x1="24" y1="24" x2="-2" y2="24"/>';
+          if (edges[0] > 0) lines += '<line x1="24" y1="24" x2="24" y2="-2"/>';
+          if (edges[1] > 0) lines += '<line x1="24" y1="24" x2="50" y2="24"/>';
+          if (edges[2] > 0) lines += '<line x1="24" y1="24" x2="24" y2="50"/>';
+          if (edges[3] > 0) lines += '<line x1="24" y1="24" x2="-2" y2="24"/>';
           p.push('<g stroke="#e9cf9a" stroke-width="13">' + lines + "</g>");
           p.push('<circle cx="24" cy="24" r="6.5" fill="#e9cf9a"/>');
+          // iron grate bands on dead-end edges (drawn in north orientation, rotated per edge)
+          for (var gi = 0; gi < 4; gi++) {
+            if (edges[gi] === 2) {
+              p.push('<g transform="rotate(' + (gi * 90) + ' 24 24)"><rect x="16.5" y="0.5" width="15" height="8.5" rx="2" fill="#3d2c17" stroke="#171c26" stroke-width="1.6"/><path d="M20.5 1.8v5.9M24 1.8v5.9M27.5 1.8v5.9" stroke="#b9c0cc" stroke-width="2"/></g>');
+            }
+          }
           if (isStart) {
             // original prisoner character: striped shirt, cap
             p.push('<rect x="17.5" y="24.5" width="13" height="10" rx="2.5" fill="#ece7db"/>');
@@ -521,7 +554,7 @@
             p.push('<circle cx="24" cy="18.5" r="5.2" fill="#f0c08a" stroke="#5b4326" stroke-width="1"/>');
             p.push('<path d="M18.8 17.4a5.2 5.2 0 0 1 10.4 0z" fill="#39404d"/>');
             p.push('<rect x="17.6" y="17" width="12.8" height="1.8" rx="0.9" fill="#39404d"/>');
-          } else if (popcount(mask) === 1) {
+          } else if (countState(edges, 1) === 1 && countState(edges, 2) === 0) {
             // iron gate marking a sealed dead end
             p.push('<circle cx="24" cy="24" r="8.6" fill="#3d2c17" stroke="#171c26" stroke-width="2"/>');
             p.push('<path d="M19.5 17.5v13M24 17.5v13M28.5 17.5v13" stroke="#b9c0cc" stroke-width="2.2"/>');
@@ -576,9 +609,9 @@
           var set = {};
           var hand = currentHand();
           if (hand.length === 0 || hand[selIdx] === undefined) return set;
-          var mask = rotateMask(hand[selIdx], selRot);
+          var selEdges = rotateEdges(hand[selIdx], selRot);
           candidateCells(state.board).forEach(function (c) {
-            if (canPlace(state.board, c.x, c.y, mask)) set[key(c.x, c.y)] = true;
+            if (canPlace(state.board, c.x, c.y, selEdges)) set[key(c.x, c.y)] = true;
           });
           return set;
         }
@@ -598,7 +631,7 @@
                 var d = document.createElement("div");
                 d.className = "cell";
                 d.style.width = cell + "px"; d.style.height = cell + "px";
-                d.innerHTML = tileSVG(tile.mask, tile.start);
+                d.innerHTML = tileSVG(tile.edges, tile.start);
                 boardEl.appendChild(d);
               } else if (valid[key(x, y)]) {
                 var btn = document.createElement("button");
@@ -627,8 +660,8 @@
             var btn = document.createElement("button");
             btn.type = "button";
             btn.className = "hand-card" + (i === selIdx ? " sel" : "");
-            var shownMask = i === selIdx ? rotateMask(base, selRot) : base;
-            btn.innerHTML = tileSVG(shownMask, false) + '<div class="nm">' + typeName(base) + "</div>" +
+            var shownEdges = i === selIdx ? rotateEdges(base, selRot) : base;
+            btn.innerHTML = tileSVG(shownEdges, false) + '<div class="nm">' + typeName(base) + "</div>" +
               '<span class="movebadge' + (places === 0 ? " none" : "") + '">置ける場所 ' + places + "</span>";
             btn.setAttribute("aria-label", typeName(base) + "を選ぶ");
             btn.addEventListener("click", function () { selIdx = i; selRot = 0; renderGame(selectionMsg()); });
@@ -659,7 +692,7 @@
         function showResult() {
           var win = state.over === "win";
           $("resultBox").className = "panel center-box " + (win ? "result-win" : "result-lose");
-          $("resultArt").innerHTML = tileSVG(win ? 1 : 15, false);
+          $("resultArt").innerHTML = tileSVG(win ? [1, 0, 0, 0] : [1, 1, 1, 1], false);
           $("resultTitle").textContent = win ? "脱走を阻止！全員の勝ち" : "バンディドが脱走…全員の負け";
           $("resultText").innerHTML = win
             ? "すべての出口をふさぎました。トンネルの先は全部ゆきどまりです。"
@@ -671,11 +704,15 @@
         }
 
         /* wiring */
-        $("heroArt").innerHTML = tileSVG(15, true).replace("<svg", '<svg width="104" height="104"');
-        $("passArt").innerHTML = tileSVG(7, false).replace("<svg", '<svg width="72" height="72"');
+        $("heroArt").innerHTML = tileSVG([1, 1, 1, 1], true).replace("<svg", '<svg width="104" height="104"');
+        $("passArt").innerHTML = tileSVG([1, 1, 1, 0], false).replace("<svg", '<svg width="72" height="72"');
         var fig = $("rulesFig");
-        fig.innerHTML = [1, 5, 3, 7, 15].map(function (m) {
-          return "<figure>" + tileSVG(m, false) + "<figcaption>" + typeName(m) + (m === 1 ? "（先が鉄格子でふさがっています）" : "") + "</figcaption></figure>";
+        var figShapes = [[1, 0, 0, 0], [1, 0, 1, 0], [1, 1, 0, 0], [1, 1, 1, 0], [1, 1, 2, 0], [1, 1, 1, 1], [2, 1, 1, 1], [2, 1, 2, 1]];
+        fig.innerHTML = figShapes.map(function (e) {
+          var note = "";
+          if (e.join() === "1,0,0,0") note = "（先が鉄格子でふさがっています）";
+          else if (countState(e, 2) > 0) note = "（格子のある辺で出口をふさげます）";
+          return "<figure>" + tileSVG(e, false) + "<figcaption>" + typeName(e) + note + "</figcaption></figure>";
         }).join("");
         $("segPlayers").addEventListener("click", function (ev) {
           var b = ev.target.closest("button[data-n]");
@@ -704,10 +741,10 @@
         $("rulesModal").addEventListener("click", function (ev) { if (ev.target === $("rulesModal")) closeRules(); });
 
         // exposed for automated verification in the audit probe
-        window.BD = { createGame: createGame, canPlace: canPlace, countExits: countExits, validPlacementsFor: validPlacementsFor, placementCellCount: placementCellCount, doPlace: doPlace, doDiscard: doDiscard, rotateMask: rotateMask, buildDeck: buildDeck, mulberry32: mulberry32, handHasMove: handHasMove };
+        window.BD = { createGame: createGame, canPlace: canPlace, countExits: countExits, validPlacementsFor: validPlacementsFor, placementCellCount: placementCellCount, doPlace: doPlace, doDiscard: doDiscard, rotateEdges: rotateEdges, rotateMask: rotateEdges, countState: countState, buildDeck: buildDeck, mulberry32: mulberry32, handHasMove: handHasMove };
       }
     </script>
-  <script>window.__PAGE_KEY__="bandeido";window.__PAGE_VER__="20261206-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
+  <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
 function on(){try{return localStorage.getItem(KEY)!=="0"}catch(e){return true}}
@@ -723,5 +760,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="bandeido";window.__PAGE_VER__="20261206-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
