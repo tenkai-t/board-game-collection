@@ -1,0 +1,846 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>ゴー・フィッシュ</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet" />
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
+      * { box-sizing: border-box; }
+      :root{
+        --water1:#8fd8f2; --water2:#3fa7cf; --deep:#0a5d7d; --deep2:#084a66;
+        --ink:#10384a; --panel:#ffffff; --panel-soft:rgba(255,255,255,.82);
+        --card:#ffffff; --card-edge:#c9d8de; --red:#d63a2f; --black:#22303a;
+        --accent:#e2483d; --accent-dark:#b92f26; --wood:#a06a35; --wood-dark:#7c5023;
+        --gold:#f2b234; --shadow:0 6px 18px rgba(6,60,84,.25);
+        --btn:#0a7ca8; --btn-dark:#075f82;
+      }
+      @media (prefers-color-scheme: dark){
+        :root{
+          --water1:#0d3d56; --water2:#082a3e; --deep:#0a2f42; --deep2:#061e2c;
+          --ink:#e8f4f9; --panel:#10384c; --panel-soft:rgba(16,56,76,.9);
+          --card:#f4f8f9; --card-edge:#5a7684; --red:#d63a2f; --black:#22303a;
+          --accent:#e2483d; --accent-dark:#c23a30; --wood:#8a5a2b; --wood-dark:#6b4420;
+          --gold:#f2b234; --shadow:0 6px 18px rgba(0,0,0,.5);
+          --btn:#1283ad; --btn-dark:#0b6a8f;
+        }
+      }
+      html,body{ margin:0; padding:0; }
+      body{
+        font-family:"M PLUS Rounded 1c","Hiragino Maru Gothic ProN",sans-serif;
+        color:var(--ink);
+        background:
+          radial-gradient(ellipse 340px 90px at 12% 22%, rgba(255,255,255,.20) 0 60%, transparent 70%),
+          radial-gradient(ellipse 420px 110px at 85% 55%, rgba(255,255,255,.14) 0 60%, transparent 70%),
+          radial-gradient(ellipse 300px 80px at 55% 88%, rgba(255,255,255,.16) 0 60%, transparent 70%),
+          linear-gradient(170deg, var(--water1), var(--water2) 70%, var(--deep));
+        min-height:100vh;
+      }
+      .wrap{ max-width:900px; margin:0 auto; padding:14px 14px 34px; }
+      h1{ font-size:1.65rem; margin:0; letter-spacing:.02em; }
+      h2{ font-size:1.15rem; margin:0 0 8px; }
+      p{ line-height:1.65; }
+      .btn{
+        font-family:inherit; font-weight:800; font-size:1rem; cursor:pointer;
+        border:none; border-radius:999px; padding:10px 22px; min-height:44px;
+        background:var(--btn); color:#fff; box-shadow:0 3px 0 var(--btn-dark), var(--shadow);
+      }
+      .btn:active{ transform:translateY(2px); box-shadow:0 1px 0 var(--btn-dark); }
+      .btn:disabled{ opacity:.45; cursor:not-allowed; transform:none; }
+      .btn-accent{ background:var(--accent); box-shadow:0 3px 0 var(--accent-dark), var(--shadow); }
+      .btn-accent:active{ box-shadow:0 1px 0 var(--accent-dark); }
+      .btn-ghost{ background:var(--panel); color:var(--ink); box-shadow:0 3px 0 rgba(0,0,0,.18); border:2px solid var(--card-edge); }
+      .btn-small{ padding:7px 16px; font-size:.92rem; min-height:40px; }
+      /* ---------- setup ---------- */
+      .panel{
+        background:var(--panel-soft); border-radius:18px; padding:20px;
+        box-shadow:var(--shadow); backdrop-filter:blur(2px);
+      }
+      .dock-title{
+        display:flex; align-items:center; gap:14px; margin:8px 0 14px;
+      }
+      .bobber{
+        width:44px; height:44px; border-radius:50%; flex:0 0 auto; position:relative;
+        background:linear-gradient(180deg,#fff 0 46%, var(--accent) 46% 100%);
+        border:3px solid rgba(0,0,0,.15); box-shadow:var(--shadow);
+      }
+      .bobber::before{ content:""; position:absolute; left:50%; top:-9px; width:4px; height:10px; margin-left:-2px; background:var(--wood-dark); border-radius:2px; }
+      .sign{
+        background:linear-gradient(180deg, var(--wood), var(--wood-dark));
+        color:#fff8ec; border-radius:12px; padding:14px 18px; box-shadow:var(--shadow);
+        text-shadow:0 1px 2px rgba(0,0,0,.4);
+      }
+      .sign h1{ color:#fff8ec; }
+      .sign p{ margin:4px 0 0; font-size:.95rem; }
+      .count-row{ display:flex; gap:10px; flex-wrap:wrap; margin:10px 0 4px; }
+      .count-btn{
+        font-family:inherit; font-weight:800; font-size:1rem; cursor:pointer;
+        border-radius:14px; border:3px solid var(--card-edge); background:var(--panel);
+        color:var(--ink); padding:12px 10px; min-height:52px; flex:1 1 120px;
+      }
+      .count-btn.sel{ border-color:var(--accent); background:var(--panel); box-shadow:0 0 0 3px rgba(226,72,61,.25); }
+      .count-btn small{ display:block; font-weight:500; font-size:.8rem; opacity:.75; margin-top:2px; }
+      .setup-actions{ display:flex; gap:12px; flex-wrap:wrap; margin-top:18px; }
+      /* ---------- game layout ---------- */
+      .topbar{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px; flex-wrap:wrap; }
+      .progress-chip{
+        background:var(--deep2); color:#dff3fa; font-weight:800; border-radius:999px;
+        padding:7px 16px; font-size:.92rem;
+      }
+      .opponents{ display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+      .opp{
+        flex:1 1 150px; background:var(--panel-soft); border-radius:14px; padding:10px 12px;
+        border:3px solid transparent; cursor:pointer; box-shadow:var(--shadow); text-align:left;
+        font-family:inherit; color:var(--ink); width:100%;
+      }
+      .opp.sel{ border-color:var(--accent); }
+      .opp.turn{ outline:3px solid var(--gold); outline-offset:1px; }
+      .opp.out{ opacity:.55; cursor:default; }
+      .opp-head{ display:flex; align-items:center; gap:8px; font-weight:800; }
+      .avatar{
+        width:34px; height:34px; border-radius:50%; flex:0 0 auto; display:flex; align-items:center; justify-content:center;
+        color:#fff; font-weight:800; font-size:.95rem;
+      }
+      .opp-meta{ font-size:.85rem; margin-top:5px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+      .backs{ display:inline-flex; }
+      .back-mini{
+        width:15px; height:21px; border-radius:3px; margin-left:-8px;
+        background:repeating-linear-gradient(45deg,#1d7fa8 0 3px,#14607f 3px 6px);
+        border:1.5px solid #eaf6fb;
+      }
+      .back-mini:first-child{ margin-left:0; }
+      .book-chips{ display:flex; gap:4px; flex-wrap:wrap; margin-top:5px; }
+      .chip{
+        background:var(--gold); color:#5b3d05; font-weight:800; font-size:.75rem;
+        border-radius:6px; padding:2px 7px; border:1.5px solid rgba(0,0,0,.15);
+      }
+      .chip.mine{ background:var(--gold); }
+      .pond{
+        position:relative; border-radius:50%/38%; margin:4px auto 10px; max-width:560px;
+        background:radial-gradient(ellipse at 50% 42%, rgba(255,255,255,.35), rgba(255,255,255,.05) 55%, rgba(0,40,60,.18));
+        border:3px dashed rgba(255,255,255,.45);
+        padding:16px 14px 14px; text-align:center;
+      }
+      .deck-visual{ display:inline-block; position:relative; width:58px; height:80px; margin-top:2px; }
+      .deck-card{
+        position:absolute; inset:0; border-radius:8px;
+        background:repeating-linear-gradient(45deg,#1d7fa8 0 5px,#14607f 5px 10px);
+        border:2.5px solid #eaf6fb; box-shadow:var(--shadow);
+      }
+      .deck-card.d2{ transform:translate(5px,-4px) rotate(3deg); }
+      .deck-card.d3{ transform:translate(10px,-8px) rotate(6deg); }
+      .deck-label{ font-weight:800; margin-top:6px; }
+      .message{
+        background:var(--panel); border-radius:14px; padding:12px 16px; box-shadow:var(--shadow);
+        font-weight:700; min-height:52px; display:flex; align-items:center; justify-content:center; text-align:center;
+        margin-bottom:10px; line-height:1.55;
+      }
+      .message.good{ background:#e4f6e9; color:#14532d; }
+      .message.bad{ background:#fdeceb; color:#7c1d16; }
+      @media (prefers-color-scheme: dark){
+        .message.good{ background:#14402a; color:#c9f2d6; }
+        .message.bad{ background:#4c1d18; color:#ffd9d4; }
+      }
+      .log{
+        background:rgba(4,40,58,.35); color:#eaf7fc; border-radius:12px; padding:9px 14px;
+        font-size:.85rem; line-height:1.6; max-height:118px; overflow-y:auto; margin-bottom:12px;
+      }
+      .log div{ border-bottom:1px dotted rgba(255,255,255,.22); padding:2px 0; }
+      .log div:last-child{ border-bottom:none; }
+      .myarea{ background:var(--panel-soft); border-radius:16px; padding:12px 14px 16px; box-shadow:var(--shadow); }
+      .myarea.turn{ outline:3px solid var(--gold); }
+      .my-head{ display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+      .hand{ display:flex; flex-wrap:wrap; gap:7px; justify-content:center; margin-top:10px; min-height:84px; }
+      .card{
+        width:56px; height:80px; border-radius:9px; background:var(--card); border:2px solid var(--card-edge);
+        position:relative; cursor:pointer; font-family:inherit; padding:0; box-shadow:0 3px 6px rgba(0,0,0,.18);
+        transition:transform .08s;
+      }
+      .card:hover{ transform:translateY(-4px); }
+      .card.sel{ border-color:var(--accent); transform:translateY(-8px); box-shadow:0 0 0 3px rgba(226,72,61,.3), 0 6px 10px rgba(0,0,0,.2); }
+      .card .rk{ position:absolute; top:4px; left:6px; font-weight:800; font-size:1.02rem; line-height:1; }
+      .card .st{ position:absolute; top:22px; left:6px; font-size:.85rem; line-height:1; }
+      .card .big{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:1.7rem; padding-top:12px; }
+      .card.red{ color:var(--red); } .card.blk{ color:var(--black); }
+      .askbar{ display:flex; gap:10px; justify-content:center; align-items:center; margin-top:14px; flex-wrap:wrap; }
+      .ask-hint{ font-size:.9rem; font-weight:700; text-align:center; width:100%; }
+      /* ---------- modal / result ---------- */
+      .overlay{
+        position:fixed; inset:0; background:rgba(4,32,46,.62); display:none;
+        align-items:flex-start; justify-content:center; padding:18px 12px; overflow-y:auto; z-index:40;
+      }
+      .overlay.open{ display:flex; }
+      .sheet{
+        background:var(--panel); color:var(--ink); border-radius:18px; max-width:640px; width:100%;
+        padding:22px 22px 26px; box-shadow:var(--shadow); margin:auto 0;
+      }
+      .sheet h2{ font-size:1.3rem; }
+      .sheet h3{ margin:16px 0 5px; font-size:1.02rem; }
+      .sheet p, .sheet li{ line-height:1.7; font-size:.95rem; }
+      .sheet ul{ margin:4px 0; padding-left:1.25em; }
+      .rank-grid{ display:flex; flex-wrap:wrap; gap:5px; margin:8px 0; }
+      .rank-grid span{ border:2px solid var(--card-edge); border-radius:8px; padding:6px 0; width:40px; text-align:center; font-weight:800; font-size:1.02rem; }
+      .result-row{
+        display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:12px;
+        background:var(--panel-soft); margin-bottom:8px; font-weight:700;
+      }
+      .result-row.winner{ background:var(--gold); color:#4a3204; }
+      .hidden{ display:none !important; }
+      @media (max-width:560px){
+        .card{ width:48px; height:70px; }
+        .card .big{ font-size:1.4rem; }
+        h1{ font-size:1.35rem; }
+        .wrap{ padding:10px 10px 28px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <!-- ======== setup ======== -->
+      <section id="setupScreen">
+        <div class="dock-title">
+          <div class="bobber" aria-hidden="true"></div>
+          <div class="sign" style="flex:1">
+            <h1>ゴー・フィッシュ</h1>
+            <p>カードを聞いて集める、釣り堀みたいなカードゲーム</p>
+          </div>
+        </div>
+        <div class="panel">
+          <h2>あそぶ人数</h2>
+          <p style="margin:4px 0 0">あなた1人と、コンピュータの対戦相手の合計人数です。</p>
+          <div class="count-row" id="countRow">
+            <button type="button" class="count-btn" data-n="2">2人<small>相手は1人・手札7枚</small></button>
+            <button type="button" class="count-btn sel" data-n="3">3人<small>相手は2人・手札7枚</small></button>
+            <button type="button" class="count-btn" data-n="4">4人<small>相手は3人・手札5枚</small></button>
+          </div>
+          <div class="setup-actions">
+            <button type="button" class="btn btn-accent" id="startBtn">ゲームをはじめる</button>
+            <button type="button" class="btn btn-ghost" id="rulesBtnSetup">ルールを見る</button>
+          </div>
+          <h3 style="margin:20px 0 4px">かんたんな流れ</h3>
+          <p style="margin:0">自分の番に、相手1人を選んで「○○を持ってる？」と聞きます。持っていれば全部もらえて、もう一度聞けます。持っていなければ池（山札）から1枚釣ります。同じ数字が4枚そろうと「ブック」完成。13個のブックのうち一番多く集めた人の勝ちです。</p>
+        </div>
+      </section>
+
+      <!-- ======== game ======== -->
+      <section id="gameScreen" class="hidden">
+        <div class="topbar">
+          <span class="progress-chip" id="progressChip">ブック 0 / 13</span>
+          <span>
+            <button type="button" class="btn btn-ghost btn-small" id="rulesBtnGame">ルール</button>
+            <button type="button" class="btn btn-ghost btn-small" id="quitBtn">設定に戻る</button>
+          </span>
+        </div>
+        <div class="opponents" id="opponents"></div>
+        <div class="pond">
+          <div class="deck-visual" aria-hidden="true">
+            <div class="deck-card d3"></div><div class="deck-card d2"></div><div class="deck-card"></div>
+          </div>
+          <div class="deck-label" id="deckLabel">池のカード 残り 0 枚</div>
+        </div>
+        <div class="message" id="message">ゲーム開始！</div>
+        <div class="log" id="log" aria-label="対戦の記録"></div>
+        <div class="myarea" id="myArea">
+          <div class="my-head">
+            <span style="font-weight:800; display:flex; align-items:center; gap:8px">
+              <span class="avatar" style="background:#0a7ca8">あ</span>あなた
+            </span>
+            <span id="myBooks"></span>
+          </div>
+          <div class="hand" id="hand"></div>
+          <div class="askbar">
+            <span class="ask-hint" id="askHint"></span>
+            <button type="button" class="btn btn-accent" id="askBtn" disabled>聞く</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======== result ======== -->
+      <section id="resultScreen" class="hidden">
+        <div class="panel">
+          <h2 id="resultTitle">結果</h2>
+          <p id="resultSub" style="margin-top:0"></p>
+          <div id="resultRows"></div>
+          <div class="setup-actions">
+            <button type="button" class="btn btn-accent" id="againBtn">もう一度あそぶ</button>
+            <button type="button" class="btn btn-ghost" id="backBtn">設定に戻る</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ======== rules ======== -->
+    <div class="overlay" id="rulesOverlay" role="dialog" aria-modal="true" aria-label="ルール">
+      <div class="sheet">
+        <h2>ゴー・フィッシュのルール</h2>
+        <h3>目的</h3>
+        <p>同じ数字のカードを4枚そろえた「ブック」を、誰よりも多く集めるゲームです。全部で13個のブックがあり、すべて完成したらゲーム終了です。</p>
+        <h3>準備</h3>
+        <ul>
+          <li>トランプ52枚を使います（ジョーカーなし）。</li>
+          <li>2〜3人なら1人7枚、4人なら1人5枚ずつ配ります。残りは「池」（山札）にします。</li>
+          <li>配られた時点で4枚そろっていたら、その場でブックにして表向きに置きます。</li>
+        </ul>
+        <h3>自分の番の進め方</h3>
+        <ul>
+          <li>相手を1人選び、自分が持っている数字を1つ指定して「○○を持ってる？」と聞きます。自分が持っていない数字は聞けません。</li>
+          <li><strong>持っていた場合：</strong>その数字のカードを全部もらえます。そして、もう一度（別の相手・別の数字でもOK）聞けます。当たり続ける限り、自分の番が続きます。</li>
+          <li><strong>持っていなかった場合：</strong>「ゴー・フィッシュ（池で釣って）」と言われ、池から1枚引きます。引いたカードが、ちょうど聞いた数字だったら、もう一度聞けます。違ったら番は次の人へ移ります。</li>
+          <li>聞かれた人は、その数字を持っていれば必ず全部渡します。うそはつけません。</li>
+        </ul>
+        <h3>ブックの完成</h3>
+        <p>同じ数字が4枚そろったら、すぐにブックとして表向きに置きます。数字はA・2〜10・J・Q・Kの13種類です。</p>
+        <div class="rank-grid" aria-label="数字の種類">
+          <span>A</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>J</span><span>Q</span><span>K</span>
+        </div>
+        <h3>手札がなくなったら</h3>
+        <ul>
+          <li>自分の番の始まりに手札が0枚なら、池から1枚引いて続けます。</li>
+          <li>池も空で手札も0枚の人は、それ以降は番を休みます（ブックの数はそのまま残ります）。</li>
+        </ul>
+        <h3>勝敗</h3>
+        <p>13個すべてのブックが完成したらゲーム終了です。ブックを一番多く持っている人の勝ちです。同点の場合は引き分け（同点優勝）です。</p>
+        <h3>このゲームでの簡略化</h3>
+        <p>対戦相手はコンピュータが担当します。コンピュータは「誰が・どの数字を聞いたか」を覚えていて、それをもとに聞き先を考えます。</p>
+        <div class="setup-actions">
+          <button type="button" class="btn" id="rulesCloseBtn">閉じる</button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      "use strict";
+      /* ================= ロジック（描画と分離・自己テスト対象） ================= */
+      var RANKS = ["A","2","3","4","5","6","7","8","9","10","J","Q","K"];
+      var SUITS = ["♠","♥","♦","♣"];
+      var CPU_NAMES = ["タロウ","ハナコ","ジロウ"];
+      var CPU_COLORS = ["#c2571b","#3d8a3d","#7a4fa3"];
+
+      function buildDeck(){
+        var d = [];
+        for (var r = 0; r < 13; r++) for (var s = 0; s < 4; s++) d.push({ rank: r, suit: s });
+        return d;
+      }
+      function shuffle(a, rng){
+        for (var i = a.length - 1; i > 0; i--){
+          var j = Math.floor(rng() * (i + 1));
+          var t = a[i]; a[i] = a[j]; a[j] = t;
+        }
+        return a;
+      }
+      function createGame(numPlayers, rng){
+        rng = rng || Math.random;
+        var deck = shuffle(buildDeck(), rng);
+        var per = numPlayers <= 3 ? 7 : 5;
+        var g = {
+          n: numPlayers, pool: [], turn: 0, over: false,
+          players: [], known: [] /* known[p] = {rank:true} 公開情報として知っている所持 */
+        };
+        for (var p = 0; p < numPlayers; p++){
+          g.players.push({ hand: [], books: [] });
+          g.known.push({});
+        }
+        for (var k = 0; k < per; k++)
+          for (var q = 0; q < numPlayers; q++) g.players[q].hand.push(deck.pop());
+        g.pool = deck;
+        for (var m = 0; m < numPlayers; m++) checkBooks(g, m);
+        return g;
+      }
+      function sortHand(hand){
+        hand.sort(function(a, b){ return a.rank - b.rank || a.suit - b.suit; });
+      }
+      /* 4枚そろった数字をブック化。そろった数字の配列を返す */
+      function checkBooks(g, p){
+        var pl = g.players[p], counts = {}, made = [], i, c;
+        for (i = 0; i < pl.hand.length; i++) counts[pl.hand[i].rank] = (counts[pl.hand[i].rank] || 0) + 1;
+        for (var r in counts) if (counts[r] === 4) made.push(+r);
+        if (made.length){
+          pl.hand = pl.hand.filter(function(card){ return made.indexOf(card.rank) < 0; });
+          for (i = 0; i < made.length; i++){
+            pl.books.push(made[i]);
+            for (var q = 0; q < g.n; q++) delete g.known[q][made[i]];
+          }
+        }
+        sortHand(pl.hand);
+        return made;
+      }
+      function totalBooks(g){
+        var t = 0;
+        for (var i = 0; i < g.n; i++) t += g.players[i].books.length;
+        return t;
+      }
+      function totalCards(g){
+        var t = g.pool.length;
+        for (var i = 0; i < g.n; i++) t += g.players[i].hand.length + g.players[i].books.length * 4;
+        return t;
+      }
+      function gameFinished(g){ return totalBooks(g) >= 13; }
+      /* 番の開始処理：手札0なら池から1枚。続けられるか返す */
+      function startTurnDraw(g, p){
+        if (g.players[p].hand.length === 0 && g.pool.length > 0){
+          g.players[p].hand.push(g.pool.pop());
+          checkBooks(g, p);
+          return true;
+        }
+        return g.players[p].hand.length > 0;
+      }
+      function canAsk(g, p){
+        if (g.players[p].hand.length === 0) return false;
+        for (var i = 0; i < g.n; i++)
+          if (i !== p && g.players[i].hand.length > 0) return true;
+        return false;
+      }
+      /* 質問の実行。from が to に rank を聞く */
+      function performAsk(g, from, to, rank){
+        var asker = g.players[from], giver = g.players[to];
+        g.known[from][rank] = true; /* 聞いた＝自分が持っていることが公開される */
+        var taken = giver.hand.filter(function(c){ return c.rank === rank; });
+        var res = { success: false, count: 0, drawn: null, drewAsked: false, booked: [], giverBooked: [] };
+        if (taken.length){
+          giver.hand = giver.hand.filter(function(c){ return c.rank !== rank; });
+          for (var i = 0; i < taken.length; i++) asker.hand.push(taken[i]);
+          delete g.known[to][rank];
+          res.success = true; res.count = taken.length;
+          res.booked = checkBooks(g, from);
+          sortHand(asker.hand);
+          return res;
+        }
+        delete g.known[to][rank];
+        if (g.pool.length){
+          var d = g.pool.pop();
+          asker.hand.push(d);
+          res.drawn = d;
+          res.drewAsked = d.rank === rank;
+          res.booked = checkBooks(g, from);
+          sortHand(asker.hand);
+        }
+        return res;
+      }
+      /* CPUの選択：知っている情報があれば狙い、なければランダム */
+      function cpuChoose(g, p, rng){
+        rng = rng || Math.random;
+        var hand = g.players[p].hand;
+        var myRanks = [];
+        for (var i = 0; i < hand.length; i++) if (myRanks.indexOf(hand[i].rank) < 0) myRanks.push(hand[i].rank);
+        /* 誰かが持っていると分かっている数字を狙う */
+        var targets = [];
+        for (var t = 0; t < g.n; t++){
+          if (t === p || g.players[t].hand.length === 0) continue;
+          for (var k = 0; k < myRanks.length; k++)
+            if (g.known[t][myRanks[k]]) { targets.push({ to: t, rank: myRanks[k] }); }
+        }
+        if (targets.length) return targets[Math.floor(rng() * targets.length)];
+        var opps = [];
+        for (var u = 0; u < g.n; u++) if (u !== p && g.players[u].hand.length > 0) opps.push(u);
+        if (!opps.length || !myRanks.length) return null;
+        return { to: opps[Math.floor(rng() * opps.length)], rank: myRanks[Math.floor(rng() * myRanks.length)] };
+      }
+      /* 次に番ができるプレイヤー（手札があるか池がある）。いなければ -1 */
+      function nextActive(g, from){
+        for (var step = 1; step <= g.n; step++){
+          var p = (from + step) % g.n;
+          if (g.players[p].hand.length > 0 || g.pool.length > 0) return p;
+        }
+        return -1;
+      }
+      function winners(g){
+        var best = -1, w = [], i;
+        for (i = 0; i < g.n; i++) best = Math.max(best, g.players[i].books.length);
+        for (i = 0; i < g.n; i++) if (g.players[i].books.length === best) w.push(i);
+        return w;
+      }
+
+      /* ================= 自己テスト（コンソール出力） ================= */
+      function runSelfTests(){
+        var results = [];
+        function ok(name, cond){ results.push({ name: name, pass: !!cond }); }
+        /* 1. 配札とカード総数 */
+        [2,3,4].forEach(function(n){
+          var g = createGame(n);
+          ok(n + "人: 総カード52", totalCards(g) === 52);
+          ok(n + "人: 初期手札", g.players[0].hand.length + g.players[0].books.length * 4 === (n <= 3 ? 7 : 5));
+          ok(n + "人: 池の枚数", g.pool.length === 52 - n * (n <= 3 ? 7 : 5));
+        });
+        /* 2. 質問成功：相手の該当カードを全部もらう */
+        (function(){
+          var g = createGame(2);
+          g.players[0].hand = [{rank:0,suit:0}];
+          g.players[1].hand = [{rank:0,suit:1},{rank:0,suit:2},{rank:5,suit:0}];
+          g.pool = [];
+          var r = performAsk(g, 0, 1, 0);
+          ok("質問成功で全部もらう", r.success && r.count === 2 && g.players[0].hand.length === 3 && g.players[1].hand.length === 1);
+        })();
+        /* 3. 質問失敗：池から引く／聞いた数字を引いたら継続 */
+        (function(){
+          var g = createGame(2);
+          g.players[0].hand = [{rank:3,suit:0}];
+          g.players[1].hand = [{rank:5,suit:0}];
+          g.pool = [{rank:3,suit:1}];
+          var r = performAsk(g, 0, 1, 3);
+          ok("失敗→池から聞いた数字を引いて継続", !r.success && r.drewAsked && g.players[0].hand.length === 2);
+          var g2 = createGame(2);
+          g2.players[0].hand = [{rank:3,suit:0}];
+          g2.players[1].hand = [{rank:5,suit:0}];
+          g2.pool = [{rank:9,suit:1}];
+          var r2 = performAsk(g2, 0, 1, 3);
+          ok("失敗→別の数字を引いたら番交代", !r2.success && !r2.drewAsked);
+          var g3 = createGame(2);
+          g3.players[0].hand = [{rank:3,suit:0}];
+          g3.players[1].hand = [{rank:5,suit:0}];
+          g3.pool = [];
+          var r3 = performAsk(g3, 0, 1, 3);
+          ok("池が空なら引かずに終わる", !r3.success && r3.drawn === null && g3.players[0].hand.length === 1);
+        })();
+        /* 4. ブック完成 */
+        (function(){
+          var g = createGame(2);
+          g.players[0].hand = [{rank:7,suit:0},{rank:7,suit:1},{rank:7,suit:2}];
+          g.players[1].hand = [{rank:7,suit:3},{rank:2,suit:0}];
+          g.pool = [];
+          var r = performAsk(g, 0, 1, 7);
+          ok("4枚そろってブック完成", r.success && r.booked.length === 1 && g.players[0].books.length === 1 && g.players[0].hand.length === 0);
+        })();
+        /* 5. 番頭の引き直し */
+        (function(){
+          var g = createGame(2);
+          g.players[0].hand = []; g.players[1].hand = [{rank:1,suit:0}];
+          g.pool = [{rank:4,suit:0}];
+          ok("手札0で番頭に1枚引く", startTurnDraw(g, 0) && g.players[0].hand.length === 1);
+          var g2 = createGame(2);
+          g2.players[0].hand = []; g2.players[1].hand = [{rank:1,suit:0}]; g2.pool = [];
+          ok("手札0・池0なら番を休む", !startTurnDraw(g2, 0) && nextActive(g2, 1) === 1);
+        })();
+        /* 6. 全CPUシミュレーション：必ず13ブックで一意に決着しカードが保存される */
+        (function(){
+          var allOk = true;
+          for (var s = 0; s < 300 && allOk; s++){
+            var n = 2 + (s % 3);
+            var g = createGame(n);
+            var guard = 0, cur = 0;
+            while (!gameFinished(g) && guard++ < 5000){
+              if (!startTurnDraw(g, cur) || !canAsk(g, cur)){
+                var nx = nextActive(g, cur);
+                if (nx < 0) break;
+                cur = nx; continue;
+              }
+              var mv = cpuChoose(g, cur);
+              if (!mv) { var nx2 = nextActive(g, cur); if (nx2 < 0) break; cur = nx2; continue; }
+              var r = performAsk(g, cur, mv.to, mv.rank);
+              if (totalCards(g) !== 52) { allOk = false; break; }
+              if (!(r.success || r.drewAsked)){
+                var nx3 = nextActive(g, cur);
+                if (nx3 < 0) break;
+                cur = nx3;
+              } else if (g.players[cur].hand.length === 0 && g.pool.length === 0){
+                var nx4 = nextActive(g, cur);
+                if (nx4 < 0) break;
+                cur = nx4;
+              }
+            }
+            if (!(gameFinished(g) && totalBooks(g) === 13 && winners(g).length >= 1 && totalCards(g) === 52)) allOk = false;
+          }
+          ok("全CPUシミュレーション300戦：13ブック決着・カード保存", allOk);
+        })();
+        var passed = results.filter(function(r){ return r.pass; }).length;
+        var summary = "ゴー・フィッシュ自己テスト: " + passed + "/" + results.length + " 合格";
+        if (window.console) console.log(summary, results);
+        window.__gofishTest = { passed: passed, total: results.length, results: results };
+        return results;
+      }
+
+      /* ================= UI ================= */
+      var $ = function(id){ return document.getElementById(id); };
+      var G = null, gameSeq = 0, busy = false;
+      var selTarget = -1, selRank = null, chosenCount = 3;
+      var logLines = [];
+
+      function playerName(i){ return i === 0 ? "あなた" : CPU_NAMES[i - 1]; }
+      function rankName(r){ return RANKS[r]; }
+      function cardLabel(c){ return rankName(c.rank) + SUITS[c.suit]; }
+      function sleep(ms){ return new Promise(function(res){ setTimeout(res, ms); }); }
+
+      function addLog(text){
+        logLines.unshift(text);
+        if (logLines.length > 30) logLines.pop();
+        $("log").innerHTML = logLines.map(function(l){ return "<div>" + l + "</div>"; }).join("");
+      }
+      function setMessage(text, kind){
+        var m = $("message");
+        m.textContent = text;
+        m.className = "message" + (kind ? " " + kind : "");
+      }
+      function booksHtml(books){
+        if (!books.length) return "<span style='font-size:.82rem;opacity:.7'>ブック 0</span>";
+        return "<span class='book-chips'>" + books.map(function(r){
+          return "<span class='chip'>" + rankName(r) + " ×4</span>";
+        }).join("") + "</span>";
+      }
+      function render(){
+        if (!G) return;
+        $("progressChip").textContent = "ブック " + totalBooks(G) + " / 13";
+        $("deckLabel").textContent = "池のカード 残り " + G.pool.length + " 枚";
+        /* 相手 */
+        var opp = $("opponents");
+        opp.innerHTML = "";
+        for (var i = 1; i < G.n; i++){
+          (function(i){
+            var pl = G.players[i];
+            var b = document.createElement("button");
+            b.type = "button";
+            b.className = "opp" + (selTarget === i ? " sel" : "") + (G.turn === i ? " turn" : "") + (pl.hand.length === 0 ? " out" : "");
+            var backs = "";
+            for (var k = 0; k < Math.min(pl.hand.length, 8); k++) backs += "<span class='back-mini'></span>";
+            b.innerHTML =
+              "<span class='opp-head'><span class='avatar' style='background:" + CPU_COLORS[i - 1] + "'>" + CPU_NAMES[i - 1].charAt(0) + "</span>" +
+              CPU_NAMES[i - 1] + (G.turn === i ? "（考え中…）" : "") + "</span>" +
+              "<span class='opp-meta'><span class='backs'>" + backs + "</span>手札 " + pl.hand.length + " 枚</span>" +
+              booksHtml(pl.books);
+            b.addEventListener("click", function(){
+              if (busy || G.turn !== 0 || pl.hand.length === 0) return;
+              selTarget = i; render();
+            });
+            opp.appendChild(b);
+          })(i);
+        }
+        /* 自分 */
+        $("myArea").className = "myarea" + (G.turn === 0 ? " turn" : "");
+        $("myBooks").innerHTML = booksHtml(G.players[0].books);
+        var hand = $("hand");
+        hand.innerHTML = "";
+        G.players[0].hand.forEach(function(c){
+          var el = document.createElement("button");
+          el.type = "button";
+          var red = c.suit === 1 || c.suit === 2;
+          el.className = "card " + (red ? "red" : "blk") + (selRank === c.rank ? " sel" : "");
+          el.setAttribute("aria-label", cardLabel(c));
+          el.innerHTML = "<span class='rk'>" + rankName(c.rank) + "</span><span class='st'>" + SUITS[c.suit] + "</span><span class='big'>" + SUITS[c.suit] + "</span>";
+          el.addEventListener("click", function(){
+            if (busy || G.turn !== 0) return;
+            selRank = c.rank; render();
+          });
+          hand.appendChild(el);
+        });
+        /* 聞くボタンとヒント */
+        var myTurn = G.turn === 0 && !busy && !G.over;
+        var hint = "";
+        if (G.over) hint = "";
+        else if (busy) hint = "相手の番です…";
+        else if (G.turn === 0){
+          if (selTarget < 0) hint = "まず、聞く相手を選んでください";
+          else if (selRank === null) hint = "次に、自分の手札から聞きたい数字を選んでください";
+          else hint = CPU_NAMES[selTarget - 1] + " に「" + rankName(selRank) + "」を持っているか聞きます";
+        } else hint = CPU_NAMES[G.turn - 1] + " の番です…";
+        $("askHint").textContent = hint;
+        $("askBtn").disabled = !(myTurn && selTarget >= 0 && selRank !== null);
+        $("askBtn").textContent = selRank !== null && selTarget >= 0
+          ? "「" + rankName(selRank) + " を持ってる？」と聞く" : "聞く";
+      }
+
+      function fixSelection(){
+        if (selTarget >= 0 && (selTarget >= G.n || G.players[selTarget].hand.length === 0)) selTarget = -1;
+        if (selTarget < 0)
+          for (var i = 1; i < G.n; i++) if (G.players[i].hand.length > 0) { selTarget = i; break; }
+        if (selRank !== null && !G.players[0].hand.some(function(c){ return c.rank === selRank; })) selRank = null;
+      }
+
+      function describeBooked(p, booked){
+        if (booked && booked.length)
+          addLog(playerName(p) + " が「" + booked.map(rankName).join("」「") + "」のブックを完成！");
+      }
+
+      /* 人間の質問 */
+      async function humanAsk(){
+        if (busy || !G || G.turn !== 0 || selTarget < 0 || selRank === null) return;
+        busy = true;
+        var seq = gameSeq, from = 0, to = selTarget, rank = selRank;
+        render();
+        await sleep(250);
+        if (seq !== gameSeq) return;
+        var r = performAsk(G, from, to, rank);
+        if (r.success){
+          setMessage(CPU_NAMES[to - 1] + " は「" + rankName(rank) + "」を " + r.count + " 枚持っていた！全部もらえた。もう一度聞けます。", "good");
+          addLog("あなた → " + CPU_NAMES[to - 1] + " に「" + rankName(rank) + "」を聞いて " + r.count + " 枚ゲット");
+        } else if (r.drawn){
+          if (r.drewAsked){
+            setMessage("ゴー・フィッシュ！池から引いたら、ちょうど「" + rankName(rank) + "」だった。もう一度聞けます。", "good");
+            addLog("あなた は池で釣って「" + rankName(rank) + "」を引き当てた");
+          } else {
+            setMessage("ゴー・フィッシュ！池から1枚引いた（" + cardLabel(r.drawn) + "）。番は次の人へ。", "bad");
+            addLog("あなた → " + CPU_NAMES[to - 1] + " に「" + rankName(rank) + "」を聞いたが無し。池から1枚引いた");
+          }
+        } else {
+          setMessage("ゴー・フィッシュ！池はもう空っぽ。番は次の人へ。", "bad");
+          addLog("あなた → " + CPU_NAMES[to - 1] + " に「" + rankName(rank) + "」を聞いたが無し");
+        }
+        describeBooked(0, r.booked);
+        busy = false;
+        if (gameFinished(G)) { render(); finishGame(); return; }
+        if (r.success || r.drewAsked){
+          if (canAsk(G, 0)){ fixSelection(); render(); return; }
+          if (startTurnDraw(G, 0) && canAsk(G, 0)){ fixSelection(); render(); return; }
+        }
+        advanceTurn(seq);
+      }
+
+      function advanceTurn(seq){
+        var nx = nextActive(G, G.turn);
+        if (nx < 0 || gameFinished(G)) { render(); finishGame(); return; }
+        G.turn = nx;
+        selRank = null;
+        fixSelection();
+        render();
+        if (G.turn !== 0) runCpuTurns(seq);
+      }
+
+      /* CPUの番を連続処理 */
+      async function runCpuTurns(seq){
+        busy = true; render();
+        while (seq === gameSeq && G && G.turn !== 0 && !gameFinished(G)){
+          var p = G.turn;
+          if (!startTurnDraw(G, p)){
+            var nx0 = nextActive(G, p);
+            if (nx0 < 0) break;
+            G.turn = nx0; continue;
+          }
+          render();
+          await sleep(650);
+          if (seq !== gameSeq) return;
+          var keepGoing = true;
+          while (keepGoing && seq === gameSeq && !gameFinished(G)){
+            if (!canAsk(G, p)){
+              if (startTurnDraw(G, p) && canAsk(G, p)) { /* 引いて続けられる */ }
+              else break;
+            }
+            var mv = cpuChoose(G, p);
+            if (!mv) break;
+            var r = performAsk(G, p, mv.to, mv.rank);
+            var targetName = mv.to === 0 ? "あなた" : CPU_NAMES[mv.to - 1];
+            if (r.success){
+              setMessage(CPU_NAMES[p - 1] + " が " + targetName + " に「" + rankName(mv.rank) + "」を聞いて " + r.count + " 枚もらった！", mv.to === 0 ? "bad" : "");
+              addLog(CPU_NAMES[p - 1] + " → " + targetName + " に「" + rankName(mv.rank) + "」を聞いて " + r.count + " 枚ゲット");
+            } else if (r.drawn){
+              setMessage(CPU_NAMES[p - 1] + " が " + targetName + " に「" + rankName(mv.rank) + "」を聞いたが無し。池から1枚引いた。", "");
+              addLog(CPU_NAMES[p - 1] + " → " + targetName + " に「" + rankName(mv.rank) + "」を聞いたが無し。池から1枚" + (r.drewAsked ? "（引き当てて継続）" : ""));
+            } else {
+              setMessage(CPU_NAMES[p - 1] + " が " + targetName + " に「" + rankName(mv.rank) + "」を聞いたが無し。", "");
+              addLog(CPU_NAMES[p - 1] + " → " + targetName + " に「" + rankName(mv.rank) + "」を聞いたが無し");
+            }
+            describeBooked(p, r.booked);
+            render();
+            keepGoing = r.success || r.drewAsked;
+            if (keepGoing) await sleep(750);
+            if (seq !== gameSeq) return;
+          }
+          if (gameFinished(G)) break;
+          var nx = nextActive(G, p);
+          if (nx < 0 || nx === p) break; /* nx===p は到達不能なはずだが無限ループ防止 */
+          G.turn = nx;
+          render();
+          if (G.turn !== 0) await sleep(350);
+        }
+        busy = false;
+        if (seq !== gameSeq) return;
+        if (gameFinished(G)) { render(); finishGame(); return; }
+        /* 人間の番の開始処理 */
+        if (G.turn === 0){
+          if (!startTurnDraw(G, 0)){
+            advanceTurn(seq); return;
+          }
+          if (G.players[0].hand.length > 0 && G.pool.length === 0 && totalBooks(G) < 13){
+            /* 池から引いた直後など */
+          }
+          selRank = null; fixSelection();
+          setMessage("あなたの番です。相手と数字を選んで聞いてください。", "");
+          render();
+        }
+      }
+
+      function finishGame(){
+        if (!G || G.over) return;
+        G.over = true; busy = false;
+        var w = winners(G);
+        var names = w.map(playerName).join(" と ");
+        $("resultTitle").textContent = w.indexOf(0) >= 0
+          ? (w.length > 1 ? "引き分け！あなたも優勝です" : "あなたの勝ち！")
+          : names + " の勝ち";
+        $("resultSub").textContent = "13個すべてのブックが完成しました。ブック数の一番多い人の勝ちです。";
+        var order = [];
+        for (var i = 0; i < G.n; i++) order.push(i);
+        order.sort(function(a, b){ return G.players[b].books.length - G.players[a].books.length; });
+        $("resultRows").innerHTML = order.map(function(i, idx){
+          var pl = G.players[i];
+          var chips = pl.books.length
+            ? pl.books.map(function(r){ return "<span class='chip'>" + rankName(r) + "</span>"; }).join(" ")
+            : "なし";
+          return "<div class='result-row" + (w.indexOf(i) >= 0 ? " winner" : "") + "'>" +
+            "<span>" + (idx + 1) + "位</span><span style='flex:1'>" + playerName(i) + "</span>" +
+            "<span>ブック " + pl.books.length + " 個</span><span style='font-size:.82rem'>" + chips + "</span></div>";
+        }).join("");
+        $("gameScreen").classList.add("hidden");
+        $("resultScreen").classList.remove("hidden");
+      }
+
+      function startGame(){
+        gameSeq++;
+        G = createGame(chosenCount);
+        busy = false; logLines = [];
+        selTarget = -1; selRank = null;
+        /* 先手はランダム */
+        G.turn = Math.floor(Math.random() * G.n);
+        $("setupScreen").classList.add("hidden");
+        $("resultScreen").classList.add("hidden");
+        $("gameScreen").classList.remove("hidden");
+        addLog("ゲーム開始！ " + chosenCount + "人で対戦");
+        for (var i = 0; i < G.n; i++)
+          if (G.players[i].books.length)
+            addLog(playerName(i) + " は配札で「" + G.players[i].books.map(rankName).join("」「") + "」のブックがそろっていた");
+        fixSelection();
+        var seq = gameSeq;
+        if (G.turn === 0){
+          startTurnDraw(G, 0);
+          setMessage("あなたの番からスタート！相手と数字を選んで聞いてください。", "");
+          render();
+        } else {
+          setMessage(CPU_NAMES[G.turn - 1] + " の番からスタート！", "");
+          render();
+          runCpuTurns(seq);
+        }
+      }
+
+      function backToSetup(){
+        gameSeq++;
+        G = null; busy = false;
+        $("gameScreen").classList.add("hidden");
+        $("resultScreen").classList.add("hidden");
+        $("setupScreen").classList.remove("hidden");
+      }
+
+      /* ================= イベント ================= */
+      document.querySelectorAll(".count-btn").forEach(function(b){
+        b.addEventListener("click", function(){
+          document.querySelectorAll(".count-btn").forEach(function(x){ x.classList.remove("sel"); });
+          b.classList.add("sel");
+          chosenCount = +b.getAttribute("data-n");
+        });
+      });
+      $("startBtn").addEventListener("click", startGame);
+      $("againBtn").addEventListener("click", startGame);
+      $("askBtn").addEventListener("click", humanAsk);
+      $("quitBtn").addEventListener("click", backToSetup);
+      $("backBtn").addEventListener("click", backToSetup);
+      $("rulesBtnSetup").addEventListener("click", function(){ $("rulesOverlay").classList.add("open"); });
+      $("rulesBtnGame").addEventListener("click", function(){ $("rulesOverlay").classList.add("open"); });
+      $("rulesCloseBtn").addEventListener("click", function(){ $("rulesOverlay").classList.remove("open"); });
+      $("rulesOverlay").addEventListener("click", function(e){
+        if (e.target === $("rulesOverlay")) $("rulesOverlay").classList.remove("open");
+      });
+
+      runSelfTests();
+    </script>
+  </body>
+</html>
