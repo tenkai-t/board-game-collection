@@ -106,8 +106,19 @@
       .topbar .btn{ padding:8px 16px; font-size:14px; min-height:40px; }
       .players{ display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
       .pchip{ flex:1 1 120px; background:var(--panel); border:2px solid #3a3a63; border-radius:14px; padding:8px 10px;
-        display:flex; align-items:center; gap:9px; min-width:0; }
-      .pchip.turn{ border-color:var(--accent); box-shadow:0 0 0 2px rgba(255,210,63,.35); }
+        display:flex; align-items:center; gap:9px; min-width:0; position:relative; }
+      .pchip.turn{ border-color:var(--accent); animation:turnPulse 1.6s ease-in-out infinite; }
+      @keyframes turnPulse{ 0%,100%{ box-shadow:0 0 0 2px rgba(255,210,63,.35); } 50%{ box-shadow:0 0 0 5px rgba(255,210,63,.6); } }
+      .turn-tag{ background:var(--accent); color:#241a00; font-size:11px; font-weight:800; border-radius:6px; padding:2px 6px; margin-left:4px; }
+      .pcount{ margin-left:auto; flex:none; display:flex; align-items:baseline; gap:2px; padding-left:6px; }
+      .pcount .n{ font-size:28px; font-weight:800; line-height:1; }
+      .pcount .u{ font-size:11px; font-weight:800; color:var(--muted); }
+      .pcount.danger .n{ color:#ff8080; }
+      .order-strip{ margin-top:10px; background:var(--panel); border:2px solid #3a3a63; border-radius:12px;
+        padding:8px 12px; font-size:13px; font-weight:700; color:var(--muted);
+        display:flex; flex-wrap:wrap; gap:4px 6px; align-items:center; }
+      .order-strip .cur{ color:var(--accent); font-weight:800; }
+      .order-strip .arr{ color:var(--accent); font-weight:800; }
       .pchip.out{ opacity:.45; }
       .avatar{ width:38px; height:38px; border-radius:50%; flex:none; display:flex; align-items:center; justify-content:center;
         font-weight:800; font-size:16px; color:#fff; border:2px solid rgba(255,255,255,.65); }
@@ -123,13 +134,32 @@
       .pile .lbl{ margin-top:7px; font-size:12px; font-weight:800; color:var(--muted); }
       .pile .card{ --card-w:70px; --card-h:100px; }
       .dirbox{ text-align:center; align-self:center; min-width:86px; }
-      .dir-arrow{ font-size:30px; font-weight:800; color:var(--accent); line-height:1; display:inline-block; }
-      .dir-arrow.ccw{ transform:scaleX(-1); }
+      .dir-arrow{ font-size:34px; font-weight:800; color:var(--accent); line-height:1; display:inline-block; }
+      .dir-arrow.cw{ animation:spinCW 7s linear infinite; }
+      .dir-arrow.ccw{ animation:spinCCW 7s linear infinite; }
+      @keyframes spinCW{ to{ transform:rotate(360deg); } }
+      @keyframes spinCCW{ to{ transform:rotate(-360deg); } }
+      .dir-label{ margin-top:6px; font-size:14px; font-weight:800; color:var(--accent); }
       .color-now{ margin-top:8px; font-size:12px; font-weight:800; color:var(--muted); }
       .color-dot{ display:inline-block; width:18px; height:18px; border-radius:50%; border:2px solid #fff; vertical-align:-4px; margin-left:4px; }
-      .log{ margin-top:14px; background:rgba(0,0,0,.28); border-radius:12px; padding:9px 12px; min-height:62px;
+      .hist-head{ margin-top:14px; font-size:12px; font-weight:800; color:var(--muted); letter-spacing:.06em; }
+      .log{ margin-top:6px; background:rgba(0,0,0,.28); border-radius:12px; padding:9px 12px; min-height:62px;
         font-size:13px; font-weight:700; line-height:1.65; color:#e8e6da; }
-      .log div:first-child{ color:var(--accent); }
+      .hist-item{ display:flex; gap:8px; align-items:flex-start; padding:3px 0; border-bottom:1px dashed rgba(255,255,255,.08); }
+      .hist-item:last-child{ border-bottom:none; }
+      .hist-item .dot{ width:12px; height:12px; border-radius:50%; border:2px solid #fff; flex:none; margin-top:4px; background:#888; }
+      .hist-item.new{ color:var(--accent); }
+      .hist-badge{ background:var(--red); color:#fff; font-size:10px; font-weight:800; border-radius:5px; padding:1px 5px; flex:none; margin-top:2px; }
+      .card.land{ animation:landIn .38s ease; }
+      @keyframes landIn{ 0%{ transform:scale(1.3) rotate(-7deg); } 60%{ transform:scale(.96) rotate(2deg); } 100%{ transform:scale(1) rotate(0); } }
+      .fly-ghost{ position:fixed; z-index:90; pointer-events:none; margin:0; }
+      .draw-badge{ position:absolute; top:-11px; right:10px; z-index:5; background:var(--accent); color:#241a00;
+        font-size:13px; font-weight:800; border-radius:999px; padding:2px 10px; box-shadow:0 3px 8px rgba(0,0,0,.4);
+        animation:badgeUp 1.3s ease forwards; }
+      @keyframes badgeUp{ 0%{ opacity:0; transform:translateY(6px); } 15%{ opacity:1; } 75%{ opacity:1; } 100%{ opacity:0; transform:translateY(-10px); } }
+      @media (prefers-reduced-motion: reduce){
+        .dir-arrow.cw, .dir-arrow.ccw, .pchip.turn, .card.land, .draw-badge{ animation:none; }
+      }
 
       .handzone{ margin-top:14px; }
       .handzone .hlabel{ font-weight:800; font-size:15px; margin-bottom:8px; }
@@ -231,6 +261,7 @@
           </div>
         </div>
         <div class="players" id="players"></div>
+        <div class="order-strip" id="order-strip"></div>
         <div class="table">
           <div class="piles">
             <div class="pile">
@@ -240,7 +271,8 @@
               <div class="lbl">山札 <span id="deck-count"></span>枚</div>
             </div>
             <div class="dirbox">
-              <span class="dir-arrow" id="dir-arrow">&#8635;</span>
+              <span class="dir-arrow cw" id="dir-arrow">&#8635;</span>
+              <div class="dir-label" id="dir-label">時計回り</div>
               <div class="color-now">現在の色<span class="color-dot" id="color-dot"></span></div>
               <div class="color-now" id="top-info"></div>
             </div>
@@ -249,6 +281,7 @@
               <div class="lbl">捨て札</div>
             </div>
           </div>
+          <div class="hist-head">プレイ履歴（新しい順）</div>
           <div class="log" id="log"></div>
         </div>
         <div class="turn-banner" id="turn-banner"></div>
@@ -298,6 +331,13 @@
           <li>自分の手番では、捨て札の一番上と「色」「数字」「記号」のどれかが合うカードを1枚出せます。</li>
           <li>出せるカードがない（または出したくない）ときは山札から1枚引きます。引いたカードが出せる場合は、そのまま出すこともできます。</li>
           <li>順番は矢印の方向に進みます。リバースで方向が逆になります。</li>
+        </ul>
+        <h3>盤面の見方（進行の確認）</h3>
+        <ul>
+          <li>画面上部のプレイヤー一覧で、いま手番の人には「手番」マークと光る枠がつき、残り手札の枚数が大きく表示されます。残り2枚以下になると数字が赤くなります。</li>
+          <li>その下の「手番の順番」には、これから誰の番が来るかが進行方向の順に並びます。テーブルの中央では、回る矢印と「時計回り／反時計回り」の表示で進行方向が一目で分かります。</li>
+          <li>テーブルの下の「プレイ履歴」には、誰がどのカードを出したか、何枚引いたか、スキップ・リバースなどの効果が新しい順に残ります。CPUの手番で何が起きたかも、ここを見れば分かります。</li>
+          <li>カードを出すと場へ飛ぶアニメーション、山札から引くとカードが飛んで「+○枚」と表示されるので、枚数の変化を目で追えます。</li>
         </ul>
         <h3>記号カードの効果</h3>
         <table>
@@ -414,15 +454,84 @@
     }
     function log(msg){
       S.log.unshift(msg);
-      if(S.log.length>4) S.log.length=4;
+      if(S.log.length>8) S.log.length=8;
+    }
+    /* ================= アニメーション用キュー ================= */
+    var animQueue = { fly:null, draws:{} };
+    var lastTopKey = null;
+    var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function cardKey(c){ return c ? c.color+'/'+c.type+'/'+c.value : ''; }
+    function chipEl(i){ return document.querySelector('.pchip[data-pidx="'+i+'"]'); }
+    function queueFly(fromRect, card){
+      if(reduceMotion || !fromRect || !(fromRect.width>0)) return;
+      animQueue.fly = { rect:{ left:fromRect.left, top:fromRect.top, width:fromRect.width, height:fromRect.height }, card:card };
+    }
+    function queueDraw(pIdx, n){
+      if(n>0) animQueue.draws[pIdx] = (animQueue.draws[pIdx]||0)+n;
+    }
+    function flyGhost(el, fromRect, toRect, ms){
+      el.classList.add('fly-ghost');
+      el.style.left=fromRect.left+'px'; el.style.top=fromRect.top+'px';
+      el.style.width=fromRect.width+'px'; el.style.height=fromRect.height+'px';
+      document.body.appendChild(el);
+      var dx=toRect.left-fromRect.left, dy=toRect.top-fromRect.top;
+      if(el.animate){
+        var a=el.animate([
+          { transform:'translate(0,0) rotate(-8deg)', opacity:.95 },
+          { transform:'translate('+dx+'px,'+dy+'px) rotate(0deg)', opacity:1 }
+        ], { duration:ms, easing:'cubic-bezier(.2,.7,.3,1)' });
+        a.onfinish=function(){ el.remove(); };
+        setTimeout(function(){ if(el.parentNode) el.remove(); }, ms+250);
+      } else {
+        setTimeout(function(){ el.remove(); }, 30);
+      }
+    }
+    function processAnimations(){
+      var slot=$('discard-slot');
+      /* 場のカードが変わったら着地アニメーション */
+      var tk=cardKey(S.discard[S.discard.length-1]);
+      if(lastTopKey!==null && tk!==lastTopKey && slot && slot.firstChild) slot.firstChild.classList.add('land');
+      lastTopKey=tk;
+      /* 出したカードが場へ飛ぶ */
+      if(animQueue.fly){
+        var f=animQueue.fly; animQueue.fly=null;
+        if(slot && slot.firstChild){
+          var target=slot.firstChild.getBoundingClientRect();
+          if(target.width>0) flyGhost(makeCardEl(f.card), f.rect, target, 420);
+        }
+      }
+      /* 引いたカードが山札から飛ぶ＋「+○枚」バッジ */
+      var draws=animQueue.draws; animQueue.draws={};
+      var pile=$('draw-pile');
+      Object.keys(draws).forEach(function(k){
+        var idx=Number(k), n=draws[k];
+        var chip=chipEl(idx);
+        if(!chip) return;
+        var badge=document.createElement('span');
+        badge.className='draw-badge'; badge.textContent='+'+n+'枚';
+        chip.appendChild(badge);
+        setTimeout(function(){ if(badge.parentNode) badge.remove(); }, 1400);
+        if(!reduceMotion && pile){
+          var from=pile.getBoundingClientRect(), to=chip.getBoundingClientRect();
+          if(from.width>0 && to.width>0){
+            var back=document.createElement('div');
+            back.className='card back';
+            back.innerHTML='<span class="oval"><span class="back-diamonds"><i style="background:var(--red)"></i><i style="background:var(--yellow)"></i><i style="background:var(--green)"></i><i style="background:var(--blue)"></i></span></span>';
+            flyGhost(back, from, to, 380);
+          }
+        }
+      });
     }
     function drawCards(pIdx, count){
       var p = S.players[pIdx];
+      var drawn=0;
       for(var i=0;i<count;i++){
         if(S.deck.length===0) reshuffle();
         if(S.deck.length===0) break;
         p.hand.push(S.deck.pop());
+        drawn++;
       }
+      if(drawn>0) queueDraw(pIdx, drawn);
     }
     function reshuffle(){
       if(S.discard.length<=1) return;
@@ -484,6 +593,8 @@
       S.deck = shuffle(buildDeck());
       S.discard = []; S.direction = 1; S.current = 0; S.phase='play';
       S.log = [];
+      animQueue = { fly:null, draws:{} };
+      lastTopKey = null;
       S.players.forEach(function(p){ p.hand=[]; });
       var i, r;
       for(r=0;r<7;r++) for(i=0;i<S.players.length;i++) S.players[i].hand.push(S.deck.pop());
@@ -587,13 +698,24 @@
       /* プレイヤーチップ */
       var box=$('players'); box.innerHTML='';
       S.players.forEach(function(p,i){
+        var isTurn = i===S.current && S.phase!=='over';
         var chip=document.createElement('div');
-        chip.className='pchip'+(i===S.current&&S.phase!=='over'?' turn':'');
+        chip.className='pchip'+(isTurn?' turn':'');
+        chip.setAttribute('data-pidx', i);
         chip.innerHTML='<div class="avatar" style="background:'+AVATAR_COLORS[i%AVATAR_COLORS.length]+'">'+escapeHtml(p.name.charAt(0))+'</div>'+
-          '<div class="pinfo"><div class="pname">'+escapeHtml(p.name)+(p.hand.length===1?'<span class="uno-flag">UNO</span>':'')+'</div>'+
-          '<div class="psub">手札 '+p.hand.length+'枚 ／ '+p.score+'点</div></div>';
+          '<div class="pinfo"><div class="pname">'+escapeHtml(p.name)+(isTurn?'<span class="turn-tag">手番</span>':'')+(p.hand.length===1?'<span class="uno-flag">UNO</span>':'')+'</div>'+
+          '<div class="psub">合計 '+p.score+'点'+(p.isHuman?'':' ／ CPU')+'</div></div>'+
+          '<div class="pcount'+(p.hand.length<=2?' danger':'')+'"><span class="n">'+p.hand.length+'</span><span class="u">枚</span></div>';
         box.appendChild(chip);
       });
+      /* 手番の順番（現在の手番から進行方向順） */
+      var orderHtml='<span>手番の順番：</span>';
+      for(var k=0;k<S.players.length;k++){
+        var pi=nextIdx(S.current,k);
+        if(k>0) orderHtml+='<span class="arr">&#8594;</span>';
+        orderHtml+='<span class="'+(k===0?'cur':'')+'">'+escapeHtml(S.players[pi].name)+(k===0?'（いま）':'')+'</span>';
+      }
+      $('order-strip').innerHTML=orderHtml;
       /* 捨て札 */
       var slot=$('discard-slot'); slot.innerHTML='';
       slot.appendChild(makeCardEl(topCard()));
@@ -601,9 +723,13 @@
       $('color-dot').style.background = S.currentColor?COLOR_CSS[S.currentColor]:'#888';
       $('top-info').textContent = '場：'+cardName(topCard());
       var arr=$('dir-arrow');
-      arr.className='dir-arrow'+(S.direction===-1?' ccw':'');
-      /* ログ */
-      $('log').innerHTML = S.log.map(function(m){ return '<div>'+escapeHtml(m)+'</div>'; }).join('');
+      arr.className='dir-arrow '+(S.direction===-1?'ccw':'cw');
+      $('dir-label').textContent = S.direction===-1 ? '反時計回り' : '時計回り';
+      /* プレイ履歴（新しい順） */
+      $('log').innerHTML = S.log.length ? S.log.map(function(m,i){
+        return '<div class="hist-item'+(i===0?' new':'')+'"><span class="dot" style="background:'+histDotColor(m)+'"></span>'+
+          (i===0?'<span class="hist-badge">最新</span>':'')+'<span>'+escapeHtml(m)+'</span></div>';
+      }).join('') : '<div class="hist-item"><span>まだ履歴はありません。</span></div>';
       /* 手番バナーと手札 */
       var cur=S.players[S.current];
       $('turn-banner').innerHTML = S.phase==='over' ? '' :
@@ -614,6 +740,16 @@
       renderHand(viewer);
       renderActions();
       $('draw-pile').disabled = !(viewer && S.phase==='play');
+      processAnimations();
+    }
+    /* 履歴の文からカードの色ドットを推定する */
+    function histDotColor(m){
+      if(m.indexOf('あか')>=0) return COLOR_CSS.red;
+      if(m.indexOf('きいろ')>=0) return COLOR_CSS.yellow;
+      if(m.indexOf('みどり')>=0) return COLOR_CSS.green;
+      if(m.indexOf('あお')>=0) return COLOR_CSS.blue;
+      if(m.indexOf('ワイルド')>=0) return '#26263c';
+      return '#888';
     }
     function escapeHtml(s){
       return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; });
@@ -634,7 +770,7 @@
           b.classList.add(playable?'playable':'notplayable');
           if(idx===ui.drawnIndex) b.classList.add('drawn-new');
           b.disabled=!playable;
-          b.addEventListener('click', function(){ onHumanPlay(idx); });
+          b.addEventListener('click', function(){ onHumanPlay(idx, b.getBoundingClientRect()); });
         } else {
           b.disabled=true;
         }
@@ -678,6 +814,7 @@
       if(S.deck.length===0) reshuffle();
       var card=S.deck.pop();
       p.hand.push(card);
+      queueDraw(S.current, 1);
       ui.drawnIndex=p.hand.length-1;
       log(p.name+' が山札から1枚引きました。');
       if(canPlay(card, topCard(), S.currentColor)){
@@ -693,17 +830,17 @@
         }, 900);
       }
     }
-    function onHumanPlay(idx){
+    function onHumanPlay(idx, fromRect){
       var p=S.players[S.current];
       var card=p.hand[idx];
       if(card.type==='wild'||card.type==='wd4'){
         S.phase='colorpick';
         render();
         openColorPicker(function(color){
-          doPlay(S.current, idx, { color:color, declaredUno:ui.unoArmed });
+          doPlay(S.current, idx, { color:color, declaredUno:ui.unoArmed, fromRect:fromRect });
         });
       } else {
-        doPlay(S.current, idx, { declaredUno:ui.unoArmed });
+        doPlay(S.current, idx, { declaredUno:ui.unoArmed, fromRect:fromRect });
       }
     }
     function openColorPicker(cb){
@@ -724,8 +861,12 @@
       opts=opts||{};
       var p=S.players[pIdx];
       var colorBefore=S.currentColor;
+      /* 飛ぶアニメーションの出発点：人手はタップしたカード、CPUはそのプレイヤーのチップ */
+      var flyFrom = opts.fromRect || null;
+      if(!flyFrom){ var ce=chipEl(pIdx); if(ce) flyFrom=ce.getBoundingClientRect(); }
       var card=p.hand.splice(cardIdx,1)[0];
       S.discard.push(card);
+      queueFly(flyFrom, card);
       S.phase='play'; ui.drawnIndex=-1;
       if(card.color!=='wild') S.currentColor=card.color;
       else if(opts.color) S.currentColor=opts.color;
@@ -893,6 +1034,7 @@
         if(S.deck.length===0) reshuffle();
         var card=S.deck.pop();
         p.hand.push(card);
+        queueDraw(S.current, 1);
         log(p.name+' が山札から1枚引きました。');
         render();
         var tk=gameToken;
@@ -1072,7 +1214,7 @@
     window.__unoState = function(){ return S; };
     runSelfTests();
     </script>
-  <script>window.__PAGE_KEY__="uno";window.__PAGE_VER__="20261206-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
+  <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
 function on(){try{return localStorage.getItem(KEY)!=="0"}catch(e){return true}}
@@ -1088,5 +1230,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="uno";window.__PAGE_VER__="20261207-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
