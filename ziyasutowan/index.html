@@ -364,7 +364,7 @@
           <div class="warn hidden" id="guess-warn"></div>
           <button class="btn primary mt" id="guess-submit" type="button">この答えで決定</button>
           <button class="btn ghost mt" id="guess-pass" type="button">パスする（このカードだけ失う）</button>
-          <p class="hint-text mt">不正解だと、このカードに加えて次のカードも1枚失います。自信がないときはパスがおすすめです。</p>
+          <p class="hint-text mt">不正解だと、このカードに加えて次のカードも1枚失います（最後のカードなら正解カードを1枚返却）。自信がないときはパスがおすすめです。</p>
         </div>
       </section>
 
@@ -425,8 +425,8 @@
         <ul>
           <li><b>正解</b>：そのカードを獲得します（スコア＋1）。</li>
           <li><b>パス</b>：そのカードだけを失います。</li>
-          <li><b>不正解</b>：そのカードに加えて、<b>次のカードも1枚失います</b>。危ないときはパスが安全です。</li>
-          <li>ヒントが全部消えてしまった場合でも、回答者は答えるかパスできます。</li>
+          <li><b>不正解</b>：そのカードに加えて、<b>次のカードも1枚失います</b>。最後のカードで不正解の場合は、次のカードの代わりに<b>獲得済みの正解カードを1枚返却</b>します。危ないときはパスが安全です。</li>
+          <li><b>ヒントが全部消えてしまった場合</b>は、回答なしでそのカードを捨ててラウンド終了です（当てずっぽうで答えたり、パス扱いにはなりません）。</li>
         </ul>
 
         <h3>勝敗（ゲームの終わり）</h3>
@@ -691,10 +691,22 @@
         });
         var remain = S.clues.filter(function(c){ return !c.removed; }).length;
         $("review-remain").textContent = remain;
+        $("review-ok").textContent = remain === 0
+          ? "ヒント全滅 ― 回答なしで結果へ"
+          : "確認OK、回答者へ渡す";
       }
 
       /* ================= Guess ================= */
       function startGuess(){
+        var aliveClues = S.clues.filter(function(c){ return !c.removed; });
+        if (aliveClues.length === 0){
+          // Official rule: if every clue was cancelled, there is no guess;
+          // the card is simply discarded and the round ends.
+          S.guessText = "";
+          S.outcome = "noclue";
+          showReveal();
+          return;
+        }
         var g = S.guesserIdx;
         handoff(g,
           "回答者の番です",
@@ -706,7 +718,7 @@
             var notes = $("guess-notes");
             var alive = S.clues.filter(function(c){ return !c.removed; });
             if (alive.length === 0){
-              notes.innerHTML = '<div class="no-clues">ヒントは全部消えてしまいました。<br />かんを頼りに答えるか、パスしてください。</div>';
+              notes.innerHTML = '<div class="no-clues">ヒントは全部消えてしまいました。</div>';
             } else {
               var html = '<div class="notes">';
               alive.forEach(function(c){ html += '<div class="note">' + escapeHtml(c.text) + '</div>'; });
@@ -740,12 +752,17 @@
       function showReveal(){
         $("reveal-word").textContent = targetWord();
         var v = $("reveal-verdict");
-        v.className = "verdict " + (S.outcome === "correct" ? "good" : S.outcome === "pass" ? "pass" : "bad");
+        v.className = "verdict " + (S.outcome === "correct" ? "good" : (S.outcome === "pass" || S.outcome === "noclue") ? "pass" : "bad");
         if (S.outcome === "correct"){
           $("reveal-guess").textContent = "回答：" + S.guessText;
           $("reveal-vtitle").textContent = "正解！";
           $("reveal-vtext").textContent = "このカードを獲得しました。";
           $("reveal-flip").classList.remove("hidden");
+        } else if (S.outcome === "noclue"){
+          $("reveal-guess").textContent = "ヒントが全部消えたため、回答はありませんでした";
+          $("reveal-vtitle").textContent = "ヒント全滅";
+          $("reveal-vtext").textContent = "このカードは捨てられます。パス扱いにはならず、次のカードは無事です。";
+          $("reveal-flip").classList.add("hidden");
         } else if (S.outcome === "pass"){
           $("reveal-guess").textContent = S.players[S.guesserIdx] + " さんはパスしました";
           $("reveal-vtitle").textContent = "パス";
@@ -754,7 +771,13 @@
         } else {
           $("reveal-guess").textContent = "回答：" + S.guessText;
           $("reveal-vtitle").textContent = "残念、不正解";
-          $("reveal-vtext").textContent = "このカードに加えて、次のカードも1枚失います。";
+          if (S.cardIdx < S.cards.length - 1){
+            $("reveal-vtext").textContent = "このカードに加えて、次のカードも1枚失います。";
+          } else if (S.score > 0){
+            $("reveal-vtext").textContent = "最後のカードなので、次のカードの代わりに獲得済みの正解カードを1枚返却します。";
+          } else {
+            $("reveal-vtext").textContent = "最後のカードで、返却できる正解カードもありません。このカードを失います。";
+          }
           $("reveal-flip").classList.remove("hidden");
         }
         show("scr-reveal"); updateTopbar();
@@ -768,6 +791,9 @@
         } else if (S.outcome === "pass"){
           S.history.push({ word: word, result: "pass", guess: S.guessText });
           S.cardIdx++;
+        } else if (S.outcome === "noclue"){
+          S.history.push({ word: word, result: "noclue", guess: "" });
+          S.cardIdx++;
         } else {
           S.history.push({ word: word, result: "wrong", guess: S.guessText });
           S.cardIdx++;
@@ -775,6 +801,10 @@
             var lost = S.cards[S.cardIdx];
             S.history.push({ word: lost.words[lost.target], result: "lost", guess: "" });
             S.cardIdx++;
+          } else if (S.score > 0){
+            // Official rule: wrong on the last card returns one won card.
+            S.score--;
+            S.history.push({ word: "正解カードを1枚返却", result: "returned", guess: "" });
           }
         }
         S.round++;
@@ -808,7 +838,7 @@
         var hist = $("final-history"); hist.innerHTML = "";
         S.history.forEach(function(h){
           var row = document.createElement("div"); row.className = "hist-row";
-          var label = { correct: "正解", wrong: "不正解", pass: "パス", lost: "失ったカード" }[h.result];
+          var label = { correct: "正解", wrong: "不正解", pass: "パス", lost: "失ったカード", noclue: "ヒント全滅", returned: "返却" }[h.result];
           row.innerHTML = '<span class="hist-word">' + escapeHtml(h.word) + '</span>' +
             (h.guess ? '<span class="hint-text">回答：' + escapeHtml(h.guess) + '</span>' : '') +
             '<span class="hist-badge ' + h.result + '">' + label + '</span>';

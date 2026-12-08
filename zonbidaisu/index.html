@@ -464,8 +464,8 @@
           </tr>
         </table>
 
-        <h3>カップが空っぽになったら</h3>
-        <p>ふり続けてカップのダイスが足りなくなったら、それまでに集めた脳の数を覚えたまま、ショットガンのダイス以外を全部カップに戻して続けます（このゲームでは自動で行われます）。</p>
+        <h3>カップのダイスが3個未満になったら</h3>
+        <p>ダイスを引く前にカップの中身が3個未満になっていたら、それまでに集めた脳の数を記録したまま、脳のダイスをカップに戻してから引きます（引くのが1個だけでも、カップに2個しかなければ戻します）。ショットガンのダイスと足跡のダイスは手元に残ります。このゲームでは自動で行われます。</p>
 
         <h3>遊び方のコツ</h3>
         <ul>
@@ -522,18 +522,20 @@
           refills: 0
         };
       }
-      // Draw dice so that feet + drawn = 3. Refills cup from brains dice when empty.
+      // Draw dice so that feet + drawn = 3.
+      // Official rule: if fewer than 3 dice remain in the cup, note the
+      // brain count and return the brain dice to the cup BEFORE drawing
+      // (even when only 1 die is needed and 2 remain in the cup).
+      // Shotgun dice and feet dice stay out of the cup.
       function drawForRoll(ts){
         var hand = ts.feet.slice();
         var need = 3 - hand.length;
-        while (need > 0){
-          if (ts.cup.length === 0){
-            // Official rule: note brains, return all dice except shotguns to the cup.
-            ts.cup = shuffle(ts.brainsDice.slice());
-            ts.brainsDice = [];
-            ts.refills++;
-            if (ts.cup.length === 0) break; // cannot happen with 13 dice, safety net
-          }
+        if (need > 0 && ts.cup.length < 3 && ts.brainsDice.length > 0){
+          ts.cup = shuffle(ts.cup.concat(ts.brainsDice));
+          ts.brainsDice = [];
+          ts.refills++;
+        }
+        while (need > 0 && ts.cup.length > 0){
           hand.push(ts.cup.pop());
           need--;
         }
@@ -827,7 +829,7 @@
         if (b) parts.push("脳×" + b);
         if (f) parts.push("足跡×" + f);
         if (s) parts.push("ショットガン×" + s);
-        if (refilled) logLine(esc(p.name) + "：カップが空になったので、ショットガン以外のダイスをカップに戻した。");
+        if (refilled) logLine(esc(p.name) + "：カップが3個未満になったので、脳の数を記録して脳のダイスをカップに戻した。");
         logLine(esc(p.name) + " のロール：" + parts.join("・"), res.busted ? "lg-bust" : "");
         if (res.busted){
           setMsg("バババン！ ショットガン3発目…このターンの脳は全部なしになってしまった。");
@@ -1122,6 +1124,25 @@
         ok(ts5.brains === 4, "リフィルしても脳の数は保持される");
         ok(ts5.shotgunDice.length === 2, "ショットガンはカップに戻らない");
         ok(ts5.cup.length === 2, "脳ダイス4個-引いた2個=カップ2個");
+        // 6b. Refill also triggers with 2 dice left in cup even if only 1 is needed
+        var ts6 = newTurnState();
+        ts6.cup = ["green", "red"];
+        ts6.brainsDice = ["green", "yellow", "green", "red"];
+        ts6.brains = 4;
+        ts6.feet = ["yellow", "green"];
+        var hand6 = drawForRoll(ts6);
+        ok(hand6.length === 3, "カップ2個・必要1個でも3個そろう");
+        ok(ts6.refills === 1, "カップ3個未満なら必要1個でもリフィルする");
+        ok(ts6.brains === 4 && ts6.brainsDice.length === 0, "リフィルで脳ダイスは戻り、脳の数は保持される");
+        ok(ts6.cup.length === 5, "カップ2個+脳4個-引いた1個=カップ5個");
+        // 6c. No refill when 3 dice remain in the cup
+        var ts7 = newTurnState();
+        ts7.cup = ["green", "red", "yellow"];
+        ts7.brainsDice = ["green", "green"];
+        ts7.brains = 2;
+        ts7.feet = ["yellow", "green"];
+        drawForRoll(ts7);
+        ok(ts7.refills === 0 && ts7.brainsDice.length === 2, "カップに3個あればリフィルしない");
         // 7. End-of-game logic branches
         function mkPlayers(scores, turns){
           return scores.map(function(s, i){ return { score: s, turns: turns[i] }; });
