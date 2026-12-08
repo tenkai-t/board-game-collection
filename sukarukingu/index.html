@@ -501,7 +501,7 @@ function newGame(playerDefs, advanced){
     advanced: !!advanced, alliances: [],
     scores: playerDefs.map(()=>0),
     round: 0, dealer: -1,
-    hands: [], bids: [], tricksWon: [], roundBonus: [], bonusNotes: [],
+    hands: [], bids: [], bidRevealed: false, tricksWon: [], roundBonus: [], bonusNotes: [],
     trick: [], leader: 0, turn: 0, phase: "setup", moveCount: 0,
     lastTrick: null, log: [], roundResults: null, maryPending: null
   };
@@ -516,6 +516,7 @@ function startRound(){
   for (let k=0;k<S.round;k++) for (let p=0;p<n;p++) S.hands[p].push(deck.pop());
   for (let p=0;p<n;p++) sortHand(S.hands[p]);
   S.bids = S.players.map(()=>null);
+  S.bidRevealed = false;
   S.tricksWon = S.players.map(()=>0);
   S.roundBonus = S.players.map(()=>0);
   S.bonusNotes = S.players.map(()=>[]);
@@ -532,10 +533,12 @@ function sortHand(h){
 }
 function currentBidderDone(){ return S.bids.every(b=>b!==null); }
 function doBid(p, bid){
+  /* 同時宣言：全員分がそろうまで値は伏せ、ログにも出さない */
   S.bids[p] = bid; S.moveCount++;
-  logMsg(S.players[p].name + " は " + bid + " トリックと宣言");
   S.bidTurn = (S.bidTurn + 1) % S.players.length;
   if (currentBidderDone()){
+    S.bidRevealed = true;
+    logMsg("宣言を同時公開：" + S.players.map((pl,i)=>pl.name + " " + S.bids[i]).join(" ／ "));
     S.phase = "play";
     S.leader = (S.dealer + 1) % S.players.length;
     S.turn = S.leader;
@@ -716,8 +719,9 @@ function renderGame(){
   if (S.phase==="bid") phaseLabel = "宣言フェイズ";
   else if (S.phase==="play" || S.phase==="trickEnd") phaseLabel = "トリック " + Math.min(S.round, S.tricksWon.reduce((a,b)=>a+b,0) + (S.destroyed||0) + (S.phase==="trickEnd"?0:1)) + " / " + S.round;
   else if (S.phase==="roundEnd") phaseLabel = isGameOver() ? "航海終了" : "ラウンド結果";
+  const bidLabel = p => S.bids[p]===null||S.bids[p]===undefined ? "―" : (S.bidRevealed ? S.bids[p] : "宣言済み（非公開）");
   const seats = S.players.map((pl,p)=>{
-    const bid = S.bids[p]===null||S.bids[p]===undefined ? "―" : S.bids[p];
+    const bid = bidLabel(p);
     const isTurn = (S.phase==="play" && S.turn===p) || (S.phase==="bid" && S.bidTurn===p);
     return '<div class="seat' + (isTurn?" turn":"") + '"><div class="nm">' + (pl.cpu?"":"<span class='me'>●</span> ") + esc(pl.name) + (p===S.dealer?"（親）":"") + "</div>"
       + "<div>宣言 " + bid + " ／ 取得 " + S.tricksWon[p] + " ／ 手札 " + S.hands[p].length + "枚</div>"
@@ -736,14 +740,14 @@ function renderGame(){
     }).join("");
   }
   let banner = "", sub = "";
-  if (S.phase==="bid"){ banner = esc(S.players[S.bidTurn].name) + " の宣言の番"; sub = "手札を見て、取るトリック数を宣言してください"; }
+  if (S.phase==="bid"){ banner = esc(S.players[S.bidTurn].name) + " の秘密宣言"; sub = "全員の宣言がそろうまで、他の人の宣言は公開されません"; }
   else if (S.phase==="play"){ banner = esc(S.players[S.turn].name) + " の番"; sub = S.trick.length ? "リードは " + esc(S.players[S.leader].name) + "／場には " + S.trick.length + " 枚" : "リード：好きなカードを出せます"; }
   else if (S.phase==="trickEnd" && S.lastTrick){
     if (S.lastTrick.res.destroyed){ banner = "クラーケンがすべてを飲み込んだ！"; sub = "このトリックは無効。次のリードは " + esc(S.players[S.leader].name); }
     else { banner = esc(S.players[S.lastTrick.res.winner].name) + " がトリックを取った"; sub = S.lastTrick.res.bonuses.map(b=>b.label).join("／"); }
   }
   const scoreRows = S.players.map((pl,p)=>{
-    const bid = S.bids[p]===null||S.bids[p]===undefined ? "―" : S.bids[p];
+    const bid = bidLabel(p);
     return "<tr" + (!pl.cpu && ui.mode==="cpu" ? ' class="me"' : "") + "><td>" + esc(pl.name) + "</td><td>" + bid + "</td><td>" + S.tricksWon[p] + "</td><td>" + S.scores[p] + "</td></tr>";
   }).join("");
   /* 手札表示：自分の番の人間だけ。CPU対戦では常にあなた */
@@ -764,7 +768,7 @@ function renderGame(){
   if (S.phase==="bid" && viewer>=0 && S.bidTurn===viewer && !ui.handoff){
     const btns = Array.from({length:S.round+1},(_,b)=>'<button data-bid="' + b + '">' + b + "</button>").join("");
     bidHTML2 = '<div style="margin-top:12px;background:rgba(0,0,0,.25);border:1.5px solid rgba(255,255,255,.3);border-radius:12px;padding:12px">'
-      + '<div class="center" style="font-weight:900">取るトリック数を宣言してください（全' + S.round + 'トリック）</div>'
+      + '<div class="center" style="font-weight:900">取るトリック数を秘密に宣言してください（全' + S.round + 'トリック）</div>'
       + '<div class="bidgrid" id="bidGrid">' + btns + "</div>"
       + '<div class="center" style="font-size:12px;color:#cfe6da">ぴったり的中で 宣言数×20点／外すと差×−10点／0宣言成功で ' + (S.round*10) + "点</div></div>";
   }
@@ -870,7 +874,7 @@ function roundEndHTML(){
 function rulesHTML(){
   return '<div class="overlay"><div class="modal"><div style="display:flex;align-items:center;gap:10px"><h2 style="flex:1">スカルキングのルール</h2><button id="closeRulesTop">閉じる</button></div>'
   + "<h3>ゲームの目的</h3><p>全10ラウンドを通して最も多くの得点を集めたプレイヤーの勝ちです。各ラウンドでは手札の枚数が増えていきます（ラウンド1は1枚、ラウンド10は10枚）。</p>"
-  + "<h3>1. 宣言（ビッド）</h3><p>カードが配られたら、手札を見て「このラウンドで自分が取るトリックの数」を宣言します。親の左隣から順番に宣言します（本家は同時宣言ですが、本作では順番に宣言する形に簡略化しています）。宣言は後から変更できません。</p>"
+  + "<h3>1. 宣言（ビッド）</h3><p>カードが配られたら、手札を見て「このラウンドで自分が取るトリックの数」を宣言します。本家どおり同時宣言です。1台受け渡しのため入力自体は1人ずつ行いますが、宣言は全員分がそろうまで伏せられ、そろった時点で一斉に公開されます（後から入力する人も、先の人の宣言を見て決めることはできません）。CPUの宣言も内部で決めて伏せます。宣言は後から変更できません。</p>"
   + "<h3>2. トリックの進め方</h3><p>親の左隣のプレイヤーが最初のカード（リード）を出します。時計回りに1枚ずつ出し、全員が出したら1トリック終了、いちばん強いカードを出した人がそのトリックを取ります。取った人が次のリードを出します。</p>"
   + "<h3>3. フォロー義務（マストフォロー）</h3><p>リードがスート札（色つきの数字カード）の場合、そのスートのカードを持っている人は、<b>そのスートのカード</b>か<b>特殊カード</b>のどちらかを出さなければなりません。そのスートを持っていなければ何を出しても構いません。特殊カードはいつでも出すことができます。リードが特殊カードのときは、誰もフォロー義務はありません。</p>"
   + "<h3>4. カードの強さ</h3>"
@@ -920,7 +924,7 @@ function proceed(){
     } else if (ui.mode==="pass"){
       const key = "bid-" + p + "-" + S.moveCount;
       if (ui.handoffDoneKey!==key && !ui.handoff){
-        ui.handoff = { player:p, text:"宣言の番です。端末を渡してください。" };
+        ui.handoff = { player:p, text:"秘密宣言の番です。端末を渡してください。" };
         ui.handoffKey = key;
         render();
       }
@@ -1054,6 +1058,17 @@ function runSelfTests(){
   T("ラウンド1で1的中は20点", s1.total===20);
   s1 = scoreRound(0,0,1,0);
   T("ラウンド1で0成功は10点", s1.total===10);
+  /* 同時宣言：全員そろうまで公開されず、そろったら一斉公開 */
+  (function(){
+    newGame([{name:"A",cpu:true},{name:"B",cpu:true},{name:"C",cpu:true}], false);
+    startRound();
+    const first = S.bidTurn;
+    doBid(first, 1);
+    T("宣言は全員そろうまで非公開", S.bidRevealed===false && S.phase==="bid" && !S.log.some(m=>m.includes("宣言を同時公開")));
+    while (!currentBidderDone()) doBid(S.bidTurn, 0);
+    T("全員そろったら宣言を同時公開してプレイ開始", S.bidRevealed===true && S.phase==="play" && S.log.some(m=>m.includes("宣言を同時公開")));
+    S = null;
+  })();
   const failed = results.filter(x=>!x.pass);
   return { total: results.length, passed: results.length - failed.length, failed: failed.map(x=>x.name) };
 }

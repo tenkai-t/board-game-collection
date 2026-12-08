@@ -159,6 +159,16 @@
       .theme-label { font-size: 13px; font-weight: 900; letter-spacing: .3em; color: var(--thread); }
       .theme-word { font-family: "Zen Old Mincho", serif; font-weight: 900; font-size: clamp(30px, 8.5vw, 42px); margin: 10px 0 6px; line-height: 1.3; }
       .theme-note { font-size: 13px; color: var(--ink-soft); margin: 0; }
+      .theme-choices { display: grid; gap: 12px; margin-top: 18px; }
+      .theme-choices[hidden], #dealBtn[hidden] { display: none; }
+      .theme-choice {
+        border: 2px solid var(--ink); border-radius: 14px; background: var(--surface-2);
+        color: var(--ink); font: inherit; cursor: pointer; padding: 18px 14px; min-height: 76px;
+        box-shadow: var(--shadow);
+      }
+      .theme-choice:active { transform: scale(.98); }
+      .theme-choice .cap { display: block; font-size: 12px; font-weight: 900; letter-spacing: .2em; color: var(--thread); }
+      .theme-choice .word { display: block; font-family: "Zen Old Mincho", serif; font-weight: 900; font-size: clamp(26px, 7vw, 36px); line-height: 1.3; margin-top: 4px; }
 
       .pass-name { font-family: "Zen Old Mincho", serif; font-weight: 900; font-size: clamp(26px, 7vw, 34px); text-align: center; margin: 34px 0 6px; }
       .pass-note { text-align: center; color: var(--ink-soft); font-size: 14px; margin: 0 0 26px; }
@@ -336,13 +346,14 @@
       <!-- ============ テーマ発表 ============ -->
       <section class="screen" id="screen-theme">
         <div class="theme-card">
-          <div class="theme-label">テーマ</div>
-          <div class="theme-word" id="themeWord">大きい動物</div>
-          <p class="theme-note" id="themeNote">このテーマで、自分の数字の大きさを「たとえ」で表します。全員が見てから次へ進んでください。</p>
+          <div class="theme-label" id="themeLabel">テーマを選ぼう</div>
+          <div class="theme-word" id="themeWord" hidden>大きい動物</div>
+          <p class="theme-note" id="themeNote">テーマカードを2枚引きました。みんなで相談して、どちらか1つを選んでください。</p>
+          <div class="theme-choices" id="themeChoices"></div>
           <p class="theme-note" id="momoNote" hidden></p>
         </div>
         <div class="setup-actions">
-          <button class="btn primary block" id="dealBtn" type="button">数字を配る</button>
+          <button class="btn primary block" id="dealBtn" type="button" hidden>数字を配る</button>
         </div>
       </section>
 
@@ -454,7 +465,7 @@
 
         <h3>ゲームの流れ（全3ステージ）</h3>
         <ol>
-          <li>テーマが発表されます（例：「大きい動物」）。</li>
+          <li>テーマカードを2枚引き、みんなで相談してどちらか1つを選びます（例：「大きい動物」と「速いもの」から1つ）。選ばなかったテーマはそのステージでは使いません。</li>
           <li>手札はステージごとに増えます。1stは1枚、2ndは2枚、3rdは3枚ずつ、1〜100の数字カードを受け取り、本人だけがこっそり確認します。3rdでは表向きの「モモちゃん」カードが1枚加わり、その数字も目安にします（モモちゃんのたとえは全員で相談して決めます）。</li>
           <li>テーマに沿って、自分の数字の大きさを表す「たとえ」を宣言します。数字が大きいほど大きなもの、小さいほど小さなものにたとえます。（例：テーマ「大きい動物」で 90 なら「ゾウ」、10 なら「アリ」）</li>
           <li>フリートーク中、誰でも好きなタイミングで、全員に確認を取ってから手札を1枚ずつ表向きに出していきます。カードは小さい順（1→100）に出さなければなりません。</li>
@@ -470,8 +481,7 @@
 
         <h3>この実装の簡略化</h3>
         <ul>
-          <li>プレイ人数は2〜8人（本家は2〜10人）、開始ライフは1／2／3／5から選べます（本家は3固定）。</li>
-          <li>テーマはランダムに1つ提示します（本家は2枚引いて相談して1つ選びます）。</li>
+          <li>プレイ人数は2〜10人です（本家どおり）。開始ライフは1／2／3／5から選べます（本家は3固定）。</li>
         </ul>
 
         <h3>禁止事項</h3>
@@ -514,6 +524,7 @@
         cleared: 0,
         stage: 1,         // 1〜3
         theme: "",
+        themeChoices: [],
         hands: [],        // プレイヤーindex -> [{num, clue, status}] status: hand/played/skipped
         momo: null,       // 3rdのみ {num, clue}
         passIndex: 0,
@@ -539,9 +550,16 @@
           return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
         });
       }
-      function nextTheme() {
-        if (!themeBag.length) themeBag = shuffle(THEMES.slice());
-        return themeBag.pop();
+      function drawThemeChoices() {
+        // 本家どおりテーマを2枚引く。山札が残り1枚のときは補充してから2枚目を引く。
+        var choices = [];
+        while (choices.length < 2) {
+          if (!themeBag.length) themeBag = shuffle(THEMES.slice());
+          var t = themeBag.pop();
+          if (choices.indexOf(t) < 0) choices.push(t);
+          // 補充直後に1枚目と同じテーマを引いた場合は引き直す（同じテーマは山札に1枚だけなので次で必ず違う）
+        }
+        return choices;
       }
 
       /* ---------- 画面遷移 ---------- */
@@ -580,7 +598,7 @@
       }
       function renderSetup() {
         var counts = [];
-        for (var n = 2; n <= 8; n++) counts.push({ value: n, label: n + "人" });
+        for (var n = 2; n <= 10; n++) counts.push({ value: n, label: n + "人" });
         buildSeg($("countSeg"), counts, state.playerCount, function (v) {
           saveNames();
           state.playerCount = v;
@@ -631,7 +649,38 @@
       }
 
       function newRound() {
-        state.theme = nextTheme();
+        // まずテーマを2枚引いて全員で相談して1つ選ぶ。数字はテーマ決定後に配る。
+        state.theme = "";
+        state.themeChoices = drawThemeChoices();
+        state.hands = [];
+        state.momo = null;
+        state.passIndex = 0;
+        state.playedOrder = [];
+        state.stageOver = false;
+        $("themeLabel").textContent = "テーマを選ぼう";
+        $("themeWord").hidden = true;
+        $("themeNote").textContent = state.stage + (state.stage === 1 ? "st" : state.stage === 2 ? "nd" : "rd") +
+          "ステージ（手札は1人" + state.stage + "枚）。テーマカードを2枚引きました。みんなで相談して、どちらか1つを選んでください。";
+        var box = $("themeChoices");
+        box.innerHTML = "";
+        state.themeChoices.forEach(function (theme, idx) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "theme-choice";
+          b.innerHTML = '<span class="cap">テーマ' + (idx + 1) + '</span><span class="word"></span>';
+          b.querySelector(".word").textContent = theme;
+          b.addEventListener("click", function () { chooseTheme(theme); });
+          box.appendChild(b);
+        });
+        box.hidden = false;
+        $("momoNote").hidden = true;
+        $("dealBtn").hidden = true;
+        show("screen-theme");
+      }
+
+      function chooseTheme(theme) {
+        if (state.theme) return; // 二重タップ防止
+        state.theme = theme;
         var deck = [];
         for (var n = 1; n <= 100; n++) deck.push(n);
         shuffle(deck);
@@ -643,10 +692,10 @@
           state.hands.push(hand);
         }
         state.momo = (state.stage === 3) ? { num: deck.pop(), clue: "" } : null;
-        state.passIndex = 0;
-        state.playedOrder = [];
-        state.stageOver = false;
+        $("themeLabel").textContent = "テーマ";
         $("themeWord").textContent = state.theme;
+        $("themeWord").hidden = false;
+        $("themeChoices").hidden = true;
         $("themeNote").textContent = state.stage + (state.stage === 1 ? "st" : state.stage === 2 ? "nd" : "rd") +
           "ステージ：手札は1人" + per + "枚です。このテーマで、自分の数字の大きさを「たとえ」で表します。全員が見てから次へ進んでください。";
         var mn = $("momoNote");
@@ -654,6 +703,7 @@
           mn.hidden = false;
           mn.textContent = "モモちゃんの数字は " + state.momo.num + " です。モモちゃんのたとえは全員で相談して決め、出す順番の目安にしてください。";
         } else mn.hidden = true;
+        $("dealBtn").hidden = false;
         show("screen-theme");
       }
 
