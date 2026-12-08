@@ -277,8 +277,10 @@
           <li>川に落ちたコマは戻ってきません。次の手番からは残りのコマで橋に挑みます。</li>
           <li>言った分進んで向こう岸に着いたら、そのコマはゴールです。</li>
           <li>先に3つのコマを渡しきった人が、その時点で勝ちです。</li>
-          <li>誰も3つ渡しきれないことが確定したら（全員、残りのコマを全部渡しても3つに届かなくなったら）、表彰台の得点で精算します。渡った順の段の数字がそのまま点数になり（最初に渡ったコマは1段目＝1点、次は2段目＝2点、…）、自分のコマの段の合計がいちばん高い人が勝ちです。あとから渡ったコマほど段の数字が大きく、高得点になります。同点の場合は引き分けです。</li>
-          <li>橋に進められるコマがなくなった人は、発表も「うたがう」もできません（この版の仕様です）。</li>
+          <li>誰も3つ渡しきれないことが確定したら（全員、残りのコマを全部渡しても3つに届かなくなったら）、表彰台の得点で精算します。渡った順の段の数字がそのまま点数になり（最初に渡ったコマは1段目＝1点、次は2段目＝2点、…）、自分のコマの段の合計がいちばん高い人が勝ちです。あとから渡ったコマほど段の数字が大きく、高得点になります。</li>
+          <li>橋に進められるコマがなくなった人は発表はできませんが、<strong>表彰台にコマが残っていれば「うたがう」ことができます</strong>。うたがって外れたら（本当だったら）、表彰台のコマが1つ川に落ちて、その段の得点も失います。うたがって当てても、橋のコマがないので自分は進めません（相手のコマが落ちるだけです）。表彰台にもコマがなくなったら、うたがうこともできません。</li>
+          <li>どの段のコマが落ちるかは出典で確認できなかったため、この版ではいちばん低い段（得点の小さい方）のコマが落ちます。</li>
+          <li>表彰台の得点が同点の場合は、出典で同点処理を確認できなかったため、この版では「渡したコマの数が多い方」→「いちばん高い段を持つ方」→「落ちたコマが少ない方」の順で決着します。それでも並んだら引き分けです。</li>
         </ul>
         <h3>このゲームについて</h3>
         <p>橋・コマ・サイコロの絵はすべてオリジナルです。遊び方の仕組みだけを再現しています。</p>
@@ -317,6 +319,21 @@
       p.fallen += 1; p.pos = 0;
       p.alive = coreRemaining(p) > 0;
     }
+    /* うたがえるか：橋に進められるコマがあるか、表彰台にコマが残っている人。
+       橋のコマがなくても表彰台のコマをかけてうたがえる（本家ルール） */
+    function coreCanDoubt(p){ return coreRemaining(p) > 0 || p.podium.length > 0; }
+    function corePodiumOnly(p){ return coreRemaining(p) <= 0 && p.podium.length > 0; }
+    /* 表彰台のコマを1つ落とす。どの段かは出典未確認のため、いちばん低い段を落とす。
+       落ちた段の数字を返す（表彰台が空なら 0） */
+    function coreApplyPodiumFall(p){
+      if (!p.podium.length) return 0;
+      var idx = 0;
+      for (var i = 1; i < p.podium.length; i++) if (p.podium[i] < p.podium[idx]) idx = i;
+      var step = p.podium.splice(idx, 1)[0];
+      p.crossed -= 1; p.fallen += 1; p.pos = 0;
+      p.alive = coreRemaining(p) > 0;
+      return step;
+    }
     /* 表彰台の得点：渡った順の段の数字（1段目=1点、2段目=2点、…）の合計 */
     function corePodiumScore(p){
       var sum = 0;
@@ -342,20 +359,28 @@
     function coreScoreWinners(players){
       for (var i = 0; i < players.length; i++)
         if (coreCanStillWin(players[i])) return null;
-      var best = -1, winners = [];
+      /* 同点処理は出典未確認のため、この版では
+         得点 → 渡したコマ数 → いちばん高い段 → 落ちたコマの少なさ、の順で決着する */
+      function key(p){
+        var top = 0;
+        for (var i = 0; i < p.podium.length; i++) if (p.podium[i] > top) top = p.podium[i];
+        return [corePodiumScore(p), p.crossed, top, -p.fallen];
+      }
+      var bestKey = null, winners = [];
       for (var j = 0; j < players.length; j++){
-        var sc = corePodiumScore(players[j]);
-        if (sc > best){ best = sc; winners = [players[j]]; }
-        else if (sc === best) winners.push(players[j]);
+        var k = key(players[j]), cmp = 0;
+        if (bestKey) for (var m = 0; m < k.length; m++){ if (k[m] !== bestKey[m]){ cmp = k[m] - bestKey[m]; break; } }
+        if (!bestKey || cmp > 0){ bestKey = k; winners = [players[j]]; }
+        else if (cmp === 0) winners.push(players[j]);
       }
       return winners;
     }
-    /* 疑える人の順番：発表した人の次から順に、橋にコマがある他の全員 */
+    /* 疑える人の順番：発表した人の次から順に、橋のコマか表彰台のコマがある他の全員 */
     function coreDoubterOrder(players, aIdx){
       var order = [];
       for (var k = 1; k < players.length; k++){
         var j = (aIdx + k) % players.length;
-        if (coreRemaining(players[j]) > 0) order.push(j);
+        if (coreCanDoubt(players[j])) order.push(j);
       }
       return order;
     }
@@ -381,19 +406,24 @@
     */
     function coreResolve(players, aIdx, dIdx, announced, trueSum, believed){
       var ann = players[aIdx], dec = dIdx >= 0 ? players[dIdx] : null;
-      var result = { crossed:false, deciderCrossed:false, fellIdx:-1, winner:null,
-                     winners:null, scoreEnd:false, truth:(announced === trueSum) };
+      var result = { crossed:false, deciderCrossed:false, fellIdx:-1, fellPodiumStep:0,
+                     deciderPodiumOnly: !!(dec && corePodiumOnly(dec)),
+                     winner:null, winners:null, scoreEnd:false, truth:(announced === trueSum) };
       if (believed){
         result.crossed = coreApplyMove(ann, announced, players);
         if (coreIsWin(ann)){ result.winner = ann; return result; }
       } else if (result.truth){
         result.crossed = coreApplyMove(ann, announced, players);
         if (coreIsWin(ann)){ result.winner = ann; return result; }
-        coreApplyFall(dec); result.fellIdx = dIdx;
+        /* 外れたら橋のコマ、橋のコマがなければ表彰台のコマが落ちる */
+        if (coreRemaining(dec) > 0) coreApplyFall(dec);
+        else result.fellPodiumStep = coreApplyPodiumFall(dec);
+        result.fellIdx = dIdx;
       } else {
         /* ウソを見破った：言った人のコマが落ち、うたがった人が宣言分進む */
         coreApplyFall(ann); result.fellIdx = aIdx;
-        result.deciderCrossed = coreApplyMove(dec, announced, players);
+        /* 表彰台だけの人は橋のコマがないので進めない */
+        if (coreRemaining(dec) > 0) result.deciderCrossed = coreApplyMove(dec, announced, players);
         if (coreIsWin(dec)){ result.winner = dec; return result; }
       }
       var winners = coreScoreWinners(players);
@@ -666,7 +696,7 @@
       var sb = $("scoreboard"); sb.innerHTML = "";
       for (var i = 0; i < G.players.length; i++){
         var p = G.players[i];
-        var chip = el("div", "score-chip" + (i === G.turn ? " turn" : "") + (!p.alive ? " dead" : ""));
+        var chip = el("div", "score-chip" + (i === G.turn ? " turn" : "") + (!coreCanDoubt(p) ? " dead" : ""));
         var nm = el("div", "nm");
         var d = el("span", "dot"); d.style.background = p.color;
         nm.appendChild(d); nm.appendChild(el("span", null, p.name + (p.cpu ? "（CPU）" : "")));
@@ -675,8 +705,9 @@
         var line1 = el("div", null, "ゴール " + p.crossed + "/" + NEED_CROSS + "　落ちた " + p.fallen +
           (p.podium.length ? "　表彰台 " + p.podium.join("・") + "段（" + corePodiumScore(p) + "点）" : ""));
         var remain = coreRemaining(p) - (coreRemaining(p) > 0 ? 1 : 0);
-        var line2 = el("div", null, coreRemaining(p) <= 0 ? "橋のコマはありません" :
-          ("橋のコマ：あと " + (BRIDGE_LEN - p.pos) + " マス／待機 " + Math.max(0, remain) + " つ"));
+        var line2 = el("div", null, coreRemaining(p) <= 0
+          ? (p.podium.length ? "橋のコマなし（表彰台のコマをかけてうたがえます）" : "橋も表彰台もコマがありません")
+          : ("橋のコマ：あと " + (BRIDGE_LEN - p.pos) + " マス／待機 " + Math.max(0, remain) + " つ"));
         chip.appendChild(line1); chip.appendChild(line2);
         sb.appendChild(chip);
       }
@@ -913,7 +944,10 @@
       box.appendChild(el("div", "big-num", String(G.announced)));
       box.appendChild(el("p", null, "全員が信じると " + ann.name + " さんのコマが " + G.announced + " マス進みます。" +
         "（今は橋の " + ann.pos + " マス目、あと " + (BRIDGE_LEN - ann.pos) + " マスでゴール）"));
-      box.appendChild(el("p", "pass-note", "うたがって本当だったら、あなたのコマが1つ川に落ちます。ウソだったら相手のコマが落ちて、あなたのコマが " + G.announced + " マス進みます。" + (G.doubters.length ? "あなたが信じたら、次は " + G.players[G.doubters[0]].name + " さんの判断です。" : "あなたが最後の判断者です。")));
+      var stakeNote = corePodiumOnly(dec)
+        ? "あなたは橋のコマがもうありませんが、表彰台のコマをかけてうたがえます。うたがって本当だったら、表彰台のいちばん低い段（" + Math.min.apply(null, dec.podium) + "段目）のコマが落ちて得点も失います。ウソだったら相手のコマが落ちますが、あなたは進めません。"
+        : "うたがって本当だったら、あなたのコマが1つ川に落ちます。ウソだったら相手のコマが落ちて、あなたのコマが " + G.announced + " マス進みます。";
+      box.appendChild(el("p", "pass-note", stakeNote + (G.doubters.length ? "あなたが信じたら、次は " + G.players[G.doubters[0]].name + " さんの判断です。" : "あなたが最後の判断者です。")));
       var row = el("div", "decide-row");
       var bb = phaseButton("信じる", "btn-leaf");
       bb.addEventListener("click", believeCurrent);
@@ -949,7 +983,9 @@
       box.appendChild(el("h2", null, dec.name + "（CPU）が考え中…"));
       box.appendChild(el("p", null, G.players[G.turn].name + " さんの発表は「" + G.announced + "」。信じる？ うたがう？"));
       later(function(){
-        if (coreCpuDoubt(G.announced, Math.random)){ resolveTurn(false); return; }
+        var doubt = coreCpuDoubt(G.announced, Math.random);
+        if (doubt && corePodiumOnly(dec) && Math.random() < 0.5) doubt = false; /* 表彰台がかかっている分、少し慎重に */
+        if (doubt){ resolveTurn(false); return; }
         box.appendChild(el("div", "verdict good", dec.name + "（CPU）は信じた！"));
         later(believeCurrent, 800);
       }, 1000);
@@ -1002,8 +1038,12 @@
       box.appendChild(el("p", "sum-line", "本当の目は " + faceLabel(G.trueSum) + " でした"));
       if (res.truth){
         box.appendChild(el("div", "verdict good", "ほんとうだった！"));
-        box.appendChild(el("p", null, "疑った " + dec.name + " さんのコマが1つ川に落ちます。" + ann.name + " さんは " + G.announced + " マス進みます。"));
-        setLog(dec.name + " さんは疑いましたが本当でした。" + dec.name + " さんのコマが川に落ちました。");
+        box.appendChild(el("p", null, res.fellPodiumStep
+          ? "疑った " + dec.name + " さんの表彰台 " + res.fellPodiumStep + " 段目のコマが川に落ち、" + res.fellPodiumStep + " 点を失いました。" + ann.name + " さんは " + G.announced + " マス進みます。"
+          : "疑った " + dec.name + " さんのコマが1つ川に落ちます。" + ann.name + " さんは " + G.announced + " マス進みます。"));
+        setLog(dec.name + " さんは疑いましたが本当でした。" + (res.fellPodiumStep
+          ? dec.name + " さんの表彰台 " + res.fellPodiumStep + " 段目のコマが川に落ちました。"
+          : dec.name + " さんのコマが川に落ちました。"));
         animatePawnMove(aIdx, fromPos, fromPos + G.announced, function(){
           drawPawns(false);
           if (res.crossed) box.appendChild(el("p", null, ann.name + " さんのコマは表彰台の " + ann.podium[ann.podium.length - 1] + " 段目に置かれました。"));
@@ -1011,8 +1051,10 @@
         });
       } else {
         box.appendChild(el("div", "verdict bad", "ウソだった！"));
-        box.appendChild(el("p", null, "言った " + ann.name + " さんのコマが1つ川に落ちます。見破った " + dec.name + " さんのコマが " + G.announced + " マス進みます。"));
-        setLog(dec.name + " さんは疑って正解！" + ann.name + " さんのコマが川に落ち、" + dec.name + " さんのコマが " + G.announced + " マス進みました。");
+        box.appendChild(el("p", null, res.deciderPodiumOnly
+          ? "言った " + ann.name + " さんのコマが1つ川に落ちます。見破った " + dec.name + " さんは橋のコマがないので進めません。"
+          : "言った " + ann.name + " さんのコマが1つ川に落ちます。見破った " + dec.name + " さんのコマが " + G.announced + " マス進みます。"));
+        setLog(dec.name + " さんは疑って正解！" + ann.name + " さんのコマが川に落ちました。" + (res.deciderPodiumOnly ? "" : dec.name + " さんのコマが " + G.announced + " マス進みました。"));
         animatePawnFall(aIdx, function(){
           drawPawns(false);
           animatePawnMove(dIdx, decFromPos, decFromPos + G.announced, function(){
@@ -1031,8 +1073,13 @@
       $("winner-name").textContent = winners.map(function(w){
         return w.name + (w.cpu ? "（CPU）" : "");
       }).join(" さんと ") + " さんの勝ち！";
+      var tiedOnScore = G.winByScore && G.players.some(function(p){
+        return winners.indexOf(p) < 0 && corePodiumScore(p) === corePodiumScore(winners[0]);
+      });
       $("winner-note").textContent = G.winByScore
-        ? (winners.length > 1 ? "表彰台の得点が同点で引き分けです。" : "表彰台の得点（段の数字の合計）で勝ちました。") +
+        ? (winners.length > 1 ? "表彰台の得点も決着条件も並んで引き分けです。"
+           : tiedOnScore ? "表彰台の得点は同点でしたが、渡したコマの数などの決着条件で勝ちました。"
+           : "表彰台の得点（段の数字の合計）で勝ちました。") +
           "勝者の得点は " + corePodiumScore(winners[0]) + " 点です。"
         : "コマを " + NEED_CROSS + " つ橋の向こうへ渡しきりました。";
       var list = $("rank-list"); list.innerHTML = "";
