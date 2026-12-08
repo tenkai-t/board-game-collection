@@ -121,6 +121,14 @@
       }
       @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(232,163,61,0.0);} 50% { box-shadow: 0 0 0 4px rgba(232,163,61,0.45);} }
       @media (prefers-reduced-motion: reduce) { button.cell.cand { animation: none; } }
+      .cell.preview-ok { outline: 3px dashed var(--good); outline-offset: -3px; }
+      .cell.preview-ok svg { opacity: 0.55; }
+      .cell.preview-bad { outline: 3px solid var(--danger); outline-offset: -3px; }
+      .cell.preview-bad svg { opacity: 0.45; }
+      .preview-clash { position: absolute; inset: 0; background: rgba(179, 55, 42, 0.45); border-radius: 6px; pointer-events: none; }
+      .confirm-bar { display: flex; gap: 10px; margin-top: 12px; }
+      .confirm-bar .btn { flex: 1; }
+      .confirm-bar .btn.primary { flex: 1.3; }
       .msg { min-height: 24px; text-align: center; font-weight: 700; font-size: 14.5px; margin-top: 10px; color: var(--ink-soft); }
       .msg strong { color: var(--accent); }
 
@@ -197,8 +205,8 @@
         <div class="panel">
           <h2>あそびかた（かんたん）</h2>
           <ul class="howto">
-            <li>中央の牢屋（スタートカード）から、トンネルが伸びています。出口は難易度で選べます（易しい面5つ／通常面6つ）。</li>
-            <li>カードは<strong>長方形（2マス分）</strong>です。自分の番に手札のトンネルカードを1枚つなげて置き、出口を少しずつふさぎます。</li>
+            <li>中央の牢屋から、トンネルが四方に伸びています。</li>
+            <li>カードは<strong>長方形（2マス分）</strong>です。自分の番に手札のトンネルカードを1枚つなげて置き、出口を少しずつふさぎます。置くときは、まずプレビュー（半透明の仮表示）で場所と向きを確認してから確定します。</li>
             <li>ランプの丸い行き止まりで終わるカードもあり、出口を直接ふさげます（ランプは閉じた端で、出口にはなりません）。</li>
             <li><strong>出口が0になれば全員の勝ち</strong>。山札と手札が尽きて出口が残れば、脱走成功で<strong>全員の負け</strong>です。</li>
           </ul>
@@ -213,11 +221,6 @@
             <button type="button" data-n="2" class="sel">2人</button>
             <button type="button" data-n="3">3人</button>
             <button type="button" data-n="4">4人</button>
-          </div>
-          <h2>難易度（スタートカードの出口の数）</h2>
-          <div class="seg" id="segDifficulty">
-            <button type="button" data-exits="5">易しい（出口5つ）</button>
-            <button type="button" data-exits="6" class="sel">通常（出口6つ）</button>
           </div>
           <button class="btn primary big" id="btnStart" type="button">ゲームスタート</button>
         </div>
@@ -247,6 +250,10 @@
         <div class="turn-banner" id="turnBanner">プレイヤー1の番</div>
         <div class="board-frame"><div class="board-scroll" id="boardScroll"><div class="board" id="board"></div></div></div>
         <div class="msg" id="gameMsg"></div>
+        <div class="confirm-bar hidden" id="confirmBar">
+          <button class="btn primary" id="btnConfirmPlace" type="button">ここに置く</button>
+          <button class="btn" id="btnCancelPlace" type="button">やめる</button>
+        </div>
         <div class="hand-area">
           <div class="hand" id="hand"></div>
           <div class="controls">
@@ -256,7 +263,7 @@
             </button>
             <button class="btn" id="btnDiscard" type="button">
               <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 7h12l-1.2 13.2a2 2 0 0 1-2 1.8H9.2a2 2 0 0 1-2-1.8L6 7zm3-3h6l1 2H8l1-2zM4 4h16v2H4z"/></svg>
-              手札全部を山札の下へ入れて引き直す
+              1枚捨てて引く
             </button>
           </div>
           <div class="game-sub">
@@ -299,13 +306,14 @@
 
         <h3>準備</h3>
         <ul>
-          <li>盤の中央に牢屋のスタートカード（長方形・2マス分）を置きます。スタートカードは両面で、<strong>易しい面は出口5つ、通常面は出口6つ</strong>です。開始前に難易度で選びます（既定は通常面）。スタートカードは山札には含めません。</li>
+          <li>盤の中央に牢屋のスタートカードを置きます。トンネルは上下左右の4方向に伸びています（出口4つ）。スタートカードは山札には含めません。</li>
           <li>山札（全69枚）をよく切り、各プレイヤーに手札を3枚ずつ配ります。手札は自分の番のときだけ見ます。</li>
         </ul>
 
         <h3>自分の番にすること</h3>
         <ul>
-          <li>手札からカードを1枚選び、盤の光っているマスに置きます（カードは2マス分をまとめて置きます）。</li>
+          <li>手札からカードを1枚選び、盤の光っているマスを押します。すると、その場所にカードの<strong>プレビュー（半透明の仮表示）</strong>が出ます。まだ盤には置かれていません。</li>
+          <li>プレビューで場所と向きを確認し、よければ<strong>「ここに置く」</strong>ボタンで確定します。<strong>「やめる」</strong>を押せば取り消して選び直せます。プレビュー中も「回転する」ボタンで向きを変えられますが、その向きで置けない場合はプレビューが赤くなり、確定できません。</li>
           <li>置いたら、山札から1枚引いて手札を3枚に戻し、次のプレイヤーに渡します（山札が尽きたら引きません）。</li>
         </ul>
 
@@ -339,9 +347,8 @@
 
         <h3>置けるカードがないとき</h3>
         <ul>
-          <li>置けるカードがあるときは、必ずどれか1枚を置かなければなりません。</li>
-          <li><strong>手札のどれも置けないときだけ</strong>、手札3枚すべてを山札の下に入れて、山札から3枚引き直して番を終えられます。1枚だけ捨てて引き直すことはできません。</li>
-          <li>各カードの右上の印は、そのカードを置ける場所の数です。0のカードは今は置けません。全カードが0のときだけ引き直しボタンが使えます。</li>
+          <li>手札のどれも置けないとき（置きたいカードを置けないときも）は、カードを1枚選んで捨て、山札から1枚引いて番を終えられます。</li>
+          <li>各カードの右上の印は、そのカードを置ける場所の数です。0のカードは今は置けません。</li>
         </ul>
 
         <h3>この再現版について</h3>
@@ -453,17 +460,13 @@
         }
         return deck;
       }
-      // Start card is a rectangular (2-cell) card like the others.
-      // Easy side: 5 exits (no port at TA). Normal side: 6 exits (all ports).
-      function createGame(numPlayers, rand, startExits) {
-        var exits = startExits === 5 ? 5 : 6;
+      function createGame(numPlayers, rand) {
         var deck = buildDeck(rand);
         var board = new Map();
-        board.set(key(0, 0), { edges: [exits === 5 ? 0 : 1, 1, 1, 1], start: true, gid: 0, lamp: false });
-        board.set(key(1, 0), { edges: [1, 1, 1, 1], start: false, gid: 0, lamp: false });
+        board.set(key(0, 0), { edges: [1, 1, 1, 1], start: true, gid: 0, lamp: false });
         var hands = [];
         for (var p = 0; p < numPlayers; p++) hands.push([deck.pop(), deck.pop(), deck.pop()]);
-        return { numPlayers: numPlayers, deck: deck, board: board, hands: hands, current: 0, placed: 0, turns: 0, over: null, nextGid: 1, startExits: exits };
+        return { numPlayers: numPlayers, deck: deck, board: board, hands: hands, current: 0, placed: 0, turns: 0, over: null, nextGid: 1 };
       }
       // canPlace(board, x, y, cells): cells from getCells(); (x, y) is the anchor
       // (top-left of the card's bounding box). For backward compatibility, an
@@ -559,7 +562,6 @@
         if (state.over) return state.over;
         if (countExits(state.board) === 0) { state.over = "win"; return state.over; }
         if (state.deck.length === 0 && allHandsEmpty(state)) { state.over = "lose"; return state.over; }
-        if (state.deck.length === 0 && !state.hands.some(function (h) { return handHasMove(state.board, h); })) { state.over = "lose"; return state.over; }
         return null;
       }
       function advance(state) {
@@ -587,25 +589,11 @@
         if (!end) advance(state);
         return { ok: true, end: end };
       }
-      // Official rule: only when NO card in hand can be placed, put the whole
-      // hand under the draw pile and draw the same number of new cards.
-      // (Deck top is the end of the array, so "under the pile" = front.)
-      function doDiscard(state) {
+      function doDiscard(state, handIdx) {
         if (state.over) return { ok: false, reason: "over" };
         var p = state.current;
-        if (state.hands[p].length === 0) return { ok: false, reason: "nocard" };
-        if (handHasMove(state.board, state.hands[p])) return { ok: false, reason: "hasmove" };
-        if (state.deck.length === 0) {
-          // Nothing to swap with: pass if someone else can still play,
-          // otherwise the exits can never be closed.
-          var end0 = evaluateEnd(state);
-          if (!end0) advance(state);
-          return { ok: true, end: end0, passed: !end0 };
-        }
-        var old = state.hands[p].slice();
-        state.hands[p] = [];
-        state.deck = old.concat(state.deck);
-        for (var i = 0; i < old.length; i++) state.hands[p].push(state.deck.pop());
+        if (state.hands[p][handIdx] === undefined) return { ok: false, reason: "nocard" };
+        refill(state, p, handIdx);
         var end = evaluateEnd(state);
         if (!end) advance(state);
         return { ok: true, end: end };
@@ -628,8 +616,8 @@
         var $ = function (id) { return document.getElementById(id); };
         var state = null;
         var numPlayersSel = 2;
-        var difficultySel = 6; // start-card exits: 5 = easy, 6 = normal (default)
         var selIdx = 0, selRot = 0;
+        var preview = null; // {x, y} anchor of the pre-confirmation preview, or null
 
         function typeName(shape) { return shape.name; }
         function shapeByPorts(ports, variant) {
@@ -729,8 +717,8 @@
         function closeRules() { $("rulesModal").classList.add("hidden"); }
 
         function startGame() {
-          state = createGame(numPlayersSel, null, difficultySel);
-          selIdx = 0; selRot = 0;
+          state = createGame(numPlayersSel);
+          selIdx = 0; selRot = 0; preview = null;
           if (state.numPlayers > 1) showPass(); else { show("scr-game"); renderGame("ゲーム開始。置くカードを選んでください。"); }
         }
         function showPass() {
@@ -749,6 +737,8 @@
           $("turnBanner").textContent = state.numPlayers > 1 ? ("プレイヤー" + (state.current + 1) + "の番") : "あなたの番";
           renderBoard();
           renderHand();
+          $("confirmBar").classList.toggle("hidden", !preview);
+          if (preview) $("btnConfirmPlace").disabled = !previewValid();
           if (msg) $("gameMsg").innerHTML = msg;
           var sc = $("boardScroll");
           sc.scrollLeft = (sc.scrollWidth - sc.clientWidth) / 2;
@@ -773,6 +763,29 @@
               minY = Math.min(minY, cy); maxY = Math.max(maxY, cy);
             });
           });
+          // pre-confirmation preview: the selected card drawn semi-transparent
+          // at the tapped anchor; red when the current rotation cannot be placed.
+          var prevMap = null, prevOk = false;
+          if (preview) {
+            var pShape = currentHand()[selIdx];
+            if (pShape !== undefined) {
+              var pCells = getCells(pShape, selRot);
+              prevOk = canPlace(state.board, preview.x, preview.y, pCells);
+              prevMap = {};
+              pCells.forEach(function (c) {
+                var px = preview.x + c.dx, py = preview.y + c.dy;
+                prevMap[key(px, py)] = c;
+                minX = Math.min(minX, px); maxX = Math.max(maxX, px);
+                minY = Math.min(minY, py); maxY = Math.max(maxY, py);
+              });
+              pCells.forEach(function (c) {
+                var ax = preview.x + c.dx, ay = preview.y + c.dy;
+                c._borders = [0, 1, 2, 3].map(function (d) {
+                  return !prevMap[key(ax + DIRS[d].dx, ay + DIRS[d].dy)];
+                });
+              });
+            }
+          }
           var cols = maxX - minX + 1;
           var wrapW = Math.min(document.documentElement.clientWidth - 46, 590);
           var cell = Math.max(30, Math.min(52, Math.floor(wrapW / cols)));
@@ -785,20 +798,32 @@
               if (tile) {
                 var borders = [0, 1, 2, 3].map(function (d) {
                   var nb = state.board.get(key(x + DIRS[d].dx, y + DIRS[d].dy));
-                  return !(nb && nb.gid === tile.gid);
+                  return !(nb && nb.gid === tile.gid && tile.gid !== 0);
                 });
                 var dEl = document.createElement("div");
                 dEl.className = "cell";
                 dEl.style.width = cell + "px"; dEl.style.height = cell + "px";
                 dEl.innerHTML = cellSVG({ edges: tile.edges, start: tile.start, lamp: tile.lamp, borders: borders });
+                if (prevMap && prevMap[key(x, y)]) {
+                  var clash = document.createElement("div");
+                  clash.className = "preview-clash";
+                  dEl.appendChild(clash);
+                }
                 boardEl.appendChild(dEl);
+              } else if (prevMap && prevMap[key(x, y)]) {
+                var pc = prevMap[key(x, y)];
+                var pv = document.createElement("div");
+                pv.className = "cell " + (prevOk ? "preview-ok" : "preview-bad");
+                pv.style.width = cell + "px"; pv.style.height = cell + "px";
+                pv.innerHTML = cellSVG({ edges: pc.edges, start: false, lamp: pc.lamp, borders: pc._borders || [true, true, true, true] });
+                boardEl.appendChild(pv);
               } else if (candMap[key(x, y)]) {
                 var btn = document.createElement("button");
                 btn.type = "button";
                 btn.className = "cell cand";
                 btn.style.width = cell + "px"; btn.style.height = cell + "px";
-                btn.setAttribute("aria-label", "ここに置く");
-                (function (p) { btn.addEventListener("click", function () { onPlace(p.x, p.y); }); })(candMap[key(x, y)]);
+                btn.setAttribute("aria-label", "このマスにプレビュー");
+                (function (p) { btn.addEventListener("click", function () { onCellTap(p.x, p.y); }); })(candMap[key(x, y)]);
                 boardEl.appendChild(btn);
               } else {
                 var e = document.createElement("div");
@@ -823,30 +848,54 @@
             btn.innerHTML = rectCardSVG(shape, shownRot) + '<div class="nm">' + typeName(shape) + "</div>" +
               '<span class="movebadge' + (places === 0 ? " none" : "") + '">置ける場所 ' + places + "</span>";
             btn.setAttribute("aria-label", typeName(shape) + "を選ぶ");
+            btn.disabled = !!preview;
             btn.addEventListener("click", function () { selIdx = i; selRot = 0; renderGame(selectionMsg()); });
             handEl.appendChild(btn);
           });
           $("btnRotate").disabled = hand.length === 0;
-          $("btnDiscard").disabled = hand.length === 0 || handHasMove(state.board, hand);
+          $("btnDiscard").disabled = hand.length === 0 || !!preview;
         }
         function selectionMsg() {
           var hand = currentHand();
           if (hand.length === 0) return "手札がありません。";
           var total = placementCellCount(state.board, hand[selIdx]);
-          if (total === 0) return "「" + typeName(hand[selIdx]) + "」は今は置けません。" + (handHasMove(state.board, hand) ? "置ける別のカードを選びましょう（置けるカードがあるときは必ず置きます）。" : "手札のどれも置けないので、手札全部を山札の下へ入れて引き直しましょう。");
+          if (total === 0) return "「" + typeName(hand[selIdx]) + "」は今は置けません。別のカードを選ぶか、1枚捨てて引き直しましょう。";
           var cur = validForSelectedRot().length;
-          return "「" + typeName(hand[selIdx]) + "」：この向きで置ける場所は <strong>" + cur + "か所</strong>（置ける場所は全" + total + "か所）。光っているマスを押して置きます。";
+          return "「" + typeName(hand[selIdx]) + "」：この向きで置ける場所は <strong>" + cur + "か所</strong>（置ける場所は全" + total + "か所）。光っているマスを押すとプレビューが出るので、確認してから置きます。";
         }
         function afterAction(res) {
+          preview = null;
           if (!res.ok) { renderGame("そこには置けません。"); return; }
           if (state.over) { showResult(); return; }
           selIdx = 0; selRot = 0;
           if (state.numPlayers > 1) showPass();
           else renderGame("置きました。次のカードを選びましょう。出口は残り <strong>" + countExits(state.board) + "か所</strong>です。");
         }
-        function onPlace(x, y) {
-          var res = doPlace(state, selIdx, x, y, selRot);
+        // Tapping a highlighted cell only starts a preview; the card reaches
+        // the board solely through confirmPlace(). cancelPreview() drops it.
+        function onCellTap(x, y) {
+          preview = { x: x, y: y };
+          renderGame(previewMsg());
+        }
+        function previewValid() {
+          if (!preview || !state) return false;
+          var hand = currentHand();
+          if (!hand || hand[selIdx] === undefined) return false;
+          return canPlace(state.board, preview.x, preview.y, getCells(hand[selIdx], selRot));
+        }
+        function previewMsg() {
+          if (previewValid()) return "プレビュー中：この場所と向きでよければ<strong>「ここに置く」</strong>を押してください。回転して向きを変えることもできます。";
+          return "プレビュー中：<strong>この向きでは置けません</strong>（赤いプレビュー）。回転するか、別の光っているマスを選ぶか、「やめる」を押してください。";
+        }
+        function confirmPlace() {
+          if (!preview || !previewValid()) return;
+          var res = doPlace(state, selIdx, preview.x, preview.y, selRot);
           afterAction(res);
+        }
+        function cancelPreview() {
+          if (!preview) return;
+          preview = null;
+          renderGame(selectionMsg());
         }
         function showResult() {
           var win = state.over === "win";
@@ -884,23 +933,19 @@
           numPlayersSel = +b.getAttribute("data-n");
           Array.prototype.forEach.call($("segPlayers").children, function (c) { c.classList.toggle("sel", c === b); });
         });
-        $("segDifficulty").addEventListener("click", function (ev) {
-          var b = ev.target.closest("button[data-exits]");
-          if (!b) return;
-          difficultySel = +b.getAttribute("data-exits");
-          Array.prototype.forEach.call($("segDifficulty").children, function (c) { c.classList.toggle("sel", c === b); });
-        });
         $("btnStart").addEventListener("click", startGame);
         $("btnPassOk").addEventListener("click", function () { show("scr-game"); renderGame(selectionMsg()); });
-        $("btnRotate").addEventListener("click", function () { selRot = (selRot + 1) % 4; renderGame(selectionMsg()); });
+        $("btnRotate").addEventListener("click", function () { selRot = (selRot + 1) % 4; renderGame(preview ? previewMsg() : selectionMsg()); });
+        $("btnConfirmPlace").addEventListener("click", confirmPlace);
+        $("btnCancelPlace").addEventListener("click", cancelPreview);
         $("btnDiscard").addEventListener("click", function () {
           if (currentHand().length === 0) return;
-          var res = doDiscard(state);
-          if (!res.ok) { renderGame(res.reason === "hasmove" ? "置けるカードがあるので、必ず置かなければなりません。" : "引き直せません。"); return; }
+          var res = doDiscard(state, selIdx);
+          if (!res.ok) return;
           if (state.over) { showResult(); return; }
           selIdx = 0; selRot = 0;
           if (state.numPlayers > 1) showPass();
-          else renderGame(res.passed ? "山札がなく引き直せないので、番を飛ばしました。" : "手札全部を山札の下へ入れて引き直しました。");
+          else renderGame("1枚捨てて引き直しました。");
         });
         $("btnQuit").addEventListener("click", function () { show("scr-setup"); });
         $("btnAgain").addEventListener("click", startGame);
@@ -912,6 +957,7 @@
 
         // exposed for automated verification in the audit probe
         window.BD = { createGame: createGame, canPlace: canPlace, countExits: countExits, validPlacementsFor: validPlacementsFor, placementCellCount: placementCellCount, doPlace: doPlace, doDiscard: doDiscard, rotateEdges: rotateEdges, rotateMask: rotateEdges, countState: countState, buildDeck: buildDeck, mulberry32: mulberry32, handHasMove: handHasMove, getCells: getCells, cardCells: getCells, baseCells: baseCells, DECK_SPEC: DECK_SPEC };
+        window.BD.ui = { tapCell: onCellTap, confirmPlace: confirmPlace, cancelPreview: cancelPreview, previewValid: previewValid, getPreview: function () { return preview; }, getState: function () { return state; }, startGame: startGame };
       }
     </script>
   <style id="bgc-topband">body{padding-top:52px !important}</style>
@@ -931,5 +977,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="bandeido";window.__PAGE_VER__="20261208-7";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="bandeido";window.__PAGE_VER__="20261208-10";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
