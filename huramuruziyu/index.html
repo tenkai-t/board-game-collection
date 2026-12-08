@@ -90,6 +90,18 @@
   }
   .rowbtns{ display:flex; gap:10px; flex-wrap:wrap; margin-top:16px; }
   .rowbtns .btn{ flex:1 1 150px; }
+  .tile-builder{ margin-top:10px; border:2px dashed var(--teal); border-radius:6px; padding:10px; background:var(--paper); }
+  .tile-seq{ display:flex; flex-wrap:wrap; gap:5px; margin-top:8px; }
+  .tile-chip{
+    border:2px solid var(--line); border-radius:4px; background:var(--card); color:var(--ink);
+    font-weight:900; font-size:.72rem; padding:.3em .45em; min-height:2.4rem; line-height:1.25;
+  }
+  .tile-chip .tl{ font-family:Oswald, sans-serif; font-size:.95rem; }
+  .tile-chip.mountain{ background:var(--up); }
+  .tile-chip.fixed{ background:var(--paper2); }
+  .tile-chip.on{ outline:3px solid var(--red); background:var(--gold); color:#2b1d05; }
+  .tile-actions{ display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .tile-actions .btn{ flex:1 1 100px; }
 
   /* ---------- game top bar ---------- */
   .topbar{
@@ -113,6 +125,7 @@
     min-height:52px; padding:2px; display:flex; flex-wrap:wrap; align-content:flex-start; gap:2px;
   }
   .cell .no{ position:absolute; top:1px; left:3px; font-family:Oswald, sans-serif; font-size:.55rem; color:var(--ink-soft); font-weight:600; }
+  .cell .tileletter{ position:absolute; top:1px; right:3px; font-family:Oswald, sans-serif; font-size:.55rem; color:var(--teal); font-weight:700; }
   .cell .zone{ position:absolute; bottom:1px; right:3px; font-size:.52rem; font-weight:900; }
   .cell.up{ background:var(--up); } .cell.up .zone{ color:var(--up-ink); }
   .cell.down{ background:var(--down); } .cell.down .zone{ color:var(--down-ink); }
@@ -254,8 +267,28 @@
         <button data-course="0" class="on">標準コース</button>
         <button data-course="1">山岳コース</button>
         <button data-course="2">短距離コース</button>
+        <button data-course="3">タイル組み替え</button>
       </div>
       <p class="muted" id="courseNote" style="margin-top:6px;"></p>
+      <div id="tileBuilder" class="tile-builder hidden">
+        <p class="muted" style="margin:0;">本家と同じ21枚の両面タイル（スタート1・直線7・緩カーブ6・急カーブ6・ゴール1）を並べてコースを作ります。スタート <b>a</b> とゴール <b>u</b> は両端に固定です。小文字＝平地面、大文字＝山岳面（上り坂→下り坂）。タイルを選んで、裏返したり左右へ動かしたりできます。</p>
+        <div class="tile-seq" id="tileSeq"></div>
+        <p class="muted" id="tileSelNote" style="margin:8px 0 0;"></p>
+        <div class="tile-actions">
+          <button class="btn ghost small" id="btnTileLeft">◀ 左へ</button>
+          <button class="btn ghost small" id="btnTileFlip">裏返す（平地⇔山岳）</button>
+          <button class="btn ghost small" id="btnTileRight">右へ ▶</button>
+        </div>
+        <div class="tile-actions">
+          <button class="btn small" id="btnTileShuffle">ランダムに組み替える</button>
+          <button class="btn ghost small" id="btnTileReset">a〜u順・全平地に戻す</button>
+        </div>
+      </div>
+      <p class="muted" style="margin:12px 0 6px;">レーン選択</p>
+      <div class="seg" id="laneSeg">
+        <button data-lane-mode="fixed" class="on">本家どおり右レーン固定</button>
+        <button data-lane-mode="manual">手動で選ぶ</button>
+      </div>
       <div id="playerRows"></div>
       <p class="muted" style="margin-top:10px;">人間同士は1台のスマホを受け渡して遊びます。カードを選ぶ画面は、受け渡し画面のあと本人だけに表示されます。</p>
       <div class="rowbtns">
@@ -306,7 +339,7 @@
     <ul>
       <li><b>1. カードを選ぶ</b>：選手ごとに山札から4枚引き、1枚を伏せて選びます。残り3枚はリサイクル置き場へ。選んだカードは使ったらゲームから取り除かれます。山札が尽きたらリサイクルをシャッフルして山札にします。</li>
       <li><b>2. 一斉公開</b>：全員が選び終わったら、全員のカードを同時に公開します。</li>
-      <li><b>3. 移動</b>：先頭の選手から順に、カードの数字の分だけ前へ進みます。各マスには左右2レーンがあり、1レーンに1人までです。同じマスでは右レーンの選手が先に移動します。止まりたいマスの両レーンが埋まっていれば、その手前の空いているマスに止まります。空いているレーンがあれば右レーンを優先して入ります。</li>
+      <li><b>3. 移動</b>：先頭の選手から順に、カードの数字の分だけ前へ進みます。各マスには左右2レーンがあり、1レーンに1人までです。同じマスでは右レーンの選手が先に移動します。止まりたいマスの両レーンが埋まっていれば、その手前の空いているマスに止まります。止まるマスでは、本家どおり右レーンが空いていれば必ず右レーンに入り、右が埋まっていれば左レーンに入ります（レーンは選べません）。ゴールラインを越える場合も同じです（同着のときは右レーンが上位です）。設定で「レーン選択：手動で選ぶ」にすると、人間の選手だけ止まるレーン（左／右）を選べる任意ルールになります。</li>
       <li><b>4. スリップストリーム</b>（下記）。</li>
       <li><b>5. 疲労カード</b>（下記）。そのあと次のラウンドへ。</li>
     </ul>
@@ -345,9 +378,18 @@
       <li>優勝は、最も上位の選手を持つプレイヤーです。</li>
     </ul>
 
+    <h3>コース（タイル組み替え）</h3>
+    <ul>
+      <li>設定画面で「タイル組み替え」を選ぶと、本家と同じ21枚の両面タイル（スタート1・直線7・緩カーブ6・急カーブ6・ゴール1、表面は小文字 a〜u、裏面は大文字 A〜U）を並べ替えてコースを作れます。スタートとゴールは両端に固定です。</li>
+      <li>小文字の面は平地、大文字の面は山岳（上り坂のあと下り坂）です。タイルを選んで裏返したり、左右へ動かしたり、「ランダムに組み替える」で新しいコースを生成したりできます。ランダム生成では、本家の自作ステージの目安どおり山岳面は2〜3枚に抑えます。</li>
+      <li>盤面の各マス右上に、そのマスが属するタイルの文字が表示されます。</li>
+      <li>プリセットの標準48マス／山岳48マス／短距離44マスも選べます。各マスは左右2レーンで、右レーンが先行です。</li>
+    </ul>
+
     <h3>このスマホ版での簡略化</h3>
     <ul>
-      <li>コースは設定画面で3構成から選べます（標準48マス／山岳48マス／短距離44マス。いずれもオリジナル構成で、本家のタイル組み替えそのものではありません）。各マスは左右2レーンで、右レーンが先行です。</li>
+      <li>タイルの種類と枚数は本家どおりですが、各文字と形状・坂の対応、およびタイル1枚あたりのマス数（スタート4・直線3・カーブ2・ゴール3、全52マス）は、この版でモデル化したものです。本家のステージカードの並びそのものではありません。</li>
+      <li>レーンは本家どおり右レーン固定が既定です。設定の「手動で選ぶ」は本家にはない任意ルールです。スリップストリームで進むときのレーンは設定によらず自動で決まります（集団が同時に動くため）。</li>
       <li>疲労・スリップストリーム・坂の制限・同時公開などの中核ルールは本家どおりです。</li>
     </ul>
     <p class="muted" id="testLine">自動テスト：実行中…</p>
@@ -377,12 +419,95 @@ var COURSE_IDX = 0;
 var TRACK_LEN = COURSES[0].len;
 var ASCENTS = COURSES[0].ascents;
 var DESCENTS = COURSES[0].descents;
+var CURRENT_COURSE = COURSES[0];
+
+/* ---- Tile-built course (本家のタイル組み替え) ----
+   21 double-sided tiles: 1 start, 7 straights, 6 soft turns,
+   6 sharp turns, 1 finish; faces a-u (flat) / A-U (mountain).
+   Tile kinds, counts and lettering follow the original; the
+   letter-to-shape mapping and squares per tile are modelled
+   for this version (start 4, straight 3, turns 2, finish 3). */
+var TILE_KIND_LABEL = { start:"スタート", straight:"直線", soft:"緩カーブ", sharp:"急カーブ", finish:"ゴール" };
+var TILE_DEFS = (function(){
+  var defs = [{ id:"a", kind:"start", len:4 }];
+  "bcdefgh".split("").forEach(function(id){ defs.push({ id:id, kind:"straight", len:3 }); });
+  "ijklmn".split("").forEach(function(id){ defs.push({ id:id, kind:"soft", len:2 }); });
+  "opqrst".split("").forEach(function(id){ defs.push({ id:id, kind:"sharp", len:2 }); });
+  defs.push({ id:"u", kind:"finish", len:3 });
+  return defs;
+})();
+function tileDef(id){
+  for (var i=0;i<TILE_DEFS.length;i++) if (TILE_DEFS[i].id === id) return TILE_DEFS[i];
+  return null;
+}
+function tileFaceLetter(tile){ return tile.flip ? tile.id.toUpperCase() : tile.id; }
+/* Zones of one tile face: flat side is all flat; mountain side is
+   ascent then descent (finish tile mountain side is all ascent). */
+function tileZones(tile){
+  var def = tileDef(tile.id), zones = [];
+  for (var i=0;i<def.len;i++) zones.push("flat");
+  if (!tile.flip || def.kind === "start") return zones;
+  if (def.kind === "finish") return zones.map(function(){ return "up"; });
+  var ups = Math.ceil(def.len / 2);
+  for (var j=0;j<def.len;j++) zones[j] = (j < ups ? "up" : "down");
+  return zones;
+}
+function defaultTileSeq(){
+  return TILE_DEFS.map(function(d){ return { id:d.id, flip:false }; });
+}
+/* Random recombination: shuffle the 19 middle tiles and flip 2-3 of
+   them to the mountain side (the original's own-stage guideline is
+   at most 2-3 uphill tiles), kept away from the very start. */
+function randomTileSeq(){
+  var middle = shuffle(TILE_DEFS.slice(1, 20)).map(function(d){ return { id:d.id, flip:false }; });
+  var seq = [{ id:"a", flip:false }].concat(middle, [{ id:"u", flip:false }]);
+  var want = 2 + Math.floor(Math.random() * 2); // 2 or 3 mountain tiles
+  var spots = [];
+  for (var tries=0; tries<200 && spots.length < want; tries++){
+    var p = 5 + Math.floor(Math.random() * 12); // full-seq index 5..16
+    if (spots.every(function(s){ return Math.abs(s - p) >= 3; })) spots.push(p);
+  }
+  spots.forEach(function(p){ seq[p].flip = true; });
+  return seq;
+}
+var TILE_SEQ = randomTileSeq();
+/* Build a course object from a tile sequence. */
+function buildTileCourse(seq){
+  var ascents = [], descents = [], squareTiles = [], pos = 0;
+  function pushRange(list, from, to){
+    if (list.length && list[list.length-1][1] === from - 1) list[list.length-1][1] = to;
+    else list.push([from, to]);
+  }
+  seq.forEach(function(tile){
+    var zones = tileZones(tile);
+    zones.forEach(function(z, i){
+      squareTiles.push(tileFaceLetter(tile));
+      if (z === "up") pushRange(ascents, pos + i, pos + i);
+      if (z === "down") pushRange(descents, pos + i, pos + i);
+    });
+    pos += zones.length;
+  });
+  var letters = seq.map(tileFaceLetter).join("");
+  var mountains = seq.filter(function(t){ return t.flip; }).length;
+  return {
+    name: "タイル組み替えコース", len: pos, ascents: ascents, descents: descents,
+    tiles: seq.map(function(t){ return { id:t.id, flip:!!t.flip }; }),
+    squareTiles: squareTiles,
+    note: "全" + pos + "マス。タイル順 " + letters + "（大文字は山岳面、" + mountains + "枚）。"
+  };
+}
 function setCourse(idx){
-  COURSE_IDX = ((idx % COURSES.length) + COURSES.length) % COURSES.length;
-  TRACK_LEN = COURSES[COURSE_IDX].len;
-  ASCENTS = COURSES[COURSE_IDX].ascents;
-  DESCENTS = COURSES[COURSE_IDX].descents;
-  return COURSES[COURSE_IDX];
+  if (idx === 3){
+    COURSE_IDX = 3;
+    CURRENT_COURSE = buildTileCourse(TILE_SEQ);
+  } else {
+    COURSE_IDX = ((idx % COURSES.length) + COURSES.length) % COURSES.length;
+    CURRENT_COURSE = COURSES[COURSE_IDX];
+  }
+  TRACK_LEN = CURRENT_COURSE.len;
+  ASCENTS = CURRENT_COURSE.ascents;
+  DESCENTS = CURRENT_COURSE.descents;
+  return CURRENT_COURSE;
 }
 
 function zoneAt(i){
@@ -459,26 +584,44 @@ function freeLane(riders, pos, except){
   return -1;
 }
 var finishCounter = 0;
-/* Move one rider. Mutates rider. Returns log string parts. */
-function applyMove(riders, r){
-  if (r.finished) return null;
-  if (!r.played) r.played = exhaustionCard(); // no cards left: play exhaustion, move 2
-  var em = effMove(r, r.played.v);
-  var from = r.pos;
+/* Where a rider would end up, without moving it. lanes lists the free
+   lanes at the destination square (both lanes when crossing the goal),
+   so the UI can offer a manual lane choice when both are free. */
+function moveDestination(riders, r){
+  var card = r.played || exhaustionCard();
+  var em = effMove(r, card.v);
   var target = r.pos + em.move;
   var notes = em.notes.slice();
   if (target >= TRACK_LEN){
-    r.finished = true; r.overshoot = target - TRACK_LEN; r.pos = target;
+    return { goal:true, to:target, target:target, lanes:[0,1], notes:notes, val:card.v };
+  }
+  var t = target;
+  while (t > r.pos && freeLane(riders, t, r) < 0) t--;
+  if (t < target) notes.push("止まるマスの両レーンが埋まっているため手前に停止");
+  var lanes = [0,1].filter(function(lane){ return !laneOccupied(riders, t, lane, r); });
+  return { goal:false, to:t, target:target, lanes:lanes, notes:notes, val:card.v };
+}
+/* Move one rider. Mutates rider. laneChoice (0=left, 1=right) is the
+   manually chosen destination lane; when omitted or unavailable the
+   right lane is preferred (CPU behaviour). Returns log string parts. */
+function applyMove(riders, r, laneChoice){
+  if (r.finished) return null;
+  if (!r.played) r.played = exhaustionCard(); // no cards left: play exhaustion, move 2
+  var from = r.pos;
+  var dest = moveDestination(riders, r);
+  var notes = dest.notes.slice();
+  var lane = (dest.lanes.indexOf(laneChoice) >= 0) ? laneChoice
+    : (dest.lanes.indexOf(1) >= 0 ? 1 : dest.lanes[0]);
+  if (dest.goal){
+    if (lane === 0 || lane === 1) r.lane = lane;
+    r.finished = true; r.overshoot = dest.to - TRACK_LEN; r.pos = dest.to;
     finishCounter++; r.finishSeq = finishCounter;
     notes.push("ゴールラインを越えた（" + (r.lane===1 ? "右" : "左") + "レーン）");
-    return { rider:r, from:from, to:target, val:r.played.v, notes:notes, goal:true };
+    return { rider:r, from:from, to:dest.to, val:r.played.v, notes:notes, goal:true, lane:r.lane };
   }
-  var t = target, lane = freeLane(riders, t, r);
-  while (t > r.pos && lane < 0){ t--; lane = freeLane(riders, t, r); }
-  if (t < target) notes.push("止まるマスの両レーンが埋まっているため手前に停止");
-  if (lane >= 0) r.lane = lane;
-  r.pos = t;
-  return { rider:r, from:from, to:t, val:r.played.v, notes:notes };
+  if (lane === 0 || lane === 1) r.lane = lane;
+  r.pos = dest.to;
+  return { rider:r, from:from, to:dest.to, val:r.played.v, notes:notes, lane:r.lane };
 }
 function moveOrder(riders){
   return riders.filter(function(r){ return !r.finished; })
@@ -818,7 +961,30 @@ function runTests(){
     T("右レーンが埋まれば左レーンへ", m.pos === 10 && m.lane === 0);
     var m2 = freshRider(2,"R",6); m2.lane = 0; m2.played = {v:4, ex:false};
     applyMove([m2], m2);
-    T("空いていれば右レーンへ", m2.pos === 10 && m2.lane === 1);
+    T("本家どおり（選択なし）は空いていれば右レーンへ", m2.pos === 10 && m2.lane === 1);
+    // Manual lane choice (optional setting): both lanes free -> chosen lane is used
+    var m3 = freshRider(2,"R",6); m3.lane = 1; m3.played = {v:4, ex:false};
+    var dest3 = moveDestination([m3], m3);
+    T("移動先の両レーンが空いている判定", dest3.to === 10 && dest3.lanes.length === 2);
+    applyMove([m3], m3, 0);
+    T("手動で左レーンを選べる", m3.pos === 10 && m3.lane === 0);
+    var m4 = freshRider(2,"R",6); m4.lane = 0; m4.played = {v:4, ex:false};
+    applyMove([m4], m4, 1);
+    T("手動で右レーンを選べる", m4.pos === 10 && m4.lane === 1);
+    // Manual choice of an occupied lane falls back to the free lane
+    var m5 = freshRider(2,"R",6); m5.lane = 1; m5.played = {v:4, ex:false};
+    var blocker5 = freshRider(3,"R",10); blocker5.lane = 0;
+    var dest5 = moveDestination([m5,blocker5], m5);
+    T("片レーンのみ空いている判定", dest5.lanes.length === 1 && dest5.lanes[0] === 1);
+    applyMove([m5,blocker5], m5, 0);
+    T("埋まったレーン指定は空きレーンへ", m5.pos === 10 && m5.lane === 1);
+    // Manual lane choice also applies when crossing the goal
+    finishCounter = 0;
+    var g3 = freshRider(0,"S",45); g3.lane = 1; g3.played = {v:5, ex:false};
+    var destG = moveDestination([g3], g3);
+    T("ゴール越えは両レーン選択可", destG.goal && destG.lanes.length === 2);
+    applyMove([g3], g3, 0);
+    T("ゴール越えのレーンを選べる", g3.finished && g3.lane === 0 && g3.overshoot === 2);
   })();
   // Exhausted deck: exhaustion card moves 2
   (function(){
@@ -834,6 +1000,72 @@ function runTests(){
     T("短距離コース長さと坂", TRACK_LEN === 44 && zoneAt(20) === "up" && zoneAt(25) === "down");
     setCourse(0);
     T("標準コースに戻る", TRACK_LEN === 48 && zoneAt(15) === "up");
+  })();
+  // Tile-built course: composition, flipping, recombination, simulation
+  (function(){
+    var kinds = {};
+    TILE_DEFS.forEach(function(d){ kinds[d.kind] = (kinds[d.kind] || 0) + 1; });
+    T("タイル21枚の内訳", TILE_DEFS.length === 21 && kinds.start === 1 && kinds.finish === 1 &&
+      kinds.straight === 7 && kinds.soft === 6 && kinds.sharp === 6);
+    var flat = buildTileCourse(defaultTileSeq());
+    T("タイル全平地は52マス・坂なし", flat.len === 52 && flat.ascents.length === 0 && flat.descents.length === 0 &&
+      flat.squareTiles.length === 52 && flat.squareTiles[0] === "a" && flat.squareTiles[51] === "u");
+    // Flip the first straight (b, squares 4-6): ascent 4-5, descent 6
+    var seq = defaultTileSeq(); seq[1].flip = true;
+    var c1 = buildTileCourse(seq);
+    T("山岳面は上り→下り", JSON.stringify(c1.ascents) === "[[4,5]]" && JSON.stringify(c1.descents) === "[[6,6]]" &&
+      c1.squareTiles[4] === "B");
+    // Flip a turn (i, squares 25-26 in a-u order) and the finish (u, 49-51)
+    var seq2 = defaultTileSeq();
+    seq2.forEach(function(t){ if (t.id === "i" || t.id === "u") t.flip = true; });
+    var c2 = buildTileCourse(seq2);
+    T("カーブとゴールの山岳面", JSON.stringify(c2.ascents) === "[[25,25],[49,51]]" &&
+      JSON.stringify(c2.descents) === "[[26,26]]");
+    // Reordering changes which squares are mountains, length is stable
+    var seq3 = defaultTileSeq();
+    var tmp = seq3[1]; seq3[1] = seq3[19]; seq3[19] = tmp; seq3[1].flip = true;
+    var c3 = buildTileCourse(seq3);
+    T("並び替えで坂の位置が変わる", c3.len === 52 && c3.ascents.length === 1 && c3.ascents[0][0] === 4);
+    // Random recombination keeps all 21 tiles, ends fixed, 2-3 mountains
+    var rndOk = true;
+    for (var k=0;k<200;k++){
+      var rs = randomTileSeq();
+      var ids = rs.map(function(t){ return t.id; }).sort().join("");
+      var flips = rs.filter(function(t){ return t.flip; }).length;
+      if (rs.length !== 21 || rs[0].id !== "a" || rs[20].id !== "u" ||
+          ids !== "abcdefghijklmnopqrstu" || flips < 2 || flips > 3) rndOk = false;
+    }
+    T("ランダム組み替えの不変条件", rndOk);
+    // Play full CPU races on tile-built courses
+    var savedSeq = TILE_SEQ, simsOk = 0, sims = 20;
+    for (var s=0;s<sims;s++){
+      TILE_SEQ = randomTileSeq();
+      setCourse(3);
+      finishCounter = 0;
+      var riders = [];
+      for (var p=0;p<4;p++){ riders.push(makeRider(p,"R")); riders.push(makeRider(p,"S")); }
+      riders.forEach(function(r){ r.pos = -1; });
+      riders.forEach(function(r){ var sp = cpuPlaceSpot(riders); r.pos = sp.pos; r.lane = sp.lane; });
+      var ok = (TRACK_LEN === 52), rounds = 0;
+      while (!riders.some(function(r){ return r.finished; }) && rounds < 500){
+        rounds++;
+        riders.forEach(function(r){
+          if (r.finished){ r.played = null; return; }
+          var h = drawHand(r); commitPick(r, h.length ? cpuChoose(r, h) : exhaustionCard());
+        });
+        moveOrder(riders).forEach(function(r){ applyMove(riders, r); });
+        for (var q=0;q<TRACK_LEN;q++) if (occupancy(riders,q) > 2) ok = false;
+        applySlipstream(riders);
+        for (var q2=0;q2<TRACK_LEN;q2++) if (occupancy(riders,q2) > 2) ok = false;
+        applyExhaustion(riders);
+        riders.forEach(function(r){ r.played = null; });
+      }
+      if (ok && riders.some(function(r){ return r.finished; })) simsOk++;
+    }
+    T("タイルコース全CPUシミュレーション20戦完走", simsOk === sims);
+    TILE_SEQ = savedSeq;
+    setCourse(0);
+    T("タイルコースから標準に戻る", TRACK_LEN === 48 && zoneAt(15) === "up");
   })();
 
   return { pass: pass, total: total, fails: fails };
@@ -851,6 +1083,7 @@ var $ = function(id){ return document.getElementById(id); };
 /* ---------- setup ---------- */
 var playerCount = 3;
 var selectedCourse = 0;
+var laneMode = "fixed"; // "fixed" = 本家どおり右レーン固定（既定）, "manual" = 手動で選ぶ
 function renderPlayerRows(){
   var box = $("playerRows"); box.innerHTML = "";
   for (var i=0;i<playerCount;i++){
@@ -865,16 +1098,85 @@ function renderPlayerRows(){
     box.appendChild(row);
   }
 }
+var selectedTileIdx = 1;
 function refreshCourseNote(){
-  var c = COURSES[selectedCourse];
+  var c = (selectedCourse === 3) ? buildTileCourse(TILE_SEQ) : COURSES[selectedCourse];
   $("courseNote").textContent = c.name + "：" + c.note;
   $("courseFooter").textContent = c.name + "（全" + c.len + "マス）。各マスは左右2レーンで、右レーンが先行です。";
+  $("tileBuilder").classList.toggle("hidden", selectedCourse !== 3);
+  if (selectedCourse === 3) renderTileBuilder();
 }
+function renderTileBuilder(){
+  if (selectedTileIdx < 0) selectedTileIdx = 0;
+  if (selectedTileIdx > TILE_SEQ.length - 1) selectedTileIdx = TILE_SEQ.length - 1;
+  var box = $("tileSeq"); box.innerHTML = "";
+  TILE_SEQ.forEach(function(tile, i){
+    var def = tileDef(tile.id);
+    var b = document.createElement("button");
+    b.className = "tile-chip" + (tile.flip ? " mountain" : "") +
+      ((def.kind === "start" || def.kind === "finish") ? " fixed" : "") +
+      (i === selectedTileIdx ? " on" : "");
+    b.innerHTML = '<span class="tl">' + tileFaceLetter(tile) + '</span><br>' +
+      TILE_KIND_LABEL[def.kind] + def.len;
+    b.title = tileFaceLetter(tile) + "：" + TILE_KIND_LABEL[def.kind] + "・" + def.len + "マス・" +
+      (tile.flip ? "山岳面（上り→下り）" : "平地面");
+    b.addEventListener("click", function(){ selectedTileIdx = i; renderTileBuilder(); });
+    box.appendChild(b);
+  });
+  var sel = TILE_SEQ[selectedTileIdx], sdef = tileDef(sel.id);
+  var startSq = 1;
+  for (var i=0;i<selectedTileIdx;i++) startSq += tileDef(TILE_SEQ[i].id).len;
+  $("tileSelNote").textContent = "選択中：" + tileFaceLetter(sel) + "（" + TILE_KIND_LABEL[sdef.kind] +
+    "・" + sdef.len + "マス・" + (sel.flip ? "山岳面" : "平地面") + "）＝" + startSq + "〜" +
+    (startSq + sdef.len - 1) + "マス目" +
+    (sdef.kind === "start" ? "。スタートは固定で裏返せません。" :
+     sdef.kind === "finish" ? "。ゴールは末尾固定ですが裏返せます（山岳面は全て上り坂）。" : "。");
+  $("btnTileFlip").disabled = (sdef.kind === "start");
+  $("btnTileLeft").disabled = !(selectedTileIdx > 1 && selectedTileIdx < TILE_SEQ.length - 1);
+  $("btnTileRight").disabled = !(selectedTileIdx >= 1 && selectedTileIdx < TILE_SEQ.length - 2);
+}
+$("btnTileFlip").addEventListener("click", function(){
+  var tile = TILE_SEQ[selectedTileIdx];
+  if (tileDef(tile.id).kind === "start") return;
+  tile.flip = !tile.flip;
+  refreshCourseNote();
+});
+$("btnTileLeft").addEventListener("click", function(){
+  if (selectedTileIdx <= 1 || selectedTileIdx >= TILE_SEQ.length - 1) return;
+  var t = TILE_SEQ[selectedTileIdx];
+  TILE_SEQ[selectedTileIdx] = TILE_SEQ[selectedTileIdx - 1];
+  TILE_SEQ[selectedTileIdx - 1] = t;
+  selectedTileIdx--;
+  refreshCourseNote();
+});
+$("btnTileRight").addEventListener("click", function(){
+  if (selectedTileIdx < 1 || selectedTileIdx >= TILE_SEQ.length - 2) return;
+  var t = TILE_SEQ[selectedTileIdx];
+  TILE_SEQ[selectedTileIdx] = TILE_SEQ[selectedTileIdx + 1];
+  TILE_SEQ[selectedTileIdx + 1] = t;
+  selectedTileIdx++;
+  refreshCourseNote();
+});
+$("btnTileShuffle").addEventListener("click", function(){
+  TILE_SEQ = randomTileSeq();
+  selectedTileIdx = 1;
+  refreshCourseNote();
+});
+$("btnTileReset").addEventListener("click", function(){
+  TILE_SEQ = defaultTileSeq();
+  selectedTileIdx = 1;
+  refreshCourseNote();
+});
 $("courseSeg").addEventListener("click", function(e){
   var b = e.target.closest("button"); if (!b) return;
   selectedCourse = parseInt(b.getAttribute("data-course"), 10);
   Array.prototype.forEach.call($("courseSeg").children, function(x){ x.classList.toggle("on", x === b); });
   refreshCourseNote();
+});
+$("laneSeg").addEventListener("click", function(e){
+  var b = e.target.closest("button"); if (!b) return;
+  laneMode = b.getAttribute("data-lane-mode");
+  Array.prototype.forEach.call($("laneSeg").children, function(x){ x.classList.toggle("on", x === b); });
 });
 $("countSeg").addEventListener("click", function(e){
   var b = e.target.closest("button"); if (!b) return;
@@ -901,6 +1203,12 @@ function buildBoard(){
       cell.id = "cell" + idx;
       var no = document.createElement("span"); no.className = "no"; no.textContent = idx + 1;
       cell.appendChild(no);
+      if (CURRENT_COURSE.squareTiles && CURRENT_COURSE.squareTiles[idx]){
+        var tl = document.createElement("span"); tl.className = "tileletter";
+        tl.textContent = CURRENT_COURSE.squareTiles[idx];
+        cell.appendChild(tl);
+        cell.title = (idx + 1) + "マス目（タイル " + CURRENT_COURSE.squareTiles[idx] + "）";
+      }
       var ll = document.createElement("span"); ll.className = "lane-line"; cell.appendChild(ll);
       var z = zoneAt(idx);
       if (z === "up" || z === "down"){
@@ -971,7 +1279,7 @@ function startGame(){
   var riders = [];
   players.forEach(function(p, pid){ riders.push(makeRider(pid,"R")); riders.push(makeRider(pid,"S")); });
   riders.forEach(function(r){ r.pos = -1; });
-  G = { players: players, riders: riders, round: 1, phase: "placement", placeQueue: [], placeIdx: 0, pickQueue: [], pickIdx: 0, moveQueue: [], log: [] };
+  G = { players: players, riders: riders, laneMode: laneMode, round: 1, phase: "placement", placeQueue: [], placeIdx: 0, pickQueue: [], pickIdx: 0, moveQueue: [], log: [] };
   $("scr-setup").classList.add("hidden");
   $("scr-game").classList.remove("hidden");
   buildBoard(); renderBoard();
@@ -1147,6 +1455,32 @@ function startMovement(){
 }
 function renderPhasePanel(stage){
   var btnLabel, btnId = "btnStep";
+  // Manual lane choice (optional setting only; default is the original
+  // rule: right lane is mandatory when free, no choice). When enabled,
+  // a human rider whose destination has both lanes free picks the lane;
+  // otherwise (and for CPU) movement is automatic, right lane first.
+  if (stage === "move" && G.moveQueue.length && G.laneMode === "manual"){
+    var nxt0 = G.moveQueue[0];
+    if (G.players[nxt0.pid].kind === "human"){
+      var dest = moveDestination(G.riders, nxt0);
+      if (dest.lanes.length === 2){
+        var who = esc(G.players[nxt0.pid].name) + "・" + riderLabel(nxt0) + "（" + nxt0.type + "）";
+        var where = dest.goal ? "ゴールラインの先" : ((dest.to + 1) + " マス目");
+        setPanel(
+          '<div class="card-panel"><h2>レース進行</h2>' +
+          '<div class="log">' + G.log.join("") + '</div>' +
+          '<p style="font-weight:900;margin:12px 0 0;">' + who + ' は ' + where + ' へ進みます。止まるレーンを選んでください（右レーンは同じマスで先行し、同着ゴールでも上位です）。</p>' +
+          '<div class="rowbtns">' +
+          '<button class="btn ghost" id="btnLaneLeft">左レーンへ</button>' +
+          '<button class="btn primary" id="btnLaneRight">右レーンへ（先行）</button>' +
+          '</div></div>'
+        );
+        panelBtn("btnLaneLeft").addEventListener("click", function(){ stepPhase("move", 0); });
+        panelBtn("btnLaneRight").addEventListener("click", function(){ stepPhase("move", 1); });
+        return;
+      }
+    }
+  }
   if (stage === "move"){
     var nxt = G.moveQueue[0];
     btnLabel = nxt ? ("次の選手を動かす：" + esc(G.players[nxt.pid].name) + "・" + nxt.type + "（" + (nxt.played ? nxt.played.v : 0) + "）") : "スリップストリームへ";
@@ -1160,13 +1494,14 @@ function renderPhasePanel(stage){
   );
   panelBtn(btnId).addEventListener("click", function(){ stepPhase(stage); });
 }
-function stepPhase(stage){
+function stepPhase(stage, laneChoice){
   if (stage === "move"){
     var r = G.moveQueue.shift();
     if (r){
-      var res = applyMove(G.riders, r);
+      var res = applyMove(G.riders, r, laneChoice);
       var nm = esc(G.players[r.pid].name) + "・" + r.type;
-      var line = nm + "：" + (res.val ? res.val + " のカードで " : "") + (res.from+1) + " → " + (res.goal ? "GOAL" : (res.to+1) + " マス");
+      var line = nm + "：" + (res.val ? res.val + " のカードで " : "") + (res.from+1) + " → " +
+        (res.goal ? "GOAL" : (res.to+1) + " マス（" + (res.lane === 1 ? "右" : "左") + "レーン）");
       if (res.notes.length) line += "（" + res.notes.join("、") + "）";
       G.log.push("<p>" + line + "</p>");
       renderBoard();
