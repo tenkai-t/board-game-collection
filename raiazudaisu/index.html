@@ -458,6 +458,7 @@
           <tr><td>「1」から他の目に戻す</td><td>個数は前の2倍＋1以上が必要</td></tr>
         </table>
         <p class="rule-note">例：前のビッドが「5個の4」なら、「6個の2」（個数アップ）や「5個の6」（目アップ）のほか、「3個の1」（半分切り上げ＝3）も宣言できます。</p>
+        <ul><li>ラウンドの<strong>最初のビッドに「1」は使えません</strong>（下のパリフィコの本人だけ例外）。</li><li>ビッドの個数は、場にあるダイスの<strong>総数まで</strong>です（総数を超えるビッドはできません）。</li></ul>
 
         <h3>「1」の目は特別</h3>
         <ul>
@@ -478,6 +479,14 @@
           <li>ビッドが「ちょうどその個数だ」と思ったら、<strong>ピッタリ</strong>と宣言できます。全員のダイスを公開して数えます。</li>
           <li>実際の個数がビッドと<strong>ピッタリ一致</strong>したら、宣言した人が<strong>ダイスを1個取り戻します</strong>（最大5個まで）。</li>
           <li>外れたら、宣言した人がダイスを1個失います。いずれの場合も宣言した人から次のラウンドを始めます。</li>
+          <li>ピッタリ宣言は、<strong>残り2人のときとパリフィコのラウンドでは使えません</strong>。</li>
+        </ul>
+
+        <h3>パリフィコ</h3>
+        <ul>
+          <li>誰かが<strong>初めてダイス1個になった次のラウンド</strong>は「パリフィコ」になります（1人につきゲーム中1回だけ。残り2人のときは適用されません）。</li>
+          <li>パリフィコのラウンドでは<strong>「1」はワイルドではありません</strong>（その目そのものとしてだけ数えます）。</li>
+          <li>最初のビッドはパリフィコの本人が行い、<strong>「1」で始めることもできます</strong>。その後の人は、原則として<strong>目を変えられず、個数を増やすだけ</strong>です（すでにパリフィコを経験しダイス1個の人だけ、目を上げることができます）。</li>
         </ul>
 
         <h3>ダイスの減少と脱落</h3>
@@ -495,13 +504,14 @@
     <script>
       "use strict";
       // === PURE LOGIC START ===
-      function countFace(diceArrays, face) {
+      function countFace(diceArrays, face, wild) {
+        if (wild === undefined) wild = true;
         var n = 0;
         for (var i = 0; i < diceArrays.length; i++) {
           var dice = diceArrays[i];
           for (var j = 0; j < dice.length; j++) {
             if (dice[j] === face) n++;
-            else if (face !== 1 && dice[j] === 1) n++;
+            else if (wild && face !== 1 && dice[j] === 1) n++;
           }
         }
         return n;
@@ -511,10 +521,19 @@
         for (var i = 0; i < players.length; i++) if (players[i].alive) n += players[i].dice.length;
         return n;
       }
-      function isLegalBid(prev, next) {
+      // opts: { total, palifico, allowOpeningAce, canChangeFace }
+      function isLegalBid(prev, next, opts) {
+        opts = opts || {};
         if (!next || typeof next.qty !== "number" || typeof next.face !== "number") return false;
         if (next.qty < 1 || next.face < 1 || next.face > 6 || Math.floor(next.qty) !== next.qty) return false;
-        if (!prev) return true;
+        if (opts.total && next.qty > opts.total) return false;
+        if (!prev) return next.face !== 1 || !!opts.allowOpeningAce;
+        if (opts.palifico) {
+          if (!opts.canChangeFace) return next.face === prev.face && next.qty > prev.qty;
+          // パリフィコ経験済み・ダイス1個の人だけ目を上げられる（1への切替は不可）
+          if (next.face === 1 && prev.face !== 1) return false;
+          return next.qty > prev.qty || (next.qty === prev.qty && next.face > prev.face);
+        }
         if (prev.face !== 1 && next.face === 1) return next.qty >= Math.ceil(prev.qty / 2);
         if (prev.face === 1 && next.face !== 1) return next.qty >= prev.qty * 2 + 1;
         return next.qty > prev.qty || (next.qty === prev.qty && next.face > prev.face);
@@ -524,12 +543,12 @@
         if (prev.face === 1) return { aceBackQty: prev.qty * 2 + 1 };
         return { toAceQty: Math.ceil(prev.qty / 2) };
       }
-      function resolveDoubt(bid, diceArrays) {
-        var actual = countFace(diceArrays, bid.face);
+      function resolveDoubt(bid, diceArrays, wild) {
+        var actual = countFace(diceArrays, bid.face, wild);
         return { actual: actual, bidTrue: actual >= bid.qty };
       }
-      function resolveExact(bid, diceArrays) {
-        var actual = countFace(diceArrays, bid.face);
+      function resolveExact(bid, diceArrays, wild) {
+        var actual = countFace(diceArrays, bid.face, wild);
         return { actual: actual, exact: actual === bid.qty };
       }
       function binom(n, k) {
@@ -550,11 +569,11 @@
         if (need < 0 || need > unknown) return 0;
         return binom(unknown, need) * Math.pow(p, need) * Math.pow(1 - p, unknown - need);
       }
-      function faceProb(face) { return face === 1 ? 1 / 6 : 1 / 3; }
-      function bestFaceFor(own) {
+      function faceProb(face, wild) { return (face === 1 || wild === false) ? 1 / 6 : 1 / 3; }
+      function bestFaceFor(own, wild) {
         var best = 2, bestN = -1;
         for (var f = 2; f <= 6; f++) {
-          var m = countFace([own], f);
+          var m = countFace([own], f, wild);
           if (m > bestN) { bestN = m; best = f; }
         }
         return best;
@@ -563,17 +582,19 @@
         rng = rng || Math.random;
         var own = view.ownDice, total = view.totalDice;
         var unknown = total - own.length;
+        var wild = !view.palifico;
+        var bidOpts = { total: total, palifico: !!view.palifico, allowOpeningAce: !!view.allowOpeningAce, canChangeFace: !!view.canChangeFace };
         if (!view.bid) {
-          var bf = bestFaceFor(own);
-          var bestOwn = countFace([own], bf);
-          var aces = countFace([own], 1);
+          var bf = bestFaceFor(own, wild);
+          var bestOwn = countFace([own], bf, wild);
+          var aces = countFace([own], 1, wild);
           var qty, face;
-          if (aces >= 3 && aces > bestOwn) {
+          if (view.allowOpeningAce && aces >= 1 && aces >= bestOwn) {
             face = 1;
             qty = Math.max(1, Math.round(aces + unknown * (1 / 6)));
           } else {
             face = bf;
-            qty = Math.max(1, Math.round(bestOwn + unknown * (1 / 3)));
+            qty = Math.max(1, Math.round(bestOwn + unknown * faceProb(bf, wild)));
           }
           if (rng() < 0.15) qty += 1;
           if (qty > total) qty = total;
@@ -581,33 +602,33 @@
           return { type: "bid", qty: qty, face: face };
         }
         var bid = view.bid;
-        var ownMatch = countFace([own], bid.face);
+        var ownMatch = countFace([own], bid.face, wild);
         var need = bid.qty - ownMatch;
-        var p = faceProb(bid.face);
+        var p = faceProb(bid.face, wild);
         var pTrue = probAtLeast(unknown, p, need);
         var pExact = probExactly(unknown, p, need);
-        if (pExact > 0.30 && rng() < 0.7) return { type: "exact" };
+        if (view.canExact && pExact > 0.30 && rng() < 0.7) return { type: "exact" };
         if (pTrue < 0.12) return { type: "doubt" };
         if (pTrue < 0.38 && rng() < (0.38 - pTrue) * 2.2 + 0.25) return { type: "doubt" };
         var cands = [];
         function push(qty, face) {
           var nb = { qty: qty, face: face };
-          if (isLegalBid(bid, nb) && qty <= total + 3 && cands.indexOf(nb) < 0) {
+          if (isLegalBid(bid, nb, bidOpts) && qty <= total && cands.indexOf(nb) < 0) {
             for (var i = 0; i < cands.length; i++) if (cands[i].qty === qty && cands[i].face === face) return;
             cands.push(nb);
           }
         }
         push(bid.qty + 1, bid.face);
         if (bid.face !== 1 && bid.face < 6) push(bid.qty, bid.face + 1);
-        push(bid.qty + 1, bestFaceFor(own));
+        push(bid.qty + 1, bestFaceFor(own, wild));
         push(bid.qty + 2, bid.face);
         if (bid.face !== 1) push(Math.ceil(bid.qty / 2), 1);
-        if (bid.face === 1) push(bid.qty * 2 + 1, bestFaceFor(own));
+        if (bid.face === 1) push(bid.qty * 2 + 1, bestFaceFor(own, wild));
         var best = null, bestScore = -1;
         for (var c = 0; c < cands.length; c++) {
           var cand = cands[c];
-          var om = countFace([own], cand.face);
-          var pr = probAtLeast(unknown, faceProb(cand.face), cand.qty - om);
+          var om = countFace([own], cand.face, wild);
+          var pr = probAtLeast(unknown, faceProb(cand.face, wild), cand.qty - om);
           var score = pr + rng() * 0.12;
           if (score > bestScore) { bestScore = score; best = cand; }
         }
@@ -671,6 +692,18 @@
       function rollDice(n) { var a = []; for (var i = 0; i < n; i++) a.push(rollOne()); return a; }
       function alivePlayers() { return S.players.filter(function (p) { return p.alive; }); }
       function allDiceArrays() { return S.players.filter(function (p) { return p.alive; }).map(function (p) { return p.dice; }); }
+      function isPalifico() { return S && S.palificoIdx >= 0; }
+      function canExactNow() { return !!S.bid && !isPalifico() && alivePlayers().length > 2; }
+      function bidOptsFor(idx) {
+        var pl = S.players[idx];
+        return {
+          total: totalDiceOf(S.players),
+          palifico: isPalifico(),
+          allowOpeningAce: isPalifico() && idx === S.palificoIdx,
+          // パリフィコ経験済みでダイス1個の人は目を上げられる
+          canChangeFace: !isPalifico() || (pl.diceCount === 1 && pl.palificoUsed && idx !== S.palificoIdx)
+        };
+      }
 
       function log(msg) {
         S.log.unshift(msg);
@@ -700,13 +733,14 @@
 
       function newGame() {
         clearTimers();
-        var players = [{ name: "あなた", isHuman: true, dice: [], diceCount: START_DICE, alive: true, color: PLAYER_COLORS[0], cup: CUP_COLORS[0] }];
+        var players = [{ name: "あなた", isHuman: true, dice: [], diceCount: START_DICE, alive: true, palificoUsed: false, color: PLAYER_COLORS[0], cup: CUP_COLORS[0] }];
         for (var i = 1; i < selPlayers; i++) {
-          players.push({ name: CPU_NAMES[i - 1], isHuman: false, dice: [], diceCount: START_DICE, alive: true, color: PLAYER_COLORS[i], cup: CUP_COLORS[i] });
+          players.push({ name: CPU_NAMES[i - 1], isHuman: false, dice: [], diceCount: START_DICE, alive: true, palificoUsed: false, color: PLAYER_COLORS[i], cup: CUP_COLORS[i] });
         }
         S = {
           players: players, round: 0, bid: null, bidderIdx: -1, turnIdx: 0,
-          phase: "bid", reveal: null, nextStarter: 0, log: [], finishOrder: []
+          phase: "bid", reveal: null, nextStarter: 0, log: [], finishOrder: [],
+          palificoIdx: -1, nextPalificoIdx: -1
         };
         $("screen-setup").classList.add("hidden");
         $("screen-result").classList.add("hidden");
@@ -718,6 +752,10 @@
       function startRound(starterIdx) {
         S.round++;
         S.bid = null; S.bidderIdx = -1; S.reveal = null;
+        S.palificoIdx = (S.nextPalificoIdx >= 0 && alivePlayers().length > 2 && S.players[S.nextPalificoIdx].alive)
+          ? S.nextPalificoIdx : -1;
+        S.nextPalificoIdx = -1;
+        if (S.palificoIdx >= 0) S.players[S.palificoIdx].palificoUsed = true;
         S.phase = "bid";
         for (var i = 0; i < S.players.length; i++) {
           var p = S.players[i];
@@ -725,7 +763,8 @@
         }
         S.turnIdx = starterIdx;
         if (!S.players[S.turnIdx].alive) S.turnIdx = nextAliveIdx(S.players, S.turnIdx - 1);
-        log("― ラウンド" + S.round + " ― " + S.players[S.turnIdx].name + "からビッド開始。");
+        log("― ラウンド" + S.round + " ― " + S.players[S.turnIdx].name + "からビッド開始。" +
+          (isPalifico() ? "【パリフィコ】" + S.players[S.palificoIdx].name + " がダイス1個。「1」はワイルドではなく、目は変えられません（個数を増やすだけ）。" : ""));
         renderAll(true);
         advanceTurn();
       }
@@ -747,15 +786,17 @@
       function cpuAct(idx) {
         if (!S || S.phase !== "bid" || S.turnIdx !== idx) return;
         var p = S.players[idx];
-        var view = { ownDice: p.dice, bid: S.bid, totalDice: totalDiceOf(S.players) };
+        var opts = bidOptsFor(idx);
+        var view = { ownDice: p.dice, bid: S.bid, totalDice: totalDiceOf(S.players),
+          palifico: isPalifico(), allowOpeningAce: opts.allowOpeningAce,
+          canChangeFace: opts.canChangeFace, canExact: canExactNow() };
         var act = cpuDecide(view, Math.random);
         if (act.type === "doubt" && S.bid) { doDoubt(idx); return; }
-        if (act.type === "exact" && S.bid) { doExact(idx); return; }
+        if (act.type === "exact" && canExactNow()) { doExact(idx); return; }
         if (!S.bid && act.type !== "bid") act = { type: "bid", qty: 1, face: 2 };
-        if (act.type !== "bid" || !isLegalBid(S.bid, act)) {
-          // 念のための保険：最小の合法ビッドに置き換える
-          act = { type: "bid", qty: S.bid ? S.bid.qty + 1 : 1, face: S.bid ? S.bid.face : 2 };
-          if (!isLegalBid(S.bid, act)) { doDoubt(idx); return; }
+        if (act.type !== "bid" || !isLegalBid(S.bid, act, opts)) {
+          if (S.bid) { doDoubt(idx); return; }
+          act = { type: "bid", qty: 1, face: 2 };
         }
         doBid(idx, { qty: act.qty, face: act.face });
       }
@@ -770,7 +811,7 @@
 
       function doDoubt(idx) {
         var bidder = S.bidderIdx;
-        var res = resolveDoubt(S.bid, allDiceArrays());
+        var res = resolveDoubt(S.bid, allDiceArrays(), !isPalifico());
         var loserIdx = res.bidTrue ? idx : bidder;
         S.reveal = {
           kind: "doubt", callerIdx: idx, bidderIdx: bidder, bid: S.bid, actual: res.actual,
@@ -782,7 +823,7 @@
       }
 
       function doExact(idx) {
-        var res = resolveExact(S.bid, allDiceArrays());
+        var res = resolveExact(S.bid, allDiceArrays(), !isPalifico());
         S.reveal = {
           kind: "exact", callerIdx: idx, bidderIdx: S.bidderIdx, bid: S.bid, actual: res.actual,
           exactHit: res.exact, loserIdx: res.exact ? -1 : idx, gainerIdx: res.exact ? idx : -1
@@ -812,6 +853,15 @@
           }
         }
         if (rv.gainerIdx >= 0) log(S.players[rv.gainerIdx].name + " はダイスを1個取り戻した（" + S.players[rv.gainerIdx].diceCount + "個）。");
+        // パリフィコ判定：初めてダイス1個になった人の次のラウンド
+        S.nextPalificoIdx = -1;
+        if (rv.loserIdx >= 0) {
+          var lp = S.players[rv.loserIdx];
+          if (lp.alive && lp.diceCount === 1 && !lp.palificoUsed && alivePlayers().length > 2) {
+            S.nextPalificoIdx = rv.loserIdx;
+            log(lp.name + " はダイス1個。次のラウンドはパリフィコになります。");
+          }
+        }
         // 次ラウンドの開始者
         if (rv.kind === "doubt") S.nextStarter = starterAfterLoser(S.players, rv.loserIdx);
         else S.nextStarter = S.players[rv.callerIdx].alive ? rv.callerIdx : nextAliveIdx(S.players, rv.callerIdx);
@@ -859,7 +909,7 @@
             html += '<div class="p-dice-row">';
             for (var d = 0; d < p.dice.length; d++) {
               var v = p.dice[d];
-              var match = bidFace !== null && (v === bidFace || (bidFace !== 1 && v === 1));
+              var match = bidFace !== null && (v === bidFace || (!isPalifico() && bidFace !== 1 && v === 1));
               html += dieHTML(v, "small" + (match ? " match" : " dim"));
             }
             html += "</div>";
@@ -892,7 +942,8 @@
           dieHTML(S.bid.face, "") +
           '<span class="bid-qty">の目</span></div>' +
           '<div class="bid-who">' + S.players[S.bidderIdx].name + " のビッド" +
-          (S.bid.face !== 1 ? "（「1」はワイルドとして数える）" : "（「1」のダイスだけを数える）") + "</div>";
+          (isPalifico() ? "（パリフィコ：「1」はワイルドではありません）"
+            : S.bid.face !== 1 ? "（「1」はワイルドとして数える）" : "（「1」のダイスだけを数える）") + "</div>";
       }
 
       function renderMyDice(rolled) {
@@ -943,21 +994,16 @@
 
       // ---------- 人間の操作 ----------
       function maxQty() {
-        var total = totalDiceOf(S.players);
-        var m = total;
-        if (S.bid) {
-          if (S.bid.face === 1) m = Math.max(m, S.bid.qty * 2 + 1);
-          m = Math.max(m, S.bid.qty + 1);
-        }
-        return m + 2;
+        return totalDiceOf(S.players);
       }
       function suggestion() {
         if (!S.bid) {
           var me = S.players[0];
-          return { qty: Math.max(1, Math.min(2, totalDiceOf(S.players))), face: bestFaceFor(me.dice) };
+          return { qty: Math.max(1, Math.min(2, totalDiceOf(S.players))), face: bestFaceFor(me.dice, !isPalifico()) };
         }
         var prev = S.bid;
-        if (prev.face === 1) return { qty: prev.qty * 2 + 1, face: 2 };
+        if (isPalifico()) return { qty: Math.min(maxQty(), prev.qty + 1), face: prev.face };
+        if (prev.face === 1) return { qty: Math.min(maxQty(), prev.qty * 2 + 1), face: 2 };
         if (prev.face < 6) return { qty: prev.qty, face: prev.face + 1 };
         return { qty: prev.qty + 1, face: 6 };
       }
@@ -988,19 +1034,27 @@
         $("qty-val").textContent = selQty;
         var hasBid = !!S.bid;
         $("btn-doubt").disabled = !hasBid;
-        $("btn-exact").disabled = !hasBid;
+        $("btn-exact").disabled = !canExactNow();
+        $("btn-exact").title = canExactNow() ? "" : "ピッタリ宣言は残り2人のときとパリフィコのラウンドでは使えません";
         var nb = { qty: selQty, face: selFace };
-        var ok = isLegalBid(S.bid, nb);
+        var ok = isLegalBid(S.bid, nb, bidOptsFor(0));
         $("btn-bid").disabled = !ok;
         var hint = $("bid-hint");
-        if (!S.bid) {
-          hint.textContent = "最初のビッドです。好きな「個数と目」を宣言できます。";
+        if (!S.bid && !ok) {
+          hint.textContent = "最初のビッドに「1」は使えません（パリフィコの本人だけ例外）。";
+          hint.className = "bid-hint ng";
+        } else if (!S.bid) {
+          hint.textContent = isPalifico() && S.palificoIdx === 0
+            ? "パリフィコの最初のビッドです。「1」で始めることもできます（個数は場の総数まで）。"
+            : "最初のビッドです。「1」以外の目で宣言してください（個数は場の総数まで）。";
           hint.className = "bid-hint ok";
         } else if (ok) {
           hint.textContent = "宣言できます：「" + selQty + "個の" + selFace + "」";
           hint.className = "bid-hint ok";
         } else {
           var msg = "前のビッド「" + S.bid.qty + "個の" + S.bid.face + "」より上が必要です。";
+          if (isPalifico() && selFace !== S.bid.face && !bidOptsFor(0).canChangeFace) msg += "パリフィコ中は目を変えられません。個数を増やしてください。";
+          else if (selQty > maxQty()) msg += "個数は場のダイス総数（" + maxQty() + "個）までです。";
           if (S.bid.face !== 1 && selFace === 1) msg += "「1」にするなら個数は" + Math.ceil(S.bid.qty / 2) + "以上。";
           else if (S.bid.face === 1 && selFace !== 1) msg += "「1」から戻すなら個数は" + (S.bid.qty * 2 + 1) + "以上。";
           else msg += "個数を増やすか、同じ個数で目を大きくしてください。";
@@ -1051,7 +1105,7 @@
       $("btn-bid").addEventListener("click", function () {
         if (!S || S.phase !== "bid" || !S.players[S.turnIdx].isHuman) return;
         var nb = { qty: selQty, face: selFace };
-        if (!isLegalBid(S.bid, nb)) return;
+        if (!isLegalBid(S.bid, nb, bidOptsFor(0))) return;
         doBid(0, nb);
       });
       $("btn-doubt").addEventListener("click", function () {
@@ -1059,7 +1113,7 @@
         doDoubt(0);
       });
       $("btn-exact").addEventListener("click", function () {
-        if (!S || S.phase !== "bid" || !S.bid || !S.players[S.turnIdx].isHuman) return;
+        if (!S || S.phase !== "bid" || !canExactNow() || !S.players[S.turnIdx].isHuman) return;
         doExact(0);
       });
       $("btn-next").addEventListener("click", function () {

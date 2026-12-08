@@ -297,7 +297,7 @@
         seer:     { name: "占い師", side: "village", color: "var(--village)", bg: "var(--village-bg)",
                     desc: "毎晩、1人を占って「人狼」か「人間」かを知ることができます。狂人は「人間」と出ます。" },
         knight:   { name: "狩人", side: "village", color: "var(--village)", bg: "var(--village-bg)",
-                    desc: "毎晩、1人を選んで人狼の襲撃から守ることができます。同じ人を2晩続けて守ることはできません。" },
+                    desc: "毎晩、自分以外の1人を選んで人狼の襲撃から守ることができます。自分自身は守れず、同じ人を2晩続けて守ることもできません。" },
         medium:   { name: "霊媒師", side: "village", color: "var(--village)", bg: "var(--village-bg)",
                     desc: "毎晩、その日の昼に追放された人が「人狼」だったか「人間」だったかを知ることができます。" },
         madman:   { name: "狂人", side: "wolf", color: "var(--wolf)", bg: "var(--wolf-bg)",
@@ -319,7 +319,7 @@
       };
 
       /* ============ 状態 ============ */
-      var cfg = { count: 7, roles: null, discussMin: 3, names: [] };
+      var cfg = { count: 7, roles: null, discussMin: 3, names: [], firstNightAttack: true, runoffRandom: true };
       cfg.roles = clone(DEFAULTS[7]);
       var G = null; // ゲーム状態
 
@@ -386,6 +386,14 @@
           '<p class="warn" id="setup-err">' + esc(err) + "</p>" +
           "</div>" +
           '<div class="card"><h2>プレイヤーの名前</h2><div class="name-grid">' + nameInputs + "</div></div>" +
+          '<div class="card"><h2>運用ルール（設定で選べます）</h2>' +
+          '<p class="sub">初日の夜の襲撃：</p><div class="chip-row">' +
+          '<button type="button" class="chip' + (cfg.firstNightAttack ? " selected" : "") + '" data-opt="firstNightAttack" data-val="1">初日から襲撃する</button>' +
+          '<button type="button" class="chip' + (!cfg.firstNightAttack ? " selected" : "") + '" data-opt="firstNightAttack" data-val="0">初日は襲撃なし（占いのみ等）</button></div>' +
+          '<p class="sub">決選投票でも同票のとき：</p><div class="chip-row">' +
+          '<button type="button" class="chip' + (cfg.runoffRandom ? " selected" : "") + '" data-opt="runoffRandom" data-val="1">ランダムで1人を追放</button>' +
+          '<button type="button" class="chip' + (!cfg.runoffRandom ? " selected" : "") + '" data-opt="runoffRandom" data-val="0">誰も追放しない</button></div>' +
+          '<p class="sub">狩人は自分自身を守れません（固定）。</p></div>' +
           '<div class="card"><h2>話し合いの時間</h2>' +
           '<div class="chip-row" id="disc-chips">' +
           [1, 2, 3, 5, 8].map(function (m) { return '<button type="button" class="chip' + (cfg.discussMin === m ? " selected" : "") + '" data-min="' + m + '">' + m + "分</button>"; }).join("") +
@@ -409,6 +417,9 @@
         });
         Array.prototype.forEach.call(stage.querySelectorAll("#disc-chips .chip"), function (c) {
           c.addEventListener("click", function () { cfg.discussMin = parseInt(c.getAttribute("data-min"), 10); renderSetup(); });
+        });
+        Array.prototype.forEach.call(stage.querySelectorAll("[data-opt]"), function (c) {
+          c.addEventListener("click", function () { cfg[c.getAttribute("data-opt")] = c.getAttribute("data-val") === "1"; renderSetup(); });
         });
         document.getElementById("start-btn").addEventListener("click", startGame);
         document.getElementById("rules-btn-top").addEventListener("click", function () { renderRules("setup"); });
@@ -459,7 +470,8 @@
           '<div class="card"><h2>夜の行動について</h2><ul class="rules-list">' +
           "<li>行動の順番は 狩人 → 人狼 → 占い師 → 霊媒師 です。死亡した人の番は自動で飛ばされます。</li>" +
           "<li>スマホを受け取るのは呼ばれた本人だけです。他の人は画面を見ないでください。</li>" +
-          "<li>狩人は、同じ人を2晩続けて守ることはできません。</li>" +
+          "<li>狩人は自分自身を守ることはできず、同じ人を2晩続けて守ることもできません。</li>" +
+          "<li>初日の夜に人狼が襲撃するかどうかは、設定画面の「運用ルール」で選べます（初期設定は初日から襲撃）。</li>" +
           "<li>人狼が複数いるときは、全員が順番に襲撃先を選びます。最後に選んだ人の選択が、その晩の襲撃先として決まります。</li>" +
           "<li>霊媒師が結果を見られるのは、追放された人がいる場合だけです（最初の夜には見られません）。</li>" +
           "</ul></div>" +
@@ -467,7 +479,7 @@
           "<li>投票はスマホを1人ずつ回して秘密に行います。自分自身には投票できません。</li>" +
           "<li>最も多く票を集めた1人が追放されます。</li>" +
           "<li>同票の人が複数いたときは、その人たちだけを対象に決選投票を行います。</li>" +
-          "<li>決選投票でも同票のときは、その中からランダムで1人が追放されます。</li>" +
+          "<li>決選投票でも同票のときは、設定画面の「運用ルール」で選んだ方式（ランダムで1人を追放／誰も追放しない）に従います。初期設定はランダム追放です。</li>" +
           "<li>追放された人と夜に襲われた人は脱落し、それ以降の話し合いと投票には参加できません。役職はゲーム終了時の結果画面で全員分が公開されます。</li>" +
           "</ul></div>" +
           '<div class="card"><h2>知っておくと安心な決まり</h2><ul class="rules-list">' +
@@ -551,8 +563,8 @@
       function startNight() {
         G.victim = -1; G.guardTarget = -1;
         var steps = [];
-        findAlive("knight").forEach(function (i) { steps.push({ type: "knight", who: i }); });
-        findAlive("wolf").forEach(function (i) { steps.push({ type: "wolf", who: i }); });
+        if (cfg.firstNightAttack || G.day > 1) findAlive("knight").forEach(function (i) { steps.push({ type: "knight", who: i }); });
+        if (cfg.firstNightAttack || G.day > 1) findAlive("wolf").forEach(function (i) { steps.push({ type: "wolf", who: i }); });
         findAlive("seer").forEach(function (i) { steps.push({ type: "seer", who: i }); });
         if (G.lastExecuted >= 0) findAlive("medium").forEach(function (i) { steps.push({ type: "medium", who: i }); });
         show('<div class="night-band"><h2>' + G.day + '日目の夜</h2><p class="big">村人たちは眠りにつきました。</p><p>これから役職のある人が順番に目を覚まします。呼ばれた人だけがスマホを受け取ってください。</p></div>' +
@@ -583,10 +595,10 @@
       }
       function knightAction(step, done) {
         var self = step.who;
-        var targets = aliveIdx().filter(function (i) { return i !== G.guardLast; });
+        var targets = aliveIdx().filter(function (i) { return i !== G.guardLast && i !== self; });
         var sel = -1;
         function render() {
-          show('<div class="card"><h2>狩人の行動</h2><p class="sub">今夜、人狼の襲撃から守る人を1人選んでください。' + (G.guardLast >= 0 ? "昨晩守った " + esc(G.players[G.guardLast].name) + " さんは2晩続けて守れません。" : "") + '</p>' +
+          show('<div class="card"><h2>狩人の行動</h2><p class="sub">今夜、人狼の襲撃から守る人を、自分以外の生存者から1人選んでください（自分は守れません）。' + (G.guardLast >= 0 ? "昨晩守った " + esc(G.players[G.guardLast].name) + " さんは2晩続けて守れません。" : "") + '</p>' +
             pickListHTML(targets, sel) +
             '<button class="btn" id="act-ok" ' + (sel < 0 ? "disabled" : "") + ">この人を守る</button></div>");
           bindPicks(function (i) { sel = i; render(); });
@@ -818,6 +830,18 @@
         }
         var executed;
         var note = "";
+        if (top.length > 1 && !cfg.runoffRandom) {
+          show('<div class="card"><h2>投票結果</h2>' + rows +
+            '<p style="margin-top:10px">決選投票でも同票だったため、運用ルールに従い今回は誰も追放されません。</p></div>' +
+            '<button class="btn" id="exec-ok">次へ</button>');
+          document.getElementById("exec-ok").addEventListener("click", function () {
+            G.lastExecuted = -1;
+            G.log.push(G.day + "日目の投票：決選投票でも同票のため追放なし。");
+            G.day++;
+            startNight();
+          });
+          return;
+        }
         if (top.length > 1) {
           executed = top[Math.floor(Math.random() * top.length)];
           note = "決選投票でも同票だったため、ランダムで決まりました。";

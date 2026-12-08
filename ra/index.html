@@ -147,6 +147,9 @@
       .tile.cat-flood { border-color: #3d7a3a; background: #e0f2d8; color: #2a5227; }
       .tile.cat-civ { border-color: #b0512c; background: #fbe9dc; color: #74331a; }
       .tile.cat-mon { border-color: #8a6d3b; background: #efe3c2; color: #57431c; }
+      .tile.cat-disaster { border-color: #26221c; background: #3a352c; color: #f3e9c8; }
+      .tile.cat-disaster .tsub { color: #d8c9a3; }
+      .tile.selected { outline: 4px solid var(--lapis); outline-offset: 1px; }
       @media (prefers-color-scheme: dark) {
         .tile.cat-god { background: #322550; color: #d9ccf5; }
         .tile.cat-gold { background: #4a3d10; color: #f3df8e; }
@@ -252,7 +255,7 @@
         </div>
         <div class="panel">
           <h2>タイルの紹介</h2>
-          <p class="note">袋には170枚のタイルが入っています。タイルを引いて並べ、太陽神ラーの名を呼んで競りにかけ、ファラオ・ナイル・記念碑などを集めます。</p>
+          <p class="note">袋には180枚のタイルが入っています。タイルを引いて並べ、太陽神ラーの名を呼んで競りにかけ、ファラオ・ナイル・記念碑などを集めます。</p>
           <div class="legend-grid" id="legendGrid"></div>
         </div>
       </section>
@@ -327,16 +330,22 @@
       { id: 'tomb', name: '王墓' },
       { id: 'fort', name: '要塞' }
     ];
-    const RA_LIMIT = { 2: 6, 3: 7, 4: 8, 5: 10 }; // ラータイル何枚でエポック終了か
+    const RA_LIMIT = { 2: 6, 3: 8, 4: 9, 5: 10 }; // ラータイル何枚でエポック終了か（軌跡10マス、開始位置が人数でずれる）
     const TRACK_MAX = 8;
-    // 太陽タイルの配布（1〜16を使用。全員、合計値が等しくなるよう組んである）
+    // 太陽タイルの配布（本家通り。中央は「1」。2人は1〜9、3・4人は1〜13、5人は1〜16を使用し、決まった組をランダムに配る）
     const SUN_SETS = {
-      2: { center: 8, sets: [[15, 14, 11, 7, 5, 3, 1], [13, 12, 10, 9, 6, 4, 2]] },
-      3: { center: 13, sets: [[16, 10, 8, 4, 3], [15, 11, 7, 6, 2], [14, 12, 9, 5, 1]] },
-      4: { center: null, sets: [[16, 9, 5, 4], [15, 10, 6, 3], [14, 11, 7, 2], [13, 12, 8, 1]] },
-      5: { center: 11, sets: [[16, 7, 2], [15, 6, 4], [14, 10, 1], [13, 9, 3], [12, 8, 5]] }
+      2: { center: 1, sets: [[9, 6, 5, 2], [8, 7, 4, 3]] },
+      3: { center: 1, sets: [[13, 8, 5, 2], [12, 9, 6, 3], [11, 10, 7, 4]] },
+      4: { center: 1, sets: [[13, 6, 2], [12, 7, 3], [11, 8, 4], [10, 9, 5]] },
+      5: { center: 1, sets: [[16, 7, 2], [15, 8, 3], [14, 9, 4], [13, 10, 5], [12, 11, 6]] }
     };
-    const TILE_COUNTS = { ra: 30, god: 8, gold: 5, pharaoh: 25, nile: 25, flood: 12, civEach: 5, monEach: 5 };
+    const TILE_COUNTS = { ra: 30, god: 8, gold: 5, pharaoh: 25, nile: 25, flood: 12, civEach: 5, monEach: 5, war: 4, funeral: 2, drought: 2, earthquake: 2 };
+    const DISASTER_TYPES = [
+      { id: 'war', name: '戦争', target: '文明' },
+      { id: 'funeral', name: '葬儀', target: 'ファラオ' },
+      { id: 'drought', name: '干ばつ', target: '川（洪水を優先）' },
+      { id: 'earthquake', name: '地震', target: '記念碑' }
+    ];
 
     function mulberry32(seed) {
       let a = seed >>> 0;
@@ -358,6 +367,7 @@
       push('flood', null, TILE_COUNTS.flood);
       CIV_TYPES.forEach(c => push('civ', c.id, TILE_COUNTS.civEach));
       MON_TYPES.forEach(m => push('mon', m.id, TILE_COUNTS.monEach));
+      DISASTER_TYPES.forEach(d => push('disaster', d.id, TILE_COUNTS[d.id]));
       for (let i = tiles.length - 1; i > 0; i--) {
         const j = Math.floor(rng() * (i + 1));
         const tmp = tiles[i]; tiles[i] = tiles[j]; tiles[j] = tmp;
@@ -373,6 +383,7 @@
       if (t.kind === 'flood') return '洪水';
       if (t.kind === 'civ') return '文明（' + CIV_TYPES.find(c => c.id === t.type).name + '）';
       if (t.kind === 'mon') return MON_TYPES.find(m => m.id === t.type).name;
+      if (t.kind === 'disaster') return DISASTER_TYPES.find(d => d.id === t.type).name;
       return t.kind;
     }
     function emptyHoldings() {
@@ -384,6 +395,7 @@
     function civTotal(h) { return CIV_TYPES.reduce((s, c) => s + h.civ[c.id], 0); }
     function monTotal(h) { return MON_TYPES.reduce((s, m) => s + h.mon[m.id], 0); }
     function addTile(h, t) {
+      if (t.kind === 'disaster') return; // 災害は保持せず、対応タイルを捨てて処理する
       if (t.kind === 'civ') h.civ[t.type]++;
       else if (t.kind === 'mon') h.mon[t.type]++;
       else h[t.kind]++;
@@ -391,14 +403,19 @@
     function newGame(configs, rng) {
       const n = configs.length;
       const def = SUN_SETS[n];
+      const sets = def.sets.map(s => s.slice());
+      for (let i = sets.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        const tmp = sets[i]; sets[i] = sets[j]; sets[j] = tmp;
+      }
       const st = {
         n, rng,
         players: configs.map((c, i) => ({
           name: c.name, isCPU: !!c.isCPU,
-          sunsAvail: def.sets[i].slice().sort((a, b) => b - a),
+          sunsAvail: sets[i].slice().sort((a, b) => b - a),
           sunsWon: [],
           holdings: emptyHoldings(),
-          score: 0
+          score: 10
         })),
         centerSun: def.center,
         bag: buildBag(rng),
@@ -407,14 +424,26 @@
         epoch: 1,
         epochStarter: 0,
         current: 0,
-        phase: 'turn', // turn | auction | epochEnd | gameEnd
+        phase: 'turn', // turn | auction | disaster | epochEnd | gameEnd
         auction: null,
+        disaster: null,
         epochEndReason: null,
         lastEpochResult: null,
         finalResult: null,
         log: []
       };
+      st.current = highestSunPlayer(st);
+      st.epochStarter = st.current;
       return st;
+    }
+    // 最も大きい太陽を持つ人（各エポックの開始者）
+    function highestSunPlayer(st) {
+      let best = -1, bestVal = -1;
+      st.players.forEach((p, i) => {
+        const m = Math.max.apply(null, p.sunsAvail.concat(p.sunsWon, [0]));
+        if (m > bestVal) { bestVal = m; best = i; }
+      });
+      return best;
     }
     function logEvent(st, text, important) { st.log.unshift({ text, important: !!important }); if (st.log.length > 60) st.log.pop(); }
     function hasSuns(st, i) { return st.players[i].sunsAvail.length > 0; }
@@ -431,8 +460,8 @@
       if (st.phase !== 'turn' || st.current !== p || !hasSuns(st, p)) return [];
       const acts = [];
       if (st.bag.length > 0 && st.track.length < TRACK_MAX) acts.push('draw');
-      if (st.track.length > 0) acts.push('invoke');
-      if (st.players[p].holdings.god > 0 && st.track.length > 0) acts.push('god');
+      acts.push('invoke'); // トラックが満杯でも空でもラーを呼べる（満杯で全員パスならタイルは破棄）
+      if (st.players[p].holdings.god > 0 && st.track.some(x => x.kind !== 'god')) acts.push('god');
       return acts;
     }
     // ---- 競り ----
@@ -455,7 +484,7 @@
     function auctionOptions(st, p) {
       const a = st.auction;
       const bids = st.players[p].sunsAvail.filter(s => a.high === 0 || s > a.high).sort((x, y) => x - y);
-      const forced = p === a.trigger && a.cause !== 'ra' && a.highBidder === -1;
+      const forced = p === a.trigger && a.cause === 'invoke' && st.track.length < TRACK_MAX && a.highBidder === -1;
       return { bids, canPass: !forced, forced };
     }
     function auctionAct(st, decision) {
@@ -491,25 +520,86 @@
           st.players[i].sunsAvail.sort((x, y) => y - x);
         }
       });
+      // 結果によらず、主催者（ラー）の左隣から再開する
+      const resume = nextWithSuns(st, a.trigger);
       if (a.highBidder >= 0) {
         const w = st.players[a.highBidder];
         const got = st.track.splice(0, st.track.length);
-        got.forEach(t => addTile(w.holdings, t));
+        got.forEach(x => addTile(w.holdings, x));
         const oldCenter = st.centerSun;
         st.centerSun = a.high;
         if (oldCenter !== null && oldCenter !== undefined) w.sunsWon.push(oldCenter);
-        logEvent(st, w.name + 'さんが太陽 ' + a.high + ' で ' + got.length + ' 枚のタイルを落札' + (oldCenter != null ? '（中央の太陽 ' + oldCenter + ' を獲得）' : ''), true);
-        st.phase = 'turn';
-        const nxt = nextWithSuns(st, a.highBidder);
-        if (nxt < 0) { endEpochPhase(st, 'suns'); return; }
-        st.current = nxt;
+        logEvent(st, w.name + 'さんが太陽 ' + a.high + ' で ' + got.length + ' 枚のタイルを落札（中央の太陽 ' + oldCenter + ' を獲得）', true);
+        const disasters = got.filter(x => x.kind === 'disaster').map(x => x.type);
+        if (disasters.length > 0) { startDisasters(st, a.highBidder, disasters, resume); return; }
+      } else if (a.cause === 'invoke' && st.track.length >= TRACK_MAX) {
+        logEvent(st, 'トラックが満杯の競りで全員がパスしたため、トラックのタイルはすべて破棄されます', true);
+        st.track = [];
       } else {
         logEvent(st, '全員がパスしたため、タイルはトラックに残ります', true);
-        st.phase = 'turn';
-        const nxt = nextWithSuns(st, a.trigger);
-        if (nxt < 0) { endEpochPhase(st, 'suns'); return; }
-        st.current = nxt;
       }
+      if (resume < 0) { endEpochPhase(st, 'suns'); return; }
+      st.phase = 'turn';
+      st.current = resume;
+    }
+    // ---- 災害の処理 ----
+    // queue: 災害の種類の配列。対応タイルを2枚（足りなければあるだけ）捨てる。
+    // 戦争（文明）・地震（記念碑）は捨てる種類を本人が選ぶ。葬儀・干ばつは自動（干ばつは洪水優先）。
+    function startDisasters(st, player, queue, resume) {
+      st.disaster = { player, queue: queue.slice(), resume, remaining: 0, kind: null };
+      st.phase = 'disaster';
+      advanceDisaster(st);
+    }
+    function disasterTargetCount(h, kind) {
+      if (kind === 'war') return civTotal(h);
+      if (kind === 'funeral') return h.pharaoh;
+      if (kind === 'drought') return h.nile + h.flood;
+      if (kind === 'earthquake') return monTotal(h);
+      return 0;
+    }
+    function advanceDisaster(st) {
+      const d = st.disaster;
+      while (d.queue.length > 0) {
+        const kind = d.queue.shift();
+        const h = st.players[d.player].holdings;
+        const name = DISASTER_TYPES.find(x => x.id === kind).name;
+        const n = Math.min(2, disasterTargetCount(h, kind));
+        logEvent(st, st.players[d.player].name + 'さんは災害「' + name + '」を受け、対応タイルを' + n + '枚捨てます', true);
+        if (n === 0) continue;
+        if (kind === 'funeral') { h.pharaoh -= n; continue; }
+        if (kind === 'drought') {
+          const f = Math.min(n, h.flood); h.flood -= f; h.nile -= (n - f); continue;
+        }
+        d.kind = kind; d.remaining = n;
+        return; // 本人の選択待ち（CPUは自動選択）
+      }
+      const resume = d.resume;
+      st.disaster = null;
+      if (resume < 0 || resume === undefined) { endEpochPhase(st, 'suns'); return; }
+      st.phase = 'turn';
+      st.current = resume;
+    }
+    // 災害で捨てる種類を1枚分選ぶ（typeId は文明/記念碑の種類）
+    function disasterPick(st, typeId) {
+      const d = st.disaster;
+      if (!d || !d.kind) return;
+      const h = st.players[d.player].holdings;
+      const bag = d.kind === 'war' ? h.civ : h.mon;
+      if (!bag[typeId] || bag[typeId] <= 0) return;
+      bag[typeId]--;
+      d.remaining--;
+      if (d.remaining <= 0) { d.kind = null; advanceDisaster(st); }
+    }
+    // CPUの災害選択：重複している種類を優先して捨てる（種類数を守る）
+    function cpuDisasterPick(st) {
+      const d = st.disaster;
+      if (!d || !d.kind) return;
+      const h = st.players[d.player].holdings;
+      const types = d.kind === 'war' ? CIV_TYPES : MON_TYPES;
+      const bag = d.kind === 'war' ? h.civ : h.mon;
+      let best = null, bestCount = 0;
+      types.forEach(x => { if (bag[x.id] > bestCount) { bestCount = bag[x.id]; best = x.id; } });
+      if (best) disasterPick(st, best);
     }
     function endEpochPhase(st, reason) {
       st.phase = 'epochEnd';
@@ -530,12 +620,7 @@
         return t;
       }
       st.track.push(t);
-      logEvent(st, pl.name + 'さんがタイルを引いた：' + tileName(t));
-      if (st.track.length >= TRACK_MAX) {
-        logEvent(st, '競売トラックがいっぱいになり、競りが始まります', true);
-        startAuction(st, p, 'full');
-        return t;
-      }
+      logEvent(st, pl.name + 'さんがタイルを引いた：' + tileName(t) + (st.track.length >= TRACK_MAX ? '（トラックが満杯。これ以上は引けません）' : ''));
       const nxt = nextWithSuns(st, p);
       if (nxt < 0) { endEpochPhase(st, 'suns'); return t; }
       st.current = nxt;
@@ -546,18 +631,27 @@
       logEvent(st, st.players[p].name + 'さんがラーを呼び、競りが始まります', true);
       startAuction(st, p, 'invoke');
     }
-    function doGod(st, trackIdx) {
+    // 神タイルを複数枚使って、神以外のタイルを1枚ずつ持ち帰る（trackIdxs は配列。単数も可）
+    function doGod(st, trackIdxs) {
       const p = st.current;
       const pl = st.players[p];
-      const t = st.track[trackIdx];
-      if (!t || pl.holdings.god <= 0) throw new Error('神タイルを使えない');
-      pl.holdings.god--;
-      st.track.splice(trackIdx, 1);
-      addTile(pl.holdings, t);
-      logEvent(st, pl.name + 'さんが神タイルを使い「' + tileName(t) + '」を持ち帰りました', true);
-      const nxt = nextWithSuns(st, p);
-      if (nxt < 0) { endEpochPhase(st, 'suns'); return; }
-      st.current = nxt;
+      const idxs = (Array.isArray(trackIdxs) ? trackIdxs.slice() : [trackIdxs]).sort((a, b) => b - a);
+      if (idxs.length === 0 || idxs.length > pl.holdings.god) throw new Error('神タイルを使えない');
+      const taken = [];
+      idxs.forEach(idx => {
+        const x = st.track[idx];
+        if (!x || x.kind === 'god') throw new Error('神タイルでは神タイルを取れない');
+        taken.push(x);
+      });
+      pl.holdings.god -= idxs.length;
+      idxs.forEach(idx => st.track.splice(idx, 1));
+      taken.forEach(x => addTile(pl.holdings, x));
+      logEvent(st, pl.name + 'さんが神タイルを' + idxs.length + '枚使い「' + taken.map(tileName).join('・') + '」を持ち帰りました', true);
+      const resume = nextWithSuns(st, p);
+      const disasters = taken.filter(x => x.kind === 'disaster').map(x => x.type);
+      if (disasters.length > 0) { startDisasters(st, p, disasters, resume); return; }
+      if (resume < 0) { endEpochPhase(st, 'suns'); return; }
+      st.current = resume;
     }
     // ---- 得点計算 ----
     // 最多 +plus / 最少 minus（全員同数なら全員0、同点は全員に満額）
@@ -569,39 +663,24 @@
       return res;
     }
     function monumentScore(h) {
-      let s = 0, kinds = 0;
-      MON_TYPES.forEach(m => { const c = h.mon[m.id]; s += c; if (c > 0) kinds++; });
-      if (kinds === 8) s += 10;
+      // 種類数：1〜6種はその数、7種=10点、8種=15点。加えて同種3枚=5/4枚=10/5枚=15点
+      let kinds = 0, s = 0;
+      MON_TYPES.forEach(m => {
+        const c = h.mon[m.id];
+        if (c > 0) kinds++;
+        if (c === 3) s += 5; else if (c === 4) s += 10; else if (c >= 5) s += 15;
+      });
+      s += kinds <= 6 ? kinds : kinds === 7 ? 10 : 15;
       return s;
     }
-    function civSetScore(countsArr) {
-      // countsArr: 5種の枚数。3種=5点・4種=10点・5種=15点のセットを最適に組む
-      const memo = {};
-      function best(counts) {
-        const key = counts.join(',');
-        if (key in memo) return memo[key];
-        let res = 0;
-        const present = [];
-        counts.forEach((c, i) => { if (c > 0) present.push(i); });
-        // サブセットを列挙（3〜5種）
-        const idxs = present;
-        const subsets = [];
-        (function gen(start, cur) {
-          if (cur.length >= 3) subsets.push(cur.slice());
-          if (cur.length === 5) return;
-          for (let i = start; i < idxs.length; i++) { cur.push(idxs[i]); gen(i + 1, cur); cur.pop(); }
-        })(0, []);
-        subsets.forEach(sub => {
-          const next = counts.slice();
-          sub.forEach(i => next[i]--);
-          const pts = sub.length === 3 ? 5 : sub.length === 4 ? 10 : 15;
-          const v = pts + best(next);
-          if (v > res) res = v;
-        });
-        memo[key] = res;
-        return res;
-      }
-      return best(countsArr.slice());
+    function civScore(h) {
+      // 文明は種類数で判定（重複は追加点なし）。0種=-5、3種=5、4種=10、5種=15
+      const kinds = CIV_TYPES.filter(c => h.civ[c.id] > 0).length;
+      if (kinds === 0) return -5;
+      if (kinds === 3) return 5;
+      if (kinds === 4) return 10;
+      if (kinds === 5) return 15;
+      return 0;
     }
     function scoreEpoch(st) {
       const phCounts = st.players.map(p => p.holdings.pharaoh);
@@ -609,42 +688,46 @@
       const per = st.players.map((p, i) => {
         const h = p.holdings;
         const goldPts = h.gold * 3;
+        const godPts = h.god * 2;
         const nfPts = h.flood > 0 ? h.nile + h.flood : 0;
-        const civPen = civTotal(h) === 0 ? -5 : 0;
-        const total = goldPts + phAward[i] + nfPts + civPen;
-        return { gold: goldPts, pharaoh: phAward[i], nileFlood: nfPts, civPenalty: civPen, total };
+        const civPts = civScore(h);
+        const total = goldPts + godPts + phAward[i] + nfPts + civPts;
+        return { gold: goldPts, god: godPts, pharaoh: phAward[i], nileFlood: nfPts, civ: civPts, total };
       });
       st.players.forEach((p, i) => {
-        p.score += per[i].total;
-        p.holdings.gold = 0;   // 金は得点化して捨てる
-        p.holdings.flood = 0;  // 洪水はエポックごとに捨てる
+        p.score = Math.max(0, p.score + per[i].total); // 得点は0未満にならない
+        // スカラベ印のないタイル（金・神・洪水・文明）は捨てる。ファラオ・ナイル・記念碑は残る
+        p.holdings.gold = 0;
+        p.holdings.god = 0;
+        p.holdings.flood = 0;
+        CIV_TYPES.forEach(c => { p.holdings.civ[c.id] = 0; });
         p.sunsAvail = p.sunsAvail.concat(p.sunsWon).sort((a, b) => b - a);
         p.sunsWon = [];
       });
+      st.track = [];
       st.lastEpochResult = { epoch: st.epoch, per };
       return per;
     }
     function scoreFinal(st) {
-      const phAward = majorityAwards(st.players.map(p => p.holdings.pharaoh), 5, -2);
+      // 最終追加得点は太陽と記念碑のみ
       const sunSums = st.players.map(p => p.sunsAvail.reduce((s, x) => s + x, 0) + p.sunsWon.reduce((s, x) => s + x, 0));
+      const sunMax = st.players.map(p => Math.max.apply(null, p.sunsAvail.concat(p.sunsWon, [0])));
       const sunAward = majorityAwards(sunSums, 5, -5);
       const per = st.players.map((p, i) => {
         const mon = monumentScore(p.holdings);
-        const civ = civSetScore(CIV_TYPES.map(c => p.holdings.civ[c.id]));
-        const god = p.holdings.god * 2;
-        const total = phAward[i] + mon + civ + god + sunAward[i];
-        return { pharaoh: phAward[i], monument: mon, civ, god, sun: sunAward[i], sunSum: sunSums[i], total };
+        const total = mon + sunAward[i];
+        return { monument: mon, sun: sunAward[i], sunSum: sunSums[i], sunMax: sunMax[i], total };
       });
-      st.players.forEach((p, i) => { p.score += per[i].total; });
-      // 勝者：得点トップ、同点なら太陽の合計が大きい方、それも同点なら引き分け
+      st.players.forEach((p, i) => { p.score = Math.max(0, p.score + per[i].total); });
+      // 勝者：得点トップ、同点なら最も大きい太陽1枚を持つ人
       let bestScore = -Infinity;
       st.players.forEach(p => { if (p.score > bestScore) bestScore = p.score; });
       let winners = st.players.map((p, i) => i).filter(i => st.players[i].score === bestScore);
       if (winners.length > 1) {
-        const bestSun = Math.max.apply(null, winners.map(i => sunSums[i]));
-        winners = winners.filter(i => sunSums[i] === bestSun);
+        const bestSun = Math.max.apply(null, winners.map(i => sunMax[i]));
+        winners = winners.filter(i => sunMax[i] === bestSun);
       }
-      st.finalResult = { per, winners, sunSums };
+      st.finalResult = { per, winners, sunSums, sunMax };
       return st.finalResult;
     }
     function finishEpoch(st) {
@@ -657,11 +740,10 @@
       st.epoch++;
       st.raCount = 0;
       st.track = [];
-      st.epochStarter = (st.epochStarter + 1) % st.n;
-      st.current = hasSuns(st, st.epochStarter) ? st.epochStarter : nextWithSuns(st, st.epochStarter - 1);
-      if (st.current < 0) st.current = st.epochStarter;
+      st.epochStarter = highestSunPlayer(st);
+      st.current = st.epochStarter;
       st.phase = 'turn';
-      logEvent(st, '第' + st.epoch + 'エポックが始まります', true);
+      logEvent(st, '第' + st.epoch + 'エポックが始まります（最大の太陽を持つ' + st.players[st.current].name + 'さんから）', true);
     }
     // ================= CPUの思考 =================
     // 1枚あたりの価値（点数換算の目安）
@@ -680,11 +762,24 @@
       if (t.kind === 'nile') return (h.flood > 0 || lotHasFlood) ? 1.05 : 0.55;
       if (t.kind === 'flood') return h.nile > 0 ? 1 + Math.min(h.nile, 6) * 0.9 : 1.15;
       if (t.kind === 'civ') {
-        let v = h.civ[t.type] === 0 ? 2.3 : 1.1;
-        if (civTotal(h) === 0) v += 1.6; // 文明ゼロの -5 を避ける
+        const kinds = CIV_TYPES.filter(c => h.civ[c.id] > 0).length;
+        if (h.civ[t.type] > 0) return 0.35; // 重複は追加点なし（災害の盾程度）
+        let v = 1.6;
+        if (kinds === 0) v += 2.2; // 文明ゼロの -5 を避ける
+        if (kinds === 2 || kinds === 3 || kinds === 4) v += 2.4; // 種類数の得点に届く
         return v;
       }
-      if (t.kind === 'mon') return h.mon[t.type] === 0 ? 1.5 : 1.0;
+      if (t.kind === 'mon') {
+        const kinds = MON_TYPES.filter(m => h.mon[m.id] > 0).length;
+        if (h.mon[t.type] === 0) return kinds >= 6 ? 2.6 : 1.5;
+        if (h.mon[t.type] === 2 || h.mon[t.type] === 3 || h.mon[t.type] === 4) return 2.2; // 同種3/4/5枚の得点に届く
+        return 0.7;
+      }
+      if (t.kind === 'disaster') {
+        // 対応タイルを2枚失う痛み（持っていなければ無害）
+        const n = Math.min(2, disasterTargetCount(h, t.type));
+        return -1.7 * n;
+      }
       return 0;
     }
     function lotValue(st, pIdx, tiles) {
@@ -705,10 +800,12 @@
       // 神タイル：単体で価値の高いタイルがあり、トラック全体は安いとき
       if (acts.indexOf('god') >= 0) {
         const lotHasFlood = st.track.some(t => t.kind === 'flood');
-        let bestIdx = -1, bestVal = 0;
-        st.track.forEach((t, i) => { const v = singleTileValue(st, pIdx, t, lotHasFlood); if (v > bestVal) { bestVal = v; bestIdx = i; } });
-        if (bestVal >= 3.0 && lotValue(st, pIdx, st.track) <= bestVal + 1.6 && rng() < 0.85) {
-          return { action: 'god', trackIdx: bestIdx };
+        const cand = st.track.map((x, i) => ({ i, v: x.kind === 'god' ? -99 : singleTileValue(st, pIdx, x, lotHasFlood) }))
+          .filter(c => c.v >= 2.6).sort((a, b) => b.v - a.v)
+          .slice(0, p.holdings.god);
+        const candVal = cand.reduce((s, c) => s + c.v, 0);
+        if (cand.length > 0 && lotValue(st, pIdx, st.track) <= candVal + 1.6 && rng() < 0.85) {
+          return { action: 'god', trackIdxs: cand.map(c => c.i) };
         }
       }
       if (acts.indexOf('invoke') >= 0) {
@@ -720,7 +817,10 @@
       }
       if (acts.indexOf('draw') >= 0) return { action: 'draw' };
       if (acts.indexOf('invoke') >= 0) return { action: 'invoke' };
-      if (acts.indexOf('god') >= 0) return { action: 'god', trackIdx: 0 };
+      if (acts.indexOf('god') >= 0) {
+        const idx = st.track.findIndex(x => x.kind !== 'god' && x.kind !== 'disaster');
+        if (idx >= 0) return { action: 'god', trackIdxs: [idx] };
+      }
       return { action: 'draw' };
     }
     function cpuBidDecision(st, pIdx, rng) {
@@ -762,18 +862,22 @@
       palace: '<path d="M5 20.5V10l7-4.5L19 10v10.5" ' + S + '/><path d="M3.5 20.5h17M10 20.5v-5.4a2 2 0 0 1 4 0v5.4" ' + S + '/>',
       tomb: '<path d="M5 20.5V11a7 7 0 0 1 14 0v9.5" ' + S + '/><path d="M9.2 20.5v-6.8a2.8 2.8 0 0 1 5.6 0v6.8M3.5 20.5h17" ' + S + '/>',
       fort: '<path d="M4.5 20.5V8.5h3v2.4h3V8.5h3v2.4h3V8.5h3v12" ' + S + '/><path d="M10 20.5v-4.6a2 2 0 0 1 4 0v4.6" ' + S + '/>',
+      war: '<path d="M5 19L17 5M19 19L7 5M5 15v4h4M19 15v4h-4" ' + S + '/>',
+      funeral: '<path d="M12 3v18M7 8h10M5 21h14" ' + S + '/>',
+      drought: '<path d="M12 3.5c2.8 3.6 4.5 6.2 4.5 8.7a4.5 4.5 0 1 1-9 0C7.5 9.7 9.2 7.1 12 3.5z" ' + S + '/><path d="M4 20l16-13" ' + S + '/>',
+      earthquake: '<path d="M3 8h6l2-3 3 6 2-3h5M3 16h5l2-3 3 6 2-3h6" ' + S + '/>',
       sun: '<circle cx="12" cy="12" r="4.6" ' + F + '/><path d="M12 3.5v2.4M12 18.1v2.4M3.5 12h2.4M18.1 12h2.4M6 6l1.7 1.7M16.3 16.3L18 18M18 6l-1.7 1.7M7.7 16.3L6 18" ' + S + '/>'
     };
     function icon(name) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[name] || '') + '</svg>'; }
     function tileIconName(t) {
-      if (t.kind === 'civ') return t.type;
-      if (t.kind === 'mon') return t.type;
+      if (t.kind === 'civ' || t.kind === 'mon' || t.kind === 'disaster') return t.type;
       return t.kind;
     }
     function tileHTML(t, extraCls) {
       let sub = '';
       if (t.kind === 'civ') sub = '文明';
       else if (t.kind === 'mon') sub = '記念碑';
+      else if (t.kind === 'disaster') sub = '災害';
       return '<div class="tile cat-' + t.kind + (extraCls ? ' ' + extraCls : '') + '">' + icon(tileIconName(t)) +
         '<div class="tname">' + (t.kind === 'civ' || t.kind === 'mon' ? tileName(t).replace(/文明（|）/g, '') : tileName(t)) + '</div>' +
         (sub ? '<div class="tsub">' + sub + '</div>' : '') + '</div>';
@@ -786,6 +890,7 @@
     let G = null; // ゲーム状態
     let timer = null;
     let godMode = false;
+    let godSelection = [];
 
     function buildSetup() {
       const seg = $('countSeg');
@@ -828,7 +933,8 @@
         { kind: 'nile' }, { kind: 'flood' },
         { kind: 'civ', type: 'astro' }, { kind: 'civ', type: 'agri' }, { kind: 'civ', type: 'write' }, { kind: 'civ', type: 'relig' }, { kind: 'civ', type: 'art' },
         { kind: 'mon', type: 'pyramid' }, { kind: 'mon', type: 'sphinx' }, { kind: 'mon', type: 'obelisk' }, { kind: 'mon', type: 'temple' },
-        { kind: 'mon', type: 'statue' }, { kind: 'mon', type: 'palace' }, { kind: 'mon', type: 'tomb' }, { kind: 'mon', type: 'fort' }
+        { kind: 'mon', type: 'statue' }, { kind: 'mon', type: 'palace' }, { kind: 'mon', type: 'tomb' }, { kind: 'mon', type: 'fort' },
+        { kind: 'disaster', type: 'war' }, { kind: 'disaster', type: 'funeral' }, { kind: 'disaster', type: 'drought' }, { kind: 'disaster', type: 'earthquake' }
       ];
       legend.innerHTML = samples.map(t => tileHTML(t)).join('');
     }
@@ -839,11 +945,11 @@
         configs.push({ name, isCPU: setupTypes[i] });
       }
       G = newGame(configs, Math.random);
-      logEvent(G, 'ゲーム開始。太陽の合計は全員同じになるよう配られています', true);
-      logEvent(G, '第1エポック開始。' + G.players[0].name + 'さんからです', true);
+      logEvent(G, 'ゲーム開始。中央の太陽は「1」、全員10点から始まります', true);
+      logEvent(G, '第1エポック開始。最大の太陽を持つ' + G.players[G.current].name + 'さんからです', true);
       $('setupScreen').hidden = true;
       $('gameScreen').hidden = false;
-      godMode = false;
+      godMode = false; godSelection = [];
       render();
       schedule();
     }
@@ -878,8 +984,9 @@
       for (let i = 0; i < TRACK_MAX; i++) {
         const d = document.createElement('div');
         if (i < G.track.length) {
-          d.innerHTML = tileHTML(G.track[i], godMode ? 'pickable' : '');
-          if (godMode) {
+          const pickable = godMode && G.track[i].kind !== 'god';
+          d.innerHTML = tileHTML(G.track[i], (pickable ? 'pickable' : '') + (godSelection.indexOf(i) >= 0 ? ' selected' : ''));
+          if (pickable) {
             const idx = i;
             d.style.cursor = 'pointer';
             d.addEventListener('click', () => humanGodPick(idx));
@@ -940,10 +1047,10 @@
     }
     function renderAction() {
       const area = $('actionArea');
-      godMode = false;
       if (!G || G.phase === 'gameEnd') { area.innerHTML = '<p class="turn-banner">ゲーム終了</p><p class="note">最終結果は上の画面で確認できます。</p>'; return; }
       if (G.phase === 'epochEnd') { area.innerHTML = '<p class="turn-banner">エポック終了</p><p class="note">得点計算をしています…</p>'; return; }
       if (G.phase === 'auction') { renderAuction(area); return; }
+      if (G.phase === 'disaster') { renderDisaster(area); return; }
       const p = G.players[G.current];
       if (p.isCPU) {
         area.innerHTML = '<p class="turn-banner"><span class="who">' + escapeHtml(p.name) + '</span>（CPU）の番です</p><p class="note">考え中…</p>';
@@ -957,16 +1064,47 @@
       if (acts.indexOf('god') >= 0) html += '<button class="btn" id="actGod">神タイルを使う</button>';
       html += '</div><div id="godHint"></div>';
       area.innerHTML = html;
+      if (godMode) {
+        const hint = $('godHint');
+        hint.innerHTML = '<p class="note" style="margin-top:10px;">神タイル' + p.holdings.god + '枚まで、持ち帰りたいタイル（神以外）をタップして選んでください（選択中 ' + godSelection.length + ' 枚）。</p>' +
+          '<div class="action-btns"><button class="btn primary" id="godConfirm"' + (godSelection.length === 0 ? ' disabled' : '') + '>選んだタイルを持ち帰る</button>' +
+          '<button class="btn" id="godCancel">やめる</button></div>';
+        $('godConfirm').addEventListener('click', () => humanGodConfirm());
+        $('godCancel').addEventListener('click', () => { godMode = false; godSelection = []; render(); });
+      }
       const bd = $('actDraw'); if (bd) bd.addEventListener('click', () => humanDraw());
       const bi = $('actInvoke'); if (bi) bi.addEventListener('click', () => humanInvoke());
       const bg = $('actGod'); if (bg) bg.addEventListener('click', () => enterGodMode());
+    }
+    function renderDisaster(area) {
+      const d = G.disaster;
+      const pl = G.players[d.player];
+      const name = DISASTER_TYPES.find(x => x.id === d.kind).name;
+      const target = DISASTER_TYPES.find(x => x.id === d.kind).target;
+      let html = '<p class="turn-banner">災害「' + name + '」</p>';
+      if (pl.isCPU) {
+        html += '<p class="note"><span style="font-weight:800;">' + escapeHtml(pl.name) + '</span>（CPU）が捨てる' + target + 'タイルを選んでいます…</p>';
+        area.innerHTML = html;
+        return;
+      }
+      html += '<p class="note"><span style="font-weight:800;">' + escapeHtml(pl.name) + '</span>さん、捨てる' + target + 'タイルをあと' + d.remaining + '枚選んでください。</p><div class="action-btns">';
+      const types = d.kind === 'war' ? CIV_TYPES : MON_TYPES;
+      const bag = d.kind === 'war' ? pl.holdings.civ : pl.holdings.mon;
+      types.forEach(x => {
+        if (bag[x.id] > 0) html += '<button class="btn" data-disaster-pick="' + x.id + '">' + x.name + '（' + bag[x.id] + '枚）</button>';
+      });
+      html += '</div>';
+      area.innerHTML = html;
+      area.querySelectorAll('[data-disaster-pick]').forEach(btn => {
+        btn.addEventListener('click', () => { disasterPick(G, btn.getAttribute('data-disaster-pick')); afterStep(); });
+      });
     }
     function renderAuction(area) {
       const a = G.auction;
       const bidder = auctionBidder(G);
       if (bidder < 0) { area.innerHTML = '<p class="turn-banner">競り</p><p class="note">結果を集計しています…</p>'; return; }
       const bp = G.players[bidder];
-      const causeText = a.cause === 'ra' ? 'ラーのタイルが出たため競りが始まりました' : a.cause === 'full' ? 'トラックがいっぱいになり競りが始まりました' : G.players[a.trigger].name + 'さんがラーを呼びました';
+      const causeText = a.cause === 'ra' ? 'ラーのタイルが出たため競りが始まりました' : G.players[a.trigger].name + 'さんがラーを呼びました' + (G.track.length >= TRACK_MAX ? '（トラック満杯。全員パスならタイルは破棄されます）' : '');
       let html = '<p class="turn-banner">競り（' + escapeHtml(G.players[a.trigger].name) + 'さんが主催）</p>';
       html += '<p class="note">' + escapeHtml(causeText) + '。入札は主催者の左隣から順に1回ずつ、主催者が最後です。</p>';
       html += '<p class="high-bid">現在の最高額：' + (a.highBidder >= 0 ? '<span class="amt">' + a.high + '</span>（' + escapeHtml(G.players[a.highBidder].name) + 'さん）' : 'まだ入札なし') + '</p>';
@@ -994,11 +1132,23 @@
     function humanInvoke() { if (!G || G.phase !== 'turn') return; doInvoke(G); afterStep(); }
     function enterGodMode() {
       godMode = true;
+      godSelection = [];
       render();
-      $('godHint').innerHTML = '<p class="note" style="margin-top:10px;">持ち帰りたいタイルをタップしてください。<button class="btn small" id="godCancel" style="margin-left:8px;">やめる</button></p>';
-      $('godCancel').addEventListener('click', () => { godMode = false; render(); });
     }
-    function humanGodPick(idx) { if (!G || G.phase !== 'turn') return; godMode = false; doGod(G, idx); afterStep(); }
+    function humanGodPick(idx) {
+      if (!G || G.phase !== 'turn' || !godMode) return;
+      const at = godSelection.indexOf(idx);
+      if (at >= 0) godSelection.splice(at, 1);
+      else if (godSelection.length < G.players[G.current].holdings.god) godSelection.push(idx);
+      render();
+    }
+    function humanGodConfirm() {
+      if (!G || G.phase !== 'turn' || godSelection.length === 0) return;
+      const idxs = godSelection.slice();
+      godMode = false; godSelection = [];
+      doGod(G, idxs);
+      afterStep();
+    }
     function humanBid(v) { if (!G || G.phase !== 'auction') return; auctionAct(G, { type: 'bid', sun: v }); afterStep(); }
     function humanPass() { if (!G || G.phase !== 'auction') return; auctionAct(G, { type: 'pass' }); afterStep(); }
     // ================= 進行 =================
@@ -1016,6 +1166,8 @@
       } else if (G.phase === 'auction') {
         const b = auctionBidder(G);
         if (b >= 0 && G.players[b].isCPU) timer = setTimeout(cpuBid, 800);
+      } else if (G.phase === 'disaster') {
+        if (G.players[G.disaster.player].isCPU) timer = setTimeout(() => { cpuDisasterPick(G); afterStep(); }, 800);
       }
     }
     function cpuTurn() {
@@ -1023,7 +1175,7 @@
       const d = cpuTurnDecision(G, G.current, Math.random);
       if (d.action === 'draw') doDraw(G);
       else if (d.action === 'invoke') doInvoke(G);
-      else if (d.action === 'god') doGod(G, d.trackIdx);
+      else if (d.action === 'god') doGod(G, d.trackIdxs);
       afterStep();
     }
     function cpuBid() {
@@ -1049,16 +1201,17 @@
       html += '<table class="score-table"><tr><th>項目</th>' + G.players.map(p => '<th>' + escapeHtml(p.name) + '</th>').join('') + '</tr>';
       const rows = [
         ['金（1枚3点）', per.map(x => x.gold)],
+        ['神（1枚2点）', per.map(x => x.god)],
         ['ファラオ最多 +5 ／ 最少 −2', per.map(x => x.pharaoh)],
         ['ナイル＋洪水（洪水がある場合のみ）', per.map(x => x.nileFlood)],
-        ['文明なしのペナルティ', per.map(x => x.civPenalty)],
+        ['文明（0種−5／3種+5／4種+10／5種+15）', per.map(x => x.civ)],
         ['このエポックの合計', per.map(x => x.total)]
       ];
       rows.forEach((r, ri) => {
         html += '<tr' + (ri === rows.length - 1 ? ' class="total"' : '') + '><td>' + r[0] + '</td>' + r[1].map(v => '<td>' + fmt(v) + '</td>').join('') + '</tr>';
       });
       html += '<tr class="total"><td>累計</td>' + G.players.map((p, i) => '<td>' + (isFinal ? p.score - G.finalResult.per[i].total : p.score) + '</td>').join('') + '</tr></table>';
-      html += '<p class="note">金と洪水のタイルは得点化して捨てられました。使わなかった太陽と、落札で得た太陽が次のエポックの手持ちになります。</p>';
+      html += '<p class="note">金・神・洪水・文明のタイルは得点化して捨てられました。ファラオ・ナイル・記念碑は残ります。使わなかった太陽と、落札で得た太陽が次のエポックの手持ちになります。</p>';
       if (isFinal) html += finalHTML();
       $('scoreBody').innerHTML = html;
       $('scoreClose').textContent = isFinal ? '結果を閉じる' : '第' + G.epoch + 'エポックへ進む';
@@ -1072,10 +1225,7 @@
       html += '<p class="winner-banner">勝者：' + escapeHtml(winNames) + '</p>';
       html += '<table class="score-table"><tr><th>項目</th>' + G.players.map(p => '<th>' + escapeHtml(p.name) + '</th>').join('') + '</tr>';
       const rows = [
-        ['ファラオ最多 +5 ／ 最少 −2', fr.per.map(x => x.pharaoh)],
-        ['記念碑（各種1枚1点＋全8種そろえると+10）', fr.per.map(x => x.monument)],
-        ['文明セット（3種5点・4種10点・5種15点）', fr.per.map(x => x.civ)],
-        ['残した神タイル（1枚2点）', fr.per.map(x => x.god)],
+        ['記念碑（種類数＋同種3/4/5枚）', fr.per.map(x => x.monument)],
         ['太陽の合計 最大 +5 ／ 最小 −5', fr.per.map(x => x.sun)],
         ['最終加算の合計', fr.per.map(x => x.total)]
       ];
@@ -1083,6 +1233,7 @@
         html += '<tr' + (ri === rows.length - 1 ? ' class="total"' : '') + '><td>' + r[0] + '</td>' + r[1].map(v => '<td>' + fmt(v) + '</td>').join('') + '</tr>';
       });
       html += '<tr><td>太陽の合計値</td>' + fr.sunSums.map(v => '<td>' + v + '</td>').join('') + '</tr>';
+      html += '<tr><td>最も大きい太陽（同点判定）</td>' + fr.sunMax.map(v => '<td>' + v + '</td>').join('') + '</tr>';
       html += '<tr class="total"><td>総得点</td>' + G.players.map(p => '<td>' + p.score + '</td>').join('') + '</tr></table>';
       html += '<div class="close-row" style="text-align:center;"><button class="btn lapis" id="againBtn">設定に戻る</button></div>';
       setTimeout(() => { const b = $('againBtn'); if (b) b.addEventListener('click', () => { $('scoreModal').hidden = true; quitGame(); }); }, 0);
@@ -1091,53 +1242,54 @@
     // ================= ルール =================
     const RULES_HTML =
       '<h3>ゲームの目的</h3>' +
-      '<p>古代エジプトを舞台にした競りのゲームです。3つの「エポック」（時代）を通してタイルを集め、最も多くの得点を集めた人の勝ちです。全員の手番と競りの内容はすべて公開情報で進みます。</p>' +
+      '<p>古代エジプトを舞台にした競りのゲームです。3つの「エポック」（時代）を通してタイルを集め、最も多くの得点を集めた人の勝ちです。全員10点から始まり、得点が0未満になることはありません。</p>' +
       '<h3>太陽タイル</h3>' +
-      '<p>各プレイヤーは数字の書かれた「太陽」を数枚持っています。これが競りのお金であり、大切な資源です。全員の太陽の合計値が同じになるよう配られます。場の中央にも太陽が1枚置かれています（4人プレイでは中央は空で始まります）。</p>' +
+      '<p>各プレイヤーは数字の書かれた「太陽」を持ちます。これが競りのお金です。中央には最初「1」の太陽が置かれます。配られる組は人数で決まっています（2人＝4枚ずつ、3人＝4枚ずつ、4人＝3枚ずつ、5人＝3枚ずつ）。各エポックは、最も大きい太陽を持つ人から始まります。</p>' +
       '<h3>自分の番にできること（どれか1つ）</h3>' +
       '<ul>' +
-      '<li><b>タイルを引く</b>：袋から1枚引いて競売トラックに置きます。引いたのが「ラー」のタイルだった場合はトラックではなく「ラーの軌跡」に置かれ、すぐに競りが始まります。トラックが8枚でいっぱいになった場合も、すぐに競りが始まります。</li>' +
-      '<li><b>ラーを呼ぶ</b>：トラックにタイルがあるとき、自分から競りを始めることができます。</li>' +
-      '<li><b>神タイルを使う</b>：持っている神タイルを1枚捨て、トラックの好きなタイル1枚をそのまま持ち帰ります。</li>' +
+      '<li><b>タイルを引く</b>：袋から1枚引きます。「ラー」のタイルは「ラーの軌跡」に置かれ、すぐに競りが始まります。それ以外は競売トラックに置かれます。トラックが8枚で満杯のときは引けません。</li>' +
+      '<li><b>ラーを呼ぶ</b>：自分から競りを始めます。</li>' +
+      '<li><b>神タイルを使う</b>：持っている神タイルを1枚以上捨て、その枚数だけトラックの<b>神以外の</b>タイルを持ち帰ります。</li>' +
       '</ul>' +
-      '<p>太陽を1枚も持っていない人は、そのエポックの残りは手番が回ってきません。</p>' +
+      '<p>使える太陽を1枚も持っていない人は、そのエポックの残りは手番が回ってきません。</p>' +
       '<h3>競りの進め方</h3>' +
       '<ul>' +
       '<li>入札は、競りを始めた人（主催者）の<b>左隣から順に1回ずつ</b>行い、<b>主催者が最後</b>に入札します。</li>' +
-      '<li>入札では太陽を1枚だけ出します。出せるのは<b>現在の最高額より大きい数字</b>の太陽だけです。パスもできます（太陽を持っていない人は自動でパスです）。</li>' +
+      '<li>入札では太陽を1枚だけ出します。出せるのは<b>現在の最高額より大きい数字</b>の太陽だけです。パスもできます。</li>' +
       '<li>最も大きい太陽を出した人が落札します。落札者はトラックのタイルを全部受け取り、出した太陽は中央に置かれます。代わりに<b>中央にあった太陽を受け取り</b>、それは次のエポックから使えます。</li>' +
-      '<li>落札者の左隣の人から、次の手番が続きます。</li>' +
-      '<li>ラーのタイルがきっかけの競りで<b>全員がパスした場合</b>、タイルはトラックに残り、ゲームが続きます。</li>' +
-      '<li>自分でラーを呼んだ競り（またはトラックが満杯で始まった競り）で全員がパスした場合、<b>主催者は必ず何か入札しなければなりません</b>。</li>' +
+      '<li>競りのあとは、結果によらず<b>主催者の左隣の人</b>から手番が続きます。</li>' +
+      '<li>ラーのタイルがきっかけの競りで<b>全員がパスした場合</b>、タイルはトラックに残ります。</li>' +
+      '<li>自分でラーを呼んだ競りで、トラックが満杯でないのに全員がパスした場合、<b>主催者は必ず入札しなければなりません</b>。トラックが満杯の競りでは全員パスでき、その場合はトラックのタイルがすべて破棄されます。</li>' +
       '</ul>' +
+      '<h3>災害タイル</h3>' +
+      '<p>戦争・葬儀・干ばつ・地震の災害タイルを受け取った人は、対応するタイルを2枚捨てます（足りなければあるだけ）。戦争＝文明、葬儀＝ファラオ、干ばつ＝川のタイル（洪水を先に捨てる）、地震＝記念碑です。文明と記念碑は、捨てる種類を自分で選べます。</p>' +
       '<h3>エポックの終わり</h3>' +
       '<ul>' +
-      '<li>「ラーの軌跡」がいっぱいになった瞬間（人数により6〜10枚）、エポックは即座に終わります。トラックに残っていたタイルはすべて消えます。</li>' +
+      '<li>「ラーの軌跡」がいっぱいになった瞬間（2人6枚・3人8枚・4人9枚・5人10枚）、競りは行われずエポックが即座に終わります。</li>' +
       '<li>全員の太陽が尽きたときもエポックは終わります。</li>' +
-      '<li>エポックが終わると得点計算をし、使わなかった太陽と落札で得た太陽を持って次のエポックに進みます。中央の太陽はそのまま残ります。</li>' +
+      '<li>トラックに残ったタイルは破棄され、中央の太陽はそのまま残ります。</li>' +
       '</ul>' +
       '<h3>エポックごとの得点計算</h3>' +
       '<ul>' +
-      '<li><b>金</b>：1枚につき3点。得点化したら捨てます。</li>' +
-      '<li><b>ファラオ</b>：最も多く持つ人に+5点、最も少ない人に−2点。同点の場合は該当者全員が満額を受けます（全員同数なら誰も得失しません）。ファラオは捨てずに残ります。</li>' +
-      '<li><b>ナイルと洪水</b>：洪水タイルを1枚以上持っている場合のみ、ナイルと洪水が1枚1点になります。洪水がないとナイルは0点です。洪水は得点計算のあと捨てますが、ナイルは残ります。</li>' +
-      '<li><b>文明</b>：文明タイルを1枚も持っていない人は−5点。文明タイルは残ります。</li>' +
-      '<li>神・記念碑・文明のセットはエポック途中では得点になりません（最終得点のみ）。</li>' +
+      '<li><b>金</b>：1枚3点。<b>神</b>：使わなかった神タイル1枚2点。</li>' +
+      '<li><b>ファラオ</b>：最も多く持つ人に+5点、最も少ない人に−2点（同点は該当者全員に満額、全員同数なら得失なし）。</li>' +
+      '<li><b>ナイルと洪水</b>：洪水が1枚以上ある場合のみ、ナイルと洪水が1枚1点。洪水がなければナイルは0点です。</li>' +
+      '<li><b>文明</b>：種類数で判定します。0種類＝−5点、3種類＝+5点、4種類＝+10点、5種類＝+15点。同じ種類の重複は追加点になりません。</li>' +
+      '<li>得点計算のあと、金・神・洪水・文明のタイルは捨てます。ファラオ・ナイル・記念碑は最後まで残ります。</li>' +
       '</ul>' +
       '<h3>最終得点（第3エポックのあと）</h3>' +
       '<ul>' +
-      '<li><b>ファラオ</b>：エポック計算と同じく、最多+5点／最少−2点がもう一度入ります。</li>' +
-      '<li><b>記念碑</b>：種類ごとに1枚1点。8種類すべてを1枚以上そろえると+10点。</li>' +
-      '<li><b>文明セット</b>：異なる種類のセットで得点します。3種類=5点、4種類=10点、5種類=15点。複数セット作れます（例：5種類セットと3種類セットで合計20点）。</li>' +
-      '<li><b>神</b>：使わずに残した神タイル1枚につき2点。</li>' +
-      '<li><b>太陽</b>：手持ちの太陽の合計値が最も大きい人に+5点、最も小さい人に−5点（同点は全員が満額、全員同点なら得失なし）。</li>' +
-      '<li>同点で並んだ場合は、太陽の合計値が大きい方が勝ちです。それも同じなら引き分けです。</li>' +
+      '<li>最終追加得点は<b>記念碑と太陽だけ</b>です。</li>' +
+      '<li><b>記念碑</b>：種類数が1〜6種類ならその数だけ、7種類＝10点、8種類＝15点。加えて、同じ種類が3枚＝5点、4枚＝10点、5枚＝15点。</li>' +
+      '<li><b>太陽</b>：手持ちの太陽の合計値が最も大きい人に+5点、最も小さい人に−5点（同点は全員に満額、全員同点なら得失なし）。</li>' +
+      '<li>総得点が同点の場合は、<b>最も大きい太陽1枚</b>を持つ人の勝ちです。</li>' +
       '</ul>' +
-      '<h3>タイルの内訳（全170枚）</h3>' +
+      '<h3>タイルの内訳（全180枚）</h3>' +
       '<ul>' +
       '<li>ラー 30枚／神 8枚／金 5枚／ファラオ 25枚／ナイル 25枚／洪水 12枚</li>' +
       '<li>文明 25枚（天文・農業・書記・宗教・芸術が各5枚）</li>' +
-      '<li>記念碑 40枚（ピラミッド・スフィンクス・オベリスク・神殿・彫像・宮殿・王墓・要塞が各5枚）</li>' +
+      '<li>記念碑 40枚（8種類が各5枚）</li>' +
+      '<li>災害 10枚（戦争4枚・葬儀2枚・干ばつ2枚・地震2枚）</li>' +
       '</ul>';
     function openRules() { $('rulesBody').innerHTML = RULES_HTML; $('rulesModal').hidden = false; }
     function closeRules() { $('rulesModal').hidden = true; if (G && G.phase !== 'gameEnd' && G.phase !== 'epochEnd') schedule(); }

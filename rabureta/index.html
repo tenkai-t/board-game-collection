@@ -294,7 +294,7 @@
     <div class="overlay" id="rulesOverlay" role="dialog" aria-label="ルール・遊び方">
       <div class="rules-sheet">
         <h2><span class="rules-seal">恋</span>ラブレター 遊び方</h2>
-        <p>姫に恋の手紙を届けようとするゲームです。手札の人物カードを使ってライバルを脱落させ、最後まで残るか、山札が尽きたときに一番位の高い人物を手元に残した人が、そのラウンドで姫の好意を得ます。</p>
+        <p>姫に恋の手紙を届けようとするゲームです。この版は旧版（全16枚・2〜4人）のルールで、新版（21枚・スパイなど）は含みません。手札の人物カードを使ってライバルを脱落させ、最後まで残るか、山札が尽きたときに一番位の高い人物を手元に残した人が、そのラウンドで姫の好意を得ます。</p>
 
         <h3>勝敗条件</h3>
         <ul>
@@ -319,7 +319,7 @@
         <ul>
           <li>カードの効果で脱落した人は、手札を表向きにして置き、そのラウンドはもう参加できません。</li>
           <li>残りが1人になった時点でラウンド終了。その人が勝ちです。</li>
-          <li>山札が尽きたら、残っている人全員が手札を公開し、一番数字の大きい人が勝ちです。同点なら、そのラウンドに捨てたカードの数字の合計が大きい人が勝ちます（それも同じなら両方とも勝ちです）。</li>
+          <li>山札が尽きたら、残っている人全員が手札を公開し、一番数字の大きい人が勝ちです。同点なら、そのラウンドに捨てたカードの数字の合計が大きい人が勝ちます（それも同じなら、そのラウンドは誰も好意トークンを得ません）。</li>
         </ul>
 
         <h3>全カードの効果（数字が大きいほど位が高い）</h3>
@@ -376,7 +376,7 @@
           deck: [], reserve: null, removedOpen: [],
           current: 0, round: 1, log: [],
           phase: "pass", // pass | turn | private | roundEnd | gameEnd
-          pendingPrivate: null, roundWinners: [], lastRoundNote: ""
+          pendingPrivate: null, roundWinners: [], lastRoundNote: "", roundStarter: 0
         };
       }
       function buildDeck() {
@@ -398,6 +398,7 @@
         if (S.numPlayers === 2) { S.removedOpen = [S.deck.pop(), S.deck.pop(), S.deck.pop()]; }
         S.players.forEach(function (p) { p.hand = [S.deck.pop()]; p.discards = []; p.out = false; p.guarded = false; });
         S.current = firstIdx;
+        S.roundStarter = firstIdx;
         S.phase = "pass";
         addLog("第" + S.round + "ラウンド開始。");
       }
@@ -701,7 +702,8 @@
             if (score > best) { best = score; winners = [i]; }
             else if (score === best) winners.push(i);
           });
-          endRound(winners, "山札が尽き、手札比べで勝利");
+          if (winners.length > 1) endRound([], "山札が尽き、手札も捨て札の合計も同点のため、誰も好意トークンを得ませんでした");
+          else endRound(winners, "山札が尽き、手札比べで勝利");
           return;
         }
         // 次の人へ
@@ -747,15 +749,18 @@
       }
       function renderRoundEnd() {
         var names = S.roundWinners.map(function (i) { return esc(S.players[i].name); }).join(" さん、");
+        var resultMsg = S.roundWinners.length
+          ? '<b>' + names + '</b> さんが好意トークンを獲得しました。'
+          : '<b>同点のため、誰も好意トークンを得ませんでした。</b>';
         app.innerHTML =
           '<div class="panel"><div class="win-banner">第' + S.round + 'ラウンド結果</div>' +
-          '<p class="msg-text"><b>' + names + '</b> さんが好意トークンを獲得しました。<br /><span class="note" style="color:var(--paper-dim)">' + esc(S.lastRoundNote) + '</span></p>' +
+          '<p class="msg-text">' + resultMsg + '<br /><span class="note" style="color:var(--paper-dim)">' + esc(S.lastRoundNote) + '</span></p>' +
           scoreTableHTML() +
           '<div class="btn-row"><button class="btn" id="nextRound" type="button">次のラウンドへ</button>' +
           '<button class="btn sub" id="rulesBtnRound" type="button">ルール・遊び方を見る</button></div></div>';
         document.getElementById("nextRound").addEventListener("click", function () {
           S.round++;
-          startRound(S.roundWinners[0]);
+          startRound(S.roundWinners.length ? S.roundWinners[0] : S.roundStarter);
           render();
         });
         document.getElementById("rulesBtnRound").addEventListener("click", openRules);
