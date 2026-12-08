@@ -309,7 +309,7 @@
             <button class="btn" id="startBtn" type="button">ゲームスタート</button>
             <button class="btn sub" id="setupRulesBtn" type="button">ルールを見る</button>
           </div>
-          <p class="lead" style="font-size:.88rem; margin-bottom:0;">遊び方：1台を2チームで回して遊びます。各チーム2人以上いると盛り上がります（サイキック役は毎ターン交代がおすすめ）。</p>
+          <p class="lead" style="font-size:.88rem; margin-bottom:0;">遊び方：1台を2チームで回して遊びます。先攻（チームA）は0点、後攻（チームB）は1点から開始します。各チーム2人以上いると盛り上がります（サイキック役は毎ターン交代がおすすめ）。</p>
         </div>
       </section>
 
@@ -456,7 +456,9 @@
           <tr><td>的の外</td><td>0点</td></tr>
           <tr><td>相手チームの左右予想が的中</td><td>相手チームに1点</td></tr>
         </table>
-        <p>針がターゲットの中心と完全に重なった場合は、左右予想は行われず、相手チームに点数は入りません。</p>
+        <p>針がど真ん中（赤のゾーン、4点）に入った場合は、左右予想が当たっていても相手チームに点数は入りません。</p>
+        <h3>開始時の点数とキャッチアップ</h3>
+        <p>先攻チームは0点、後攻チームは1点から開始します。また、ど真ん中（4点）を取ってもまだ相手チームより点数が低い場合は、サイキック役を替えて同じチームがすぐにもう1ターン行えます（キャッチアップ）。</p>
         <h3>勝敗</h3>
         <p>両チームが同じ回数ずつターンを終えた時点で、どちらかが目標スコア（5／10／15点から設定可能、標準は10点）以上なら、点数の高いチームの勝利です。同点のまま両チームとも目標以上なら、そのまま延長して次のラウンドで決着をつけます。片方のチームだけが目標に届いていない場合はゲーム続行です。</p>
         <h3>遊ぶときの約束</h3>
@@ -555,6 +557,8 @@
         targetScore: 10,
         round: 1,
         turnTeam: 0,
+        turns: [0, 0],
+        catchup: false,
         card: null,
         targetT: 0.5,
         needleT: 0.5,
@@ -701,7 +705,8 @@
         var a = $("nameA").value.trim(), b = $("nameB").value.trim();
         S.teams[0].name = a || "チームA";
         S.teams[1].name = b || "チームB";
-        S.teams[0].score = 0; S.teams[1].score = 0;
+        S.teams[0].score = 0; S.teams[1].score = 1; /* 後攻は1点から開始（公式ルール） */
+        S.turns = [0, 0]; S.catchup = false;
         S.targetScore = parseInt($("targetScore").value, 10) || 10;
         S.round = 1; S.turnTeam = 0; S.deck = []; S.log = [];
         beginTurn();
@@ -715,7 +720,7 @@
         S.clue = ""; S.oppGuess = null; S.lastGain = null;
         var me = S.teams[S.turnTeam].name;
         banner($("passBanner"), "第" + S.round + "ラウンド ─ " + me + " のターン");
-        $("passText").textContent = me + " のサイキック役の人に、この端末を渡してください。サイキック役はターゲットを見てヒントを考えます。";
+        $("passText").textContent = (S.catchup ? "キャッチアップ！ ど真ん中を取ってもまだ負けているので、" + me + " がサイキック役を替えてもう1ターン行います。" : "") + me + " のサイキック役の人に、この端末を渡してください。サイキック役はターゲットを見てヒントを考えます。";
         show("pass");
       }
 
@@ -774,10 +779,13 @@
         S.oppGuess = side;
         var pts = scoreFor(S.needleT - S.targetT);
         var actual = targetSide(S.needleT, S.targetT);
-        var oppPts = (actual !== "center" && side === actual) ? 1 : 0;
+        /* 公式ルール: ど真ん中（4点）のときは左右予想で得点できない */
+        var oppPts = (pts < 4 && actual !== "center" && side === actual) ? 1 : 0;
         S.teams[S.turnTeam].score += pts;
         S.teams[1 - S.turnTeam].score += oppPts;
-        S.lastGain = { pts: pts, oppPts: oppPts, actual: actual };
+        S.turns[S.turnTeam]++;
+        S.catchup = (pts === 4 && S.teams[S.turnTeam].score < S.teams[1 - S.turnTeam].score);
+        S.lastGain = { pts: pts, oppPts: oppPts, actual: actual, catchup: S.catchup };
         S.log.push({
           round: S.round, team: S.turnTeam, card: S.card, clue: S.clue,
           pts: pts, oppPts: oppPts, oppGuess: side, actual: actual
@@ -799,9 +807,12 @@
         $("revealVerdict").textContent = verdicts[g.pts];
         var rows = "";
         rows += "<tr><td>" + me.name + "（針合わせ）</td><td>+" + g.pts + "点</td></tr>";
-        if (g.actual === "center") {
+        if (g.pts === 4) {
+          rows += "<tr><td>" + opp.name + "（左右予想）</td><td>0点</td></tr>";
+          rows += "<tr><td colspan=\"2\" style=\"font-weight:500; font-size:.88rem; color:var(--ink-2);\">ど真ん中（4点）のため、左右予想が当たっていても相手チームに点数は入りません。</td></tr>";
+          if (g.catchup) rows += "<tr><td colspan=\"2\" style=\"font-weight:700; color:var(--coral);\">キャッチアップ！ まだ負けているので、" + me.name + " がサイキック役を替えてもう1ターン行います。</td></tr>";
+        } else if (g.actual === "center") {
           rows += "<tr><td>" + opp.name + "（左右予想）</td><td>対象なし</td></tr>";
-          rows += "<tr><td colspan=\"2\" style=\"font-weight:500; font-size:.88rem; color:var(--ink-2);\">針がターゲットの中心と完全に重なったため、左右予想は行われませんでした。</td></tr>";
         } else {
           var sideJp = g.actual === "left" ? "左" : "右";
           var guessJp = S.oppGuess === "left" ? "左" : "右";
@@ -810,9 +821,8 @@
         rows += "<tr class=\"total\"><td>現在のスコア</td><td>" + S.teams[0].score + " ─ " + S.teams[1].score + "</td></tr>";
         $("gainBody").innerHTML = rows;
         /* decide next button label */
-        var roundDone = S.turnTeam === 1;
-        var finished = roundDone && gameWinner() !== null;
-        $("nextBtn").textContent = finished ? "結果を見る" : "次のターンへ";
+        var finished = S.turns[0] === S.turns[1] && gameWinner() !== null;
+        $("nextBtn").textContent = finished ? "結果を見る" : (g.catchup ? "キャッチアップ！ もう1ターンへ" : "次のターンへ");
         show("reveal");
         updateBar();
       }
@@ -827,14 +837,17 @@
       }
 
       function nextTurn() {
-        if (S.turnTeam === 1) {
+        if (S.turns[0] === S.turns[1]) {
           var w = gameWinner();
           if (w !== null) { showResult(w); return; }
-          S.round++;
-          S.turnTeam = 0;
-        } else {
-          S.turnTeam = 1;
         }
+        if (S.catchup) {
+          /* 同じチームがサイキック役を替えて即もう1ターン */
+          beginTurn();
+          return;
+        }
+        S.turnTeam = 1 - S.turnTeam;
+        if (S.turnTeam === 0) S.round++;
         beginTurn();
       }
 
@@ -853,7 +866,7 @@
           var v = { 4: "ど真ん中", 3: "内側ヒット", 2: "外側ヒット", 0: "外れ" }[e.pts];
           return "<li><span class=\"mono\">R" + e.round + "</span> " + S.teams[e.team].name +
             " ─ お題「" + e.card[0] + "／" + e.card[1] + "」ヒント「" + e.clue + "」→ " + v + " +" + e.pts + "点" +
-            (e.actual === "center" ? "（左右予想なし）" : "、" + S.teams[1 - e.team].name + "の左右予想" + (e.oppPts ? "的中 +1点" : "外れ")) + "</li>";
+            (e.pts === 4 ? "（ど真ん中のため左右予想の点なし）" : e.actual === "center" ? "（左右予想なし）" : "、" + S.teams[1 - e.team].name + "の左右予想" + (e.oppPts ? "的中 +1点" : "外れ")) + "</li>";
         }).join("");
         show("result");
       }
@@ -868,8 +881,8 @@
       $("sideRightBtn").addEventListener("click", function () { oppPick("right"); });
       $("nextBtn").addEventListener("click", nextTurn);
       $("againBtn").addEventListener("click", function () {
-        S.teams[0].score = 0; S.teams[1].score = 0;
-        S.round = 1; S.turnTeam = 0; S.deck = []; S.log = [];
+        S.teams[0].score = 0; S.teams[1].score = 1;
+        S.round = 1; S.turnTeam = 0; S.turns = [0, 0]; S.catchup = false; S.deck = []; S.log = [];
         beginTurn();
       });
       $("toSetupBtn").addEventListener("click", function () { show("setup"); });
