@@ -304,16 +304,21 @@
 
     <h3>上り坂と下り坂</h3>
     <ul>
-      <li><b>上り坂（赤いマス）</b>：上り坂から出発する移動と、上り坂に止まる移動は、カードが大きくても<b>最大5マス</b>までしか進めません。</li>
+      <li><b>上り坂（赤いマス）</b>：上り坂から出発する移動、上り坂に止まる移動、上り坂を<b>通過する</b>移動は、カードが大きくても<b>最大5マス</b>までしか進めません。</li>
       <li><b>下り坂（青いマス）</b>：下り坂から出発する移動は、カードが小さくても<b>最低5マス</b>進みます。小さいカードを下りで使うのがコツです。</li>
-      <li>上り坂ではスリップストリームは発生しません。</li>
+      <li>上り坂にいる選手はスリップストリームを与えも受けもしない（選手単位の判定です。集団の一部が上り坂にかかっていても、平地側の選手同士では発生することがあります）。</li>
+    </ul>
+
+    <h3>スタート配置</h3>
+    <ul>
+      <li>レース開始前に、プレイヤーの順番に、自分の2選手をスタートエリア（1〜4マス目）の空いている場所へ自由に配置します（1マス最大2人）。CPUも順番に配置します。</li>
     </ul>
 
     <h3>スリップストリーム（集団の追いつき）</h3>
     <ul>
-      <li>移動のあと、選手の集団（パック）同士の間に<b>ちょうど1マスだけ</b>空きがある場合、後ろのパック全体が風よけの効果で<b>1マス前へ</b>吸い寄せられます。</li>
+      <li>移動のあと、選手の集団（パック）同士の間に<b>ちょうど1マスだけ</b>空きがある場合、後ろのパックが風よけの効果で<b>1マス前へ</b>吸い寄せられます。</li>
       <li>前に進んだことで別のパックにも届けば、連鎖してさらに進むことがあります。</li>
-      <li>前後のどちらかのパックが上り坂にかかっている場合は発生しません。</li>
+      <li>判定は選手単位です：上り坂にいる選手は与えも受けもしないため、集団が上り坂にかかっている場合は平地側の選手だけが進んで集団が割れることがあります。</li>
     </ul>
 
     <h3>疲労カード</h3>
@@ -406,7 +411,9 @@ function effMove(r, v){
   var move = v, notes = [];
   var startZone = zoneAt(r.pos);
   if (startZone === "down" && move < 5){ move = 5; notes.push("下り坂の勢いで最低5マス"); }
-  var capped = (startZone === "up") || (zoneAt(r.pos + move) === "up");
+  // Ascent cap: starting on, entering, or passing through any ascent square.
+  var capped = (startZone === "up");
+  for (var i = 1; i <= move && !capped; i++) if (zoneAt(r.pos + i) === "up") capped = true;
   if (capped && move > 5){ move = 5; notes.push("上り坂のため最大5マス"); }
   return { move: move, notes: notes };
 }
@@ -459,29 +466,40 @@ function computePacks(riders){
   });
   return packs;
 }
-function packOnAscent(pack){
-  return pack.members.some(function(r){ return zoneAt(r.pos) === "up"; });
-}
-/* Slipstream: based on a snapshot of the packs, every trailing pack that is
-   exactly one empty square behind the pack ahead moves forward 1 square.
-   The check then repeats, so chain reactions can occur. Returns log entries. */
+/* Slipstream, judged per rider: a rider on an ascent neither gives nor
+   receives. The giving side is the rearmost square of the front pack (it must
+   hold a rider off the ascent); the receiving side is the contiguous segment
+   of off-ascent riders at the front of the rear pack (ascent riders behind
+   them stay put, so a pack straddling a summit splits). Based on a snapshot
+   of the packs; repeats so chain reactions can occur. Returns log entries. */
 function applySlipstream(riders){
   var logs = [];
   for (var iter=0; iter<30; iter++){
     var packs = computePacks(riders);
-    var movers = [];
+    var moverGroups = [];
     for (var i=1; i<packs.length; i++){
       var front = packs[i], rear = packs[i-1];
       var gap = front.min - rear.max - 1;
       if (gap !== 1) continue;
-      if (packOnAscent(front) || packOnAscent(rear)) continue;
-      if (zoneAt(rear.max + 1) === "up") continue;
-      movers.push(rear);
+      var gives = front.members.some(function(r){ return r.pos === front.min && zoneAt(r.pos) !== "up"; });
+      if (!gives) continue;
+      if (zoneAt(rear.max) === "up") continue; // front of rear pack cannot receive
+      if (zoneAt(rear.max + 1) === "up") continue; // cannot draft onto an ascent
+      var seg = rear.members.filter(function(r){
+        if (zoneAt(r.pos) === "up") return false;
+        // contiguous off-ascent segment reaching rear.max
+        for (var q = r.pos; q <= rear.max; q++){
+          var occ = rear.members.filter(function(x){ return x.pos === q; });
+          if (!occ.length || occ.every(function(x){ return zoneAt(x.pos) === "up"; })) return false;
+        }
+        return true;
+      });
+      if (seg.length) moverGroups.push(seg);
     }
-    if (!movers.length) break;
-    movers.forEach(function(rear){
-      rear.members.forEach(function(r){ r.pos += 1; });
-      logs.push(rear.members.map(function(r){ return riderKey(r); }).join("・") + " の集団がスリップストリームで1マス前進");
+    if (!moverGroups.length) break;
+    moverGroups.forEach(function(seg){
+      seg.forEach(function(r){ r.pos += 1; });
+      logs.push(seg.map(function(r){ return riderKey(r); }).join("・") + " がスリップストリームで1マス前進");
     });
   }
   return logs;
@@ -510,6 +528,20 @@ function rankRiders(riders){
     if (b.finished) return 1;
     return b.pos - a.pos;
   });
+}
+
+/* Start placement: free squares 0..3, max 2 riders each. */
+var START_SQUARES = [0,1,2,3];
+function startOccupancy(riders, pos){
+  var n = 0;
+  riders.forEach(function(r){ if (r.pos === pos) n++; });
+  return n;
+}
+function cpuPlacePos(riders){
+  for (var i = START_SQUARES.length - 1; i >= 0; i--){
+    if (startOccupancy(riders, START_SQUARES[i]) < 2) return START_SQUARES[i];
+  }
+  return START_SQUARES[0];
 }
 
 /* CPU heuristic */
@@ -576,6 +608,12 @@ function runTests(){
   T("下り出発 9は9", effMove(r5,9).move === 9);
   var r6 = freshRider(0,"R",44);
   T("平地ゴール付近 5は5", effMove(r6,5).move === 5);
+  var r7 = freshRider(0,"S",12); // just before ascent 13-18: 9 would jump over it
+  T("上り通過 9→5", effMove(r7,9).move === 5);
+  var r8 = freshRider(0,"S",7); // ascent entry is the 6th square
+  T("上り進入が6マス目 9→5", effMove(r8,9).move === 5);
+  var r9 = freshRider(0,"S",3); // 9 reaches only flat (pos12), no ascent touched
+  T("上りに届かない 9は9", effMove(r9,9).move === 9);
 
   // Landing block: two riders occupy target square
   (function(){
@@ -617,6 +655,31 @@ function runTests(){
     var a = freshRider(0,"R",16), b = freshRider(1,"R",14);
     applySlipstream([a,b]);
     T("スリップ 上りで不発", b.pos === 14);
+  })();
+  // Slipstream per rider: pack straddling summit splits (flat front drafts, ascent stays)
+  (function(){
+    var a = freshRider(0,"R",21), b = freshRider(1,"R",19), c = freshRider(2,"R",18); // b descent, c ascent, gap at 20
+    applySlipstream([a,b,c]);
+    T("スリップ 選手単位で集団が割れる", b.pos === 20 && c.pos === 18);
+  })();
+  // Slipstream per rider: rear pack partly on ascent behind flat front still drafts flat part
+  (function(){
+    var a = freshRider(0,"R",28), b = freshRider(1,"R",26);
+    var logs = applySlipstream([a,b]);
+    T("スリップ 平地同士は通常通り", b.pos === 27 && logs.length === 1);
+  })();
+  // Slipstream: giving pack rearmost on ascent does not give, even with flat riders ahead in pack
+  (function(){
+    var a = freshRider(0,"R",19), b = freshRider(1,"R",18), c = freshRider(2,"R",16); // front pack 18(up)+19, gap 17, rear 16(up)
+    applySlipstream([a,b,c]);
+    T("スリップ 与える側の最後尾が上りなら不発", c.pos === 16);
+  })();
+  // Slipstream: flat rear behind ascent-front pack does not draft through ascent riders
+  (function(){
+    var a = freshRider(0,"R",21), b = freshRider(1,"R",19), c = freshRider(2,"R",18), d = freshRider(3,"R",17);
+    // packs: rear 17,18(up),19 contiguous; gap 20; front 21. Only 19 (flat segment) moves.
+    applySlipstream([a,b,c,d]);
+    T("スリップ 上り選手は残り平地先頭だけ前進", b.pos === 20 && c.pos === 18 && d.pos === 17);
   })();
   // Slipstream: chain reaction
   (function(){
@@ -661,7 +724,8 @@ function runTests(){
       finishCounter = 0;
       var riders = [];
       for (var p=0;p<4;p++){ riders.push(makeRider(p,"R")); riders.push(makeRider(p,"S")); }
-      riders.forEach(function(r, idx){ r.pos = 3 - Math.floor(idx/2); });
+      riders.forEach(function(r){ r.pos = -1; });
+      riders.forEach(function(r){ r.pos = cpuPlacePos(riders); });
       var ok = true, rounds = 0, prevPos = riders.map(function(r){ return r.pos; });
       while (!riders.some(function(r){ return r.finished; }) && rounds < MAX_ROUND){
         rounds++;
@@ -681,6 +745,16 @@ function runTests(){
       if (ok && riders.some(function(r){ return r.finished; })) simsOk++;
     }
     T("全CPUシミュレーション30戦完走と不変条件", simsOk === sims);
+  })();
+
+  // Start placement capacity
+  (function(){
+    var rs = [];
+    for (var p=0;p<4;p++){ rs.push(makeRider(p,"R")); rs.push(makeRider(p,"S")); }
+    rs.forEach(function(r){ r.pos = -1; });
+    rs.forEach(function(r){ r.pos = cpuPlacePos(rs); });
+    var okCap = START_SQUARES.every(function(q){ return startOccupancy(rs,q) <= 2; });
+    T("スタート配置は1マス最大2人", okCap && rs.every(function(r){ return r.pos >= 0 && r.pos <= 3; }));
   })();
 
   return { pass: pass, total: total, fails: fails };
@@ -746,7 +820,7 @@ function renderBoard(){
     cell.querySelectorAll(".token").forEach(function(t){ t.remove(); });
   }
   G.riders.forEach(function(r){
-    if (r.finished) return;
+    if (r.finished || r.pos < 0) return;
     var tok = document.createElement("span");
     tok.className = "token"; tok.style.background = PCOLORS[r.pid];
     tok.textContent = r.type;
@@ -772,13 +846,13 @@ function renderBoard(){
     var nm = document.createElement("span"); nm.className = "nm";
     nm.textContent = G.players[r.pid].name + "・" + r.type;
     var pos = document.createElement("span"); pos.className = "pos";
-    pos.textContent = r.finished ? "GOAL" : (r.pos + 1) + "マス";
+    pos.textContent = r.finished ? "GOAL" : (r.pos < 0 ? "未配置" : (r.pos + 1) + "マス");
     var dc = document.createElement("span"); dc.className = "deckct";
     dc.textContent = "残" + (r.deck.length + r.recycle.length + r.hand.length);
     d.appendChild(dot); d.appendChild(nm); d.appendChild(dc); d.appendChild(pos);
     st.appendChild(d);
   });
-  $("roundLabel").textContent = "ROUND " + G.round;
+  $("roundLabel").textContent = G.phase === "placement" ? "スタート配置" : "ROUND " + G.round;
 }
 
 /* ---------- panel helpers ---------- */
@@ -795,12 +869,61 @@ function startGame(){
   finishCounter = 0;
   var riders = [];
   players.forEach(function(p, pid){ riders.push(makeRider(pid,"R")); riders.push(makeRider(pid,"S")); });
-  riders.forEach(function(r, idx){ r.pos = 3 - Math.floor(idx/2); });
-  G = { players: players, riders: riders, round: 1, pickQueue: [], pickIdx: 0, moveQueue: [], log: [] };
+  riders.forEach(function(r){ r.pos = -1; });
+  G = { players: players, riders: riders, round: 1, phase: "placement", placeQueue: [], placeIdx: 0, pickQueue: [], pickIdx: 0, moveQueue: [], log: [] };
   $("scr-setup").classList.add("hidden");
   $("scr-game").classList.remove("hidden");
   buildBoard(); renderBoard();
-  beginRound();
+  beginPlacement();
+}
+/* Start placement: in player order, each player freely places both riders
+   on start squares 1-4 (max 2 per square). CPU places immediately. */
+function beginPlacement(){
+  G.phase = "placement";
+  G.placeQueue = G.players.map(function(p, pid){ return pid; });
+  G.placeIdx = 0;
+  nextPlacement();
+}
+function nextPlacement(){
+  if (G.placeIdx >= G.placeQueue.length){
+    G.phase = "race";
+    renderBoard();
+    beginRound();
+    return;
+  }
+  var pid = G.placeQueue[G.placeIdx];
+  if (G.players[pid].kind === "cpu"){
+    ["R","S"].forEach(function(t){ riderOf(pid, t).pos = cpuPlacePos(G.riders); });
+    G.placeIdx++;
+    renderBoard();
+    nextPlacement();
+    return;
+  }
+  placeForRider(pid, "R");
+}
+function placeForRider(pid, type){
+  var r = riderOf(pid, type);
+  renderBoard();
+  var btns = START_SQUARES.map(function(q){
+    var occ = startOccupancy(G.riders, q);
+    var dis = occ >= 2 ? " disabled" : "";
+    return '<button class="btn" data-q="' + q + '"' + dis + '>' + (q+1) + 'マス目（空き' + (2-occ) + '）</button>';
+  }).join(" ");
+  setPanel(
+    '<div class="card-panel"><h2>スタート配置：' + esc(G.players[pid].name) + '</h2>' +
+    '<p class="muted" style="margin:0;">' + riderLabel(r) + '（' + r.type + '）を置く場所を選んでください。スタートエリアは1〜4マス目、1マスに最大2人までです。前に置くほど有利ですが、後ろの方が疲労を受けにくくなります。</p>' +
+    '<div class="rowbtns">' + btns + '</div></div>'
+  );
+  Array.prototype.forEach.call(document.querySelectorAll("[data-q]"), function(b){
+    b.addEventListener("click", function(){
+      var q = parseInt(b.getAttribute("data-q"), 10);
+      if (startOccupancy(G.riders, q) >= 2) return;
+      r.pos = q;
+      renderBoard();
+      if (type === "R") placeForRider(pid, "S");
+      else { G.placeIdx++; nextPlacement(); }
+    });
+  });
 }
 function beginRound(){
   G.log = [];
@@ -886,7 +1009,7 @@ function zoneAdvice(r){
   var z = zoneAt(r.pos);
   if (z === "down") return "下り坂にいます：小さいカードでも5マス進めます。";
   if (z === "up") return "上り坂にいます：どのカードでも最大5マスまでです。";
-  if (zoneAt(r.pos + 5) === "up") return "この先に上り坂があります：止まるマスが上り坂だと最大5マスに制限されます。";
+  for (var i=1;i<=9;i++) if (zoneAt(r.pos + i) === "up") return "この先に上り坂があります：上り坂に入る・通過する移動は最大5マスに制限されます。";
   return "";
 }
 function afterPick(pid, type){
@@ -950,7 +1073,7 @@ function stepPhase(stage){
     var logs = applySlipstream(G.riders);
     G.log.push('<p class="hd">スリップストリーム</p>');
     if (logs.length) logs.forEach(function(l){ G.log.push("<p>" + prettyKeys(l) + "</p>"); });
-    else G.log.push("<p>発生しませんでした（間が1マスの集団がないか、上り坂のため）。</p>");
+    else G.log.push("<p>発生しませんでした（間が1マスの集団がないか、上り坂の選手のため）。</p>");
     renderBoard();
     renderPhasePanel("exh");
     return;
@@ -1004,9 +1127,9 @@ function showResult(){
     finishCounter = 0;
     var riders = [];
     G.players.forEach(function(p, pid){ riders.push(makeRider(pid,"R")); riders.push(makeRider(pid,"S")); });
-    riders.forEach(function(r, idx){ r.pos = 3 - Math.floor(idx/2); });
-    G = { players: G.players, riders: riders, round: 1, pickQueue: [], pickIdx: 0, moveQueue: [], log: [] };
-    buildBoard(); renderBoard(); beginRound();
+    riders.forEach(function(r){ r.pos = -1; });
+    G = { players: G.players, riders: riders, round: 1, phase: "placement", placeQueue: [], placeIdx: 0, pickQueue: [], pickIdx: 0, moveQueue: [], log: [] };
+    buildBoard(); renderBoard(); beginPlacement();
   });
   panelBtn("btnBackSetup").addEventListener("click", backToSetup);
 }

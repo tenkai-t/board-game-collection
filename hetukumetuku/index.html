@@ -367,11 +367,19 @@ function takeFace(g, face) {
   g.turn.rolled = keep.length ? keep : null;
   g.turn.phase = "decide";
 }
+function allFacesTaken(g) {
+  return Object.keys(g.turn.takenFaces).length >= FACES.length;
+}
 function claimOptions(g) {
   var opts = { grill: [], steals: [] };
   if (!turnHasWorm(g)) return opts;
   var total = turnTotal(g), i, p;
-  for (i = 0; i < g.grill.length; i++) if (g.grill[i] <= total) opts.grill.push(g.grill[i]);
+  // グリルからは、合計ぴったりのタイル、無ければ合計未満で最大のタイルに固定（選択不可）
+  var best = null;
+  for (i = 0; i < g.grill.length; i++) {
+    if (g.grill[i] <= total && (best === null || g.grill[i] > best)) best = g.grill[i];
+  }
+  if (best !== null) opts.grill.push(best);
   for (i = 0; i < g.players.length; i++) {
     if (i === g.current) continue;
     p = g.players[i];
@@ -382,6 +390,7 @@ function claimOptions(g) {
   return opts;
 }
 function doClaimGrill(g, tile) {
+  if (claimOptions(g).grill.indexOf(tile) < 0) return false;
   var idx = g.grill.indexOf(tile);
   if (idx < 0) return false;
   g.grill.splice(idx, 1);
@@ -389,6 +398,8 @@ function doClaimGrill(g, tile) {
   return true;
 }
 function doSteal(g, playerIdx) {
+  var ok = claimOptions(g).steals.some(function (s) { return s.player === playerIdx; });
+  if (!ok) return false;
   var p = g.players[playerIdx];
   if (!p.stack.length) return false;
   var tile = p.stack.pop();
@@ -397,12 +408,16 @@ function doSteal(g, playerIdx) {
 }
 function doFail(g) {
   var p = g.players[g.current], returned = null, flipped = null;
-  if (p.stack.length) {
-    returned = p.stack.pop();
-    g.grill.push(returned);
-    g.grill.sort(function (a, b) { return a - b; });
+  if (!p.stack.length) {
+    // 戻すタイルが無い場合は、グリルの裏返しも行われない
+    return { returned: null, flipped: null };
   }
-  if (g.grill.length) {
+  var grillMaxBefore = g.grill.length ? Math.max.apply(null, g.grill) : null;
+  returned = p.stack.pop();
+  g.grill.push(returned);
+  g.grill.sort(function (a, b) { return a - b; });
+  // 戻したタイル自体がグリル最大なら、裏返しは行われない
+  if (grillMaxBefore !== null && returned < grillMaxBefore) {
     flipped = g.grill.pop();
     g.removed.push(flipped);
   }
@@ -614,7 +629,7 @@ function renderGame() {
   // banner
   var phaseLabel = { play: "", claim: "タイルを取る", bust: "失敗…", turnEnd: "番の結果" }[ui.view] || "";
   if (ui.view === "play") {
-    phaseLabel = t.phase === "awaitRoll" ? "ダイスを振る" : t.phase === "choose" ? "目を選ぶ" : "振る？ 止める？";
+    phaseLabel = t.phase === "awaitRoll" ? "ダイスを振る" : t.phase === "choose" ? "目を選ぶ" : (allFacesTaken(G) ? "止める" : "振る？ 止める？");
   }
   html += '<div class="turn-banner"><span class="turn-dot" style="background:' + PLAYER_COLORS[i] + '"></span>'
     + '<span class="turn-name">' + esc(p.name) + ' さんの番</span>'
@@ -651,10 +666,15 @@ function renderGame() {
           + (ui.selectedFace === null || ui.selectedFace === undefined ? " disabled" : "") + ">"
           + (ui.selectedFace !== null && ui.selectedFace !== undefined ? faceLabel(ui.selectedFace) + " を全部取る" : "目を選んでください") + "</button></div>";
       } else if (t.phase === "decide") {
-        html += '<div class="message">取り置きが増えました。残りのダイスでもう一度勝負するか、ここで止めてタイルを取りにいくか選んでください。</div>';
-        html += '<div class="actions"><div class="row2">'
-          + '<button type="button" class="btn" data-action="roll">もう一度振る（残り ' + diceRemaining(G) + ' 個）</button>'
-          + '<button type="button" class="btn btn-primary" data-action="stop">止めてタイルを取る</button></div></div>';
+        if (allFacesTaken(G)) {
+          html += '<div class="message">6種類すべての目を取り置きました。もう振ることはできません。止めてタイルを取りにいきましょう。</div>';
+          html += '<div class="actions"><button type="button" class="btn btn-primary btn-big" data-action="stop">止めてタイルを取る</button></div>';
+        } else {
+          html += '<div class="message">取り置きが増えました。残りのダイスでもう一度勝負するか、ここで止めてタイルを取りにいくか選んでください。</div>';
+          html += '<div class="actions"><div class="row2">'
+            + '<button type="button" class="btn" data-action="roll">もう一度振る（残り ' + diceRemaining(G) + ' 個）</button>'
+            + '<button type="button" class="btn btn-primary" data-action="stop">止めてタイルを取る</button></div></div>';
+        }
       }
     } else {
       // before first roll, or after a take with dice remaining (rolled === null, phase decide)
@@ -663,7 +683,10 @@ function renderGame() {
         html += '<div class="message">8 個のダイスを振って、この番をはじめましょう。出た目の中から 1 種類を選んで全部取ります。</div>';
         html += '<div class="actions"><button type="button" class="btn btn-primary btn-big" data-action="roll">ダイスを振る</button></div>';
       } else if (t.phase === "decide") {
-        if (diceRemaining(G) > 0) {
+        if (allFacesTaken(G)) {
+          html += '<div class="message">6種類すべての目を取り置きました。もう振ることはできません。止めてタイルを取りにいきましょう。</div>';
+          html += '<div class="actions"><button type="button" class="btn btn-primary btn-big" data-action="stop">止めてタイルを取る</button></div>';
+        } else if (diceRemaining(G) > 0) {
           html += '<div class="message">取り置きが増えました。残りのダイスでもう一度勝負するか、ここで止めてタイルを取りにいくか選んでください。</div>';
           html += '<div class="actions"><div class="row2">'
             + '<button type="button" class="btn" data-action="roll">もう一度振る（残り ' + diceRemaining(G) + ' 個）</button>'
@@ -676,7 +699,10 @@ function renderGame() {
     }
   } else if (ui.view === "claim") {
     var opts = claimOptions(G), total = turnTotal(G);
-    html += '<div class="message">合計 ' + total + " で取れるタイルがあります。グリルのタイルか、横取りのどちらか 1 つを選んでください。</div>";
+    html += '<div class="message">合計 ' + total + " です。" + (opts.steals.length && opts.grill.length
+      ? "グリルから取るタイルは決まっています。横取りするか選んでください。"
+      : opts.steals.length ? "相手のタイルを横取りできます。"
+      : "グリルから取るタイルは、合計ぴったり（無ければ合計未満で一番大きい）タイルに決まっています。") + "</div>";
     html += '<div class="claim-list">';
     opts.grill.forEach(function (tile) {
       html += '<button type="button" class="claim-btn" data-action="claim-grill" data-tile="' + tile + '">'
@@ -741,13 +767,13 @@ function openRules() {
     + "<h3>自分の番の流れ</h3>"
     + "<ol><li>残っているダイスを全部振ります（最初は 8 個）。</li><li>出た目の中から 1 種類を選んで、その目を全部取り置きます。</li><li>残りのダイスを「もう一度振る」か、「止めてタイルを取る」か選びます。振る場合は 2 に戻ります。</li></ol>"
     + "<h3>ダイスの取り方のルール</h3>"
-    + "<ul><li>一度取った目は、その番では二度と取れません。</li><li>振ったとき、出た目が全部「取り済みの目」だけだったら、その場で失敗になります（合計でタイルが取れる状態でも失敗です）。</li><li>ダイスを全部取り置いたら、自動的に止めることになります。</li></ul>"
+    + "<ul><li>一度取った目は、その番では二度と取れません。</li><li>振ったとき、出た目が全部「取り済みの目」だけだったら、その場で失敗になります（合計でタイルが取れる状態でも失敗です）。</li><li>6種類すべての目を取り置いたら、もう振ることはできず、止めるだけになります。ダイスを全部取り置いた場合も同じです。</li></ul>"
     + "<h3>タイルを取る（止めたとき）</h3>"
-    + "<ul><li>合計の中に <strong>ミミズの目が 1 個以上</strong> ないと、タイルは取れません。</li><li>合計以下の数字のタイルを、グリルから 1 枚取れます（合計ぴったりでなくても大丈夫です）。</li><li>取ったタイルは、自分のタイルの山の一番上に重ねます。見えているのは一番上のタイルだけです。</li></ul>"
+    + "<ul><li>合計の中に <strong>ミミズの目が 1 個以上</strong> ないと、タイルは取れません。</li><li>グリルからは、合計とぴったり同じ数字のタイルを取ります。ぴったりのタイルが無ければ、合計未満で一番大きい数字のタイルを取ります（好きなタイルは選べません）。</li><li>取ったタイルは、自分のタイルの山の一番上に重ねます。見えているのは一番上のタイルだけです。</li></ul>"
     + "<h3>横取り</h3>"
     + "<ul><li>合計が、相手の山の一番上のタイルの数字と <strong>ぴったり同じ</strong> なら、グリルのタイルの代わりにそのタイルを横取りできます。</li><li>横取りにもミミズの目が 1 個以上必要です。</li></ul>"
     + "<h3>失敗したとき</h3>"
-    + "<ul><li>止めたのに取れるタイルがない場合と、振った目が全部取り済みだった場合は失敗です。</li><li>失敗したら、自分の山の一番上のタイルを 1 枚グリルに戻します。</li><li>さらに、グリルで一番大きい数字のタイルを 1 枚裏返して取り除きます（戻したタイルが一番大きければ、それが裏返ります）。</li><li>自分の山が空っぽのときは、戻すタイルなしで、グリルの一番大きいタイルだけが裏返ります。</li></ul>"
+    + "<ul><li>止めたのに取れるタイルがない場合と、振った目が全部取り済みだった場合は失敗です。</li><li>失敗したら、自分の山の一番上のタイルを 1 枚グリルに戻します。</li><li>戻したタイルがグリルで一番大きい数字でなければ、グリルで一番大きい数字のタイルを 1 枚裏返して取り除きます。戻したタイル自体が一番大きければ、裏返しは行われません。</li><li>自分の山が空っぽのときは、戻すタイルがなく、裏返しも行われません。</li></ul>"
     + "<h3>ゲームの終わりと勝敗</h3>"
     + "<ul><li>グリルのタイルが全部なくなったらゲーム終了です。</li><li>タイルのミミズの合計が多い人の勝ちです。同点のときは、持っている一番大きい数字のタイルが大きい人の勝ちです。</li></ul>"
     + "<h3>タイルのミミズの数</h3>"
@@ -812,6 +838,7 @@ app.addEventListener("click", function (e) {
     if (ui.rolling || !G.turn) return;
     if (G.turn.phase !== "awaitRoll" && G.turn.phase !== "decide") return;
     if (diceRemaining(G) <= 0) return;
+    if (G.turn.phase === "decide" && allFacesTaken(G)) return;
     ui.rolling = true; ui.selectedFace = null;
     var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var ticks = reduced ? 1 : 6, count = 0;
