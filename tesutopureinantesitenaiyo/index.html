@@ -163,6 +163,14 @@ button.play-card:hover{transform:translateY(-5px) rotate(0deg) !important}
 .score-table{width:100%;border-collapse:collapse;font-weight:700}
 .score-table td,.score-table th{padding:7px 8px;border-bottom:2px dotted var(--line);text-align:left}
 .score-table td.pts,.score-table th.pts{text-align:right}
+.card-list{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.card-row{display:flex;gap:10px;align-items:flex-start;border:2px dashed var(--line);border-radius:12px;padding:8px 10px}
+.card-row .ic{flex:0 0 36px;height:36px;display:flex;align-items:flex-start}
+.card-row .ic svg{width:36px;height:36px}
+.card-row .tx{flex:1;min-width:0}
+.card-row .nm{font-weight:800}
+.card-row .ds{font-size:.85rem;color:var(--ink-soft);font-weight:700;line-height:1.55}
+.card-row .cp{flex:0 0 auto}
 .handover{text-align:center;padding:34px 20px}
 .handover .big-name{font-family:"Yomogi",cursive;font-size:2rem;margin:.3em 0}
 .eye{width:64px;height:64px;margin:0 auto}
@@ -333,6 +341,11 @@ button.play-card:hover{transform:translateY(-5px) rotate(0deg) !important}
     </ul>
     <h3>カードを出すときの選び方</h3>
     <p>「好きなプレイヤー1人」と書かれたカードを人間が出すと、対象を選ぶパネルが出ます。コインやサイコロを使うカードは自動で判定され、結果が記録に表示されます。</p>
+    <h3>次の自分の番まで続くシール</h3>
+    <p>「なすりつけシール」と「ほけんシール」は、貼ってから次の自分の番が来るまで効果が続きます。自分の番が来た時点で使われていなければ、効果は切れます。効いている間は、プレイヤー表示に「なすりつけ中」「ほけん中」と出ます。</p>
+    <h3>カード一覧（全<span id="rules-card-count">0</span>種）</h3>
+    <p>山札に入っているカードの一覧です。右の数字は山札に入っている枚数です。</p>
+    <div class="card-list" id="rules-card-list"></div>
     <div class="setup-actions">
       <button type="button" class="btn primary" id="btn-rules-close">閉じる</button>
     </div>
@@ -385,7 +398,17 @@ var ICONS={
   point:  ic('<circle cx="24" cy="24" r="17"/><path d="M19 30V18l10 6-10 6z" fill="var(--green)"/>', GRN),
   safe:   ic('<circle cx="24" cy="24" r="17"/><path d="M16 25l6 6 11-13"/>', GRN),
   chaos:  ic('<path d="M8 14c10-8 22 8 32 0M8 34c10-8 22 8 32 0"/><circle cx="14" cy="24" r="2.4" fill="var(--ink)"/><circle cx="34" cy="24" r="2.4" fill="var(--ink)"/>', RED),
-  count:  ic('<path d="M14 36V12l8 6M30 12v24M42 12v24" />', INK)
+  count:  ic('<path d="M14 36V12l8 6M30 12v24M42 12v24" />', INK),
+  hook:   ic('<path d="M28 4v22a10 10 0 1 1-10-10"/><path d="M28 4l-6 6M28 4l6 6"/>', ORG),
+  exch:   ic('<path d="M14 6v26M8 24l6 8 6-8"/><path d="M34 42V16M28 24l6-8 6 8"/>', BLUE),
+  pierce: ic('<path d="M24 5l14 5v11c0 10-6 17-14 22C16 38 10 31 10 21V10z"/><path d="M28 13 19 26h6l-3 9 11-14h-6z" fill="var(--orange)"/>', ORG),
+  bounce: ic('<path d="M6 12l22 11-22 11"/><path d="M30 16l-6 7 6 7"/><path d="M40 5v38" stroke="var(--red)"/>', BLUE),
+  umbrella:ic('<path d="M5 27a19 13 0 0 1 38 0z"/><path d="M24 14v19a6 6 0 0 0 12 0"/>', GRN),
+  bell:   ic('<path d="M24 5a14 14 0 0 1 14 14c0 6 2 9 4 11H6c2-2 4-5 4-11a14 14 0 0 1 14-14z"/><path d="M20 38a4 4 0 0 0 8 0"/><path d="M24 5V3"/>', ORG),
+  fill:   ic('<path d="M7 7h21v29H7z"/><path d="M13 36h21V13"/><path d="M33 25v13M26.5 31.5h13" stroke="var(--green)"/>', INK),
+  tag:    ic('<path d="M6 6h21l15 15-21 21L6 27z"/><circle cx="15" cy="15" r="3"/><path d="M17 31l13-13"/>', BLUE),
+  again:  ic('<path d="M39 24a15 15 0 1 1-4-11"/><path d="M39 3v11H28"/><path d="M24 17v14M17 24h14" stroke="var(--green)"/>', INK),
+  magnet: ic('<path d="M12 5v17a12 12 0 0 0 24 0V5"/><path d="M12 5h10v11H12zM26 5h10v11H26z" fill="var(--red)"/>', INK)
 };
 
 /* ================= カード定義（文章・絵はすべてオリジナル） ================= */
@@ -426,9 +449,19 @@ var CARD_TYPES={
   crown:   {t:"おうかんチェック",    x:"まもりが2つ以上あれば勝利。なければ、まもりを1つ得る。", icon:"crown", fx:"crown", n:2},
   othersdiscard:{t:"みんな1まい",    x:"あなた以外の全員が、手札を1枚捨てる。", icon:"trash", fx:"others_discard", n:2},
   chaos:   {t:"大カオス",            x:"残っている全員が手札を全部捨てて、2枚引き直す。", icon:"chaos", fx:"all_refresh", n:1},
-  trapnext:{t:"しかけわな",          x:"次のプレイヤーが負け（まもりで防げる）。", icon:"trap", fx:"elim_next", n:3}
+  trapnext:{t:"しかけわな",          x:"次のプレイヤーが負け（まもりで防げる）。", icon:"trap", fx:"elim_next", n:3},
+  scoresteal:{t:"点数いただきまーす", x:"好きなプレイヤー1人から、ゲームポイントを2点いただく。相手の点が少なければ、あるだけ全部いただく。", icon:"hook", fx:"steal_score", n:3},
+  scoreswap:{t:"点数まるごと交換",   x:"好きなプレイヤー1人と、ゲームポイントをそっくり入れ替える。格差も一瞬で逆転。", icon:"exch", fx:"swap_score", n:2},
+  piercebolt:{t:"まもりスルーかみなり", x:"好きなプレイヤー1人が負け。まもりを持っていてもムダ。すり抜けてドーン。", icon:"pierce", fx:"elim_pierce", n:3},
+  deflect: {t:"なすりつけシール",    x:"次の自分の番まで有効。あなたが負けになりそうになったら、ピンチを他のプレイヤー1人（ランダム）に押しつける（1回だけ）。", icon:"bounce", fx:"deflect", n:3},
+  insurance:{t:"ほけんシール",       x:"次の自分の番まで有効。あなたが負けになりそうになったら、1回だけなかったことになる。おまけに手札を2枚引く。", icon:"umbrella", fx:"insurance", n:2},
+  roundend:{t:"もうおしまい宣言",   x:"このラウンドを今すぐ終わらせる。残っている人の中で手札がいちばん多い人がラウンド勝利。同点で並んだら引き分け。", icon:"bell", fx:"round_end", n:2},
+  fillhand:{t:"てふだパンパン作戦",  x:"手札が5枚になるまで山札から引く。すでに5枚以上あるなら、さらに1枚引く。欲張り注意。", icon:"fill", fx:"fill_hand", n:3},
+  namelen: {t:"なまえ長すぎ注意",    x:"名前の文字数がいちばん多いプレイヤー全員が負け（自分も含む／まもりで防げる）。改名は間に合わない。", icon:"tag", fx:"elim_longname", n:2},
+  again:   {t:"もういっちょ！",      x:"このカードを出したあと、もう1枚カードを出せる。調子に乗っても知らない。", icon:"again", fx:"again", n:3},
+  shieldmagnet:{t:"まもり大集合",    x:"他の全員のまもりを、全部まとめて自分のものにする。誰も持っていなければ、代わりに1枚引く。", icon:"magnet", fx:"magnet_shields", n:2}
 };
-var TARGET_FX={elim_choose:1, swap:1, steal_shield:1, force_discard:1, duel:1, steal_card:1};
+var TARGET_FX={elim_choose:1, swap:1, steal_shield:1, force_discard:1, duel:1, steal_card:1, elim_pierce:1, steal_score:1, swap_score:1};
 var REVIVE_FX={revive:1};
 
 function buildDeck(){
@@ -462,6 +495,23 @@ function eliminate(p, pierce){
     p.shields--; log(p.name+" は まもりで防いだ！（まもり残り "+p.shields+"）");
     return false;
   }
+  if(p.deflect){
+    p.deflect=false;
+    var cands=alivePlayers().filter(function(q){ return q!==p && G.players.indexOf(q)!==G.current; });
+    if(cands.length){
+      var dq=pick(cands);
+      log(p.name+" は なすりつけシールでピンチを "+dq.name+" に押しつけた！", true);
+      eliminate(dq, pierce);
+      return false;
+    }
+  }
+  if(p.insurance){
+    p.insurance=false;
+    drawCard(p); drawCard(p);
+    log(p.name+" は ほけんシールでピンチを切り抜けた！ 手札を2枚引いた", true);
+    banner(p.name+" ほけん発動！");
+    return false;
+  }
   p.alive=false; G.discard.push.apply(G.discard, p.hand); p.hand=[];
   log(p.name+" が脱落…！", true);
   return true;
@@ -491,16 +541,16 @@ function banner(txt){
 
 /* ================= ラウンド進行 ================= */
 function newGame(playerDefs, target){
-  G={ players: playerDefs.map(function(d,i){ return {name:d.name, isCPU:d.isCPU, score:0, hand:[], shields:0, alive:true, skip:false}; }),
+  G={ players: playerDefs.map(function(d,i){ return {name:d.name, isCPU:d.isCPU, score:0, hand:[], shields:0, alive:true, skip:false, deflect:false, insurance:false, deflectTurn:0, insuranceTurn:0}; }),
       deck:[], discard:[], current:0, dir:1, round:0, target:target, played:0, starters:playerDefs.length,
-      lastCard:null, log:[], roundOver:false, pending:null, phase:"setup", testMode:false };
+      lastCard:null, log:[], roundOver:false, pending:null, phase:"setup", testMode:false, again:false, turnSeq:0 };
   logEl=document.getElementById("log"); logEl.innerHTML="";
   startRound();
 }
 function startRound(){
-  G.round++; G.deck=buildDeck(); G.discard=[]; G.played=0; G.lastCard=null; G.dir=1; G.roundOver=false; G.pending=null;
+  G.round++; G.deck=buildDeck(); G.discard=[]; G.played=0; G.lastCard=null; G.dir=1; G.roundOver=false; G.pending=null; G.again=false;
   G.starters=G.players.length;
-  G.players.forEach(function(p){ p.hand=[]; p.shields=0; p.alive=true; p.skip=false; });
+  G.players.forEach(function(p){ p.hand=[]; p.shields=0; p.alive=true; p.skip=false; p.deflect=false; p.insurance=false; });
   for(var r=0;r<2;r++) G.players.forEach(function(p){ drawCard(p); });
   G.current=(G.round-1)%G.players.length;
   log("―― ラウンド "+G.round+" スタート！ 全員に2枚配りました ――", true);
@@ -524,6 +574,9 @@ function advanceTurn(first){
 }
 function beginTurn(){
   var p=G.players[G.current];
+  G.turnSeq=(G.turnSeq||0)+1;
+  if(p.deflect && (p.deflectTurn||0)<G.turnSeq){ p.deflect=false; log(p.name+" の なすりつけシールの効果が切れた"); }
+  if(p.insurance && (p.insuranceTurn||0)<G.turnSeq){ p.insurance=false; log(p.name+" の ほけんシールの期限が切れた"); }
   drawCard(p);
   G.phase="play";
   renderAll();
@@ -560,6 +613,15 @@ function chooseCpuCard(p){
     else if(fx==="coin_win_lose") score=30;
     else if(fx==="bomb_all") score=65;
     else if(fx==="point2"||fx==="shield"||fx==="shield_draw"||fx==="draw2") score=80;
+    else if(fx==="elim_pierce") score=85;
+    else if(fx==="steal_score") score=alivePlayers().some(function(q){return q!==p&&q.score>=2;})?78:45;
+    else if(fx==="swap_score") score=alivePlayers().some(function(q){return q!==p&&q.score>p.score;})?88:15;
+    else if(fx==="round_end"){ var om=-1; alivePlayers().forEach(function(q){ if(q!==p) om=Math.max(om,q.hand.length); }); score=(p.hand.length-1>om)?92:12; }
+    else if(fx==="fill_hand") score=p.hand.length<=3?72:42;
+    else if(fx==="elim_longname"){ var mxn2=0; alivePlayers().forEach(function(q){ mxn2=Math.max(mxn2,q.name.length); }); score=(p.name.length<mxn2)?58:8; }
+    else if(fx==="magnet_shields"){ var tot=0; alivePlayers().forEach(function(q){ if(q!==p) tot+=q.shields; }); score=tot>=2?82:(tot===1?55:30); }
+    else if(fx==="deflect"||fx==="insurance") score=62;
+    else if(fx==="again") score=66;
     order.push({i:i,s:score+RNG()*10});
   }
   order.sort(function(a,b){return b.s-a.s;});
@@ -580,7 +642,7 @@ function playCard(idx){
   if(TARGET_FX[def.fx] || REVIVE_FX[def.fx]){
     var targets=validTargets(def.fx, p);
     if(targets.length===0){ finishEffect(p, def, null); return; }
-    if(p.isCPU){ finishEffect(p, def, pick(targets)); return; }
+    if(p.isCPU){ finishEffect(p, def, cpuPickTarget(def.fx, p, targets)); return; }
     G.pending={fx:def.fx, def:def, targets:targets};
     showChoice(def, targets);
     return;
@@ -590,6 +652,19 @@ function playCard(idx){
 function validTargets(fx, p){
   if(REVIVE_FX[fx]) return G.players.filter(function(q){return !q.alive;});
   return G.players.filter(function(q){return q.alive && q!==p;});
+}
+/* CPUの対象選び：点数系は一番点の高い相手、スルー攻撃はまもりの多い相手 */
+function cpuPickTarget(fx, p, targets){
+  var best=null, i;
+  if(fx==="steal_score" || fx==="swap_score"){
+    for(i=0;i<targets.length;i++) if(!best || targets[i].score>best.score) best=targets[i];
+    return best;
+  }
+  if(fx==="elim_pierce"){
+    for(i=0;i<targets.length;i++) if(!best || targets[i].shields>best.shields) best=targets[i];
+    return best;
+  }
+  return pick(targets);
 }
 function finishEffect(p, def, target){
   G.pending=null;
@@ -697,11 +772,63 @@ function finishEffect(p, def, target){
       else { eliminate(p,true); banner(p.name+" 脱落！"); }
       break;
     case "revive":
-      if(target){ target.alive=true; target.hand=[]; target.shields=0; target.skip=false; drawCard(target); drawCard(target); log(target.name+" が復活！ 手札2枚を配った", true); banner(target.name+" 復活！"); }
+      if(target){ target.alive=true; target.hand=[]; target.shields=0; target.skip=false; target.deflect=false; target.insurance=false; drawCard(target); drawCard(target); log(target.name+" が復活！ 手札2枚を配った", true); banner(target.name+" 復活！"); }
       else { drawCard(p); log("脱落者はいないので、代わりに1枚引いた"); }
       break;
+    case "steal_score":
+      if(target){ var tk=Math.min(2, target.score); target.score-=tk; p.score+=tk;
+        if(tk>0) log(p.name+" は "+target.name+" から "+tk+" 点いただいた！（"+p.name+" は現在 "+p.score+"点）", true);
+        else log(target.name+" は1点も持っていなかった… 空っぽだった。"); }
+      break;
+    case "swap_score":
+      if(target){ var sw=p.score; p.score=target.score; target.score=sw; log(p.name+" と "+target.name+" の点数がそっくり入れ替わった！（"+p.name+" は "+p.score+"点）", true); }
+      break;
+    case "elim_pierce":
+      if(target){ if(eliminate(target,true)) banner(target.name+" 脱落！"); }
+      break;
+    case "deflect":
+      p.deflect=true; p.deflectTurn=G.turnSeq||0; log(p.name+" は なすりつけシールを貼った（次の自分の番まで有効）");
+      break;
+    case "insurance":
+      p.insurance=true; p.insuranceTurn=G.turnSeq||0; log(p.name+" は ほけんシールに入った（次の自分の番まで有効）");
+      break;
+    case "round_end":
+      endRoundByCards();
+      break;
+    case "fill_hand": {
+      var drew=0;
+      while(p.hand.length<5 && drew<8){ if(!drawCard(p)) break; drew++; }
+      if(drew===0 && drawCard(p)) drew=1;
+      log(p.name+" の手札は "+p.hand.length+" 枚になった（"+drew+"枚引いた）");
+      break; }
+    case "elim_longname": {
+      var mxn=0; alivePlayers().forEach(function(q){ mxn=Math.max(mxn, q.name.length); });
+      var hitn=[];
+      alivePlayers().slice().forEach(function(q){ if(q.name.length===mxn){ hitn.push(q.name); eliminate(q,false); } });
+      log("名前 "+mxn+" 文字の "+hitn.join("・")+" が対象になった");
+      banner("名前が長い人がピンチ！");
+      break; }
+    case "again":
+      G.again=true; log(p.name+" は「もういっちょ！」 もう1枚出せる");
+      break;
+    case "magnet_shields": {
+      var got=0; others.forEach(function(q){ got+=q.shields; q.shields=0; });
+      if(got>0){ p.shields+=got; log(p.name+" は全員のまもり "+got+" 個をかき集めた！（合計 "+p.shields+"）", true); }
+      else { drawCard(p); log("誰もまもりを持っていなかったので、代わりに1枚引いた"); }
+      break; }
   }
   endPlay();
+}
+function endRoundByCards(){
+  var alive=alivePlayers();
+  var mx=0; alive.forEach(function(q){ mx=Math.max(mx, q.hand.length); });
+  var tops=alive.filter(function(q){return q.hand.length===mx;});
+  if(tops.length===1){ winRound(tops[0], "おしまい宣言で即終了！ 手札 "+mx+" 枚の判定勝ち"); return; }
+  G.roundOver=true;
+  log("おしまい宣言で即終了。手札 "+mx+" 枚が "+tops.length+" 人並んで判定引き分け…", true);
+  banner("判定引き分け…");
+  renderAll();
+  if(!G.testMode) setTimeout(function(){ showRoundEnd(null, "おしまい宣言の判定が並んで引き分け"); }, 900);
 }
 function winRound(p, reason){
   G.roundOver=true;
@@ -723,6 +850,20 @@ function endPlay(){
       banner("引き分け…");
       renderAll();
       if(!G.testMode) setTimeout(function(){ showRoundEnd(null, "全員脱落で引き分け"); }, 900);
+    }
+    return;
+  }
+  if(G.again){
+    G.again=false;
+    var ap=G.players[G.current];
+    G.phase="play";
+    renderAll();
+    if(ap.isCPU){
+      document.getElementById("stage-phase").textContent="CPUがもう1枚出す…";
+      if(!G.testMode) setTimeout(cpuPlay, 800);
+    }else{
+      document.getElementById("stage-phase").textContent="もういっちょ！ もう1枚出せる";
+      renderHand(true);
     }
     return;
   }
@@ -798,7 +939,7 @@ function renderAll(){
     var mark=(i===G.current&&!G.roundOver)? "<span class='turn-mark'>番</span>":"";
     d.innerHTML=mark+"<div class='nm'></div><div class='meta'></div>";
     d.querySelector(".nm").textContent=p.name+(p.isCPU?"（CPU）":"");
-    d.querySelector(".meta").textContent = p.alive? ("手札 "+p.hand.length+"枚 ・ まもり "+p.shields+" ・ "+p.score+"点"+(p.skip?" ・ 次は休み":"")) : ("脱落 ・ "+p.score+"点");
+    d.querySelector(".meta").textContent = p.alive? ("手札 "+p.hand.length+"枚 ・ まもり "+p.shields+" ・ "+p.score+"点"+(p.skip?" ・ 次は休み":"")+(p.deflect?" ・ なすりつけ中":"")+(p.insurance?" ・ ほけん中":"")) : ("脱落 ・ "+p.score+"点");
     strip.appendChild(d);
   });
   var cur=G.players[G.current];
@@ -951,6 +1092,22 @@ document.getElementById("btn-quit").addEventListener("click", function(){
 
 renderSetupRows();
 
+/* ルール画面のカード一覧を定義から自動生成（追加カードも自動で載る） */
+(function(){
+  var list=document.getElementById("rules-card-list");
+  var keys=Object.keys(CARD_TYPES);
+  document.getElementById("rules-card-count").textContent=keys.length;
+  keys.forEach(function(k){
+    var def=CARD_TYPES[k];
+    var row=document.createElement("div"); row.className="card-row";
+    row.innerHTML="<div class='ic'>"+ICONS[def.icon]+"</div><div class='tx'><div class='nm'></div><div class='ds'></div></div><span class='chip cp'></span>";
+    row.querySelector(".nm").textContent=def.t;
+    row.querySelector(".ds").textContent=def.x;
+    row.querySelector(".cp").textContent="×"+def.n;
+    list.appendChild(row);
+  });
+})();
+
 /* ================= 自己テスト（即勝ち／即負け・効果・得点の分岐） ================= */
 function runSelfTests(){
   TESTING=true;
@@ -1048,6 +1205,54 @@ function runSelfTests(){
     G.current=0; G.players[0].hand=["duel"]; playCard(0);
     ok("サイコロ小さい方が脱落", aliveCount()===2);
 
+    /* ===== 新カード10種 ===== */
+    /* 点数よこどり：2点移動／相手が少なければあるだけ */
+    RNG=savedRNG;
+    freshGame(3); G.players[1].score=5; G.current=0; G.players[0].hand=["scoresteal"]; playCard(0);
+    ok("点数よこどりで2点移動", G.players[0].score===2 && G.players[1].score===3);
+    freshGame(3); G.players[1].score=1; G.current=0; G.players[0].hand=["scoresteal"]; playCard(0);
+    ok("点数よこどりは相手のあるだけ取る", G.players[0].score===1 && G.players[1].score===0);
+    /* 点数入れ替え：CPUは一番点の高い相手と交換する */
+    freshGame(3); G.players[0].score=1; G.players[2].score=7; G.current=0; G.players[0].hand=["scoreswap"]; playCard(0);
+    ok("点数まるごと入れ替え", G.players[0].score===7 && G.players[2].score===1);
+    /* まもりスルー：まもりを無視して脱落 */
+    freshGame(3); G.players[1].shields=2; G.current=0; G.players[0].hand=["piercebolt"]; playCard(0);
+    ok("まもりスルーはまもりを無視して脱落", !G.players[1].alive);
+    /* なすりつけ：攻撃を別の人に押しつける／次の自分の番で失効 */
+    freshGame(4); RNG=function(){return 0;};
+    G.current=1; G.players[1].hand=["deflect"]; playCard(0);
+    ok("なすりつけシールを貼れる", G.players[1].deflect===true);
+    G.current=0; G.players[0].hand=["bolt"]; playCard(0);
+    ok("なすりつけで別の人が代わりに脱落", G.players[1].alive && !G.players[2].alive);
+    freshGame(3); RNG=savedRNG;
+    G.turnSeq=3; var dp=G.players[0]; dp.deflect=true; dp.deflectTurn=3; G.current=0;
+    beginTurn();
+    ok("なすりつけは次の自分の番で失効", dp.deflect===false);
+    /* ほけん：脱落を1回回避して2枚引く */
+    freshGame(3); G.players[0].insurance=true; var hb=G.players[0].hand.length;
+    ok("ほけんで脱落を回避し2枚引く", eliminate(G.players[0], true)===false && G.players[0].alive && G.players[0].hand.length===hb+2 && G.players[0].insurance===false);
+    /* おしまい宣言：手札最多が判定勝ち／並んだら引き分け無得点 */
+    freshGame(4); G.players[0].hand=["roundend","safe","safe","safe"]; G.players[1].hand=["safe"]; G.players[2].hand=["safe","safe"]; G.players[3].hand=["safe"];
+    G.current=0; playCard(0);
+    ok("おしまい宣言は手札最多が判定勝ち", G.roundOver && G.players[0].score===4);
+    freshGame(4); G.players[0].hand=["roundend","safe"]; G.players[1].hand=["safe"]; G.current=0; playCard(0);
+    ok("おしまい宣言で並んだら引き分け・得点なし", G.roundOver && G.players.every(function(p){return p.score===0;}));
+    /* てふだパンパン：5枚まで引く */
+    freshGame(3); G.current=0; G.players[0].hand=["fillhand","safe"]; playCard(0);
+    ok("手札が5枚になるまで引く", G.players[0].hand.length===5);
+    /* 名前の長さ判定 */
+    freshGame(3); G.players[0].name="あ"; G.players[1].name="あいうえお"; G.players[2].name="かき";
+    G.current=0; G.players[0].hand=["namelen"]; playCard(0);
+    ok("名前が一番長い人が脱落", !G.players[1].alive && G.players[0].alive && G.players[2].alive);
+    /* もういっちょ：同じプレイヤーが続けて出せる */
+    freshGame(3); G.current=0; G.players[0].hand=["again","point"]; playCard(0);
+    ok("もういっちょでもう1枚出せる", G.current===0 && G.phase==="play");
+    playCard(G.players[0].hand.indexOf("point"));
+    ok("2枚目も出せて点が入る", G.players[0].score===2);
+    /* まもり大集合：全員のまもりを集める */
+    freshGame(3); G.players[1].shields=2; G.players[2].shields=1; G.current=0; G.players[0].hand=["shieldmagnet"]; playCard(0);
+    ok("全員のまもりを集める", G.players[0].shields===3 && G.players[1].shields===0 && G.players[2].shields===0);
+
     /* 全CPUフルゲーム完走（無限ループ・例外なし） */
     RNG=savedRNG;
     var finished=false, guardTurns=0;
@@ -1084,7 +1289,7 @@ function runSelfTests(){
 }
 runSelfTests();
 </script>
-<script>window.__PAGE_KEY__="tesutopureinantesitenaiyo";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+<style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -1101,5 +1306,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="tesutopureinantesitenaiyo";window.__PAGE_VER__="20261208-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
