@@ -167,6 +167,13 @@
       }
       .scroll-x{ overflow-x:auto; }
       .note{ font-size:.82rem; color:var(--ink-soft); line-height:1.6; }
+      .card-rows{ display:flex; flex-direction:column; gap:6px; margin-top:8px; }
+      .card-row{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; background:var(--panel2); border:2px solid var(--line); border-radius:12px; padding:5px 10px 5px 6px; }
+      .card-row .nm{ font-weight:700; font-size:.9rem; min-width:6.5em; }
+      .card-row .seg button{ padding:4px 12px; }
+      .card-row button:disabled{ opacity:.55; }
+      select.scenario{ width:100%; padding:10px 12px; border:2px solid var(--line); border-radius:10px; font-family:inherit; font-size:1rem; background:var(--panel); color:var(--ink); }
+      .obj-list{ margin:6px 0; padding-left:20px; line-height:1.7; font-size:.9rem; }
     </style>
   <style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
   <body>
@@ -201,15 +208,21 @@
             </div>
           </div>
           <div class="field">
-            <label>得点カード（全動物・全員共通）</label>
-            <div class="seg" id="cardSeg">
-              <button data-card="A" class="sel">Aカード</button>
-              <button data-card="B">Bカード</button>
-              <button data-card="C">Cカード</button>
-              <button data-card="D">Dカード</button>
+            <label>シナリオ（任意）</label>
+            <select class="scenario" id="scenarioSel"></select>
+            <p class="note" id="scenarioDesc" style="margin:6px 0 0;"></p>
+          </div>
+          <div class="field">
+            <label>得点カード（動物ごとにA〜Dから1枚・全員共通）</label>
+            <div class="seg" id="cardPresetSeg">
+              <button data-preset="A">全動物A</button>
+              <button data-preset="B">全動物B</button>
+              <button data-preset="C">全動物C</button>
+              <button data-preset="D">全動物D</button>
+              <button data-preset="random">ランダム</button>
             </div>
-            <label style="margin-top:10px;">登場する動物</label>
-            <div class="animal-strip" id="animalStrip"></div>
+            <div class="card-rows" id="cardRows"></div>
+            <p class="note" style="margin:6px 0 0;">初めてのときは全動物Aがおすすめです。シナリオを選ぶとカードはシナリオ指定に固定されます。</p>
           </div>
           <div class="btn-row">
             <button class="primary" id="startBtn" style="font-size:1.05rem; padding:12px 26px;">ゲームスタート</button>
@@ -279,14 +292,14 @@
     <div class="overlay hidden" id="rulesOverlay">
       <div class="modal">
         <h2>カスカディア ルール</h2>
-        <p>太平洋岸北西部の自然を舞台に、生息地を広げて野生動物を呼び寄せるゲームです。1〜4人、全20ターン。得点カードは開始時にA〜Dから選び、全動物・全員で同じカードを使います（本家は動物ごとに1枚選びますが、この版では全動物同じ記号に統一しています）。</p>
+        <p>太平洋岸北西部の自然を舞台に、生息地を広げて野生動物を呼び寄せるゲームです。1〜4人、全20ターン。得点カードは開始時に動物ごとにA〜Dから1枚ずつ選び、全員で同じ5枚を使います。シナリオを選ぶと、指定のカード組み合わせと目標に挑戦できます。</p>
 
         <h3>ゲームの流れ（自分の手番）</h3>
         <ul>
           <li>場に並んだ4組の「生息地タイル＋動物トークン」から1組を選びます。</li>
           <li>タイルを自分の生息地のどこか接する場所に置き、トークンを置けるタイルに置いたら手番終了。場には新しいタイルとトークンが補充されます。</li>
           <li>全員が20回ずつ手番をしたらゲーム終了。最終計算で一番点数が高い人の勝ちです。</li>
-          <li>1人プレイ：自分の手番が終わるたび、場の左端のタイルとトークンの組を1組捨てて残りを詰め、新しい組を2組補充します。生息地ボーナスは、地形ごとに最大コリドーが7タイル以上なら2点です。得点の目安は60〜69点「よいスタート」、70〜79点「その調子」、80〜89点「とても良い」、90〜99点「素晴らしい」、100〜109点「エリート」、110点以上「達人級」です。</li>
+          <li>1人プレイ：自分の手番が終わるたび、補充の前に場で最も左（山から最も遠い）のタイル1枚とトークン1個をそれぞれ捨て、残りの2枚・2個を左へ詰めて、新しいタイル2枚とトークン2個を右に補充します。松ぼっくりでタイルとトークンを別々の組から取った場合も、残ったタイル・トークンの中から最も左のものを1つずつ捨てます。生息地ボーナスは、地形ごとに最大コリドーが7タイル以上なら2点です。得点の目安は60〜69点「よいスタート」、70〜79点「その調子」、80〜89点「とても良い」、90〜99点「素晴らしい」、100〜109点「エリート」、110点以上「達人級」です。</li>
         </ul>
 
         <h3>生息地タイルの置き方</h3>
@@ -317,12 +330,19 @@
           <li>3つ同じ動物のときは、自分の手番に無料でその3つを入れ替えられます（ボタンが出ます）。</li>
         </ul>
 
+        <h3>シナリオモード</h3>
+        <ul>
+          <li>シナリオは15本あります。選ぶと得点カードはシナリオ指定の組み合わせに固定され、目標点（80〜100点）と追加目標をすべて満たすと合格です。</li>
+          <li>1人でも複数人（CPU対戦）でも遊べます。複数人では全員が同じシナリオに挑戦し、目標をすべて満たした人が合格です。</li>
+          <li>合格したシナリオはこの端末に記録され、設定画面でチェックが付きます。1人プレイでは1番から順に進めるのがおすすめです。</li>
+        </ul>
+
         <h3>動物ごとの得点（選択中のカード）</h3>
         <div id="rulesAnimals"></div>
 
         <h3>生息地の得点と最終計算</h3>
         <ul>
-          <li>動物の得点：開始時に選んだA〜Dカードのルールで動物ごとに計算します（ゲーム中も現在の点数が表示されます）。</li>
+          <li>動物の得点：開始時に動物ごとに選んだA〜Dカードのルールで計算します（ゲーム中も現在の点数が表示されます）。</li>
           <li>生息地の得点：地形ごとに、自分の最大コリドーのタイル数がそのまま点数になります。</li>
           <li>最大コリドーのボーナス：1人プレイでは地形ごとに最大コリドーが7タイル以上なら2点。2人対戦では地形ごとに最大の人に2点、同点なら1点ずつ。3〜4人では最大の人に3点・2番目の人に1点。最大が2人同点なら各2点（2番目のボーナスなし）、3人以上同点なら各1点。2番目が同点の場合はそのボーナスはありません。</li>
           <li>松ぼっくり：残り1つにつき1点。</li>
@@ -331,8 +351,8 @@
 
         <h3>簡略化した点</h3>
         <ul>
-          <li>得点カードはA〜Dから選べますが、全動物で同じ記号に統一しています（原作は動物ごとにA〜Dから1枚ずつ選びます）。シナリオモードは未収録です。</li>
-          <li>タイルは原作の絵柄を再現したオリジナル生成で、構成は原作の比率に近づけています。</li>
+          <li>シナリオは15本収録していますが、カードの組み合わせと追加目標はこの版用に作ったものです（目標点の段階80〜100点は原作のシナリオに合わせています）。</li>
+          <li>生息地タイルは原作と同じ85枚構成です（地形1種類のキーストーン各5枚＝25枚、地形2種類の組み合わせ10通り各6枚＝60枚）。使う枚数は1〜2人43枚・3人63枚・4人83枚で、85枚からランダムに選びます。ただし各タイルの動物マークの割り当ては、原作の1枚ごとの内訳ではなく、各動物が均等に現れるよう再構成したものです。絵柄はオリジナルです。</li>
           <li>動物トークンを置けるのに置かない選択ができます。</li>
           <li>過剰で入れ替えたトークンは袋に戻ります。</li>
           <li>対戦相手はCPUです。CPUは松ぼっくりの特殊な使い方はしません。</li>
@@ -371,9 +391,9 @@ function parseKey(k){ var p=k.split(","); return [parseInt(p[0],10), parseInt(p[
    cell: { q, r, tile, token:animalId|null } */
 
 /* ---------- scoring: animals ---------- */
-/* Scoring card letter shared by all species/players in this version.
-   A-D tables/patterns follow the published card clarifications. */
-var SCORE_CARD = "A";
+/* One scoring card (A-D) per species, shared by all players, as in the
+   original. A-D tables/patterns follow the published card clarifications. */
+var SCORE_CARDS = { bear:"A", elk:"A", salmon:"A", hawk:"A", fox:"A" };
 var BEAR_TABLE  = [0,4,11,19,27];
 var SALMON_TABLES = {
   A:[0,2,5,8,12,16,20,25],
@@ -385,7 +405,19 @@ var HAWK_B_TABLE= [0,0,5,9,12,16,20,24,28];
 var ELK_C_TABLE = [0,2,4,7,10,14,18,23,28];
 var ELK_D_TABLE = [0,2,5,8,12,16,21];
 function elkLineScore(len){ if(len<=1) return 2; if(len===2) return 5; if(len===3) return 9; return 13; }
-function cardOf(card){ return (card && "ABCD".indexOf(card)>=0) ? card : SCORE_CARD; }
+function cardOf(card){ return (card && "ABCD".indexOf(card)>=0) ? card : "A"; }
+function cardsOf(cards){
+  var out={};
+  ANIMALS.forEach(function(a){
+    out[a.id] = (typeof cards==="string") ? cardOf(cards)
+      : cardOf(cards && cards[a.id] ? cards[a.id] : SCORE_CARDS[a.id]);
+  });
+  return out;
+}
+function cardsLabel(cards){
+  var c=cardsOf(cards);
+  return ANIMALS.map(function(a){ return a.name+" "+c[a.id]; }).join("・");
+}
 
 function cellsOf(cells, animalId){
   var out=[]; for(var i=0;i<cells.length;i++) if(cells[i].token===animalId) out.push(cells[i]); return out;
@@ -704,20 +736,20 @@ function scoreElk(cells, card){
   var label = card==="A" ? "列" : card==="B" ? "形" : "輪";
   return { score:result.score, detail: groups.length?(label+" "+groups.join("・")+"頭"):"なし", lines:groups };
 }
-function scoreAnimals(cells, card){
-  card=cardOf(card);
+function scoreAnimals(cells, cards){
+  var c=cardsOf(cards);
   return {
-    bear: scoreBear(cells,card), elk: scoreElk(cells,card), salmon: scoreSalmon(cells,card),
-    hawk: scoreHawk(cells,card), fox: scoreFox(cells,card)
+    bear: scoreBear(cells,c.bear), elk: scoreElk(cells,c.elk), salmon: scoreSalmon(cells,c.salmon),
+    hawk: scoreHawk(cells,c.hawk), fox: scoreFox(cells,c.fox)
   };
 }
 var ANIMAL_CACHE={};
-function animalTotal(cells, card){
-  card=cardOf(card);
-  var sig=card+"|"+cells.filter(function(c){ return c.token; })
+function animalTotal(cells, cards){
+  var c=cardsOf(cards);
+  var sig=ANIMALS.map(function(a){ return c[a.id]; }).join("")+"|"+cells.filter(function(x){ return x.token; })
     .map(function(c){ return c.q+","+c.r+":"+c.token; }).sort().join(";");
   if(ANIMAL_CACHE[sig]!==undefined) return ANIMAL_CACHE[sig];
-  var s=scoreAnimals(cells, card), t=0;
+  var s=scoreAnimals(cells, c), t=0;
   ANIMALS.forEach(function(a){ t+=s[a.id].score; });
   if(Object.keys(ANIMAL_CACHE).length>4000) ANIMAL_CACHE={};
   ANIMAL_CACHE[sig]=t;
@@ -791,12 +823,12 @@ function corridorBonuses(allSizes){
   });
   return bonus;
 }
-function finalScores(players, card){
+function finalScores(players, cards){
   /* players: [{cells, pinecones}] -> breakdown per player */
   var sizes=players.map(function(p){ return corridorSizes(p.cells); });
   var bonuses=corridorBonuses(sizes);
   return players.map(function(p,i){
-    var animals=scoreAnimals(p.cells, card);
+    var animals=scoreAnimals(p.cells, cards);
     var aTot=0; ANIMALS.forEach(function(a){ aTot+=animals[a.id].score; });
     var cTot=0; TERRAINS.forEach(function(t){ cTot+=sizes[i][t.id]; });
     return {
@@ -833,18 +865,39 @@ function shuffled(arr, rng){
   for(var i=a.length-1;i>0;i--){ var j=Math.floor(rng()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t; }
   return a;
 }
-function genTile(rng){
-  /* Habitat tiles carry 1 or 2 habitat types only; 1 type = keystone tile. */
-  var nTerr = rng()<0.18 ? 1 : 2;
-  var terrs=shuffled(TERRAINS.map(function(t){return t.id;}), rng).slice(0,nTerr);
-  var base = nTerr===1
+function makeTile(terrs, animals, rng){
+  var base = terrs.length===1
     ? [terrs[0],terrs[0],terrs[0],terrs[0],terrs[0],terrs[0]]
     : [terrs[0],terrs[0],terrs[0],terrs[1],terrs[1],terrs[1]];
   var off=Math.floor(rng()*6);
   var edges=base.map(function(_,i){ return base[(i+off)%6]; });
-  var nAnim = nTerr===1 ? 1 : (rng()<0.55 ? 2 : 3);
-  var animals=shuffled(ANIMALS.map(function(a){return a.id;}), rng).slice(0,nAnim);
-  return { edges:edges, animals:animals, keystone: nTerr===1 };
+  return { edges:edges, animals:animals.slice(), keystone: terrs.length===1 };
+}
+/* The 85 habitat tiles, as in the original: 25 keystone tiles (5 of each
+   single habitat) and 60 dual-habitat tiles (6 of each of the 10 habitat
+   pairs). The exact animal-mark assignment of the original tiles is not
+   reproduced; marks are balanced instead: every keystone habitat carries
+   each animal once, and the dual tiles use every animal pair 3 times and
+   every animal triple 3 times, so each animal is marked on 35 tiles. */
+function buildTilePool(rng){
+  var pool=[];
+  var animalIds=ANIMALS.map(function(a){ return a.id; });
+  TERRAINS.forEach(function(t){
+    shuffled(animalIds, rng).forEach(function(aid){
+      pool.push(makeTile([t.id], [aid], rng));
+    });
+  });
+  var markSets=[];
+  for(var i=0;i<5;i++) for(var j=i+1;j<5;j++)
+    for(var k=0;k<3;k++) markSets.push([animalIds[i], animalIds[j]]);
+  for(var a=0;a<5;a++) for(var b=a+1;b<5;b++) for(var c=b+1;c<5;c++)
+    for(var m=0;m<3;m++) markSets.push([animalIds[a], animalIds[b], animalIds[c]]);
+  markSets=shuffled(markSets, rng);
+  var mi=0;
+  for(var x=0;x<5;x++) for(var y=x+1;y<5;y++)
+    for(var n=0;n<6;n++)
+      pool.push(makeTile([TERRAINS[x].id, TERRAINS[y].id], markSets[mi++], rng));
+  return shuffled(pool, rng);
 }
 /* The five fixed 3-hex starter tiles (original layouts): one keystone hex
    plus two dual-habitat hexes, covering all 5 habitats and all 5 animals.
@@ -900,6 +953,75 @@ function overabundanceKind(tokens){
     if(counts[ids[i]]===3) return { kind:3, animal:ids[i] };
   }
   return null;
+}
+/* ---------- scenarios ----------
+   15 scenarios in the original's structure: a fixed set of scoring cards,
+   a target score (80/85/90/95/100, three scenarios each, as in the
+   original) plus extra objectives; all must be met to pass. The card
+   combinations and extra objectives are this version's own. */
+var SCENARIOS=[
+  { cards:"AAAAA", target:80, objectives:[] },
+  { cards:"BAAAA", target:80, objectives:[{type:"animalScore",animal:"bear",n:10}] },
+  { cards:"ABAAA", target:80, objectives:[{type:"habitatScore",terrain:"forest",n:7}] },
+  { cards:"AABAA", target:85, objectives:[{type:"animalScore",animal:"salmon",n:9}] },
+  { cards:"AAABA", target:85, objectives:[{type:"allAnimalCount",n:2}] },
+  { cards:"AAAAB", target:85, objectives:[{type:"animalScore",animal:"fox",n:6}] },
+  { cards:"BBAAA", target:90, objectives:[{type:"animalTotal",n:45}] },
+  { cards:"ABBAA", target:90, objectives:[{type:"animalScore",animal:"elk",n:9},{type:"animalScore",animal:"salmon",n:9}] },
+  { cards:"AAABB", target:90, objectives:[{type:"habitatTotal",n:30}] },
+  { cards:"CCAAA", target:95, objectives:[{type:"animalScore",animal:"bear",n:13},{type:"animalScore",animal:"elk",n:14}] },
+  { cards:"AACCA", target:95, objectives:[{type:"animalScore",animal:"salmon",n:10},{type:"animalScore",animal:"hawk",n:9}] },
+  { cards:"BCCAB", target:95, objectives:[{type:"allAnimalScore",n:7}] },
+  { cards:"DDAAA", target:100, objectives:[{type:"animalScore",animal:"bear",n:13},{type:"animalScore",animal:"elk",n:16}] },
+  { cards:"AADDA", target:100, objectives:[{type:"animalScore",animal:"salmon",n:12},{type:"animalScore",animal:"hawk",n:9},{type:"pinecones",n:3}] },
+  { cards:"DDDDB", target:100, objectives:[{type:"animalTotal",n:50},{type:"allHabitatScore",n:5},{type:"allAnimalScore",n:8}] }
+];
+function scenarioCards(scen){
+  var out={};
+  ANIMALS.forEach(function(a,i){ out[a.id]=scen.cards.charAt(i); });
+  return out;
+}
+function objectiveLabel(o){
+  if(o.type==="animalScore") return ANIMALS[aIdx(o.animal)].name+"で"+o.n+"点以上";
+  if(o.type==="habitatScore") return TERRAINS[tIdx(o.terrain)].name+"のコリドーで"+o.n+"点以上";
+  if(o.type==="allAnimalCount") return "すべての動物を"+o.n+"個以上置く";
+  if(o.type==="allAnimalScore") return "すべての動物でそれぞれ"+o.n+"点以上";
+  if(o.type==="allHabitatScore") return "すべての地形のコリドーでそれぞれ"+o.n+"点以上";
+  if(o.type==="animalTotal") return "動物の合計"+o.n+"点以上";
+  if(o.type==="habitatTotal") return "生息地コリドーの合計"+o.n+"点以上";
+  if(o.type==="pinecones") return "松ぼっくりを"+o.n+"個以上残す";
+  return "";
+}
+/* result: a finalScores() entry (or a mid-game equivalent). Returns
+   [{label, ok, current}] including the target-score objective first. */
+function scenarioCheck(scen, cells, result){
+  var out=[{ label:"合計"+scen.target+"点以上", ok:result.total>=scen.target, current:result.total+"点" }];
+  scen.objectives.forEach(function(o){
+    var ok=false, cur="";
+    if(o.type==="animalScore"){ var v=result.animals[o.animal].score; ok=v>=o.n; cur=v+"点"; }
+    else if(o.type==="habitatScore"){ var h=result.corridors[o.terrain]; ok=h>=o.n; cur=h+"点"; }
+    else if(o.type==="allAnimalCount"){
+      var counts=ANIMALS.map(function(a){ return cellsOf(cells,a.id).length; });
+      ok=counts.every(function(n){ return n>=o.n; });
+      cur=ANIMALS.map(function(a,i){ return a.name+counts[i]; }).join("・");
+    }
+    else if(o.type==="allAnimalScore"){
+      ok=ANIMALS.every(function(a){ return result.animals[a.id].score>=o.n; });
+      cur=ANIMALS.map(function(a){ return a.name+result.animals[a.id].score; }).join("・");
+    }
+    else if(o.type==="allHabitatScore"){
+      ok=TERRAINS.every(function(t){ return result.corridors[t.id]>=o.n; });
+      cur=TERRAINS.map(function(t){ return t.name+result.corridors[t.id]; }).join("・");
+    }
+    else if(o.type==="animalTotal"){ ok=result.animalTotal>=o.n; cur=result.animalTotal+"点"; }
+    else if(o.type==="habitatTotal"){ ok=result.corridorTotal>=o.n; cur=result.corridorTotal+"点"; }
+    else if(o.type==="pinecones"){ ok=result.pinecones>=o.n; cur=result.pinecones+"個"; }
+    out.push({ label:objectiveLabel(o), ok:ok, current:cur });
+  });
+  return out;
+}
+function scenarioPassed(scen, cells, result){
+  return scenarioCheck(scen, cells, result).every(function(x){ return x.ok; });
 }
 /* ================= END CORE ================= */
 </script>
@@ -980,8 +1102,9 @@ function tileSVG(tile, tokenAnimal, opts){
 /* ================= GAME STATE ================= */
 var G=null;
 var CPU_NAMES=["シエラ","コースト","レーニア","オリーブ"];
-function newGameState(numPlayers, humanName, seed, card){
-  SCORE_CARD = cardOf(card || "A");
+function newGameState(numPlayers, humanName, seed, cards, scenarioIdx){
+  var scenario = (scenarioIdx!==undefined && scenarioIdx!==null && SCENARIOS[scenarioIdx]) ? scenarioIdx : null;
+  SCORE_CARDS = cardsOf(scenario!==null ? scenarioCards(SCENARIOS[scenario]) : cards);
   var rng=makeRng(seed);
   var players=[];
   var starterOrder=shuffled([0,1,2,3,4], rng);
@@ -994,15 +1117,15 @@ function newGameState(numPlayers, humanName, seed, card){
       pinecones: 1, turns: 0
     });
   }
-  var deck=[];
-  var deckSize = numPlayers===1 ? 43 : 20*numPlayers+8;
-  for(var d=0;d<deckSize;d++) deck.push(genTile(rng));
+  /* 20 tiles per player plus 3, drawn from the 85-tile pool
+     (1-2 players: 43, 3 players: 63, 4 players: 83). */
+  var deck=buildTilePool(rng).slice(0, 20*Math.max(numPlayers,2)+3);
   var bag=makeTokenBag(rng);
   var display=[];
   for(var k=0;k<4;k++) display.push({ tile: deck.pop(), token: bag.pop() });
   return {
     rng:rng, players:players, deck:deck, bag:bag, display:display,
-    card:SCORE_CARD, solo:numPlayers===1,
+    cards:Object.assign({}, SCORE_CARDS), scenario:scenario, solo:numPlayers===1,
     current:0, phase:"pick", view:0,
     sel:null, ghost:null, freeMode:false, freeTile:-1, freeToken:-1, pineReplaceMode:false, pineSel:[],
     over:false, log:[]
@@ -1041,10 +1164,10 @@ function replaceThree(){
   var ov=overabundanceKind(tokens);
   if(!ov || ov.kind!==3) return;
   G.display.forEach(function(d){
-    if(d.token===ov.animal){ G.bag.push(d.token); d.token=null; }
+    if(d && d.token===ov.animal){ G.bag.push(d.token); d.token=null; }
   });
   G.bag=shuffled(G.bag, G.rng);
-  G.display.forEach(function(d){ if(!d.token) d.token=drawToken(); });
+  G.display.forEach(function(d){ if(d && !d.token) d.token=drawToken(); });
   logMsg(ANIMALS[aIdx(ov.animal)].name+"が3つそろったので入れ替えました。");
   resolveOverabundance(true);
 }
@@ -1102,7 +1225,8 @@ function cpuTurn(){
       }
     }
   }
-  refillSlot(choice.pair);
+  var gameEnding=G.players.every(function(x){ return x===p ? x.turns>=19 : x.turns>=20; });
+  if(!gameEnding) refillSlot(choice.pair);
   var msg=p.name+"："+ANIMALS[aIdx(choice.token)].name+"の組を取り、タイルを置きました";
   if(placedToken) msg+="（トークン配置"+(gotPine?"、松ぼっくり+1":"")+"）";
   else msg+="（トークンは置けず）";
@@ -1111,17 +1235,23 @@ function cpuTurn(){
 }
 /* ================= TURN FLOW ================= */
 function soloAdvanceDisplay(){
-  /* Solo: discard the leftmost remaining pair, slide the rest together,
-     then draw two fresh pairs (official solo display upkeep). */
-  var remaining=G.display.filter(function(d){ return d; });
-  if(remaining.length>2) remaining=remaining.slice(1); // discard leftmost
-  while(remaining.length<4){
-    var t=drawTile(), tk=drawToken();
-    if(!t || !tk) break;
-    remaining.push({ tile:t, token:tk });
-  }
-  G.display=remaining;
-  logMsg("1人プレイ：場の左端の組を捨て、新しい組を補充しました。");
+  /* Solo upkeep (original rules): before refilling, discard the tile and
+     the token furthest from the stack (the left end of the display here),
+     slide the remaining two tiles and two tokens toward that end, then
+     draw two fresh tiles and two fresh tokens. Tiles and tokens are
+     handled separately, so taking them from different pairs with a
+     pinecone still leaves three tiles and three tokens to trim. */
+  var tiles=[], tokens=[];
+  G.display.forEach(function(d){
+    if(d && d.tile) tiles.push(d.tile);
+    if(d && d.token) tokens.push(d.token);
+  });
+  if(tiles.length>2) tiles=tiles.slice(1);
+  if(tokens.length>2) tokens=tokens.slice(1);
+  while(tiles.length<4){ var t=drawTile(); if(!t) break; tiles.push(t); }
+  while(tokens.length<4){ var tk=drawToken(); if(!tk) break; tokens.push(tk); }
+  G.display=tiles.map(function(tile,i){ return { tile:tile, token:tokens[i]||null }; });
+  logMsg("1人プレイ：場の左端のタイルとトークンを捨て、残りを詰めて新しい組を補充しました。");
 }
 function endTurn(){
   var p=G.players[G.current];
@@ -1148,7 +1278,8 @@ function finishGame(){
 function $(id){ return document.getElementById(id); }
 function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;"); }
 var selectedCpu=1;
-var selectedCard="A";
+var selectedCards={ bear:"A", elk:"A", salmon:"A", hawk:"A", fox:"A" };
+var selectedScenario=null;
 
 function render(){
   if(!G) return;
@@ -1233,8 +1364,10 @@ function renderPairs(){
     var selCls = G.sel && G.sel.pair===i ? " sel" : "";
     var freeCls = ((G.freeMode && (G.freeTile===i || G.freeToken===i)) || (G.pineReplaceMode && G.pineSel.indexOf(i)>=0)) ? " free-sel" : "";
     html+='<div class="pair'+selCls+freeCls+'" data-pair="'+i+'">'
-      + '<svg class="tilemini" viewBox="-34 -34 68 68" data-tilepick="'+i+'">'+tileSVG(pair.tile, null, {size:30})+'</svg>'
-      + '<div class="tokrow" data-tokenpick="'+i+'">'+animalDisc(pair.token)+'</div>'
+      + (pair.tile
+          ? '<svg class="tilemini" viewBox="-34 -34 68 68" data-tilepick="'+i+'">'+tileSVG(pair.tile, null, {size:30})+'</svg>'
+          : '<svg class="tilemini" viewBox="-34 -34 68 68"></svg>')
+      + '<div class="tokrow" data-tokenpick="'+i+'">'+(pair.token ? animalDisc(pair.token) : '<span class="disc" style="background:transparent"></span>')+'</div>'
       + '</div>';
   });
   $("pairs").innerHTML=html;
@@ -1378,7 +1511,7 @@ function confirmFreePick(){
   var ti=G.freeTile, ki=G.freeToken;
   var tile=G.display[ti].tile, token=G.display[ki].token;
   G.sel={ pair:-1, tile:tile, token:token, freeTile:ti, freeToken:ki };
-  if(G.solo){ G.display[ti]=null; if(ki!==ti) G.display[ki]=null; }
+  if(G.solo){ G.display[ti].tile=null; G.display[ki].token=null; }
   else {
     var nt=drawTile(); if(nt) G.display[ti].tile=nt;
     var nk=drawToken(); if(nk) G.display[ki].token=nk;
@@ -1420,7 +1553,7 @@ function renderScore(){
   var corr=corridorSizes(me.cells);
   var rows="";
   ANIMALS.forEach(function(a){
-    rows+='<tr><td>'+esc(a.name)+'</td><td>'+esc(s[a.id].detail)+'</td><td class="n">'+s[a.id].score+'点</td></tr>';
+    rows+='<tr><td>'+esc(a.name)+'（'+G.cards[a.id]+'）</td><td>'+esc(s[a.id].detail)+'</td><td class="n">'+s[a.id].score+'点</td></tr>';
   });
   var aTot=0; ANIMALS.forEach(function(a){ aTot+=s[a.id].score; });
   var cTot=0; TERRAINS.forEach(function(t){ cTot+=corr[t.id]; });
@@ -1430,7 +1563,18 @@ function renderScore(){
   }).join("");
   $("myScore").innerHTML='<table class="score-table">'+rows+'</table>'
     +'<p style="margin:8px 0 4px; font-weight:700; font-size:.85rem;">最大コリドー（地形ごと）</p><div class="terr-dots">'+chips+'</div>'
-    +'<p class="note" style="margin-top:6px;">松ぼっくり '+me.pinecones+'個（1個1点）。最大コリドーのボーナスは最終計算で入ります（1人：7タイル以上で2点／2人：最大2点／3〜4人：最大3点＋2位1点）。</p>';
+    +'<p class="note" style="margin-top:6px;">松ぼっくり '+me.pinecones+'個（1個1点）。最大コリドーのボーナスは最終計算で入ります（1人：7タイル以上で2点／2人：最大2点／3〜4人：最大3点＋2位1点）。</p>'
+    + scenarioProgressHtml(me, s, corr, aTot, cTot);
+}
+function scenarioProgressHtml(me, animalScores, corr, aTot, cTot){
+  if(G.scenario===null || G.scenario===undefined) return "";
+  var scen=SCENARIOS[G.scenario];
+  var pseudo={ animals:animalScores, corridors:corr, animalTotal:aTot, corridorTotal:cTot,
+               pinecones:me.pinecones, total:aTot+cTot+me.pinecones };
+  var items=scenarioCheck(scen, me.cells, pseudo).map(function(x){
+    return "<li>"+(x.ok?"達成":"未達成")+"："+esc(x.label)+"（現在 "+esc(x.current)+"）</li>";
+  }).join("");
+  return '<p style="margin:10px 0 4px; font-weight:700; font-size:.85rem;">シナリオ'+(G.scenario+1)+'の目標（合計はボーナスを除く現在値）</p><ul class="obj-list">'+items+"</ul>";
 }
 function renderLog(){
   $("log").innerHTML = G.log.map(function(l){ return "<div>"+esc(l)+"</div>"; }).join("") || "<div>まだ記録はありません。</div>";
@@ -1440,7 +1584,7 @@ function showResult(){
   $("screen-setup").classList.add("hidden");
   $("screen-result").classList.remove("hidden");
   var players=G.players;
-  var results=finalScores(players.map(function(p){ return { cells:p.cells, pinecones:p.pinecones }; }), G.card);
+  var results=finalScores(players.map(function(p){ return { cells:p.cells, pinecones:p.pinecones }; }), G.cards);
   var win=winnerIndex(results, players);
   var names=win.map(function(i){ return players[i].name; }).join("・");
   if(G.solo){
@@ -1453,7 +1597,7 @@ function showResult(){
   var head="<tr><th>項目</th>"+players.map(function(p){ return "<th>"+esc(p.name)+"</th>"; }).join("")+"</tr>";
   var rows=[head];
   ANIMALS.forEach(function(a){
-    rows.push("<tr><td class='lbl'>"+a.name+"</td>"+results.map(function(r){ return "<td>"+r.animals[a.id].score+"点<br><span class='note'>"+esc(r.animals[a.id].detail)+"</span></td>"; }).join("")+"</tr>");
+    rows.push("<tr><td class='lbl'>"+a.name+"（"+G.cards[a.id]+"）</td>"+results.map(function(r){ return "<td>"+r.animals[a.id].score+"点<br><span class='note'>"+esc(r.animals[a.id].detail)+"</span></td>"; }).join("")+"</tr>");
   });
   rows.push("<tr><td class='lbl'>動物の合計</td>"+results.map(function(r){ return "<td>"+r.animalTotal+"点</td>"; }).join("")+"</tr>");
   rows.push("<tr><td class='lbl'>生息地コリドー</td>"+results.map(function(r){
@@ -1464,7 +1608,29 @@ function showResult(){
   rows.push("<tr><td class='lbl'>松ぼっくり</td>"+results.map(function(r){ return "<td>"+r.pinecones+"点</td>"; }).join("")+"</tr>");
   rows.push("<tr class='grand'><td class='lbl'>総合得点</td>"+results.map(function(r){ return "<td>"+r.total+"点</td>"; }).join("")+"</tr>");
   $("resultTable").innerHTML='<table class="result-table">'+rows.join("")+"</table>";
-  $("resultDetail").innerHTML='<p class="note">動物は'+G.card+'カードで計算しています。生息地は地形ごとの最大コリドーのタイル数です。ボーナスは1人プレイでは最大コリドー7タイル以上で地形ごとに2点、2人対戦では最大2点・同点1点ずつ、3〜4人では最大3点・2位1点（最大2人同点は各2点、3人以上同点は各1点、2位同点はなし）です。</p>';
+  var scenHtml="";
+  if(G.scenario!==null && G.scenario!==undefined){
+    var scen=SCENARIOS[G.scenario];
+    var passedNames=[];
+    scenHtml='<h3 style="margin:4px 0 6px;">シナリオ'+(G.scenario+1)+'の判定</h3>';
+    players.forEach(function(pl,i){
+      var checks=scenarioCheck(scen, pl.cells, results[i]);
+      var passed=checks.every(function(x){ return x.ok; });
+      if(passed) passedNames.push(pl.name);
+      scenHtml+='<p style="margin:8px 0 2px; font-weight:700;">'+esc(pl.name)+'：'+(passed?"合格":"不合格")+"</p>"
+        +'<ul class="obj-list">'+checks.map(function(x){
+            return "<li>"+(x.ok?"達成":"未達成")+"："+esc(x.label)+"（"+esc(x.current)+"）</li>";
+          }).join("")+"</ul>";
+    });
+    if(passedNames.length){
+      try{
+        var cleared=JSON.parse(localStorage.getItem("kasukadeia_scenarios_cleared")||"[]");
+        if(cleared.indexOf(G.scenario)<0){ cleared.push(G.scenario); localStorage.setItem("kasukadeia_scenarios_cleared", JSON.stringify(cleared)); }
+      }catch(e){}
+    }
+    $("winnerBanner").textContent += "／シナリオ"+(G.scenario+1)+(passedNames.length?(" 合格："+passedNames.join("・")):" 不合格");
+  }
+  $("resultDetail").innerHTML=scenHtml+'<p class="note">動物は'+cardsLabel(G.cards)+'のカードで計算しています。生息地は地形ごとの最大コリドーのタイル数です。ボーナスは1人プレイでは最大コリドー7タイル以上で地形ごとに2点、2人対戦では最大2点・同点1点ずつ、3〜4人では最大3点・2位1点（最大2人同点は各2点、3人以上同点は各1点、2位同点はなし）です。</p>';
 }
 /* ================= SELF TESTS ================= */
 function runSelfTests(){
@@ -1554,13 +1720,31 @@ function runSelfTests(){
   })();
   /* keystone detection + token targets */
   (function(){
-    var t=genTile(makeRng(42));
-    ok(t.edges.length===6 && t.animals.length>=1, "genTile shape");
     (function(){
-      var rng=makeRng(7), bad=0;
-      for(var i=0;i<500;i++){ var gt=genTile(rng); var kinds={}; gt.edges.forEach(function(e){kinds[e]=true;});
-        var nk=Object.keys(kinds).length; if(nk<1||nk>2) bad++; if(gt.keystone!==(nk===1)) bad++; }
-      eq(bad,0,"genTile 1-2 habitats, keystone iff 1");
+      var pool=buildTilePool(makeRng(7));
+      eq(pool.length,85,"tile pool has 85 tiles");
+      var keyCount=0, pairCounts={}, markCounts={}, bad=0;
+      pool.forEach(function(gt){
+        var kinds={}; gt.edges.forEach(function(e){kinds[e]=true;});
+        var nk=Object.keys(kinds).length;
+        if(nk<1||nk>2) bad++;
+        if(gt.keystone!==(nk===1)) bad++;
+        if(gt.keystone){ keyCount++; if(gt.animals.length!==1) bad++; }
+        else {
+          var pk=Object.keys(kinds).sort().join("+");
+          pairCounts[pk]=(pairCounts[pk]||0)+1;
+          if(gt.animals.length<2||gt.animals.length>3) bad++;
+        }
+        gt.animals.forEach(function(a){ markCounts[a]=(markCounts[a]||0)+1; });
+      });
+      eq(bad,0,"pool tiles 1-2 habitats, keystone iff 1, marks 1/2-3");
+      eq(keyCount,25,"pool has 25 keystone tiles");
+      eq(Object.keys(pairCounts).length,10,"pool has 10 habitat pairs");
+      ok(Object.keys(pairCounts).every(function(k){ return pairCounts[k]===6; }),"each habitat pair has 6 tiles");
+      ANIMALS.forEach(function(a){ eq(markCounts[a.id],35,"animal marks balanced: "+a.id); });
+      TERRAINS.forEach(function(t){
+        eq(pool.filter(function(gt){ return gt.keystone && gt.edges[0]===t.id; }).length,5,"keystone x5: "+t.id);
+      });
       var seenTypes={};
       for(var k=0;k<5;k++){ var st=starterTiles(k);
         eq(st.length,3,"starter 3 hexes type "+k);
@@ -1611,6 +1795,50 @@ function runSelfTests(){
     eq(scoreElk(ring,"D").score, 21, "elk D full ring");
     eq(scoreElk(ring.slice(0,5),"D").score, 16, "elk D partial ring5");
   })();
+  /* per-animal cards */
+  (function(){
+    var cells=[cell(0,0,"bear"),cell(1,0,"bear"),cell(2,0,"bear"),cell(5,5,"elk")];
+    var mixed=scoreAnimals(cells,{bear:"B",elk:"A",salmon:"A",hawk:"A",fox:"A"});
+    eq(mixed.bear.score,10,"mixed cards: bear B trio");
+    eq(mixed.elk.score,2,"mixed cards: elk A single");
+    eq(scoreAnimals(cells,"A").bear.score,0,"string card still works for all");
+    eq(cardsOf({bear:"C"}).elk,"A","cardsOf defaults missing animals to current/A");
+  })();
+  /* scenarios */
+  (function(){
+    eq(SCENARIOS.length,15,"15 scenarios");
+    ok(SCENARIOS.every(function(sc){ return sc.cards.length===5 && sc.objectives.length<=3; }),"scenario shape");
+    eq(SCENARIOS.map(function(sc){ return sc.target; }).join(","),
+       "80,80,80,85,85,85,90,90,90,95,95,95,100,100,100","scenario targets");
+    var cells=[cell(0,0,"bear"),cell(1,0,"bear")];
+    var res=finalScores([{cells:cells,pinecones:0}], scenarioCards(SCENARIOS[0]))[0];
+    eq(scenarioPassed(SCENARIOS[0],cells,res),false,"scenario 1 not passed with tiny board");
+    var fake={ animals:{bear:{score:10},elk:{score:0},salmon:{score:0},hawk:{score:0},fox:{score:0}},
+               corridors:{forest:0,wetland:0,river:0,mountain:0,prairie:0},
+               animalTotal:10, corridorTotal:0, pinecones:0, total:80 };
+    eq(scenarioPassed(SCENARIOS[1],cells,fake),true,"scenario 2 passed at target+bear10");
+    fake.total=79;
+    eq(scenarioPassed(SCENARIOS[1],cells,fake),false,"scenario 2 fails below target");
+  })();
+  /* solo display upkeep with split pick */
+  (function(){
+    var saveG=G;
+    G=newGameState(1,"TEST",4242,"A");
+    var tilesBefore=G.display.map(function(d){ return d.tile; });
+    var tokensBefore=G.display.map(function(d){ return d.token; });
+    /* take tile from pair 2 and token from pair 0 (pinecone split pick) */
+    G.display[2].tile=null; G.display[0].token=null;
+    soloAdvanceDisplay();
+    eq(G.display.length,4,"solo display back to 4 pairs");
+    ok(G.display.every(function(d){ return d.tile && d.token; }),"solo display pairs complete");
+    /* furthest remaining tile (pair0) and token (pair1) discarded;
+       pair1/pair3 tiles and pair2/pair3 tokens survive, slid left */
+    ok(G.display[0].tile===tilesBefore[1],"solo discards furthest remaining tile first");
+    ok(G.display[1].tile===tilesBefore[3],"solo discards furthest remaining tile");
+    ok(G.display[0].token===tokensBefore[2],"solo discards furthest remaining token");
+    ok(G.display[1].token===tokensBefore[3],"solo keeps pair3 token second");
+    G=saveG;
+  })();
   /* solo corridor bonus */
   (function(){
     function sz(f){ var o={}; TERRAINS.forEach(function(t){ o[t.id]=0; }); o.forest=f; return o; }
@@ -1620,7 +1848,8 @@ function runSelfTests(){
   /* full CPU simulation: 2-4 players, all CPU choices, must terminate with valid scores */
   [1,2,3,4].forEach(function(np){
     var saveG=G;
-    G=newGameState(np, "TEST", 1000+np, ["A","B","C","D"][np-1]);
+    G=newGameState(np, "TEST", 1000+np, {bear:["A","B","C","D"][np-1],elk:"B",salmon:"C",hawk:"D",fox:"A"});
+    eq(G.deck.length+4, 20*Math.max(np,2)+3, "sim "+np+"p deck size");
     G.players.forEach(function(p){ p.isCPU=true; });
     var guard=0;
     while(!G.players.every(function(x){ return x.turns>=20; }) && guard++<200){
@@ -1689,22 +1918,65 @@ var RULES_ANIMAL_DATA={
   ["fox","キツネ","隣り合うキツネのペアごとに、ペアの周囲8マスで2匹以上いる「キツネ以外の種類」の数で得点。1匹は1ペアだけに入ります。",[["ペアの種類数","1","2","3","4"],["点数","5","7","9","11"]]]
  ]
 };
-function buildRulesAnimals(card){
-  var data=RULES_ANIMAL_DATA[cardOf(card||selectedCard)];
-  $("rulesAnimals").innerHTML=data.map(function(d){
+function buildRulesAnimals(cards){
+  var c=cardsOf(cards || selectedCards);
+  $("rulesAnimals").innerHTML=ANIMALS.map(function(a,i){
+    var d=RULES_ANIMAL_DATA[c[a.id]][i];
     var tbl='<table class="mini-table"><tr>'+d[3][0].map(function(h){ return "<th>"+h+"</th>"; }).join("")+'</tr><tr>'+d[3][1].map(function(h){ return "<td>"+h+"</td>"; }).join("")+"</tr></table>";
-    return '<div class="rule-animal">'+animalDisc(d[0])+'<div><b>'+d[1]+'</b><p>'+d[2]+'</p>'+tbl+"</div></div>";
+    return '<div class="rule-animal">'+animalDisc(d[0])+'<div><b>'+d[1]+'（'+c[a.id]+'カード）</b><p>'+d[2]+'</p>'+tbl+"</div></div>";
   }).join("");
 }
-function init(){
-  $("animalStrip").innerHTML=ANIMALS.map(function(a){ return '<span class="animal-chip">'+animalDisc(a.id)+a.name+"</span>"; }).join("");
-  buildRulesAnimals();
-  $("cardSeg").querySelectorAll("button").forEach(function(b){
+function clearedScenarios(){
+  try{ return JSON.parse(localStorage.getItem("kasukadeia_scenarios_cleared")||"[]"); }catch(e){ return []; }
+}
+function scenarioDescText(idx){
+  if(idx===null) return "通常ゲームです。得点カードは下で動物ごとに選べます。";
+  var scen=SCENARIOS[idx];
+  var objs=["合計"+scen.target+"点以上"].concat(scen.objectives.map(objectiveLabel)).join("／");
+  return "カード："+cardsLabel(scenarioCards(scen))+"。目標："+objs+"。すべて満たすと合格です。";
+}
+function renderCardRows(){
+  var locked=selectedScenario!==null;
+  $("cardRows").innerHTML=ANIMALS.map(function(a){
+    var btns=["A","B","C","D"].map(function(letter){
+      return '<button data-animal="'+a.id+'" data-letter="'+letter+'" class="'+(selectedCards[a.id]===letter?"sel":"")+'"'+(locked?" disabled":"")+">"+letter+"</button>";
+    }).join("");
+    return '<div class="card-row">'+animalDisc(a.id)+'<span class="nm">'+a.name+'</span><div class="seg">'+btns+"</div></div>";
+  }).join("");
+  $("cardRows").querySelectorAll("button").forEach(function(b){
     b.addEventListener("click", function(){
-      $("cardSeg").querySelectorAll("button").forEach(function(x){ x.classList.remove("sel"); });
-      b.classList.add("sel");
-      selectedCard=b.getAttribute("data-card");
-      buildRulesAnimals(selectedCard);
+      selectedCards[b.getAttribute("data-animal")]=b.getAttribute("data-letter");
+      renderCardRows(); buildRulesAnimals(selectedCards);
+    });
+  });
+  $("cardPresetSeg").querySelectorAll("button").forEach(function(b){ b.disabled=locked; });
+}
+function renderScenarioSel(){
+  var cleared=clearedScenarios();
+  var html='<option value="">なし（通常ゲーム）</option>';
+  SCENARIOS.forEach(function(scen,i){
+    html+='<option value="'+i+'">シナリオ'+(i+1)+'（目標'+scen.target+'点）'+(cleared.indexOf(i)>=0?" ✓合格済み":"")+"</option>";
+  });
+  $("scenarioSel").innerHTML=html;
+  $("scenarioSel").value = selectedScenario===null ? "" : String(selectedScenario);
+  $("scenarioDesc").textContent=scenarioDescText(selectedScenario);
+}
+function init(){
+  renderScenarioSel();
+  renderCardRows();
+  buildRulesAnimals(selectedCards);
+  $("scenarioSel").addEventListener("change", function(){
+    selectedScenario = this.value==="" ? null : parseInt(this.value,10);
+    if(selectedScenario!==null) selectedCards=scenarioCards(SCENARIOS[selectedScenario]);
+    renderScenarioSel(); renderCardRows(); buildRulesAnimals(selectedCards);
+  });
+  $("cardPresetSeg").querySelectorAll("button").forEach(function(b){
+    b.addEventListener("click", function(){
+      var preset=b.getAttribute("data-preset");
+      ANIMALS.forEach(function(a){
+        selectedCards[a.id] = preset==="random" ? "ABCD".charAt(Math.floor(Math.random()*4)) : preset;
+      });
+      renderCardRows(); buildRulesAnimals(selectedCards);
     });
   });
   $("cpuSeg").querySelectorAll("button").forEach(function(b){
@@ -1723,9 +1995,11 @@ function init(){
   $("rulesOverlay").addEventListener("click", function(e){ if(e.target===$("rulesOverlay")) closeRules(); });
   $("startBtn").addEventListener("click", function(){
     var name=$("nameInput").value.trim()||"プレイヤー";
-    G=newGameState(selectedCpu+1, name, (Date.now()%2147483647)||7, selectedCard);
+    G=newGameState(selectedCpu+1, name, (Date.now()%2147483647)||7, selectedCards, selectedScenario);
     G.view=0;
-    logMsg("ゲーム開始！ 得点カードは"+selectedCard+"です。まず場の4組から1組を選んでください。");
+    logMsg("ゲーム開始！ 得点カードは"+cardsLabel(G.cards)+"です。"
+      +(selectedScenario!==null ? "シナリオ"+(selectedScenario+1)+"に挑戦中です。" : "")
+      +"まず場の4組から1組を選んでください。");
     resolveOverabundance(true);
     $("screen-setup").classList.add("hidden");
     $("screen-result").classList.add("hidden");
@@ -1741,6 +2015,7 @@ function init(){
   $("againBtn").addEventListener("click", function(){
     $("screen-result").classList.add("hidden");
     $("screen-setup").classList.remove("hidden");
+    renderScenarioSel();
   });
   if(window.console && console.log){
     var t=runSelfTests();
