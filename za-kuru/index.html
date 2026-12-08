@@ -105,7 +105,7 @@
       .count-picker { display: flex; gap: 8px; }
       .count-picker button { flex: 1; font-size: 18px; font-weight: 900; }
       .count-picker button.selected { background: var(--glow); border-color: var(--glow); color: #04241f; }
-      .mission-picker { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+      .mission-picker { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
       .mission-picker button { font-size: 17px; font-weight: 900; padding: 8px 4px; }
       .mission-picker button.selected { background: var(--glow); border-color: var(--glow); color: #04241f; }
       label.field-label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 6px; letter-spacing: .06em; }
@@ -268,6 +268,17 @@
       .top-actions { display: flex; justify-content: flex-end; margin-bottom: 6px; }
       .top-actions button { min-height: 40px; font-size: 13px; padding: 6px 12px; }
       .claim-choices { display: grid; gap: 10px; margin-top: 14px; }
+      .name-row { display: flex; gap: 8px; }
+      .name-row input { flex: 1; min-width: 0; }
+      select { font: inherit; color: var(--ink); background: #04141f; border: 1px solid var(--line); border-radius: 8px; padding: 10px; min-height: 48px; }
+      .task-pool-btn { display: flex; align-items: center; gap: 12px; text-align: left; width: 100%; }
+      .task-pool-btn .pcard { flex: none; }
+      .tp-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+      .tp-label { font-weight: 900; font-size: 16px; }
+      .tp-sub { font-size: 12px; color: var(--muted); }
+      .cond-badge { flex: none; width: 52px; height: 74px; border-radius: 6px; display: flex; align-items: center; justify-content: center;
+        background: linear-gradient(180deg, #10374e, #081f30); border: 1px solid var(--gold); color: var(--gold); font-weight: 900; letter-spacing: .1em; }
+      .tc-diff { font-size: 11px; font-weight: 700; color: var(--sonar); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
       .section-label { font-size: 12px; color: var(--faint); letter-spacing: .12em; margin: 0 0 8px; }
     </style>
   <style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
@@ -315,7 +326,7 @@
         </div>
       </div>
       <div class="panel">
-        <h3>クルーの名前</h3>
+        <h3>クルーの名前と種類（人間／CPU）</h3>
         <div class="name-fields" id="name-fields"></div>
       </div>
       <div class="panel">
@@ -334,11 +345,12 @@
       <div class="hud">
         <span class="mission-badge" id="tasks-mission"></span>
         <span class="hud-item">タスク <b id="tasks-count"></b></span>
+        <span class="hud-item">難易度合計 <b id="tasks-diff"></b></span>
+        <span class="hud-item">試行 <b id="tasks-attempts"></b></span>
         <span class="spacer"></span>
         <button id="btn-rules-tasks">ルール</button>
       </div>
-      <p class="lead">タスクカードが1枚ずつ公開されます。<br />引き受けるクルーが自分の名前のボタンを押してください。</p>
-      <div id="task-current"></div>
+      <p class="lead" id="tasks-lead"></p>
       <div class="claim-choices" id="claim-choices"></div>
       <p class="section-label" style="margin-top:20px">引き受け済みのタスク</p>
       <div class="task-list" id="task-claimed-list"></div>
@@ -369,6 +381,8 @@
         <span class="mission-badge" id="hud-mission"></span>
         <span class="hud-item">トリック <b id="hud-trick"></b></span>
         <span class="hud-item">タスク <b id="hud-tasks"></b></span>
+        <span class="hud-item">難易度合計 <b id="hud-diff"></b></span>
+        <span class="hud-item">試行 <b id="hud-attempts"></b></span>
         <span class="spacer"></span>
         <button id="btn-rules-play">ルール</button>
         <button class="btn-danger" id="btn-quit">やめる</button>
@@ -404,18 +418,35 @@
         <div class="top-actions"><button id="btn-rules-close-top">閉じる</button></div>
         <h2>ルール</h2>
         <h3>どんなゲーム？</h3>
-        <p>全員で協力するトリックテイキングゲームです。深海探検隊のクルーとして、ミッションごとに決められた「タスク」を全員で果たすことを目指します。タスクとは「指定されたカードを、指定されたクルーがトリックで取ること」です。</p>
+        <p>全員で協力するトリックテイキングゲームです。深海探検隊のクルーとして、ミッションごとに決められた「タスク」を全員で果たすことを目指します。タスクには、指定されたカードを担当者がトリックで取る「カードタスク」と、「9を取らない」などの条件を守る／果たす「条件タスク」があります。各タスクには難易度値が付いていて、合計がそのミッションの難しさの目安になります。</p>
         <h3>カードの構成</h3>
         <ul>
           <li>色カード：ピンク・ブルー・グリーン・イエローの4色、各1〜9の36枚。</li>
           <li>潜水艇カード：1〜4の4枚。これは切り札（トランプ）です。</li>
-          <li>潜水艇4を持っている人が「キャプテン」で、最初のトリックのリード（最初に出す人）になります。</li>
+          <li>潜水艇4を持っている人が「キャプテン」で、タスク引き受けの最初と、最初のトリックのリード（最初に出す人）を担当します。</li>
         </ul>
-        <h3>遊び方</h3>
+        <h3>カードの配布</h3>
         <ul>
-          <li>カードを全員に配り切ります（3人のときは1枚だけ配られず、タスクの対象にもなりません）。</li>
-          <li>ミッションで決められた枚数のタスクカードが1枚ずつ公開されます。話し合って、引き受ける人が自分の名前のボタンを押します。</li>
-          <li>トリックを繰り返します。リードの人が1枚出し、他の人は時計回りに1枚ずつ出します。</li>
+          <li>40枚すべてを配り切ります。4人は10枚ずつ、5人は8枚ずつです。</li>
+          <li>3人のときは1人が14枚、他の2人が13枚になります。トリックは13回で終わり、14枚持っていた人の手札が最後に1枚残ります（その1枚は使われません）。</li>
+        </ul>
+        <h3>タスクの引き受け</h3>
+        <ul>
+          <li>ミッションのタスク（カードタスク＋条件タスク）がすべて公開されます。</li>
+          <li>キャプテンから時計回りに、1人1個ずつタスクを引き受けます。全員が1個ずつ引き受けたら、またキャプテンから2周目に入ります。タスクがなくなるまで続けます。</li>
+          <li>原則としてパスはできません。ただし、タスクの総数が人数より少ないミッションではパスができます（全員がパスし続けることはできないよう、最後の1人は必ず引き受けます）。</li>
+          <li>CPUのクルーは、自分の手札との相性を見て自動で引き受けます。</li>
+        </ul>
+        <h3>救難信号（任意・1回の試行につき1回まで）</h3>
+        <ul>
+          <li>タスク引き受けの後、最初のトリック（通信フェイズ）の前に1回だけ使えます。</li>
+          <li>使うと、全員が潜水艇以外のカードを1枚ずつ秘密に選び、同じ方向（左隣＝次の順番の人、または右隣＝前の順番の人）へ同時に渡します。方向は使うときに選べます。</li>
+          <li>使うと試行回数が1増えたものとして記録されます（画面と結果に表示されます）。</li>
+          <li>人間は受け渡し画面で秘密に選び、CPUは自動で選びます。誰が何を渡したかは公開されません。</li>
+        </ul>
+        <h3>トリックの遊び方</h3>
+        <ul>
+          <li>リードの人が1枚出し、他の人は時計回りに1枚ずつ出します。</li>
           <li>出したカードの中でいちばん強いカードを出した人が、そのトリックのカードをすべて取り、次のリードになります。</li>
         </ul>
         <h3>カードの強さとマストフォロー</h3>
@@ -425,32 +456,37 @@
           <li>潜水艇カードが出ていれば、いちばん数字の大きい潜水艇が勝ちます。出ていなければ、リードスートの中でいちばん数字の大きいカードが勝ちます。</li>
           <li>リードスート以外の色カードは、数字が大きくても勝てません。</li>
         </ul>
-        <h3>タスクの達成と失敗</h3>
+        <h3>カードタスクの達成と失敗</h3>
         <ul>
           <li>タスクのカードを、引き受けた本人がトリックで取れば達成です。</li>
           <li>タスクのカードを別の人が取ってしまうと、その場でミッション失敗です。</li>
-          <li>すべてのタスクを達成した時点でミッション成功です（残りのカードは遊ばなくてかまいません）。</li>
-        </ul>
-        <h3>特別なタスク</h3>
-        <ul>
           <li><b>順番タスク（1・2・3…の印）</b>：印の数字の順番に達成しなければいけません。小さい数字のタスクより先に達成してしまうとミッション失敗です。</li>
-          <li><b>最終トリックのタスク（「最終」の印）</b>：そのカードは、最後のトリックで取らなければいけません。途中のトリックで取ってしまうとミッション失敗です。</li>
+          <li><b>最終トリックのタスク（「最終トリック」の印）</b>：そのカードは、最後のトリックで取らなければいけません。途中のトリックで取ってしまうとミッション失敗です。</li>
+        </ul>
+        <h3>条件タスク</h3>
+        <ul>
+          <li><b>9のカードを1枚も取らない</b>：担当者が9の入ったトリックを取ると即失敗です。</li>
+          <li><b>ちょうどNトリック取る</b>：担当者がNを超えて取ると即失敗で、最後までちょうどNでなければ失敗です。</li>
+          <li><b>最初のトリックを取る／取らない</b>：最初のトリックの結果で達成・失敗が決まります。</li>
+          <li><b>切り札（潜水艇）の入ったトリックを取らない</b>：担当者が潜水艇の入ったトリックを取ると即失敗です。</li>
+          <li><b>指定色の入ったトリックを取らない</b>：担当者がその色の入ったトリックを取ると即失敗です。</li>
+          <li><b>最後のトリックを取る</b>：最後のトリックを担当者が取らなければ失敗です。</li>
+          <li>「取らない」「ちょうどN」「最後のトリック」の条件は、最後のトリックが終わるまで達成になりません。そのため、カードタスクが先に終わってもミッションは最後まで続きます。</li>
         </ul>
         <h3>通信（1回だけ）</h3>
         <ul>
           <li>各クルーは、ミッション中に1回だけ「通信」ができます。通信できるのは、トリックが始まる前だけです。</li>
           <li>通信では、自分の色カード1枚について「その色でいちばん大きい」「その色でいちばん小さい」「その色で唯一のカード」のどれか正しい情報を全員に公開します。潜水艇カードは通信できません。</li>
           <li>通信した情報は、ミッション中ずっと全員が見られます。手札の中身を直接話すことはできません。</li>
-          <li>ミッションによっては通信が禁止されているものもあります。</li>
+          <li>CPUは最初の通信フェイズで自動的に通信します。ミッションによっては通信が禁止されているものもあります。</li>
         </ul>
         <h3>勝利条件（ミッション成功）</h3>
-        <p>すべてのタスクを達成するとミッション成功です。次のミッションに進めます。全10ミッションの制覇を目指してください。</p>
+        <p>すべてのタスク（カードタスク＋条件タスク）を達成するとミッション成功です。次のミッションに進めます。全32ミッションの制覇を目指してください。ミッションが進むほどタスクと難易度の目安が増えていきます。</p>
         <h3>敗北条件（ミッション失敗）</h3>
-        <p>タスクのカードを引き受けた本人以外が取る、順番タスクの順番を間違える、最終トリックのタスクを途中で取ってしまう——このいずれかが起きた時点でミッション失敗です。同じミッションに何度でも再挑戦できます。</p>
+        <p>タスクのカードを引き受けた本人以外が取る、順番タスクの順番を間違える、最終トリックのタスクを途中で取る、条件タスクに反する——このいずれかが起きた時点でミッション失敗です。最後のトリックが終わっても未達成のタスクが残っていれば失敗です。同じミッションに何度でも再挑戦でき、試行回数が記録されます（救難信号を使うと試行回数が1増えたものとして数えます）。</p>
         <button class="btn-primary btn-block" id="btn-rules-close" style="margin-top:16px">閉じる</button>
       </div>
     </div>
-
     <!-- 確認ダイアログ -->
     <div class="overlay" id="confirm-overlay" role="dialog" aria-modal="true" aria-label="確認">
       <div class="sheet">
@@ -470,6 +506,7 @@
     /* ---------- 泡の背景 ---------- */
     (function makeBubbles() {
       var wrap = document.getElementById('bubbles');
+      if (!wrap) return;
       var html = '';
       for (var i = 0; i < 26; i++) {
         var x = (Math.random() * 100).toFixed(2);
@@ -489,34 +526,77 @@
       { id: 'yellow', name: 'イエロー', en: 'YELLOW' },
       { id: 'sub', name: '潜水艇', en: 'SUB' }
     ];
+    var COLOR_SUITS = ['pink', 'blue', 'green', 'yellow'];
     var SUIT_ORDER = { pink: 0, blue: 1, green: 2, yellow: 3, sub: 4 };
     function suitOf(id) {
       for (var i = 0; i < SUITS.length; i++) if (SUITS[i].id === id) return SUITS[i];
       return SUITS[0];
     }
-    // order: 順番タスクの個数 / last: 最終トリックタスクの有無 / noComm: 通信禁止
+    /* ミッション定義（全32）
+       tasks: カードタスク枚数 / conds: 条件タスク種別 / order: 順番タスク個数
+       last: 最終トリックカードタスク / noComm: 通信禁止
+       条件種別: noNine=9を取らない, exactN=ちょうどNトリック, firstWin/Lose=最初のトリック,
+                 noTrump=切り札入りトリックを取らない, noSuit=指定色入りトリックを取らない,
+                 lastWin=最後のトリックを取る */
     var MISSIONS = [
-      { name: 'はじめての潜航', tasks: 2, order: 0, last: false, noComm: false, desc: 'タスク2枚。まずは基本のトリックテイキングに慣れよう。' },
-      { name: '静かな海', tasks: 3, order: 0, last: false, noComm: false, desc: 'タスク3枚。通信をうまく使うと楽になる。' },
-      { name: '最後の光', tasks: 3, order: 0, last: true, noComm: false, desc: 'タスク3枚。うち1枚は「最終トリック」で取らなければならない。' },
-      { name: '順番の約束', tasks: 4, order: 2, last: false, noComm: false, desc: 'タスク4枚。うち2枚は「順番タスク」で、1→2の順に達成する。' },
-      { name: '深海の闇', tasks: 4, order: 0, last: false, noComm: false, desc: 'タスク4枚。切り札の使いどころが鍵になる。' },
-      { name: '三つの順番', tasks: 5, order: 3, last: false, noComm: false, desc: 'タスク5枚。うち3枚は「順番タスク」で、1→2→3の順に達成する。' },
-      { name: 'うずまく流れ', tasks: 5, order: 0, last: false, noComm: false, desc: 'タスク5枚。誰がどのトリックを取るか、読み合おう。' },
-      { name: '最終トリックの試練', tasks: 6, order: 0, last: true, noComm: false, desc: 'タスク6枚。うち1枚は「最終トリック」で取らなければならない。' },
-      { name: '沈黙の海', tasks: 6, order: 0, last: false, noComm: true, desc: 'タスク6枚。通信禁止。空気だけを頼りに進む。' },
-      { name: '最深部への挑戦', tasks: 8, order: 3, last: false, noComm: false, desc: 'タスク8枚。うち3枚は「順番タスク」。最終ミッション。' }
+      { name: 'はじめての潜航', tasks: 2, conds: [], order: 0, last: false, noComm: false, desc: 'カードタスク2枚。まずは基本に慣れよう。' },
+      { name: '静かな海', tasks: 3, conds: [], order: 0, last: false, noComm: false, desc: 'カードタスク3枚。通信をうまく使うと楽になる。' },
+      { name: '最初の波をよける', tasks: 3, conds: ['firstLose'], order: 0, last: false, noComm: false, desc: '条件タスク登場。担当者は最初のトリックを取ってはいけない。' },
+      { name: '最後の光', tasks: 3, conds: [], order: 0, last: true, noComm: false, desc: 'うち1枚は「最終トリック」で取らなければならない。' },
+      { name: '順番の約束', tasks: 4, conds: [], order: 2, last: false, noComm: false, desc: 'うち2枚は「順番タスク」で、1→2の順に達成する。' },
+      { name: '9の影', tasks: 4, conds: ['noNine'], order: 0, last: false, noComm: false, desc: '担当者は9のカードを1枚も取ってはいけない。' },
+      { name: '先陣の合図', tasks: 4, conds: ['firstWin'], order: 0, last: true, noComm: false, desc: '最初のトリックを取る条件と、最終トリックのカードタスク。' },
+      { name: '深海の闇', tasks: 5, conds: [], order: 2, last: false, noComm: false, desc: 'カードタスク5枚、順番タスク2枚。切り札の使いどころが鍵。' },
+      { name: 'ひとつだけ取る', tasks: 5, conds: ['exact1'], order: 0, last: false, noComm: false, desc: '担当者はちょうど1トリックだけ取る。' },
+      { name: '色なき航路', tasks: 5, conds: ['noSuit'], order: 0, last: false, noComm: false, desc: '担当者は指定色の入ったトリックを取ってはいけない。' },
+      { name: '三つの順番', tasks: 6, conds: [], order: 3, last: false, noComm: false, desc: 'カードタスク6枚、順番タスク3枚（1→2→3）。' },
+      { name: '切り札に触れるな', tasks: 6, conds: ['noTrump'], order: 0, last: false, noComm: false, desc: '担当者は潜水艇（切り札）の入ったトリックを取ってはいけない。' },
+      { name: '何も取らない勇気', tasks: 6, conds: ['exact0', 'firstLose'], order: 0, last: false, noComm: false, desc: 'ちょうど0トリックと、最初のトリックを取らない条件。' },
+      { name: 'ふたつだけ取る', tasks: 6, conds: ['exact2', 'firstWin'], order: 0, last: false, noComm: false, desc: 'ちょうど2トリックと、最初のトリックを取る条件。' },
+      { name: '沈黙の入口', tasks: 5, conds: ['noNine'], order: 0, last: true, noComm: true, desc: '通信禁止。9を取らない条件と最終トリックのタスク。' },
+      { name: 'うずまく流れ', tasks: 7, conds: [], order: 3, last: false, noComm: false, desc: 'カードタスク7枚、順番タスク3枚。' },
+      { name: '最後を制する者', tasks: 7, conds: ['lastWin'], order: 0, last: false, noComm: false, desc: '担当者は最後のトリックを取らなければならない。' },
+      { name: '切り札なき航海', tasks: 7, conds: ['noTrump', 'firstLose'], order: 0, last: false, noComm: false, desc: '切り札入りを取らない条件と、最初を取らない条件。' },
+      { name: '9と色の禁忌', tasks: 6, conds: ['noNine'], order: 2, last: false, noComm: true, desc: '通信禁止。9を取らない条件と順番タスク2枚。' },
+      { name: '最初と最後', tasks: 7, conds: ['firstWin', 'lastWin'], order: 0, last: false, noComm: false, desc: '最初のトリックと最後のトリック、両方の条件タスク。' },
+      { name: '静寂の順番', tasks: 7, conds: ['noSuit'], order: 3, last: false, noComm: false, desc: '指定色を取らない条件と順番タスク3枚。' },
+      { name: '深淵の色', tasks: 7, conds: ['noSuit', 'noNine'], order: 0, last: false, noComm: false, desc: '指定色も9も取ってはいけない担当者がいる。' },
+      { name: 'みっつだけ取る', tasks: 7, conds: ['exact3'], order: 2, last: true, noComm: false, desc: 'ちょうど3トリック、順番タスク、最終トリックのタスク。' },
+      { name: '沈黙の順番', tasks: 8, conds: [], order: 3, last: false, noComm: true, desc: '通信禁止でカードタスク8枚、順番タスク3枚。' },
+      { name: 'ゼロと9', tasks: 7, conds: ['exact0', 'noNine'], order: 2, last: false, noComm: false, desc: 'ちょうど0トリックと、9を取らない条件。' },
+      { name: '切り札と色', tasks: 7, conds: ['noTrump', 'noSuit'], order: 0, last: true, noComm: false, desc: '切り札入りも指定色入りも取らない担当者がいる。' },
+      { name: 'ひとつと順番', tasks: 8, conds: ['exact1'], order: 3, last: false, noComm: false, desc: 'ちょうど1トリックと順番タスク3枚。' },
+      { name: '禁忌の三重奏', tasks: 7, conds: ['noNine', 'noTrump', 'noSuit'], order: 0, last: false, noComm: false, desc: '9・切り札・指定色、3つの「取らない」条件。' },
+      { name: '数と順番の海', tasks: 8, conds: ['exact2'], order: 3, last: true, noComm: false, desc: 'ちょうど2トリック、順番タスク、最終トリックのタスク。' },
+      { name: '深海の試練', tasks: 8, conds: ['noNine', 'lastWin'], order: 0, last: false, noComm: true, desc: '通信禁止。9を取らない条件と最後のトリックの条件。' },
+      { name: '最深部の沈黙', tasks: 8, conds: ['noSuit', 'firstWin'], order: 2, last: false, noComm: true, desc: '通信禁止。指定色を取らない条件と最初のトリックの条件。' },
+      { name: '最深部への挑戦', tasks: 7, conds: ['noNine', 'noTrump', 'lastWin'], order: 3, last: false, noComm: false, desc: '最終ミッション。条件タスク3種と順番タスク3枚。' }
     ];
     var COMM_KIND_LABEL = { highest: 'いちばん大きい', lowest: 'いちばん小さい', only: '唯一の' };
+    var COND_DIFFICULTY = { noNine: 3, exact0: 3, exact1: 2, exact2: 2, exact3: 3, firstWin: 2, firstLose: 1, noTrump: 3, noSuit: 3, lastWin: 3 };
+
+    function missionTotalTasks(mIdx) { var M = MISSIONS[mIdx]; return M.tasks + M.conds.length; }
+    /* 難易度の目安：カードタスク平均約2.3＋条件タスクの難易度＋順番1枚につき1＋最終2＋通信禁止2 */
+    function missionDifficultyEst(mIdx) {
+      var M = MISSIONS[mIdx];
+      var v = M.tasks * 2.33 + M.order * 1 + (M.last ? 2 : 0) + (M.noComm ? 2 : 0);
+      for (var i = 0; i < M.conds.length; i++) v += (COND_DIFFICULTY[M.conds[i]] || 2);
+      return Math.round(v);
+    }
+    function cardTaskDifficulty(num, order, last) {
+      var base = num <= 2 ? 4 : (num <= 4 ? 3 : (num <= 6 ? 2 : 1));
+      return base + (order ? 1 : 0) + (last ? 2 : 0);
+    }
 
     /* ---------- 状態 ---------- */
     var G = null;
     var setupCount = 4;
     var setupMission = 0;
-    var taskClaimIdx = 0;   // いま引き受け待ちのタスク番号
+    var setupNames = ['', '', '', '', ''];
+    var setupCpu = [false, false, false, false, false];
     var passPlayer = 0;
-    var passMode = 'play';  // 'play' | 'comm'
-    var commSelected = -1;  // 通信で選んだ手札の位置
+    var passMode = 'play';  // 'play' | 'comm' | 'rescue'
+    var commSelected = -1;
     var confirmCb = null;
 
     function $(id) { return document.getElementById(id); }
@@ -529,7 +609,7 @@
       var screens = document.querySelectorAll('.screen');
       for (var i = 0; i < screens.length; i++) screens[i].classList.remove('active');
       $(id).classList.add('active');
-      window.scrollTo(0, 0);
+      if (typeof window !== 'undefined' && window.scrollTo) window.scrollTo(0, 0);
     }
     function shuffle(a) {
       for (var i = a.length - 1; i > 0; i--) {
@@ -538,8 +618,22 @@
       }
       return a;
     }
-    function sameCard(a, b) { return a.suit === b.suit && a.num === b.num; }
+    function sameCard(a, b) { return a && b && a.suit === b.suit && a.num === b.num; }
     function cardName(c) { return suitOf(c.suit).name + c.num; }
+    function allCpu() { return G && G.players.every(function (p) { return p.cpu; }); }
+
+    /* CPU自動進行のタイマー（古いタイマーが新しい局面で発火しないようトークンで守る） */
+    function scheduleAuto(key, fn, delay) {
+      if (!G || G.over) return;
+      if (G.autoKey === key) return;
+      G.autoKey = key;
+      var token = G.autoToken;
+      setTimeout(function () {
+        if (!G || G.over || G.autoToken !== token) return;
+        G.autoKey = '';
+        fn();
+      }, delay || 650);
+    }
 
     /* ---------- ルール／確認ダイアログ ---------- */
     function openRules() { $('rules-overlay').classList.add('open'); }
@@ -552,7 +646,31 @@
     }
     function closeConfirm() { $('confirm-overlay').classList.remove('open'); confirmCb = null; }
 
-    /* ---------- カード描画 ---------- */
+    /* ---------- タスク表示 ---------- */
+    function condLabel(t) {
+      switch (t.cond) {
+        case 'noNine': return '9のカードを1枚も取らない';
+        case 'exact': return 'ちょうど' + t.n + 'トリック取る';
+        case 'firstWin': return '最初のトリックを取る';
+        case 'firstLose': return '最初のトリックを取らない';
+        case 'noTrump': return '切り札（潜水艇）の入ったトリックを取らない';
+        case 'noSuit': return suitOf(t.suit).name + 'の入ったトリックを取らない';
+        case 'lastWin': return '最後のトリックを取る';
+        default: return '条件タスク';
+      }
+    }
+    function taskLabel(t) { return t.kind === 'cond' ? condLabel(t) : cardName(t); }
+    function taskMarkLabel(t) {
+      if (t.kind === 'cond') return '条件';
+      if (t.order) return '順番 ' + t.order;
+      if (t.last) return '最終トリック';
+      return '';
+    }
+    function totalDifficulty() {
+      var s = 0;
+      for (var i = 0; i < G.tasks.length; i++) s += G.tasks[i].difficulty;
+      return s;
+    }
     function cardHTML(c, size, extraCls, taskFlag) {
       var s = suitOf(c.suit);
       var flag = taskFlag ? '<span class="pc-task-flag">' + esc(taskFlag) + '</span>' : '';
@@ -561,20 +679,20 @@
         '<span class="pc-num">' + c.num + '</span>' +
         '<span class="pc-suit-jp">' + s.name + '</span></div>';
     }
-    function taskMarkLabel(t) {
-      if (t.order) return '順番 ' + t.order;
-      if (t.last) return '最終トリック';
-      return '';
-    }
     function taskChipHTML(t, showStatus) {
       var cls = t.done ? ' done' : (t.failed ? ' failed' : '');
       var mark = taskMarkLabel(t);
       var status = '';
       if (showStatus) status = t.done ? '達成' : (t.failed ? '失敗' : '未達成');
+      var ownerTxt = t.owner >= 0
+        ? '→ ' + esc(G.players[t.owner].name) + (t.kind === 'cond' ? ' が担当' : ' が取る')
+        : '→ 未割り当て';
+      var nameCls = t.kind === 'cond' ? '' : ' tc-' + t.suit;
       return '<div class="task-chip' + cls + '">' +
-        '<span class="tc-card tc-' + t.suit + '">' + esc(cardName(t)) + '</span>' +
+        '<span class="tc-card' + nameCls + '">' + esc(taskLabel(t)) + '</span>' +
         (mark ? '<span class="tc-mark">' + esc(mark) + '</span>' : '') +
-        '<span class="tc-owner">→ ' + esc(G.players[t.owner].name) + ' が取る</span>' +
+        '<span class="tc-diff">難易度' + t.difficulty + '</span>' +
+        '<span class="tc-owner">' + ownerTxt + '</span>' +
         (status ? '<span class="tc-status">' + status + '</span>' : '') +
         '</div>';
     }
@@ -585,28 +703,48 @@
     }
 
     /* ---------- 設定 ---------- */
+    function condSpecLabel(spec) {
+      if (spec.indexOf('exact') === 0) return 'ちょうど' + spec.slice(5) + 'トリック取る';
+      return condLabel({ cond: spec, suit: 'pink', n: 0 }).replace('ピンク', '指定色');
+    }
     function missionDesc(m) {
       var M = MISSIONS[m];
-      var parts = ['タスク ' + M.tasks + '枚'];
+      var parts = ['タスク計 ' + missionTotalTasks(m) + '個（カード' + M.tasks + '枚' +
+        (M.conds.length ? '＋条件' + M.conds.length + '個' : '') + '）'];
+      if (M.conds.length) parts.push('条件：' + M.conds.map(condSpecLabel).join('／'));
       if (M.order) parts.push('順番タスク ' + M.order + '枚（1→' + M.order + 'の順に達成）');
-      if (M.last) parts.push('最終トリックのタスク 1枚');
+      if (M.last) parts.push('最終トリックのカードタスク 1枚');
       if (M.noComm) parts.push('通信禁止');
+      parts.push('難易度の目安 ' + missionDifficultyEst(m));
       return 'ミッション' + (m + 1) + '「' + M.name + '」：' + parts.join(' ・ ') + '。' + M.desc;
     }
+    function captureSetupInputs() {
+      for (var i = 0; i < 5; i++) {
+        var ni = $('name-' + i), ci = $('cpu-' + i);
+        if (ni && typeof ni.value === 'string' && ni.value) setupNames[i] = ni.value;
+        if (ci && typeof ci.value === 'string' && ci.value) setupCpu[i] = (ci.value === 'cpu');
+      }
+    }
     function renderSetup() {
+      captureSetupInputs();
       var btns = $('count-picker').querySelectorAll('button');
       for (var i = 0; i < btns.length; i++) {
         btns[i].classList.toggle('selected', Number(btns[i].getAttribute('data-count')) === setupCount);
       }
       var html = '';
       for (var j = 0; j < setupCount; j++) {
+        var nm = setupNames[j] || ('プレイヤー' + (j + 1));
         html += '<div><label class="field-label" for="name-' + j + '">プレイヤー' + (j + 1) + '</label>' +
-          '<input type="text" id="name-' + j + '" maxlength="10" value="プレイヤー' + (j + 1) + '" /></div>';
+          '<div class="name-row"><input type="text" id="name-' + j + '" maxlength="10" value="' + esc(nm) + '" />' +
+          '<select id="cpu-' + j + '" aria-label="プレイヤー' + (j + 1) + 'の種類">' +
+          '<option value="human"' + (setupCpu[j] ? '' : ' selected') + '>人間</option>' +
+          '<option value="cpu"' + (setupCpu[j] ? ' selected' : '') + '>CPU</option></select></div></div>';
       }
       $('name-fields').innerHTML = html;
       var mp = '';
       for (var m = 0; m < MISSIONS.length; m++) {
-        mp += '<button data-mission="' + m + '"' + (m === setupMission ? ' class="selected"' : '') + '>' + (m + 1) + '</button>';
+        mp += '<button data-mission="' + m + '" title="難易度の目安 ' + missionDifficultyEst(m) + '"' +
+          (m === setupMission ? ' class="selected"' : '') + '>' + (m + 1) + '</button>';
       }
       $('mission-picker').innerHTML = mp;
       var mbtns = $('mission-picker').querySelectorAll('button');
@@ -622,9 +760,8 @@
     /* ---------- ミッション開始 ---------- */
     function buildDeck() {
       var d = [];
-      var colorSuits = ['pink', 'blue', 'green', 'yellow'];
-      for (var s = 0; s < colorSuits.length; s++) {
-        for (var n = 1; n <= 9; n++) d.push({ suit: colorSuits[s], num: n });
+      for (var s = 0; s < COLOR_SUITS.length; s++) {
+        for (var n = 1; n <= 9; n++) d.push({ suit: COLOR_SUITS[s], num: n });
       }
       for (var t = 1; t <= 4; t++) d.push({ suit: 'sub', num: t });
       return d;
@@ -635,11 +772,18 @@
         return a.num - b.num;
       });
     }
+    function makeCondTask(spec) {
+      var t = { kind: 'cond', cond: spec, suit: null, num: null, n: null, owner: -1, order: 0, last: false, done: false, failed: false, difficulty: COND_DIFFICULTY[spec] || 2 };
+      if (spec.indexOf('exact') === 0) { t.cond = 'exact'; t.n = Number(spec.slice(5)); }
+      if (spec === 'noSuit') t.suit = COLOR_SUITS[Math.floor(Math.random() * COLOR_SUITS.length)];
+      return t;
+    }
     function startGame() {
+      captureSetupInputs();
       var players = [];
       for (var i = 0; i < setupCount; i++) {
-        var v = $('name-' + i).value.trim();
-        players.push({ name: v || ('プレイヤー' + (i + 1)), hand: [], commUsed: false, comm: null });
+        var v = (setupNames[i] || '').trim();
+        players.push({ name: v || ('プレイヤー' + (i + 1)), hand: [], commUsed: false, comm: null, cpu: !!setupCpu[i] });
       }
       G = {
         players: players,
@@ -648,21 +792,38 @@
         trickNo: 1,
         totalTricks: 0,
         leader: 0,
+        captain: 0,
         turn: 0,
         trick: [],
-        phase: 'tasks', // 'tasks' | 'comm' | 'play' | 'trickEnd'
+        phase: 'tasks', // 'tasks' | 'rescue' | 'rescuePick' | 'comm' | 'play' | 'trickEnd'
         lastEvent: '',
         lastEventKind: '',
         trickResult: '',
         over: false,
         success: false,
-        failReason: ''
+        failReason: '',
+        attempts: 1,
+        rescueUsed: false,
+        rescueCount: 0,
+        claimTurn: 0,
+        claimPasses: 0,
+        rescueDir: 1,
+        rescueIdx: 0,
+        rescueOrder: [],
+        rescuePicks: {},
+        tricksWon: [],
+        autoToken: 0,
+        autoKey: ''
       };
-      startMission(setupMission);
+      startMission(setupMission, 'new');
     }
 
-    function startMission(mIdx) {
+    /* mode: 'new'=新規/次のミッション（試行1から） / 'retry'=再挑戦（試行+1） */
+    function startMission(mIdx, mode) {
       var M = MISSIONS[mIdx];
+      var n = G.players.length;
+      if (mode === 'retry') G.attempts += 1;
+      else { G.attempts = 1; G.rescueCount = 0; }
       G.mission = mIdx;
       G.over = false;
       G.success = false;
@@ -672,93 +833,257 @@
       G.trickResult = '';
       G.trickNo = 1;
       G.trick = [];
-      for (var p = 0; p < G.players.length; p++) {
+      G.rescueUsed = false;
+      G.claimPasses = 0;
+      G.rescuePicks = {};
+      G.tricksWon = [];
+      G.autoToken += 1;
+      G.autoKey = '';
+      for (var p = 0; p < n; p++) {
         G.players[p].commUsed = false;
         G.players[p].comm = null;
+        G.players[p].hand = [];
+        G.tricksWon.push(0);
       }
+      /* 配布：40枚すべて配る。3人では1人が14枚・他は13枚で、13トリックで終わり
+         14枚の人の手札が最後に1枚残る（その1枚は使われない）。配り始めはランダム。 */
       var deck = shuffle(buildDeck());
-      var leftover = null;
-      if (G.players.length === 3) {
-        // 3人：色カード1枚を配らずに除く（潜水艇4＝キャプテン決定は必ず配る）
-        var li = -1;
-        for (var i = 0; i < deck.length; i++) { if (deck[i].suit !== 'sub') { li = i; break; } }
-        leftover = deck.splice(li, 1)[0];
-      }
-      var n = G.players.length;
-      for (var q = 0; q < n; q++) G.players[q].hand = [];
-      for (var d = 0; d < deck.length; d++) G.players[d % n].hand.push(deck[d]);
+      var dealStart = Math.floor(Math.random() * n);
+      for (var d = 0; d < deck.length; d++) G.players[(dealStart + d) % n].hand.push(deck[d]);
       for (var r = 0; r < n; r++) sortHand(G.players[r].hand);
-      G.totalTricks = G.players[0].hand.length;
+      G.totalTricks = Math.min.apply(null, G.players.map(function (pl) { return pl.hand.length; }));
       // キャプテン＝潜水艇4の持ち主
-      G.leader = 0;
+      G.captain = 0;
       for (var c = 0; c < n; c++) {
         for (var h = 0; h < G.players[c].hand.length; h++) {
-          if (G.players[c].hand[h].suit === 'sub' && G.players[c].hand[h].num === 4) G.leader = c;
+          if (G.players[c].hand[h].suit === 'sub' && G.players[c].hand[h].num === 4) G.captain = c;
         }
       }
-      // タスクカード（色カード36枚から。3人の除外カードは対象外）
+      G.leader = G.captain;
+      // タスク：カードタスク（色カード36枚から）＋条件タスク
       var taskDeck = [];
-      var suits = ['pink', 'blue', 'green', 'yellow'];
-      for (var s2 = 0; s2 < suits.length; s2++) {
-        for (var num = 1; num <= 9; num++) {
-          var cand = { suit: suits[s2], num: num };
-          if (leftover && sameCard(cand, leftover)) continue;
-          taskDeck.push(cand);
-        }
+      for (var s2 = 0; s2 < COLOR_SUITS.length; s2++) {
+        for (var num = 1; num <= 9; num++) taskDeck.push({ suit: COLOR_SUITS[s2], num: num });
       }
       shuffle(taskDeck);
       G.tasks = [];
       for (var t = 0; t < M.tasks; t++) {
         var tc = taskDeck[t];
-        G.tasks.push({ suit: tc.suit, num: tc.num, owner: -1, order: 0, last: false, done: false, failed: false });
+        G.tasks.push({ kind: 'card', suit: tc.suit, num: tc.num, owner: -1, order: 0, last: false, done: false, failed: false, difficulty: 0 });
       }
-      // 順番タスク：先に引いた順に 1,2,3… を付ける
       for (var o = 0; o < M.order; o++) G.tasks[o].order = o + 1;
-      // 最終トリックタスク：順番タスクでない最後の1枚に付ける
       if (M.last) {
         for (var l = G.tasks.length - 1; l >= 0; l--) {
           if (!G.tasks[l].order) { G.tasks[l].last = true; break; }
         }
       }
+      for (var q = 0; q < G.tasks.length; q++) {
+        G.tasks[q].difficulty = cardTaskDifficulty(G.tasks[q].num, G.tasks[q].order, G.tasks[q].last);
+      }
+      for (var ci = 0; ci < M.conds.length; ci++) G.tasks.push(makeCondTask(M.conds[ci]));
+      shuffle(G.tasks); // 引き受けプールの並びはランダム
       G.phase = 'tasks';
-      taskClaimIdx = 0;
+      G.claimTurn = G.captain; // 引き受けはキャプテンから時計回り
       renderTasks();
       showScreen('screen-tasks');
     }
 
-    /* ---------- タスク引き受け ---------- */
+    /* ---------- タスク引き受け（キャプテンから時計回り・1人1個ずつ） ---------- */
+    function remainingTasks() {
+      var res = [];
+      for (var i = 0; i < G.tasks.length; i++) if (G.tasks[i].owner < 0) res.push(i);
+      return res;
+    }
+    /* パス可否：タスク総数が人数より少ないときだけパス可。
+       ただし全員がパスし続けて終わらなくならないよう、人数-1回連続パスしたら次は必ず引き受ける。 */
+    function canPassClaim() {
+      return G.tasks.length < G.players.length && G.claimPasses < G.players.length - 1;
+    }
     function renderTasks() {
       var M = MISSIONS[G.mission];
+      var remain = remainingTasks();
+      var cur = G.players[G.claimTurn];
       $('tasks-mission').textContent = 'ミッション' + (G.mission + 1) + '「' + M.name + '」';
-      $('tasks-count').textContent = (taskClaimIdx + 1) + ' / ' + G.tasks.length + ' 枚目';
-      var t = G.tasks[taskClaimIdx];
-      var mark = taskMarkLabel(t);
-      $('task-current').innerHTML =
-        '<div class="card-row">' + cardHTML(t, 'big', 'is-task', mark) + '</div>' +
-        '<p class="trick-caption">このカードをトリックで取るタスクです' + (mark ? '（' + esc(mark) + '）' : '') + '</p>';
+      $('tasks-count').textContent = (G.tasks.length - remain.length) + ' / ' + G.tasks.length + ' 個割り当て済み';
+      $('tasks-diff').textContent = totalDifficulty() + '（目安 ' + missionDifficultyEst(G.mission) + '）';
+      $('tasks-attempts').textContent = G.attempts + '回目';
+      $('tasks-lead').innerHTML =
+        'キャプテン（潜水艇4）の <b>' + esc(G.players[G.captain].name) + '</b> から時計回りに、1人1個ずつタスクを引き受けます。<br />' +
+        'いまは <b>' + esc(cur.name) + '</b>' + (cur.cpu ? '（CPU）' : '') + ' の番です。' +
+        (G.tasks.length < G.players.length
+          ? 'タスク総数が人数より少ないので、パスもできます。'
+          : '原則パスはできません。');
       var html = '';
-      for (var i = 0; i < G.players.length; i++) {
-        html += '<button data-claim="' + i + '">' + esc(G.players[i].name) + ' が引き受ける</button>';
+      for (var i = 0; i < remain.length; i++) {
+        var t = G.tasks[remain[i]];
+        var mark = taskMarkLabel(t);
+        html += '<button class="task-pool-btn" data-task="' + remain[i] + '"' + (cur.cpu ? ' disabled' : '') + '>' +
+          (t.kind === 'card'
+            ? cardHTML(t, 'small', 'is-task', mark)
+            : '<span class="cond-badge">条件</span>') +
+          '<span class="tp-main"><span class="tp-label">' + esc(taskLabel(t)) + '</span>' +
+          '<span class="tp-sub">' + (t.kind === 'card' ? 'このカードをトリックで取る' : 'この条件を守る／果たす') +
+          (mark && t.kind === 'card' ? ' ・ ' + esc(mark) : '') + ' ・ 難易度' + t.difficulty + '</span></span></button>';
+      }
+      if (canPassClaim()) {
+        html += '<button class="btn-ghost" id="btn-claim-pass"' + (cur.cpu ? ' disabled' : '') + '>' +
+          esc(cur.name) + ' はパスする</button>';
       }
       $('claim-choices').innerHTML = html;
-      var btns = $('claim-choices').querySelectorAll('[data-claim]');
+      var btns = $('claim-choices').querySelectorAll('[data-task]');
       for (var b = 0; b < btns.length; b++) {
-        btns[b].addEventListener('click', function () { claimTask(Number(this.getAttribute('data-claim'))); });
+        btns[b].addEventListener('click', function () { claimTask(Number(this.getAttribute('data-task'))); });
       }
+      var pb = $('btn-claim-pass');
+      if (pb) pb.addEventListener('click', passClaim);
       var claimed = '';
-      for (var k = 0; k < taskClaimIdx; k++) claimed += taskChipHTML(G.tasks[k], false);
-      $('task-claimed-list').innerHTML = claimed || '<p class="info-line">まだありません</p>';
-    }
-    function claimTask(pi) {
-      G.tasks[taskClaimIdx].owner = pi;
-      taskClaimIdx++;
-      if (taskClaimIdx >= G.tasks.length) {
-        G.lastEvent = 'タスクがすべて割り当てられました。キャプテンの ' + G.players[G.leader].name + ' から最初のトリックを始めます。';
-        G.lastEventKind = '';
-        beginTrick();
-      } else {
-        renderTasks();
+      for (var k = 0; k < G.tasks.length; k++) {
+        if (G.tasks[k].owner >= 0) claimed += taskChipHTML(G.tasks[k], false);
       }
+      $('task-claimed-list').innerHTML = claimed || '<p class="info-line">まだありません</p>';
+      if (cur.cpu && remain.length) {
+        scheduleAuto('claim-' + G.claimTurn + '-' + remain.length + '-' + G.claimPasses, cpuClaim, 650);
+      }
+    }
+    function afterClaimStep() {
+      if (remainingTasks().length === 0) {
+        G.phase = 'rescue';
+        G.lastEvent = 'タスクがすべて割り当てられました。最初のトリックの前に、救難信号を使うかどうか決められます。';
+        G.lastEventKind = '';
+        renderTable();
+        showScreen('screen-table');
+      } else {
+        G.claimTurn = (G.claimTurn + 1) % G.players.length;
+        renderTasks();
+        showScreen('screen-tasks');
+      }
+    }
+    function claimTask(taskIdx) {
+      var t = G.tasks[taskIdx];
+      if (!t || t.owner >= 0 || G.phase !== 'tasks') return;
+      t.owner = G.claimTurn;
+      G.claimPasses = 0;
+      afterClaimStep();
+    }
+    function passClaim() {
+      if (G.phase !== 'tasks' || !canPassClaim()) return;
+      G.claimPasses += 1;
+      afterClaimStep();
+    }
+    /* CPUの引き受け：手札との相性でスコア付けして選ぶ（パス可で相性が悪ければパス） */
+    function cpuTaskScore(pi, t) {
+      var hand = G.players[pi].hand;
+      var subs = hand.filter(function (c) { return c.suit === 'sub'; }).length;
+      var high = hand.filter(function (c) { return c.suit !== 'sub' && c.num >= 8; }).length;
+      var strength = subs * 2 + high;
+      if (t.kind === 'card') {
+        var score = 2 + subs * 0.7;
+        for (var i = 0; i < hand.length; i++) {
+          if (sameCard(hand[i], t)) score += t.num >= 8 ? 6 : (t.num >= 6 ? 3 : 0.5);
+          else if (hand[i].suit === t.suit && hand[i].num > t.num) score += 4;
+          else if (hand[i].suit === t.suit) score += 0.4;
+        }
+        return score;
+      }
+      switch (t.cond) {
+        case 'noNine': return 5 - hand.filter(function (c) { return c.num === 9; }).length * 1.5 - strength * 0.3;
+        case 'exact': return t.n === 0 ? 6 - strength : (t.n === 1 ? 4.5 - Math.abs(strength - 2) : 2 + strength * 0.6);
+        case 'firstWin': return 1 + strength + (pi === G.captain ? 2 : 0);
+        case 'firstLose': return 6 - strength - (pi === G.captain ? 2 : 0);
+        case 'noTrump': return 6 - subs * 2.5;
+        case 'noSuit': return 6 - hand.filter(function (c) { return c.suit === t.suit; }).length * 1.2;
+        case 'lastWin': return 1 + strength;
+        default: return 3;
+      }
+    }
+    function cpuClaim() {
+      if (G.phase !== 'tasks') return;
+      var remain = remainingTasks();
+      if (!remain.length) return;
+      var best = remain[0], bestScore = -Infinity;
+      for (var i = 0; i < remain.length; i++) {
+        var s = cpuTaskScore(G.claimTurn, G.tasks[remain[i]]);
+        if (s > bestScore) { bestScore = s; best = remain[i]; }
+      }
+      if (canPassClaim() && bestScore < 2) { passClaim(); return; }
+      claimTask(best);
+    }
+
+    /* ---------- 救難信号 ---------- */
+    function skipRescue() {
+      if (G.phase !== 'rescue') return;
+      G.lastEvent = '救難信号は使いませんでした。キャプテンの ' + G.players[G.captain].name + ' から最初のトリックを始めます。';
+      G.lastEventKind = '';
+      beginTrick();
+    }
+    function startRescue(dir) {
+      if (G.phase !== 'rescue' || G.rescueUsed) return;
+      G.rescueUsed = true;
+      G.rescueCount += 1;
+      G.attempts += 1; // 使うと試行回数が1増えたものとして記録
+      G.rescueDir = dir; // +1=左隣（次の順番の人）へ / -1=右隣（前の順番の人）へ
+      G.phase = 'rescuePick';
+      G.rescuePicks = {};
+      G.rescueOrder = [];
+      for (var i = 0; i < G.players.length; i++) G.rescueOrder.push((G.captain + i) % G.players.length);
+      G.rescueIdx = 0;
+      advanceRescuePick();
+    }
+    function cpuRescuePick(pi) {
+      var hand = G.players[pi].hand;
+      var best = -1, bestScore = Infinity;
+      for (var i = 0; i < hand.length; i++) {
+        var c = hand[i];
+        if (c.suit === 'sub') continue;
+        var t = findTask(c);
+        var score = c.num + (t ? 20 : 0); // タスクカードと大きいカードは渡さない
+        if (score < bestScore) { bestScore = score; best = i; }
+      }
+      return best;
+    }
+    function advanceRescuePick() {
+      while (G.rescueIdx < G.rescueOrder.length) {
+        var pi = G.rescueOrder[G.rescueIdx];
+        if (G.players[pi].cpu) {
+          var idx = cpuRescuePick(pi);
+          G.rescuePicks[pi] = G.players[pi].hand[idx];
+          G.rescueIdx += 1;
+        } else {
+          passMode = 'rescue';
+          passPlayer = pi;
+          $('pass-name').textContent = G.players[pi].name + ' さん';
+          $('pass-note').innerHTML = '救難信号：' + (G.rescueDir > 0 ? '左隣' : '右隣') +
+            'の人に渡すカードを秘密に選んでください。<br />スマホを受け取り、他の人は画面を見ないでください。';
+          $('btn-pass-reveal').textContent = '自分の手札を見る';
+          showScreen('screen-pass');
+          return;
+        }
+      }
+      finishRescue();
+    }
+    function rescueSelect(handIdx) {
+      var pi = passPlayer;
+      var card = G.players[pi].hand[handIdx];
+      if (!card || card.suit === 'sub') return;
+      G.rescuePicks[pi] = card;
+      G.rescueIdx += 1;
+      advanceRescuePick();
+    }
+    function finishRescue() {
+      var n = G.players.length;
+      var moving = [];
+      for (var i = 0; i < n; i++) {
+        var card = G.rescuePicks[i];
+        var hi = G.players[i].hand.indexOf(card);
+        if (hi >= 0) G.players[i].hand.splice(hi, 1);
+        moving.push({ to: (i + G.rescueDir + n) % n, card: card });
+      }
+      for (var j = 0; j < moving.length; j++) G.players[moving[j].to].hand.push(moving[j].card);
+      for (var k = 0; k < n; k++) sortHand(G.players[k].hand);
+      G.lastEvent = '救難信号を使い、全員が' + (G.rescueDir > 0 ? '左隣' : '右隣') +
+        'へカードを1枚渡しました（試行回数+1として記録）。キャプテンの ' + G.players[G.captain].name + ' から最初のトリックを始めます。';
+      G.lastEventKind = 'good';
+      beginTrick();
     }
 
     /* ---------- トリック進行 ---------- */
@@ -767,6 +1092,7 @@
       G.turn = G.leader;
       G.trickResult = '';
       G.phase = MISSIONS[G.mission].noComm ? 'play' : 'comm';
+      if (G.phase === 'comm') cpuCommAll();
       renderTable();
       showScreen('screen-table');
     }
@@ -792,11 +1118,10 @@
     }
     function findTask(card) {
       for (var i = 0; i < G.tasks.length; i++) {
-        if (sameCard(G.tasks[i], card)) return G.tasks[i];
+        if (G.tasks[i].kind === 'card' && sameCard(G.tasks[i], card)) return G.tasks[i];
       }
       return null;
     }
-
     function playCard(pi, handIdx) {
       var p = G.players[pi];
       var card = p.hand[handIdx];
@@ -817,49 +1142,88 @@
     function resolveTrick() {
       var winner = trickWinnerIdx();
       G.leader = winner;
+      G.tricksWon[winner] += 1;
+      var isFirstTrick = (G.trickNo === 1);
       var isFinalTrick = (G.trickNo >= G.totalTricks);
-      // このトリックで取られたタスクを、順番の小さいものから判定する
+      var failMsg = '';
+      // カードタスク（順番の小さいものから判定）
       var hit = [];
       for (var i = 0; i < G.trick.length; i++) {
         var t = findTask(G.trick[i].card);
         if (t && !t.done) hit.push(t);
       }
       hit.sort(function (a, b) { return (a.order || 99) - (b.order || 99); });
-      var failMsg = '';
-      for (var h = 0; h < hit.length; h++) {
+      for (var h = 0; h < hit.length && !failMsg; h++) {
         var tk = hit[h];
         if (tk.owner !== winner) {
           tk.failed = true;
           failMsg = 'タスクのカード「' + cardName(tk) + '」を、引き受けた ' + G.players[tk.owner].name +
             ' ではなく ' + G.players[winner].name + ' が取ってしまいました。';
-          break;
-        }
-        if (tk.order) {
-          var blocked = false;
-          for (var u = 0; u < G.tasks.length; u++) {
-            var ot = G.tasks[u];
-            if (ot.order && ot.order < tk.order && !ot.done) blocked = true;
-          }
-          if (blocked) {
-            tk.failed = true;
-            failMsg = '順番タスク「' + cardName(tk) + '（順番 ' + tk.order + '）」を、先に達成すべきタスクより先に取ってしまいました。';
-            break;
-          }
-        }
-        if (tk.last && !isFinalTrick) {
+        } else if (tk.order && G.tasks.some(function (ot) { return ot.order && ot.order < tk.order && !ot.done; })) {
+          tk.failed = true;
+          failMsg = '順番タスク「' + cardName(tk) + '（順番 ' + tk.order + '）」を、先に達成すべきタスクより先に取ってしまいました。';
+        } else if (tk.last && !isFinalTrick) {
           tk.failed = true;
           failMsg = '最終トリックのタスク「' + cardName(tk) + '」を、最後ではないトリックで取ってしまいました。';
-          break;
+        } else {
+          tk.done = true;
         }
-        tk.done = true;
+      }
+      // 条件タスク
+      if (!failMsg) {
+        for (var ci = 0; ci < G.tasks.length && !failMsg; ci++) {
+          var ct = G.tasks[ci];
+          if (ct.kind !== 'cond' || ct.done) continue;
+          var won = (winner === ct.owner);
+          var contains = function (pred) { return G.trick.some(function (e) { return pred(e.card); }); };
+          var violate = function (msg) { ct.failed = true; failMsg = '条件タスク「' + condLabel(ct) + '」（' + G.players[ct.owner].name + '）' + msg; };
+          switch (ct.cond) {
+            case 'noNine':
+              if (won && contains(function (c) { return c.num === 9; })) violate('に反して、9のカードを取ってしまいました。');
+              else if (isFinalTrick) ct.done = true;
+              break;
+            case 'noTrump':
+              if (won && contains(function (c) { return c.suit === 'sub'; })) violate('に反して、切り札の入ったトリックを取ってしまいました。');
+              else if (isFinalTrick) ct.done = true;
+              break;
+            case 'noSuit':
+              if (won && contains(function (c) { return c.suit === ct.suit; })) violate('に反して、' + suitOf(ct.suit).name + 'の入ったトリックを取ってしまいました。');
+              else if (isFinalTrick) ct.done = true;
+              break;
+            case 'firstWin':
+              if (isFirstTrick) {
+                if (won) ct.done = true;
+                else violate('を果たせず、最初のトリックを別の人が取ってしまいました。');
+              }
+              break;
+            case 'firstLose':
+              if (isFirstTrick) {
+                if (!won) ct.done = true;
+                else violate('に反して、最初のトリックを取ってしまいました。');
+              }
+              break;
+            case 'exact':
+              if (G.tricksWon[ct.owner] > ct.n) violate('に反して、' + ct.n + 'トリックを超えて取ってしまいました。');
+              else if (isFinalTrick) {
+                if (G.tricksWon[ct.owner] === ct.n) ct.done = true;
+                else violate('を果たせず、取ったトリックは' + G.tricksWon[ct.owner] + 'でした。');
+              }
+              break;
+            case 'lastWin':
+              if (isFinalTrick) {
+                if (won) ct.done = true;
+                else violate('を果たせず、最後のトリックを別の人が取ってしまいました。');
+              }
+              break;
+          }
+        }
       }
       G.trickResult = G.players[winner].name + ' がこのトリックを取りました。';
       if (failMsg) { missionEnd(false, failMsg); return; }
-      var allDone = G.tasks.every(function (t) { return t.done; });
-      if (allDone) { missionEnd(true, ''); return; }
-      if (G.trickNo >= G.totalTricks) {
-        // 手札が尽きたのにタスクが残っている（通常は起きない安全弁）
-        missionEnd(false, '手札が尽きましたが、達成できていないタスクが残っています。');
+      if (G.tasks.every(function (x) { return x.done; })) { missionEnd(true, ''); return; }
+      if (isFinalTrick) {
+        for (var u = 0; u < G.tasks.length; u++) if (!G.tasks[u].done) G.tasks[u].failed = true;
+        missionEnd(false, '最後のトリックが終わりましたが、達成できていないタスクが残っています。');
         return;
       }
       G.phase = 'trickEnd';
@@ -888,13 +1252,17 @@
       var doneCount = G.tasks.filter(function (t) { return t.done; }).length;
       $('result-info').innerHTML =
         '人数 <b>' + G.players.length + '人</b> ・ 達成タスク <b>' + doneCount + ' / ' + G.tasks.length + '</b>' +
-        ' ・ 進んだトリック <b>' + G.trickNo + ' / ' + G.totalTricks + '</b>';
+        ' ・ 難易度合計 <b>' + totalDifficulty() + '</b>（目安 ' + missionDifficultyEst(G.mission) + '）' +
+        ' ・ 進んだトリック <b>' + G.trickNo + ' / ' + G.totalTricks + '</b>' +
+        ' ・ 試行回数 <b>' + G.attempts + '回</b>' +
+        ' ・ 救難信号 <b>' + (G.rescueUsed ? 'この試行で使用' : '未使用') + '</b>' +
+        (G.rescueCount ? '（このミッションで計' + G.rescueCount + '回使用）' : '');
       var acts = '';
       if (success && G.mission + 1 < MISSIONS.length) {
         acts += '<button class="btn-primary" id="btn-result-next">次のミッションへ（ミッション' + (G.mission + 2) + '）</button>';
       }
       if (success && G.mission + 1 >= MISSIONS.length) {
-        acts += '<p class="lead" style="margin:0">全ミッション制覇です。深海探検隊の完全勝利！</p>';
+        acts += '<p class="lead" style="margin:0">全32ミッション制覇です。深海探検隊の完全勝利！</p>';
       }
       if (!success) {
         acts += '<button class="btn-primary" id="btn-result-retry">同じミッションに再挑戦</button>';
@@ -903,9 +1271,9 @@
       acts += '<button class="btn-ghost" id="btn-result-title">タイトルへもどる</button>';
       $('result-actions').innerHTML = acts;
       var nb = $('btn-result-next');
-      if (nb) nb.addEventListener('click', function () { startMission(G.mission + 1); });
+      if (nb) nb.addEventListener('click', function () { startMission(G.mission + 1, 'new'); });
       var rb = $('btn-result-retry');
-      if (rb) rb.addEventListener('click', function () { startMission(G.mission); });
+      if (rb) rb.addEventListener('click', function () { startMission(G.mission, 'retry'); });
       $('btn-result-setup').addEventListener('click', function () { renderSetup(); showScreen('screen-setup'); });
       $('btn-result-title').addEventListener('click', function () { showScreen('screen-title'); });
       showScreen('screen-result');
@@ -918,12 +1286,13 @@
       $('hud-trick').textContent = G.trickNo + ' / ' + G.totalTricks;
       var doneCount = G.tasks.filter(function (t) { return t.done; }).length;
       $('hud-tasks').textContent = doneCount + ' / ' + G.tasks.length;
+      $('hud-diff').textContent = totalDifficulty();
+      $('hud-attempts').textContent = G.attempts + '回目' + (G.rescueUsed ? '（救難信号使用済み）' : '');
       var ev = $('event-box');
       ev.textContent = G.lastEvent;
       ev.className = 'event-box' + (G.lastEventKind ? ' ' + G.lastEventKind : '');
       $('table-tasks').innerHTML = taskListHTML(true);
 
-      // 通信情報
       var commHtml = '';
       var anyComm = G.players.some(function (p) { return p.comm; });
       if (anyComm) {
@@ -939,7 +1308,6 @@
       }
       $('comm-zone').innerHTML = commHtml;
 
-      // トリック
       var slots = '';
       for (var s = 0; s < G.trick.length; s++) {
         var e = G.trick[s];
@@ -955,6 +1323,8 @@
       var cap = '';
       if (G.trick.length > 0) {
         cap = 'リードスート：' + suitOf(G.trick[0].card.suit).name + '（' + G.trick.length + ' / ' + G.players.length + ' 人が出しました）';
+      } else if (G.phase === 'rescue') {
+        cap = '最初のトリックの前です。救難信号を使うかどうか決めてください。';
       } else if (G.phase === 'comm') {
         cap = 'トリック開始前です。通信したい人は通信できます。';
       } else {
@@ -969,27 +1339,44 @@
         wn.style.display = 'none';
       }
 
-      // アクション
       var act = '';
-      if (G.phase === 'comm') {
+      if (G.phase === 'rescue') {
+        act = '<p class="section-label">救難信号（任意・この試行で1回まで）</p>' +
+          '<p class="info-line" style="margin-bottom:10px">使うと全員が潜水艇以外のカードを1枚ずつ、同じ方向の隣の人へ同時に渡します。' +
+          '手札を入れ替えられますが、<b>試行回数が1増えたものとして記録</b>されます（現在 ' + G.attempts + '回目）。</p>' +
+          '<div class="stack">' +
+          '<button id="btn-rescue-left">救難信号：左隣（次の順番の人）へ渡す</button>' +
+          '<button id="btn-rescue-right">救難信号：右隣（前の順番の人）へ渡す</button>' +
+          '<button class="btn-primary" id="btn-rescue-skip">使わずにトリックをはじめる</button></div>';
+      } else if (G.phase === 'comm') {
         act = '<p class="section-label">通信フェイズ（各クルー1回まで・任意）</p><div class="stack">';
         for (var a = 0; a < G.players.length; a++) {
           var ap = G.players[a];
-          act += '<button data-comm="' + a + '"' + (ap.commUsed ? ' disabled' : '') + '>' +
-            esc(ap.name) + ' が通信する' + (ap.commUsed ? '（使用済み）' : '') + '</button>';
+          act += '<button data-comm="' + a + '"' + (ap.commUsed || ap.cpu ? ' disabled' : '') + '>' +
+            esc(ap.name) + (ap.cpu ? '（CPU）' : '') + ' が通信する' + (ap.commUsed ? '（使用済み）' : '') + '</button>';
         }
         act += '<button class="btn-primary" id="btn-begin-play">通信を終えてトリックをはじめる</button></div>';
       } else if (G.phase === 'play') {
         var tp = G.players[G.turn];
         var remain = G.players.length - G.trick.length;
-        act = '<div class="stack"><button class="btn-primary" id="btn-turn-pass">' +
-          esc(tp.name) + ' の番です（スマホを渡す）</button>' +
-          '<p class="secret-note">あと ' + remain + ' 人が出します。各プレイヤーの残り手札：' +
-          G.players.map(function (p) { return esc(p.name) + ' ' + p.hand.length + '枚'; }).join(' ／ ') + '</p></div>';
+        if (tp.cpu) {
+          act = '<div class="stack"><p class="lead" style="margin:0">' + esc(tp.name) + '（CPU）が考えています…</p></div>';
+        } else {
+          act = '<div class="stack"><button class="btn-primary" id="btn-turn-pass">' +
+            esc(tp.name) + ' の番です（スマホを渡す）</button>' +
+            '<p class="secret-note">あと ' + remain + ' 人が出します。各プレイヤーの残り手札：' +
+            G.players.map(function (p) { return esc(p.name) + ' ' + p.hand.length + '枚'; }).join(' ／ ') + '</p></div>';
+        }
       } else if (G.phase === 'trickEnd') {
         act = '<div class="stack"><button class="btn-primary" id="btn-next-trick">次のトリックへ</button></div>';
       }
       $('table-actions').innerHTML = act;
+      var rl = $('btn-rescue-left');
+      if (rl) rl.addEventListener('click', function () { startRescue(1); });
+      var rr = $('btn-rescue-right');
+      if (rr) rr.addEventListener('click', function () { startRescue(-1); });
+      var rs = $('btn-rescue-skip');
+      if (rs) rs.addEventListener('click', skipRescue);
       var cb = $('table-actions').querySelectorAll('[data-comm]');
       for (var x = 0; x < cb.length; x++) {
         cb[x].addEventListener('click', function () { startComm(Number(this.getAttribute('data-comm'))); });
@@ -1000,6 +1387,126 @@
       if (tpBtn) tpBtn.addEventListener('click', function () { startTurnPass(); });
       var nt = $('btn-next-trick');
       if (nt) nt.addEventListener('click', nextTrick);
+
+      /* CPU自動進行 */
+      if (G.phase === 'rescue' && allCpu()) scheduleAuto('rescue-skip', skipRescue, 650);
+      else if (G.phase === 'comm' && allCpu()) scheduleAuto('comm-begin-' + G.trickNo, function () { G.phase = 'play'; renderTable(); }, 500);
+      else if (G.phase === 'play' && G.players[G.turn].cpu) {
+        scheduleAuto('play-' + G.trickNo + '-' + G.turn + '-' + G.trick.length, cpuPlay, 650);
+      } else if (G.phase === 'trickEnd' && allCpu()) scheduleAuto('next-' + G.trickNo, nextTrick, 800);
+    }
+
+    /* ---------- CPUの通信・プレイ ---------- */
+    function claimsFor(p, card) {
+      var res = [];
+      if (card.suit === 'sub') return res;
+      var same = [];
+      for (var i = 0; i < p.hand.length; i++) if (p.hand[i].suit === card.suit) same.push(p.hand[i].num);
+      if (same.length === 1) { res.push('only'); return res; }
+      var mx = Math.max.apply(null, same), mn = Math.min.apply(null, same);
+      if (card.num === mx) res.push('highest');
+      if (card.num === mn) res.push('lowest');
+      return res;
+    }
+    function cpuCommAll() {
+      if (G.trickNo !== 1) return; // CPUは最初の通信フェイズでまとめて通信する
+      var names = [];
+      for (var i = 0; i < G.players.length; i++) {
+        var p = G.players[i];
+        if (!p.cpu || p.commUsed) continue;
+        var best = null, bestKind = null, bestScore = -Infinity;
+        for (var h = 0; h < p.hand.length; h++) {
+          var claims = claimsFor(p, p.hand[h]);
+          if (!claims.length) continue;
+          var kind = claims.indexOf('only') >= 0 ? 'only' : (claims.indexOf('highest') >= 0 ? 'highest' : 'lowest');
+          var score = (kind === 'only' ? 20 : 0) + p.hand[h].num;
+          if (score > bestScore) { bestScore = score; best = p.hand[h]; bestKind = kind; }
+        }
+        if (best) {
+          p.comm = { card: { suit: best.suit, num: best.num }, kind: bestKind };
+          p.commUsed = true;
+          names.push(p.name);
+        }
+      }
+      if (names.length) {
+        G.lastEvent = names.join('・') + '（CPU）が通信しました。公開された情報は下で確認できます。';
+        G.lastEventKind = 'good';
+      }
+    }
+    function cpuPlay() {
+      if (G.phase !== 'play') return;
+      var pi = G.turn;
+      var hand = G.players[pi].hand;
+      var legal = [];
+      for (var i = 0; i < hand.length; i++) if (canPlay(pi, hand[i])) legal.push(i);
+      if (!legal.length) return;
+      var isFirst = G.trickNo === 1, isFinal = G.trickNo >= G.totalTricks;
+      var myConds = G.tasks.filter(function (t) { return t.kind === 'cond' && t.owner === pi && !t.done; });
+      function hasCond(cond) { return myConds.some(function (t) { return t.cond === cond; }); }
+      var exactTask = myConds.filter(function (t) { return t.cond === 'exact'; })[0];
+      var noSuitTask = myConds.filter(function (t) { return t.cond === 'noSuit'; })[0];
+      var trickHasOwnTask = G.trick.some(function (e) { var t = findTask(e.card); return t && t.owner === pi; });
+      var trickHasOtherTask = G.trick.some(function (e) { var t = findTask(e.card); return t && t.owner !== pi; });
+      var trickDanger = G.trick.some(function (e) {
+        return (hasCond('noNine') && e.card.num === 9) ||
+               (hasCond('noTrump') && e.card.suit === 'sub') ||
+               (noSuitTask && e.card.suit === noSuitTask.suit);
+      });
+      var wantWin = false, avoidWin = false;
+      if (trickHasOwnTask) wantWin = true;
+      if (trickHasOtherTask || trickDanger) avoidWin = true;
+      if (exactTask && G.tricksWon[pi] >= exactTask.n) avoidWin = true;
+      if (exactTask && G.tricksWon[pi] < exactTask.n && (G.totalTricks - G.trickNo) <= (exactTask.n - G.tricksWon[pi])) wantWin = true;
+      if (isFirst && hasCond('firstWin')) wantWin = true;
+      if (isFirst && hasCond('firstLose')) avoidWin = true;
+      if (isFinal && hasCond('lastWin')) wantWin = true;
+      if (avoidWin) wantWin = false;
+
+      var bestIdx = legal[0], bestScore = -Infinity;
+      for (var li = 0; li < legal.length; li++) {
+        var idx = legal[li], card = hand[idx];
+        var strength = card.suit === 'sub' ? 20 + card.num : card.num;
+        var score = 0;
+        var myTask = findTask(card);
+        if (G.trick.length === 0) {
+          // リード
+          if (myTask && myTask.owner === pi) score += (card.num >= 8 ? 10 : (card.num === 7 ? 2 : -4));
+          if (myTask && myTask.owner !== pi) score -= 8;
+          // 他人のタスクと同じ色を高くリードすると、タスクカードを出されたときに奪ってしまう
+          for (var ti = 0; ti < G.tasks.length; ti++) {
+            var ot = G.tasks[ti];
+            if (ot.kind === 'card' && !ot.done && ot.owner !== pi && ot.suit === card.suit) {
+              score += card.num > ot.num ? -6 : 2;
+            }
+          }
+          if (wantWin) score += strength;
+          else score -= strength * 0.6; // 基本は弱いカードから
+          if (hasCond('lastWin') && !isFinal) score -= strength * 0.5; // 最後まで温存
+          if (card.suit === 'sub' && !wantWin) score -= 6;
+        } else {
+          // 現在の勝者に勝てるか試算
+          var saved = G.trick.slice();
+          G.trick.push({ player: pi, card: card });
+          var wouldWin = (trickWinnerIdx() === pi);
+          G.trick = saved;
+          var ownerPlayed = myTask ? G.trick.some(function (e) { return e.player === myTask.owner; }) : false;
+          var ownerWinning = myTask && ownerPlayed && trickWinnerIdx() === myTask.owner;
+          if (myTask && myTask.owner === pi) {
+            score += wouldWin ? (G.trick.length === G.players.length - 1 || card.num >= 8 ? 12 : 4) : -12;
+          }
+          if (myTask && myTask.owner !== pi) {
+            // 担当者が勝っているときに出すのが安全。担当者がまだなら低ければ追い越してもらえる
+            score += ownerWinning ? 10 : (ownerPlayed ? -14 : (card.num <= 5 ? 2 : -6));
+          }
+          if (wantWin) score += wouldWin ? (30 - strength) : -strength * 0.3;
+          else if (avoidWin) score += wouldWin ? -30 : (20 - strength * 0.5);
+          else score += wouldWin ? -strength * 0.4 : (10 - strength * 0.5);
+          if (card.suit === 'sub' && !wantWin) score -= 5;
+          if (hasCond('lastWin') && !isFinal) score -= strength * 0.3;
+        }
+        if (score > bestScore) { bestScore = score; bestIdx = idx; }
+      }
+      playCard(pi, bestIdx);
     }
 
     /* ---------- 受け渡し・手札 ---------- */
@@ -1012,7 +1519,7 @@
       showScreen('screen-pass');
     }
     function startComm(pi) {
-      if (G.players[pi].commUsed || MISSIONS[G.mission].noComm) return;
+      if (G.players[pi].commUsed || G.players[pi].cpu || MISSIONS[G.mission].noComm) return;
       passMode = 'comm';
       passPlayer = pi;
       commSelected = -1;
@@ -1021,22 +1528,11 @@
       $('btn-pass-reveal').textContent = '自分の手札を見る';
       showScreen('screen-pass');
     }
-    function claimsFor(p, card) {
-      var res = [];
-      if (card.suit === 'sub') return res;
-      var same = [];
-      for (var i = 0; i < p.hand.length; i++) if (p.hand[i].suit === card.suit) same.push(p.hand[i].num);
-      if (same.length === 1) { res.push('only'); return res; }
-      var mx = Math.max.apply(null, same), mn = Math.min.apply(null, same);
-      if (card.num === mx) res.push('highest');
-      if (card.num === mn) res.push('lowest');
-      return res;
-    }
     function showHand() {
       var p = G.players[passPlayer];
       var isPlay = passMode === 'play';
+      var isRescue = passMode === 'rescue';
       $('hand-title').textContent = p.name + ' の手札';
-      // 文脈（出したカード・リードスート）は公開情報なので手札画面にも出す
       var ctx = '';
       if (isPlay && G.trick.length > 0) {
         ctx = '<div class="trick-area" style="min-height:0"><div class="trick-slots">';
@@ -1047,10 +1543,17 @@
         ctx += '</div><p class="trick-caption">リードスート：' + suitOf(G.trick[0].card.suit).name +
           '（持っていたらその色しか出せません）</p></div>';
       }
+      if (isRescue || passMode === 'comm') {
+        ctx = '<p class="section-label">あなたのタスク</p><div class="task-list">' +
+          G.tasks.filter(function (t) { return t.owner === passPlayer; })
+            .map(function (t) { return taskChipHTML(t, false); }).join('') + '</div>';
+      }
       $('hand-context').innerHTML = ctx;
       $('hand-lead').textContent = isPlay
         ? '出すカードを1枚タップしてください。'
-        : '通信したい色カードを1枚タップしてください（潜水艇カードは通信できません）。';
+        : isRescue
+          ? '救難信号：' + (G.rescueDir > 0 ? '左隣' : '右隣') + 'の人に渡すカードを1枚タップしてください（潜水艇カードは渡せません）。'
+          : '通信したい色カードを1枚タップしてください（潜水艇カードは通信できません）。';
       var html = '';
       for (var i = 0; i < p.hand.length; i++) {
         var c = p.hand[i];
@@ -1058,6 +1561,7 @@
         var flag = t ? (taskMarkLabel(t) || 'タスク') : '';
         var dis = false;
         if (isPlay) dis = !canPlay(passPlayer, c);
+        else if (isRescue) dis = (c.suit === 'sub');
         else dis = (c.suit === 'sub' || claimsFor(p, c).length === 0);
         html += '<button class="pcard mid suit-' + c.suit + '" data-hand="' + i + '"' + (dis ? ' disabled' : '') + '>' +
           (flag ? '<span class="pc-task-flag">' + esc(flag) + '</span>' : '') +
@@ -1071,16 +1575,19 @@
         btns[b].addEventListener('click', function () {
           var idx = Number(this.getAttribute('data-hand'));
           if (passMode === 'play') playCard(passPlayer, idx);
+          else if (passMode === 'rescue') rescueSelect(idx);
           else selectCommCard(idx);
         });
       }
-      $('hand-action-area').innerHTML = isPlay ? '' :
+      $('hand-action-area').innerHTML = (isPlay || isRescue) ? '' :
         '<button class="btn-block" id="btn-comm-skip">通信しないで戻る</button>';
       var sk = $('btn-comm-skip');
       if (sk) sk.addEventListener('click', function () { renderTable(); showScreen('screen-table'); });
       $('hand-note').textContent = isPlay
         ? '金色の印はタスクのカードです。自分のタスクは自分で取る必要があります。'
-        : '通信はミッション中に1回だけ。公開した情報は全員がいつでも確認できます。';
+        : isRescue
+          ? '選んだカードは全員分がそろってから同時に渡されます。誰が何を渡したかは公開されません。'
+          : '通信はミッション中に1回だけ。公開した情報は全員がいつでも確認できます。';
       showScreen('screen-hand');
     }
     function selectCommCard(idx) {
@@ -1134,7 +1641,10 @@
     $('btn-start-game').addEventListener('click', startGame);
     $('btn-pass-reveal').addEventListener('click', showHand);
     $('btn-quit').addEventListener('click', function () {
-      openConfirm('ミッションをやめますか？', '進行中のミッションは破棄されます。', function () { showScreen('screen-title'); });
+      openConfirm('ミッションをやめますか？', '進行中のミッションは破棄されます。', function () {
+        if (G) { G.over = true; G.autoToken += 1; }
+        showScreen('screen-title');
+      });
     });
     $('btn-confirm-yes').addEventListener('click', function () { var cb = confirmCb; closeConfirm(); if (cb) cb(); });
     $('btn-confirm-no').addEventListener('click', closeConfirm);

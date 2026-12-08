@@ -131,6 +131,7 @@
       .chip .sc { margin-left: auto; font-weight: 800; font-size: 17px; white-space: nowrap; }
       .chip .sc small { font-size: 11px; color: var(--ink-soft); }
       .chip.done { border-color: var(--good); background: var(--good-bg); }
+      .chip.out { opacity: 0.55; }
       .chip.me { outline: 2px solid var(--sun); outline-offset: -2px; }
 
       .board-label { font-weight: 800; font-size: 14px; margin: 4px 2px 6px; display: flex; justify-content: space-between; align-items: baseline; }
@@ -230,7 +231,7 @@
       <!-- ======== setup screen ======== -->
       <section id="screen-setup">
         <h1 class="game-title"><span class="t-nine">ナイン</span><span class="t-tile">タイル</span></h1>
-        <p class="tagline">お題と同じ絵柄に、9枚のタイルをそろえる早解きレース</p>
+        <p class="tagline">お題と同じ絵柄に、9枚のタイルをそろえて「完成！」と宣言する早解きレース</p>
 
         <div class="panel">
           <h2>あそぶ人数（自分＋CPU）</h2>
@@ -251,11 +252,29 @@
         </div>
 
         <div class="panel">
+          <h2>補助表示（一致したマスを緑にする）</h2>
+          <div class="seg" id="seg-assist">
+            <button type="button" data-v="off" class="on">なし</button>
+            <button type="button" data-v="on">あり</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>1枚のお題の制限時間</h2>
+          <div class="seg" id="seg-time">
+            <button type="button" data-v="0" class="on">なし</button>
+            <button type="button" data-v="180">3分</button>
+            <button type="button" data-v="90">90秒</button>
+          </div>
+        </div>
+
+        <div class="panel">
           <h2>ゲームの流れ</h2>
           <p style="margin:0;font-size:14px;line-height:1.65;">
-            お題カードの3×3の絵柄とまったく同じになるよう、自分のタイルを
-            <b>うらがえす・まわす・いれかえる</b>してそろえます。
-            そろったら「できた！」を押してください。全9ラウンドの合計点で勝負します。
+            お題カードの3×3の絵柄と同じになるよう、自分のタイルを
+            <b>うらがえす・いれかえる</b>してそろえます。お題を90度・180度・270度回転した並びでもOKです。
+            そろったら「完成！」と宣言してください。正しければその人だけがお題カードをもらえます。
+            間違えるとお手つきカード1枚、2枚で脱落です。<b>お題カード4枚先取</b>で勝ちです。
           </p>
           <div class="btn-row">
             <button type="button" class="btn" id="btn-rules-setup">ルールを見る</button>
@@ -269,27 +288,29 @@
       <!-- ======== game screen ======== -->
       <section id="screen-game" class="hidden">
         <div class="topbar">
-          <span class="round-badge" id="round-badge">1 / 9 ラウンド</span>
-          <div class="timer-box" id="timer-box">0.0<small>経過秒数（制限90秒）</small></div>
+          <span class="round-badge" id="round-badge">お題 1枚目・4枚先取</span>
+          <div class="timer-box" id="timer-box">0.0<small>経過秒数（制限なし）</small></div>
           <button type="button" class="icon-btn" id="btn-rules-game">ルール</button>
         </div>
         <div class="timebar"><div id="timebar-fill"></div></div>
 
         <div class="chips" id="chips"></div>
 
-        <div class="board-label">お題 <span class="sub">この絵柄にそろえよう</span></div>
+        <div class="board-label">お題 <span class="sub">回転した並びでもOK</span></div>
         <div class="theme-frame"><div class="grid3" id="theme-grid"></div></div>
 
-        <div class="board-label">あなたのタイル <span class="sub" id="my-progress">0 / 9 こ一致</span></div>
+        <div class="board-label">あなたのタイル <span class="sub" id="my-progress">回転してもOK・絵柄の向きは自由</span></div>
         <div id="my-grid-wrap"><div class="grid3" id="my-grid"></div></div>
 
         <div class="controls">
           <button type="button" class="btn" id="btn-flip">うらがえす</button>
-          <button type="button" class="btn" id="btn-rotate">まわす</button>
         </div>
-        <button type="button" class="btn primary declare" id="btn-declare">できた！</button>
+        <button type="button" class="btn primary declare" id="btn-declare">完成！</button>
         <p class="msg" id="msg"></p>
-        <p class="hint">タイルをタップで選択 → 別のタイルをタップすると入れ替え。<br />選択中のタイルは「うらがえす」「まわす」ができます。</p>
+        <p class="hint">タイルをタップで選択 → 別のタイルをタップすると入れ替え。<br />選択中のタイルは「うらがえす」ができます。間違えて宣言するとお手つき1枚、2枚で脱落です。</p>
+        <div class="btn-row">
+          <button type="button" class="btn" id="btn-quit">ゲームをやめて設定へ</button>
+        </div>
       </section>
 
       <!-- ======== final screen ======== -->
@@ -316,45 +337,48 @@
         </div>
 
         <h3>ゲームの目的</h3>
-        <p>お題カードに描かれた3×3の絵柄と、自分の9枚のタイルの並びをまったく同じにする早解きレースです。全9ラウンドを行い、合計点が一番高い人の勝ちです。</p>
+        <p>お題カードに描かれた3×3の絵柄と、自分の9枚のタイルの並びを同じにする早解きレースです。最初にお題カードを4枚集めた人の勝ちです。ラウンド数の決まりはありません。</p>
 
-        <h3>ラウンドの進み方</h3>
+        <h3>タイルについて</h3>
         <ul>
-          <li>ラウンドが始まるとお題が表示され、全員が同時にタイルを動かし始めます。</li>
-          <li>お題とすべて一致したら「できた！」ボタンを押します。早くできた人ほど高い点が入ります。</li>
-          <li>まだそろっていないのに「できた！」を押すと、ペナルティで3秒間タイルを動かせません。</li>
-          <li>制限時間は90秒です。全員が完成するか、90秒たつとラウンド終了です。</li>
+          <li>タイルは9枚で、すべて両面に絵柄があります。絵柄は全部で6種（たいよう・ほし・さかな・はな・りんご・くるま）です。</li>
+          <li>各絵柄は、9枚の表裏合わせてちょうど3枚ぶんずつ出てきます。同じ絵柄のタイルが複数あるので、どのタイルをどこに使うかも考えどころです。</li>
+          <li>1枚のタイルの表と裏は、必ず違う絵柄です。</li>
+          <li>お題は、この9枚のタイルで実際に作れる並びから出題されます（解が必ずあります）。</li>
+        </ul>
+
+        <h3>お題1枚の進み方</h3>
+        <ul>
+          <li>お題が表示されたら、全員が同時にタイルを動かし始めます。</li>
+          <li>そろったと思ったら「完成！」ボタンを押して宣言します。お題の並びを90度・180度・270度回転させた形でも完成です。絵柄自体の向きは問いません。</li>
+          <li>宣言が正しければ、その人だけがお題カードを1枚もらって、そのお題は終了です。他の人はもらえません。</li>
+          <li>宣言が間違っていたら、お手つきカードを1枚受け取ります。お手つきカードが2枚になると、そのゲームから脱落して、以降は参加できません。間違えた直後は、みんなで確認する間として少しだけ操作できません。</li>
+          <li>CPUも同じように「完成！」と宣言します。CPUが間違えることもあり、お手つき2枚で脱落します。</li>
+          <li>脱落していない人が残り1人になったら、その時点でその人の勝ちです（お題カードが4枚に届いていなくても勝ちになります）。</li>
+          <li>自分が脱落してCPUが2人以上残っている場合は、残りの勝負を早送りで観戦します。観戦をやめたいときは「ゲームをやめて設定へ」を押してください。</li>
+          <li>制限時間は設定で選べます（既定は「なし」）。制限時間までに誰も正しく宣言できなかった場合、そのお題カードは誰ももらえずに流れ、次のお題に進みます。</li>
         </ul>
 
         <h3>タイルの動かし方</h3>
         <ul>
           <li><b>いれかえる</b>：タイルをタップして選択し、別のタイルをタップすると2枚の位置が入れ替わります。選択中のタイルをもう一度タップすると選択が外れます。</li>
-          <li><b>うらがえす</b>：選択中のタイルを裏返します。タイルの表と裏では絵柄が違います。</li>
-          <li><b>まわす</b>：選択中のタイルを時計回りに90度回します。</li>
-          <li>絵柄には「向きが関係するもの」と「向きが関係ないもの」があります。月・魚・鳥・きのこ・ぶどう・車・船・犬・猫・かさ・ぼうし・かぎは向きまでお題と合わせてください。太陽・星・雲・花・りんご・時計は向きは関係ありません。</li>
-          <li>お題と一致したマスは緑色になり、緑の丸印が付きます。</li>
+          <li><b>うらがえす</b>：選択中のタイルを裏返します。表と裏では絵柄が違います。</li>
+          <li>一致しているマスは、ふだんは表示されません。設定で「補助表示」を「あり」にすると、一致したマスが緑色になり、一致した数も表示されます（回転した向きも含めて一番多く一致する向きで判定します）。</li>
         </ul>
 
-        <h3>ラウンドの得点</h3>
-        <table>
-          <tr><th>完成した順位</th><th class="num">得点</th></tr>
-          <tr><td>1位</td><td class="num">3点</td></tr>
-          <tr><td>2位</td><td class="num">2点</td></tr>
-          <tr><td>3位</td><td class="num">1点</td></tr>
-          <tr><td>4位</td><td class="num">0点</td></tr>
-        </table>
+        <h3>勝敗</h3>
         <ul>
-          <li>制限時間までに完成しなかった人は、完成した人の後ろの順位になります。未完成どうしでは、一致しているマスの数が多い人が上位です（同数の場合は席順）。未完成でも順位に応じた点が入ります。</li>
-          <li>全9ラウンドの合計点で勝敗を決めます。同点の場合は、1位を取った回数が多い人の勝ちです。それも同じ場合は引き分け（同点優勝）です。</li>
+          <li>お題カードを4枚先取した人の勝ちです。</li>
+          <li>お手つき2枚で脱落した人以外が残り1人になった場合も、その人の勝ちです。</li>
+          <li>最終順位は、優勝者を1位とし、残りはお題カードの枚数が多い順、同数ならお手つきカードが少ない順です。カードもお手つきも同じ場合は同順位です。</li>
         </ul>
 
         <h3>スマホ用に簡略化した点</h3>
         <ul>
-          <li>本来は2〜4人が実物の両面タイルを手で動かして同時に競います。このスマホ版では、対戦相手をCPUにして1人で遊べる形にしています。CPUの進み具合は自動で進みます。</li>
-          <li>タイルの絵柄は、本家とは異なるオリジナルの絵柄18種（9枚×表裏）を使っています。タイルの構成（9枚・両面・入れ替え／裏返し／回転でそろえる仕組み）は本家と同じです。</li>
-          <li>得点は、本家の「お題カードの獲得」をスマホ向けに順位点（1位3点・2位2点・3位1点・4位0点）に置き換えています。</li>
-          <li>ラウンド数は9ラウンド固定、制限時間は90秒固定です。</li>
-          <li>「できた！」の申告が間違っていた場合のペナルティは、公式の取り決めを簡略化して「3秒間操作できない」形にしています。</li>
+          <li>本来は2〜4人が実物の両面タイルを手で動かして同時に競います。このスマホ版では、対戦相手をCPUにして1人で遊べる形にしています。CPUの完成やお手つき宣言は自動で進みます。</li>
+          <li>タイルの絵柄は、本家とは異なるオリジナルの絵柄6種を使っています。タイルの構成（9枚・両面・6種が各3枚ぶん・入れ替え／裏返しでそろえる仕組み）、回転してもよいこと、宣言とお手つき、4枚先取は本家に合わせています。</li>
+          <li>本家の上級ルール「お題カードを2枚同時に出す」遊び方は、この版では未対応です。</li>
+          <li>制限時間と補助表示は、スマホ向けの任意設定です（既定は制限なし・補助表示なし）。</li>
         </ul>
 
         <div class="btn-row">
@@ -366,10 +390,10 @@
     <!-- ======== round result modal ======== -->
     <div class="modal-back hidden" id="result-modal">
       <div class="modal" role="dialog" aria-modal="true" aria-label="ラウンド結果">
-        <h2 id="result-title">ラウンド結果</h2>
+        <h2 id="result-title">お題の結果</h2>
         <div id="result-list"></div>
         <div class="btn-row">
-          <button type="button" class="btn primary" id="btn-next">つぎのラウンドへ</button>
+          <button type="button" class="btn primary" id="btn-next">つぎのお題へ</button>
         </div>
       </div>
     </div>
@@ -377,38 +401,30 @@
     <script>
       "use strict";
       /* ================= data ================= */
-      // 9 tiles, each with two sides (front a / back b). All artwork is original.
+      // 9 double-sided tiles, 6 patterns. Each pattern appears on exactly
+      // 3 tile faces in total (18 faces / 6 patterns), and the two sides of
+      // every tile are always different patterns.
+      // Pairs: sun-star, star-fish, fish-flower, flower-apple, apple-car,
+      //        car-sun, sun-flower, star-apple, fish-car  (each degree 3)
       var TILES = [
-        { a: "sun",   b: "moon"  },
-        { a: "star",  b: "cloud" },
-        { a: "fish",  b: "bird"  },
-        { a: "flower",b: "mushroom" },
-        { a: "apple", b: "grapes" },
-        { a: "car",   b: "boat"  },
-        { a: "dog",   b: "cat"   },
-        { a: "umbrella", b: "hat" },
-        { a: "key",   b: "clock" }
+        { a: "sun",    b: "star"   },
+        { a: "star",   b: "fish"   },
+        { a: "fish",   b: "flower" },
+        { a: "flower", b: "apple"  },
+        { a: "apple",  b: "car"    },
+        { a: "car",    b: "sun"    },
+        { a: "sun",    b: "flower" },
+        { a: "star",   b: "apple"  },
+        { a: "fish",   b: "car"    }
       ];
-      // dir: true = rotation must match the theme. false = rotation ignored.
+      var PATTERNS = ["sun", "star", "fish", "flower", "apple", "car"];
       var ICON_INFO = {
-        sun:     { name: "たいよう", dir: false, color: "#f5a623" },
-        moon:    { name: "つき",     dir: true,  color: "#5b8def" },
-        star:    { name: "ほし",     dir: false, color: "#f2c230" },
-        cloud:   { name: "くも",     dir: false, color: "#7ec8e3" },
-        fish:    { name: "さかな",   dir: true,  color: "#ff7b6b" },
-        bird:    { name: "とり",     dir: true,  color: "#4fb286" },
-        flower:  { name: "はな",     dir: false, color: "#ff8fb2" },
-        mushroom:{ name: "きのこ",   dir: true,  color: "#e4572e" },
-        apple:   { name: "りんご",   dir: false, color: "#e23e3e" },
-        grapes:  { name: "ぶどう",   dir: true,  color: "#8e6bc8" },
-        car:     { name: "くるま",   dir: true,  color: "#3e92cc" },
-        boat:    { name: "ふね",     dir: true,  color: "#2aa198" },
-        dog:     { name: "いぬ",     dir: true,  color: "#b07d4f" },
-        cat:     { name: "ねこ",     dir: true,  color: "#f2994a" },
-        umbrella:{ name: "かさ",     dir: true,  color: "#ef476f" },
-        hat:     { name: "ぼうし",   dir: true,  color: "#2ec4b6" },
-        key:     { name: "かぎ",     dir: true,  color: "#d9a441" },
-        clock:   { name: "とけい",   dir: false, color: "#5a6c7d" }
+        sun:    { name: "たいよう", color: "#f5a623" },
+        star:   { name: "ほし",     color: "#f2c230" },
+        fish:   { name: "さかな",   color: "#ff7b6b" },
+        flower: { name: "はな",     color: "#ff8fb2" },
+        apple:  { name: "りんご",   color: "#e23e3e" },
+        car:    { name: "くるま",   color: "#3e92cc" }
       };
       var SEATS = [
         { name: "あなた", color: "#ff6b6b" },
@@ -416,13 +432,15 @@
         { name: "ミル",   color: "#f2a93b" },
         { name: "ソラ",   color: "#4a90d9" }
       ];
-      var TOTAL_ROUNDS = 9;
-      var TIME_LIMIT = 90; // seconds
-      var RANK_POINTS = [3, 2, 1, 0];
+      var CARDS_TO_WIN = 4;   // first to collect 4 theme cards wins
+      var FOULS_TO_OUT = 2;   // 2 foul ("otetsuki") cards = eliminated
+      var DECLARE_LOCK = 1.5; // seconds locked while a wrong declaration is checked
+      // CPU: seconds until it truly completes, and chance it declares early
+      // (wrongly) before that. A wrong declaration pushes its finish back.
       var DIFF = {
-        easy:   { min: 38, max: 62 },
-        normal: { min: 26, max: 46 },
-        hard:   { min: 17, max: 32 }
+        easy:   { min: 36, max: 60, falseProb: 0.18 },
+        normal: { min: 25, max: 45, falseProb: 0.10 },
+        hard:   { min: 17, max: 31, falseProb: 0.04 }
       };
 
       /* ================= original icon artwork (inline SVG) ================= */
@@ -444,32 +462,16 @@
               '<circle cx="44" cy="47" r="2.6" fill="#fff"/><circle cx="56" cy="47" r="2.6" fill="#fff"/>' +
               '<path d="M43 55 Q50 61 57 55" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/>';
             break;
-          case "moon":
-            inner = '<path d="M64 10 A40 40 0 1 0 90 64 A31 31 0 1 1 64 10 Z" fill="' + c + '"/>' +
-              '<circle cx="30" cy="30" r="3" fill="' + c + '" opacity="0.55"/>' +
-              '<path d="M78 22 l2.2 5.4 5.4 2.2 -5.4 2.2 -2.2 5.4 -2.2 -5.4 -5.4 -2.2 5.4 -2.2 Z" fill="#f2c230"/>';
-            break;
           case "star":
             inner = '<polygon fill="' + c + '" stroke="#d9a41f" stroke-width="3" stroke-linejoin="round" points="50,10 61,38 91,38 67,57 76,88 50,69 24,88 33,57 9,38 39,38"/>' +
               '<circle cx="44" cy="50" r="2.6" fill="#7a5b00"/><circle cx="56" cy="50" r="2.6" fill="#7a5b00"/>' +
               '<path d="M44 58 Q50 63 56 58" stroke="#7a5b00" stroke-width="3" fill="none" stroke-linecap="round"/>';
-            break;
-          case "cloud":
-            inner = '<g fill="' + c + '"><circle cx="34" cy="63" r="14"/><circle cx="52" cy="50" r="20"/><circle cx="68" cy="63" r="13"/><rect x="21" y="62" width="60" height="14" rx="7"/></g>' +
-              '<circle cx="45" cy="52" r="2.6" fill="#fff"/><circle cx="59" cy="52" r="2.6" fill="#fff"/>' +
-              '<path d="M45 60 Q52 65 59 60" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/>';
             break;
           case "fish":
             inner = '<path d="M10 50 Q36 24 62 50 Q36 76 10 50 Z" fill="' + c + '"/>' +
               '<path d="M60 50 L88 32 L88 68 Z" fill="' + c + '"/>' +
               '<path d="M40 36 Q48 50 40 64" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round" opacity="0.8"/>' +
               '<circle cx="28" cy="45" r="4" fill="#fff"/><circle cx="29" cy="45" r="2" fill="#33302a"/>';
-            break;
-          case "bird":
-            inner = '<path d="M14 58 Q34 28 50 46 Q66 28 86 58 Q64 46 50 62 Q36 46 14 58 Z" fill="' + c + '"/>' +
-              '<circle cx="50" cy="66" r="9" fill="' + c + '"/>' +
-              '<path d="M57 63 L68 66 L57 70 Z" fill="#f5a623"/>' +
-              '<circle cx="47" cy="64" r="1.8" fill="#fff"/>';
             break;
           case "flower":
             inner = '<g fill="' + c + '">' +
@@ -479,24 +481,11 @@
               '<circle cx="46" cy="48" r="1.8" fill="#8a6d1f"/><circle cx="54" cy="48" r="1.8" fill="#8a6d1f"/>' +
               '<path d="M46 54 Q50 57 54 54" stroke="#8a6d1f" stroke-width="2.4" fill="none" stroke-linecap="round"/>';
             break;
-          case "mushroom":
-            inner = '<path d="M16 54 A34 30 0 0 1 84 54 Z" fill="' + c + '"/>' +
-              '<circle cx="36" cy="38" r="5.5" fill="#fff" opacity="0.9"/><circle cx="58" cy="30" r="4.2" fill="#fff" opacity="0.9"/><circle cx="68" cy="44" r="3.4" fill="#fff" opacity="0.9"/>' +
-              '<path d="M41 54 h18 l4 25 a7 7 0 0 1 -7 8 h-12 a7 7 0 0 1 -7 -8 Z" fill="#f3e3c2"/>';
-            break;
           case "apple":
             inner = '<path d="M50 40 C42 26 18 30 18 52 C18 74 36 90 50 85 C64 90 82 74 82 52 C82 30 58 26 50 40 Z" fill="' + c + '"/>' +
               '<path d="M50 38 Q50 24 58 16" stroke="#8a5a2b" stroke-width="5" fill="none" stroke-linecap="round"/>' +
               '<ellipse cx="64" cy="20" rx="11" ry="6" fill="#4fb286" transform="rotate(-24 64 20)"/>' +
               '<ellipse cx="33" cy="52" rx="6" ry="10" fill="#fff" opacity="0.35" transform="rotate(-18 33 52)"/>';
-            break;
-          case "grapes":
-            inner = '<path d="M50 26 Q52 16 60 12" stroke="#8a5a2b" stroke-width="5" fill="none" stroke-linecap="round"/>' +
-              '<ellipse cx="66" cy="18" rx="11" ry="6" fill="#4fb286" transform="rotate(-18 66 18)"/>' +
-              '<g fill="' + c + '"><circle cx="38" cy="42" r="10"/><circle cx="56" cy="38" r="10"/><circle cx="68" cy="48" r="10"/>' +
-              '<circle cx="32" cy="58" r="10"/><circle cx="50" cy="56" r="10"/><circle cx="64" cy="64" r="10"/>' +
-              '<circle cx="42" cy="72" r="10"/><circle cx="52" cy="84" r="9"/></g>' +
-              '<circle cx="34" cy="38" r="3" fill="#fff" opacity="0.45"/><circle cx="46" cy="52" r="3" fill="#fff" opacity="0.45"/>';
             break;
           case "car":
             inner = '<path d="M27 54 L37 35 a7 7 0 0 1 6 -4 h15 a7 7 0 0 1 6 4 l9 19 Z" fill="' + c + '"/>' +
@@ -506,81 +495,17 @@
               '<circle cx="70" cy="71" r="9" fill="#33302a"/><circle cx="70" cy="71" r="4" fill="#e8e4da"/>' +
               '<circle cx="82" cy="59" r="3" fill="#ffd93d"/>';
             break;
-          case "boat":
-            inner = '<path d="M53 12 L53 52 L80 52 Z" fill="' + c + '"/>' +
-              '<path d="M46 24 L46 52 L24 52 Z" fill="' + c + '" opacity="0.55"/>' +
-              '<line x1="50" y1="10" x2="50" y2="56" stroke="#8a5a2b" stroke-width="4" stroke-linecap="round"/>' +
-              '<path d="M14 60 h72 l-8 19 a7 7 0 0 1 -7 5 H29 a7 7 0 0 1 -7 -5 Z" fill="#b07d4f"/>' +
-              '<path d="M14 60 h72 l-2 6 H17 Z" fill="#8a5a2b"/>';
-            break;
-          case "dog":
-            inner = '<path d="M20 44 Q8 36 12 24" stroke="' + c + '" stroke-width="7" fill="none" stroke-linecap="round"/>' +
-              '<rect x="20" y="42" width="46" height="22" rx="11" fill="' + c + '"/>' +
-              '<rect x="26" y="60" width="7" height="17" rx="3.5" fill="' + c + '"/><rect x="54" y="60" width="7" height="17" rx="3.5" fill="' + c + '"/>' +
-              '<circle cx="72" cy="38" r="14" fill="' + c + '"/>' +
-              '<ellipse cx="66" cy="30" rx="5" ry="10" fill="#8a5a2b" transform="rotate(18 66 30)"/>' +
-              '<rect x="78" y="38" width="13" height="9" rx="4.5" fill="' + c + '"/>' +
-              '<circle cx="89" cy="41" r="3" fill="#33302a"/><circle cx="74" cy="36" r="2.2" fill="#33302a"/>';
-            break;
-          case "cat":
-            inner = '<path d="M22 46 Q6 44 8 26 Q9 14 20 16" stroke="' + c + '" stroke-width="7" fill="none" stroke-linecap="round"/>' +
-              '<rect x="20" y="42" width="46" height="22" rx="11" fill="' + c + '"/>' +
-              '<rect x="26" y="60" width="7" height="17" rx="3.5" fill="' + c + '"/><rect x="54" y="60" width="7" height="17" rx="3.5" fill="' + c + '"/>' +
-              '<circle cx="72" cy="40" r="14" fill="' + c + '"/>' +
-              '<path d="M61 31 L59 17 L72 25 Z" fill="' + c + '"/><path d="M83 31 L85 17 L72 25 Z" fill="' + c + '"/>' +
-              '<circle cx="68" cy="39" r="2.2" fill="#33302a"/><circle cx="78" cy="39" r="2.2" fill="#33302a"/>' +
-              '<path d="M71 44 L76 44 L73.5 47 Z" fill="#ef476f"/>' +
-              '<path d="M58 44 h-8 M58 49 h-8 M86 44 h8 M86 49 h8" stroke="#33302a" stroke-width="1.8" stroke-linecap="round" opacity="0.55"/>';
-            break;
-          case "umbrella":
-            inner = '<path d="M50 8 v8" stroke="' + c + '" stroke-width="5" stroke-linecap="round"/>' +
-              '<path d="M12 54 A38 38 0 0 1 88 54 a9.5 9.5 0 0 1 -19 0 a9.5 9.5 0 0 1 -19 0 a9.5 9.5 0 0 1 -19 0 a9.5 9.5 0 0 1 -19 0 Z" fill="' + c + '"/>' +
-              '<path d="M50 16 L31 52 M50 16 L69 52" stroke="#fff" stroke-width="3" opacity="0.5"/>' +
-              '<path d="M50 54 v24 a9 9 0 0 1 -18 0" stroke="#5a6c7d" stroke-width="6" fill="none" stroke-linecap="round"/>';
-            break;
-          case "hat":
-            inner = '<path d="M14 62 A30 27 0 0 1 74 62 Z" fill="' + c + '"/>' +
-              '<rect x="14" y="58" width="60" height="8" rx="4" fill="' + c + '" opacity="0.75"/>' +
-              '<rect x="58" y="57" width="36" height="10" rx="5" fill="' + c + '"/>' +
-              '<circle cx="44" cy="33" r="4.5" fill="' + c + '"/>';
-            break;
-          case "key":
-            inner = '<g stroke="' + c + '" fill="none" stroke-linecap="round">' +
-              '<circle cx="31" cy="50" r="15" stroke-width="10"/>' +
-              '<line x1="44" y1="50" x2="86" y2="50" stroke-width="9"/>' +
-              '<line x1="70" y1="50" x2="70" y2="64" stroke-width="8"/>' +
-              '<line x1="84" y1="50" x2="84" y2="67" stroke-width="8"/></g>';
-            break;
-          case "clock":
-            inner = '<circle cx="50" cy="50" r="36" fill="#fff" stroke="' + c + '" stroke-width="8"/>' +
-              '<g stroke="' + c + '" stroke-width="4" stroke-linecap="round">' +
-              '<line x1="50" y1="50" x2="50" y2="31"/><line x1="50" y1="50" x2="65" y2="59"/></g>' +
-              '<circle cx="50" cy="50" r="4.5" fill="' + c + '"/>' +
-              '<g stroke="' + c + '" stroke-width="3" stroke-linecap="round" opacity="0.6">' +
-              '<line x1="50" y1="19" x2="50" y2="24"/><line x1="50" y1="76" x2="50" y2="81"/>' +
-              '<line x1="19" y1="50" x2="24" y2="50"/><line x1="76" y1="50" x2="81" y2="50"/></g>';
-            break;
           default:
             inner = '<circle cx="50" cy="50" r="20" fill="' + c + '"/>';
         }
         return '<svg viewBox="0 0 100 100" aria-hidden="true">' + inner + "</svg>";
       }
-      function iconHTML(id, rot) {
-        return '<span class="ic" style="transform: rotate(' + (rot * 90) + 'deg)">' + iconSVG(id) + "</span>";
+      function iconHTML(id) {
+        return '<span class="ic">' + iconSVG(id) + "</span>";
       }
 
       /* ================= pure game logic (testable) ================= */
       function cellIcon(cell) { return cell.side === 0 ? TILES[cell.tile].a : TILES[cell.tile].b; }
-      function cellMatches(cell, themeCell) {
-        if (cellIcon(cell) !== themeCell.icon) return false;
-        if (!ICON_INFO[themeCell.icon].dir) return true;
-        return ((cell.rot % 4) + 4) % 4 === ((themeCell.rot % 4) + 4) % 4;
-      }
-      function countMatches(grid, theme) {
-        var n = 0;
-        for (var i = 0; i < 9; i++) if (cellMatches(grid[i], theme[i])) n++;
-        return n;
-      }
       function shuffle(arr, rnd) {
         var a = arr.slice();
         for (var i = a.length - 1; i > 0; i--) {
@@ -589,181 +514,353 @@
         }
         return a;
       }
-      // Build a theme from a random arrangement of the 9 tiles: always solvable.
+      // Rotate a 3x3 array of theme cells clockwise k times (k = 0..3).
+      function rotateTheme(theme, k) {
+        var cur = theme.slice();
+        for (var r = 0; r < ((k % 4) + 4) % 4; r++) {
+          var next = new Array(9);
+          for (var row = 0; row < 3; row++) {
+            for (var col = 0; col < 3; col++) {
+              next[row * 3 + col] = cur[(2 - col) * 3 + row];
+            }
+          }
+          cur = next;
+        }
+        return cur;
+      }
+      // Matches against one fixed orientation. Pattern orientation itself
+      // never matters, only which pattern is in each cell.
+      function countMatchesAt(grid, theme, k) {
+        var t = rotateTheme(theme, k);
+        var n = 0;
+        for (var i = 0; i < 9; i++) if (cellIcon(grid[i]) === t[i].icon) n++;
+        return n;
+      }
+      // Best match count over the 4 rotations, and which rotation gives it.
+      function bestMatch(grid, theme) {
+        var best = { count: -1, rot: 0 };
+        for (var k = 0; k < 4; k++) {
+          var n = countMatchesAt(grid, theme, k);
+          if (n > best.count) best = { count: n, rot: k };
+        }
+        return best;
+      }
+      function countMatches(grid, theme) { return bestMatch(grid, theme).count; }
+      // Complete if the arrangement equals the theme in ANY rotation
+      // (0 / 90 / 180 / 270 degrees).
+      function isComplete(grid, theme) { return countMatches(grid, theme) === 9; }
+
+      // Build a theme from a random arrangement of the actual 9 tiles
+      // (random order, random side up): a solution always exists.
       function generateTheme(rnd) {
         var order = shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8], rnd);
         var theme = [];
         for (var i = 0; i < 9; i++) {
           var t = order[i];
           var side = Math.floor(rnd() * 2);
-          theme.push({ icon: side === 0 ? TILES[t].a : TILES[t].b, rot: Math.floor(rnd() * 4), tile: t });
+          theme.push({ icon: side === 0 ? TILES[t].a : TILES[t].b, tile: t });
         }
         return theme;
       }
-      // Scramble the player's tiles; guaranteed NOT already fully matching.
+      // Scramble the player's tiles; never already complete (in any
+      // rotation), and usually not within one cell of complete either.
       function generateGrid(theme, rnd) {
-        for (var attempt = 0; attempt < 200; attempt++) {
+        var fallback = null;
+        for (var attempt = 0; attempt < 300; attempt++) {
           var order = shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8], rnd);
           var grid = [];
           for (var i = 0; i < 9; i++) {
-            grid.push({ tile: order[i], side: Math.floor(rnd() * 2), rot: Math.floor(rnd() * 4) });
+            grid.push({ tile: order[i], side: Math.floor(rnd() * 2), rot: 0 });
           }
-          if (countMatches(grid, theme) < 9) return grid;
+          var m = countMatches(grid, theme);
+          if (m <= 7) return grid;
+          if (m < 9 && !fallback) fallback = grid;
         }
-        // Fallback: flip one cell's side so it cannot match.
-        var g2 = grid.slice();
-        g2[0] = { tile: g2[0].tile, side: g2[0].side ^ 1, rot: g2[0].rot };
+        if (fallback) return fallback;
+        var g2 = generateGridFallback(theme);
         return g2;
       }
-      function opFlip(grid, i) { grid[i] = { tile: grid[i].tile, side: grid[i].side ^ 1, rot: grid[i].rot }; }
-      function opRotate(grid, i) { grid[i] = { tile: grid[i].tile, side: grid[i].side, rot: (grid[i].rot + 1) % 4 }; }
+      function generateGridFallback(theme) {
+        // Deterministic scramble: use the theme's own tiles shifted by one
+        // cell and flipped, then verify; flip cell 0 again if needed.
+        var grid = [];
+        for (var i = 0; i < 9; i++) {
+          var src = theme[(i + 1) % 9];
+          var side = TILES[src.tile].a === src.icon ? 1 : 0;
+          grid.push({ tile: src.tile, side: side, rot: 0 });
+        }
+        if (isComplete(grid, theme)) grid[0] = { tile: grid[0].tile, side: grid[0].side ^ 1, rot: 0 };
+        return grid;
+      }
+      function opFlip(grid, i) { grid[i] = { tile: grid[i].tile, side: grid[i].side ^ 1, rot: 0 }; }
       function opSwap(grid, i, j) { var t = grid[i]; grid[i] = grid[j]; grid[j] = t; }
 
-      // Solver using only the allowed operations; used by tests to prove solvability.
+      // Solver: assign each of the 9 tiles to a cell whose theme pattern it
+      // can show (backtracking, patterns repeat so greedy is not enough).
+      // Returns a completed grid, or null if the theme cannot be made.
       function solveGrid(gridIn, theme) {
-        var grid = gridIn.map(function (c) { return { tile: c.tile, side: c.side, rot: c.rot }; });
-        for (var i = 0; i < 9; i++) {
-          var need = theme[i].icon;
-          var myTile = TILES[grid[i].tile];
-          if (myTile.a !== need && myTile.b !== need) {
-            // The needed tile is never on an already-solved cell (< i): search only ahead.
-            var found = -1;
-            for (var j = i + 1; j < 9; j++) {
-              var t = TILES[grid[j].tile];
-              if (t.a === need || t.b === need) { found = j; break; }
-            }
-            if (found < 0) return null;
-            opSwap(grid, i, found);
+        var used = [false, false, false, false, false, false, false, false, false];
+        var result = new Array(9);
+        function place(i) {
+          if (i === 9) return true;
+          for (var t = 0; t < 9; t++) {
+            if (used[t]) continue;
+            var side = TILES[t].a === theme[i].icon ? 0 : (TILES[t].b === theme[i].icon ? 1 : -1);
+            if (side < 0) continue;
+            used[t] = true;
+            result[i] = { tile: t, side: side, rot: 0 };
+            if (place(i + 1)) return true;
+            used[t] = false;
           }
-          if (cellIcon(grid[i]) !== need) opFlip(grid, i);
-          if (cellIcon(grid[i]) !== need) return null;
-          if (ICON_INFO[need].dir) {
-            var guard = 0;
-            while (((grid[i].rot % 4) + 4) % 4 !== ((theme[i].rot % 4) + 4) % 4 && guard < 5) { opRotate(grid, i); guard++; }
-          }
+          return false;
         }
-        return countMatches(grid, theme) === 9 ? grid : null;
+        if (!place(0)) return null;
+        return isComplete(result, theme) ? result : null;
       }
-      // Rank seats for a round: finished (by time) first, then unfinished by matches desc, seat asc.
-      function rankRound(seatData) {
-        var finished = seatData.filter(function (s) { return s.finished; })
-          .sort(function (a, b) { return a.time - b.time || a.seat - b.seat; });
-        var unfinished = seatData.filter(function (s) { return !s.finished; })
-          .sort(function (a, b) { return b.matched - a.matched || a.seat - b.seat; });
-        var ordered = finished.concat(unfinished);
-        return ordered.map(function (s, idx) {
-          return { seat: s.seat, rank: idx + 1, points: RANK_POINTS[idx] || 0, finished: s.finished, time: s.time, matched: s.matched };
+
+      /* ---- declaration / foul / win rules ---- */
+      function applyCorrectDeclaration(player) {
+        return { cards: player.cards + 1, fouls: player.fouls, eliminated: player.eliminated };
+      }
+      function applyWrongDeclaration(player) {
+        var fouls = player.fouls + 1;
+        return { cards: player.cards, fouls: fouls, eliminated: fouls >= FOULS_TO_OUT };
+      }
+      function activeSeats(eliminated) {
+        var out = [];
+        for (var i = 0; i < eliminated.length; i++) if (!eliminated[i]) out.push(i);
+        return out;
+      }
+      // Winner seat, or -1: first to 4 theme cards; otherwise, if only one
+      // player is left (everyone else eliminated), that player wins at once
+      // even with fewer than 4 cards.
+      function gameWinnerSeat(cards, eliminated) {
+        for (var i = 0; i < cards.length; i++) if (cards[i] >= CARDS_TO_WIN) return i;
+        var active = activeSeats(eliminated);
+        if (active.length === 1) return active[0];
+        return -1;
+      }
+      // Final standings: winner first; the rest by cards desc, fouls asc.
+      // Equal cards+fouls (among non-winners) share a rank.
+      function finalStandings(cards, fouls, eliminated, winnerSeat) {
+        var rows = cards.map(function (c, seat) {
+          return { seat: seat, cards: c, fouls: fouls[seat], eliminated: !!eliminated[seat] };
         });
-      }
-      // Final standings: score desc, then 1st-place count desc. Equal on both = same rank (joint).
-      function finalStandings(scores, firsts) {
-        var rows = scores.map(function (sc, seat) { return { seat: seat, score: sc, firsts: firsts[seat] }; });
-        rows.sort(function (a, b) { return b.score - a.score || b.firsts - a.firsts || a.seat - b.seat; });
-        var rank = 0;
+        rows.sort(function (a, b) {
+          if ((a.seat === winnerSeat) !== (b.seat === winnerSeat)) return a.seat === winnerSeat ? -1 : 1;
+          return b.cards - a.cards || a.fouls - b.fouls || a.seat - b.seat;
+        });
         rows.forEach(function (r, i) {
-          if (i === 0 || rows[i - 1].score !== r.score || rows[i - 1].firsts !== r.firsts) rank = i + 1;
-          r.rank = rank;
+          if (i === 0) { r.rank = 1; return; }
+          var prev = rows[i - 1];
+          var tied = r.seat !== winnerSeat && prev.seat !== winnerSeat &&
+            prev.cards === r.cards && prev.fouls === r.fouls;
+          r.rank = tied ? prev.rank : i + 1;
         });
         return rows;
+      }
+
+      /* ---- CPU planning ---- */
+      // When this CPU will truly complete, and (sometimes) when it will
+      // declare too early and be wrong. Times are seconds from round start.
+      function planCpu(diffKey, rnd) {
+        var d = DIFF[diffKey];
+        var solveAt = d.min + rnd() * (d.max - d.min);
+        var falseAt = null;
+        if (rnd() < d.falseProb) falseAt = solveAt * (0.5 + 0.35 * rnd());
+        return { solveAt: solveAt, falseAt: falseAt };
+      }
+      // After a wrong declaration the CPU needs more time, and may (with
+      // half the usual chance) declare wrongly once more before finishing.
+      function cpuAfterWrong(cpu, now, diffKey, rnd) {
+        var solveAt = cpu.solveAt + 4 + rnd() * 5;
+        var falseAt = null;
+        if (rnd() < DIFF[diffKey].falseProb * 0.5) {
+          falseAt = now + (solveAt - now) * (0.35 + 0.4 * rnd());
+        }
+        return { solveAt: solveAt, falseAt: falseAt };
+      }
+      // Whole-game simulation with every seat played by a CPU, using the
+      // same declaration/foul/win rules as the real game. For tests.
+      function simulateCpuGame(numPlayers, diffKey, rnd) {
+        var cards = [], fouls = [], eliminated = [];
+        for (var s = 0; s < numPlayers; s++) { cards.push(0); fouls.push(0); eliminated.push(false); }
+        var rounds = 0;
+        while (gameWinnerSeat(cards, eliminated) < 0 && rounds < 100) {
+          rounds++;
+          var cpus = {};
+          for (var a = 0; a < numPlayers; a++) if (!eliminated[a]) cpus[a] = planCpu(diffKey, rnd);
+          var roundOver = false;
+          var guard = 0;
+          while (!roundOver && guard++ < 100) {
+            // earliest pending event among active CPUs
+            var evSeat = -1, evTime = Infinity, evFalse = false;
+            for (var b = 0; b < numPlayers; b++) {
+              if (eliminated[b] || !cpus[b]) continue;
+              var t = cpus[b].falseAt !== null ? cpus[b].falseAt : cpus[b].solveAt;
+              if (t < evTime) { evTime = t; evSeat = b; evFalse = cpus[b].falseAt !== null; }
+            }
+            if (evSeat < 0) break;
+            var p = { cards: cards[evSeat], fouls: fouls[evSeat], eliminated: eliminated[evSeat] };
+            if (evFalse) {
+              p = applyWrongDeclaration(p);
+              cards[evSeat] = p.cards; fouls[evSeat] = p.fouls; eliminated[evSeat] = p.eliminated;
+              if (p.eliminated) { delete cpus[evSeat]; }
+              else cpus[evSeat] = cpuAfterWrong(cpus[evSeat], evTime, diffKey, rnd);
+              if (gameWinnerSeat(cards, eliminated) >= 0) roundOver = true;
+            } else {
+              p = applyCorrectDeclaration(p);
+              cards[evSeat] = p.cards;
+              roundOver = true; // only the declarer gets the card
+            }
+          }
+        }
+        return {
+          winner: gameWinnerSeat(cards, eliminated),
+          cards: cards, fouls: fouls, eliminated: eliminated, rounds: rounds
+        };
       }
 
       /* ================= self tests ================= */
       function runTests() {
         var results = [];
         function check(name, cond) { results.push({ name: name, ok: !!cond }); }
-        var seed = 12345;
+        var seed = 987654321;
         function rnd() { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
 
-        // data integrity
+        // tile composition: 6 patterns x 3 faces, sides always differ
         check("タイルは9枚", TILES.length === 9);
-        var icons = [];
-        TILES.forEach(function (t) { icons.push(t.a, t.b); });
-        check("絵柄は18種すべて別々", new Set(icons).size === 18);
-        check("全絵柄に情報がある", icons.every(function (id) { return !!ICON_INFO[id]; }));
-        check("全絵柄のSVGが生成できる", icons.every(function (id) { return iconSVG(id).indexOf("<svg") === 0; }));
+        check("絵柄は6種", PATTERNS.length === 6);
+        var faceCount = {};
+        var sidesDiffer = true, pairsUnique = true, seenPairs = {};
+        TILES.forEach(function (t) {
+          faceCount[t.a] = (faceCount[t.a] || 0) + 1;
+          faceCount[t.b] = (faceCount[t.b] || 0) + 1;
+          if (t.a === t.b) sidesDiffer = false;
+          var key = [t.a, t.b].sort().join("+");
+          if (seenPairs[key]) pairsUnique = false;
+          seenPairs[key] = true;
+        });
+        check("各絵柄は表裏合わせて3枚ぶん均等に出る",
+          PATTERNS.every(function (p) { return faceCount[p] === 3; }));
+        check("各タイルの表裏は異なる絵柄", sidesDiffer);
+        check("両面の組み合わせは9通りすべて別々", pairsUnique);
+        check("全絵柄に情報とSVGがある", PATTERNS.every(function (p) {
+          return !!ICON_INFO[p] && iconSVG(p).indexOf("<svg") === 0;
+        }));
 
-        // theme is always realizable: each theme icon must map to a distinct tile
-        var themeOk = true;
-        for (var k = 0; k < 300; k++) {
+        // themes always have a solution using each tile exactly once
+        var themeOk = true, solveOk = true, startOk = true;
+        for (var k = 0; k < 500; k++) {
           var th = generateTheme(rnd);
-          var used = {};
-          for (var i = 0; i < 9; i++) {
-            if (used[th[i].tile]) themeOk = false;
-            used[th[i].tile] = true;
-            var tt = TILES[th[i].tile];
-            if (tt.a !== th[i].icon && tt.b !== th[i].icon) themeOk = false;
+          var counts = {};
+          th.forEach(function (c) { counts[c.icon] = (counts[c.icon] || 0) + 1; });
+          PATTERNS.forEach(function (p) { if ((counts[p] || 0) > 3) themeOk = false; });
+          var gr = generateGrid(th, rnd);
+          if (isComplete(gr, th)) startOk = false;
+          var solved = solveGrid(gr, th);
+          if (!solved || !isComplete(solved, th)) solveOk = false;
+          else {
+            var usedTiles = {};
+            solved.forEach(function (c) { usedTiles[c.tile] = true; });
+            if (Object.keys(usedTiles).length !== 9) solveOk = false;
           }
         }
-        check("お題は300回生成しても常に実現可能", themeOk);
+        check("お題500回: 各絵柄は3個以下（作れる配置）", themeOk);
+        check("お題500回: 解が存在し9枚を1回ずつ使う", solveOk);
+        check("初期配置500回: 最初から完成していない", startOk);
 
-        // solver solves random games with allowed ops only
-        var solveOk = true;
-        for (var k2 = 0; k2 < 300; k2++) {
-          var th2 = generateTheme(rnd);
-          var gr2 = generateGrid(th2, rnd);
-          if (!solveGrid(gr2, th2)) solveOk = false;
+        // rotation judgement
+        var thR = generateTheme(rnd);
+        var rotOk = true;
+        for (var rot = 0; rot < 4; rot++) {
+          var rotatedTheme = rotateTheme(thR, rot).map(function (c) { return { icon: c.icon }; });
+          var gRot = solveGrid(null, rotatedTheme);
+          if (!gRot || !isComplete(gRot, thR)) rotOk = false;
+          if (countMatches(gRot, thR) !== 9) rotOk = false;
         }
-        check("初期配置から許された操作だけで300回すべて解ける", solveOk);
-
-        // initial grid is never pre-solved
-        var preOk = true;
-        for (var k3 = 0; k3 < 300; k3++) {
-          var th3 = generateTheme(rnd);
-          if (countMatches(generateGrid(th3, rnd), th3) >= 9) preOk = false;
-        }
-        check("初期配置が最初から完成していない", preOk);
-
-        // match判定: icon / flip / rotation branches
-        var thSun = { icon: "sun", rot: 2 };
-        check("向き無関係の絵柄は回転を無視", cellMatches({ tile: 0, side: 0, rot: 0 }, thSun) === true);
-        check("裏面は不一致", cellMatches({ tile: 0, side: 1, rot: 2 }, thSun) === false);
-        var thMoon = { icon: "moon", rot: 1 };
-        check("向き有りの絵柄は回転一致で一致", cellMatches({ tile: 0, side: 1, rot: 1 }, thMoon) === true);
-        check("向き有りの絵柄は回転違いで不一致", cellMatches({ tile: 0, side: 1, rot: 2 }, thMoon) === false);
-        check("別のタイルでは不一致", cellMatches({ tile: 1, side: 1, rot: 1 }, thMoon) === false);
+        check("お題を90/180/270度回転した配置も完成と認める", rotOk);
+        // centre cell is rotation-invariant: wrong centre can never complete
+        var thC = ["sun", "star", "fish", "flower", "apple", "car", "sun", "flower", "star"]
+          .map(function (icon) { return { icon: icon }; });
+        var gC = solveGrid(null, thC);
+        check("中心が合う配置は解ける", !!gC && isComplete(gC, thC));
+        var gWrong = gC.map(function (c) { return { tile: c.tile, side: c.side, rot: 0 }; });
+        // flip the centre tile: its other side is a different pattern
+        gWrong[4] = { tile: gWrong[4].tile, side: gWrong[4].side ^ 1, rot: 0 };
+        check("中心が違う配置はどの回転でも完成にならない", !isComplete(gWrong, thC));
+        check("中心違いの一致数は最大8", countMatches(gWrong, thC) === 8);
+        // pattern orientation itself is ignored
+        var gTilt = gC.map(function (c, i) { return { tile: c.tile, side: c.side, rot: i % 4 }; });
+        check("絵柄自体の向きは問わない", isComplete(gTilt, thC));
+        // impossible theme: 4 suns cannot be made (only 3 sun faces)
+        var thBad = ["sun", "sun", "sun", "sun", "star", "fish", "flower", "apple", "car"]
+          .map(function (icon) { return { icon: icon }; });
+        check("作れないお題（太陽4個）は解なしと判定", solveGrid(null, thBad) === null);
 
         // operations
-        var g = [{ tile: 3, side: 0, rot: 0 }, { tile: 5, side: 1, rot: 2 }];
-        opFlip(g, 0); check("うらがえすで面が変わる", g[0].side === 1 && g[0].tile === 3);
-        opRotate(g, 1); check("まわすで90度回る", g[1].rot === 3);
-        opRotate(g, 1); check("まわすは4回で一周", g[1].rot === 0);
-        opSwap(g, 0, 1); check("いれかえで位置が入れ替わる", g[0].tile === 5 && g[1].tile === 3);
+        var g = [{ tile: 0, side: 0, rot: 0 }, { tile: 5, side: 1, rot: 0 }];
+        opFlip(g, 0); check("うらがえすで面が変わる", g[0].side === 1 && cellIcon(g[0]) === "star");
+        opSwap(g, 0, 1); check("いれかえで位置が入れ替わる", g[0].tile === 5 && g[1].tile === 0);
 
-        // points table
-        check("順位点は3/2/1/0", RANK_POINTS.join(",") === "3,2,1,0");
+        // declaration / foul / elimination / win rules
+        var p0 = { cards: 0, fouls: 0, eliminated: false };
+        var p1 = applyWrongDeclaration(p0);
+        check("お手つき1枚ではまだ脱落しない", p1.fouls === 1 && !p1.eliminated);
+        var p2 = applyWrongDeclaration(p1);
+        check("お手つき2枚で脱落", p2.fouls === 2 && p2.eliminated);
+        var p3 = applyCorrectDeclaration(p1);
+        check("正しい宣言でお題カード+1（お手つきは残る）", p3.cards === 1 && p3.fouls === 1);
+        check("4枚先取で勝ち", gameWinnerSeat([4, 2, 3], [false, false, false]) === 0);
+        check("3枚ではまだ勝ちでない", gameWinnerSeat([3, 2, 3], [false, false, false]) === -1);
+        check("残り1人になったらその人の勝ち（4枚未満でも）",
+          gameWinnerSeat([1, 3, 3], [false, true, true]) === 0);
+        check("2人残っていれば続行", gameWinnerSeat([1, 3, 3], [false, false, true]) === -1);
+        check("脱落者の4枚より先取判定が優先される形でも勝者は1人",
+          gameWinnerSeat([4, 0], [false, true]) === 0);
 
-        // rankRound branches
-        var r1 = rankRound([
-          { seat: 0, finished: true, time: 30, matched: 9 },
-          { seat: 1, finished: true, time: 20, matched: 9 },
-          { seat: 2, finished: false, time: null, matched: 7 },
-          { seat: 3, finished: false, time: null, matched: 5 }
-        ]);
-        check("完成者は時間順に上位", r1[0].seat === 1 && r1[1].seat === 0);
-        check("未完成は完成者の後ろ", r1[2].seat === 2 && r1[3].seat === 3);
-        check("未完成どうしは一致数順", r1[2].matched === 7 && r1[3].matched === 5);
-        check("順位点が順に付く", r1.map(function (x) { return x.points; }).join(",") === "3,2,1,0");
-        var r2 = rankRound([
-          { seat: 0, finished: false, time: null, matched: 4 },
-          { seat: 1, finished: false, time: null, matched: 4 }
-        ]);
-        check("未完成・同数は席順", r2[0].seat === 0 && r2[1].seat === 1);
-        check("2人戦の点は3点と2点", r2[0].points === 3 && r2[1].points === 2);
-        var r3 = rankRound([
-          { seat: 0, finished: true, time: 10, matched: 9 },
-          { seat: 1, finished: false, time: null, matched: 8 },
-          { seat: 2, finished: false, time: null, matched: 8 }
-        ]);
-        check("3人戦・未完成同数は席順で2点と1点", r3[1].seat === 1 && r3[1].points === 2 && r3[2].points === 1);
+        // final standings
+        var f1 = finalStandings([1, 3, 3], [0, 2, 2], [false, true, true], 0);
+        check("最後の1人はカードが少なくても1位", f1[0].seat === 0 && f1[0].rank === 1);
+        check("同カード・同お手つきは同順位", f1[1].rank === 2 && f1[2].rank === 2);
+        var f2 = finalStandings([4, 3, 3], [1, 0, 1], [false, false, false], 0);
+        check("残りはカード順→お手つき少順", f2[1].seat === 1 && f2[2].seat === 2 && f2[2].rank === 3);
 
-        // final standings branches
-        var f1 = finalStandings([10, 12, 12, 5], [1, 2, 1, 0]);
-        check("最終順位は合計点順", f1[0].seat === 1 && f1[3].seat === 3);
-        check("同点は1位回数で判定", f1[0].seat === 1 && f1[1].seat === 2);
-        var f2 = finalStandings([9, 9], [2, 2]);
-        check("点も1位回数も同じなら同順位（引き分け）", f2[0].rank === 1 && f2[1].rank === 1);
-        var f3 = finalStandings([9, 9, 3], [0, 1, 0]);
-        check("1位回数が多い方が上", f3[0].seat === 1 && f3[1].seat === 0 && f3[1].rank === 2 && f3[2].rank === 3);
+        // CPU planning
+        var planOk = true;
+        ["easy", "normal", "hard"].forEach(function (dk) {
+          for (var i = 0; i < 300; i++) {
+            var plan = planCpu(dk, rnd);
+            if (plan.solveAt < DIFF[dk].min || plan.solveAt > DIFF[dk].max) planOk = false;
+            if (plan.falseAt !== null && !(plan.falseAt > 0 && plan.falseAt < plan.solveAt)) planOk = false;
+          }
+        });
+        check("CPU計画: 完成時刻は範囲内、お手つき宣言は完成より前", planOk);
+
+        // whole-game simulation: always ends with a valid winner
+        var simOk = true, simDetail = "";
+        [2, 3, 4].forEach(function (np) {
+          ["easy", "normal", "hard"].forEach(function (dk) {
+            for (var i = 0; i < 200; i++) {
+              var sim = simulateCpuGame(np, dk, rnd);
+              var active = activeSeats(sim.eliminated);
+              var valid = sim.winner >= 0 && !sim.eliminated[sim.winner] &&
+                (sim.cards[sim.winner] >= CARDS_TO_WIN || active.length === 1) &&
+                sim.rounds <= 30;
+              for (var s = 0; s < np; s++) {
+                if (sim.eliminated[s] !== (sim.fouls[s] >= FOULS_TO_OUT)) valid = false;
+                if (s !== sim.winner && sim.cards[s] >= CARDS_TO_WIN) valid = false;
+              }
+              if (!valid) { simOk = false; simDetail = np + "人/" + dk + " " + JSON.stringify(sim); }
+            }
+          });
+        });
+        check("CPU同士1800ゲーム: 必ず勝者が決まり脱落・先取の規則を守る" +
+          (simDetail ? " (" + simDetail + ")" : ""), simOk);
+
+        // defaults: assist off, no time limit
+        check("補助表示の既定はオフ", selAssist === false);
+        check("制限時間の既定はなし", selTimeLimit === 0);
 
         var passed = results.filter(function (r) { return r.ok; }).length;
         return { total: results.length, passed: passed, results: results };
@@ -771,26 +868,30 @@
 
       /* ================= game state ================= */
       var G = null;
-      function newGame(numPlayers, diffKey) {
+      function newGame(numPlayers, diffKey, assist, timeLimit) {
         return {
           numPlayers: numPlayers,
           diffKey: diffKey,
-          round: 1,
-          scores: [0, 0, 0, 0],
-          firsts: [0, 0, 0, 0],
+          assist: assist,
+          timeLimit: timeLimit, // seconds, 0 = no limit
+          round: 1,             // theme card number (no fixed round count)
+          cards: [0, 0, 0, 0],
+          fouls: [0, 0, 0, 0],
+          eliminated: [false, false, false, false],
           theme: null,
           grid: null,
           selected: -1,
           moves: 0,
           elapsed: 0,
-          phase: "idle", // playing | humanDone | roundEnd
-          finishes: {},  // seat -> time
-          cpus: {},      // seat -> {solve, matched}
-          penaltyUntil: -1,
+          phase: "idle", // playing | spectate (human out) | roundEnd
+          cpus: {},      // seat -> {solveAt, falseAt}
+          declareLockUntil: -1,
+          lockRendered: false,
           paused: false,
           lastTick: 0,
           timerId: null,
-          lastRanks: null
+          lastResult: null,
+          gameWinner: -1
         };
       }
       function $(id) { return document.getElementById(id); }
@@ -804,60 +905,85 @@
         m.textContent = text || "";
         m.className = "msg" + (cls ? " " + cls : "");
       }
+      function playerState(seat) {
+        return { cards: G.cards[seat], fouls: G.fouls[seat], eliminated: G.eliminated[seat] };
+      }
+      function setPlayerState(seat, p) {
+        G.cards[seat] = p.cards; G.fouls[seat] = p.fouls; G.eliminated[seat] = p.eliminated;
+      }
+      function currentWinner() {
+        return gameWinnerSeat(
+          G.cards.slice(0, G.numPlayers), G.eliminated.slice(0, G.numPlayers));
+      }
 
       /* ================= rendering ================= */
       function renderTheme() {
         var html = "";
         for (var i = 0; i < 9; i++) {
-          html += '<div class="tcell">' + iconHTML(G.theme[i].icon, G.theme[i].rot) + "</div>";
+          html += '<div class="tcell">' + iconHTML(G.theme[i].icon) + "</div>";
         }
         $("theme-grid").innerHTML = html;
       }
+      function isDeclareLocked() {
+        return G.phase === "playing" && G.elapsed < G.declareLockUntil;
+      }
       function renderGrid() {
         var wrap = $("my-grid");
+        var best = G.assist ? bestMatch(G.grid, G.theme) : null;
+        var matchCells = {};
+        if (best) {
+          var t = rotateTheme(G.theme, best.rot);
+          for (var m = 0; m < 9; m++) {
+            if (cellIcon(G.grid[m]) === t[m].icon) matchCells[m] = true;
+          }
+        }
         var html = "";
         for (var i = 0; i < 9; i++) {
           var cell = G.grid[i];
-          var cls = "cell" + (G.selected === i ? " sel" : "") + (cellMatches(cell, G.theme[i]) ? " match" : "");
+          var cls = "cell" + (G.selected === i ? " sel" : "") + (matchCells[i] ? " match" : "");
           html += '<button type="button" class="' + cls + '" data-i="' + i + '" aria-label="タイル' + (i + 1) + '">' +
-            iconHTML(cellIcon(cell), cell.rot) + "</button>";
+            iconHTML(cellIcon(cell)) + "</button>";
         }
         wrap.innerHTML = html;
         var cells = wrap.querySelectorAll(".cell");
         for (var k = 0; k < cells.length; k++) {
           cells[k].addEventListener("click", onCellTap);
         }
-        $("my-grid-wrap").classList.toggle("grid-locked", G.phase !== "playing" || isPenalized());
-        $("my-progress").textContent = countMatches(G.grid, G.theme) + " / 9 こ一致";
+        $("my-grid-wrap").classList.toggle("grid-locked", G.phase !== "playing" || isDeclareLocked());
+        $("my-progress").textContent = G.assist
+          ? best.count + " / 9 こ一致（補助表示）"
+          : "回転してもOK・絵柄の向きは自由";
+        $("btn-declare").disabled = G.phase !== "playing" || isDeclareLocked();
+        $("btn-flip").disabled = G.phase !== "playing" || isDeclareLocked();
       }
-      function cpuMatched(seat) {
-        if (G.finishes[seat] !== undefined) return 9;
-        var cpu = G.cpus[seat];
-        if (!cpu) return 0;
-        var p = G.elapsed / cpu.solve;
-        if (p >= 1) return 9;
-        return Math.min(8, Math.floor(p * 9));
+      function foulDots(seat) {
+        var s = "";
+        for (var i = 0; i < FOULS_TO_OUT; i++) s += i < G.fouls[seat] ? "●" : "○";
+        return s;
       }
       function renderChips() {
         var html = "";
         for (var s = 0; s < G.numPlayers; s++) {
-          var done = G.finishes[s] !== undefined;
-          var matched = s === 0 ? countMatches(G.grid, G.theme) : cpuMatched(s);
-          var prog = done ? "完成！" : matched + " / 9 こ一致";
-          html += '<div class="chip' + (done ? " done" : "") + (s === 0 ? " me" : "") + '">' +
+          var out = G.eliminated[s];
+          var wonCard = G.phase === "roundEnd" && G.lastResult && G.lastResult.winnerSeat === s;
+          var status = out ? "脱落" : (wonCard ? "お題カード獲得！" : (s === 0 ? "宣言待ち" : "考え中…"));
+          html += '<div class="chip' + (wonCard ? " done" : "") + (out ? " out" : "") + (s === 0 ? " me" : "") + '">' +
             '<span class="dot" style="background:' + SEATS[s].color + '"></span>' +
-            '<span><span class="nm">' + SEATS[s].name + '</span><br /><span class="pr">' + prog + "</span></span>" +
-            '<span class="sc">' + G.scores[s] + "<small> 点</small></span></div>";
+            '<span><span class="nm">' + SEATS[s].name + '</span><br /><span class="pr">' +
+            status + "・お手つき" + foulDots(s) + "</span></span>" +
+            '<span class="sc">' + G.cards[s] + "<small> 枚</small></span></div>";
         }
         $("chips").innerHTML = html;
       }
       function renderTimer() {
         var box = $("timer-box");
-        box.innerHTML = G.elapsed.toFixed(1) + "<small>経過秒数（制限90秒）</small>";
-        box.classList.toggle("danger", G.elapsed >= TIME_LIMIT - 10);
+        var limitLabel = G.timeLimit > 0 ? "経過秒数（制限" + G.timeLimit + "秒）" : "経過秒数（制限なし）";
+        box.innerHTML = G.elapsed.toFixed(1) + "<small>" + limitLabel + "</small>";
+        var danger = G.timeLimit > 0 && G.elapsed >= G.timeLimit - 10;
+        box.classList.toggle("danger", danger);
         var fill = $("timebar-fill");
-        fill.style.width = Math.min(100, (G.elapsed / TIME_LIMIT) * 100) + "%";
-        fill.classList.toggle("danger", G.elapsed >= TIME_LIMIT - 10);
+        fill.style.width = G.timeLimit > 0 ? Math.min(100, (G.elapsed / G.timeLimit) * 100) + "%" : "0%";
+        fill.classList.toggle("danger", danger);
       }
       function renderAll() { renderTheme(); renderGrid(); renderChips(); renderTimer(); }
 
@@ -868,128 +994,186 @@
         G.selected = -1;
         G.moves = 0;
         G.elapsed = 0;
-        G.phase = "playing";
-        G.finishes = {};
+        G.phase = G.eliminated[0] ? "spectate" : "playing";
         G.cpus = {};
-        G.penaltyUntil = -1;
-        var d = DIFF[G.diffKey];
+        G.declareLockUntil = -1;
+        G.lockRendered = false;
+        G.lastResult = null;
         for (var s = 1; s < G.numPlayers; s++) {
-          G.cpus[s] = { solve: d.min + Math.random() * (d.max - d.min) };
+          if (G.eliminated[s]) continue;
+          var plan = planCpu(G.diffKey, Math.random);
+          if (G.phase === "spectate") {
+            // Human is out: fast-forward the CPUs so spectating stays short.
+            plan = {
+              solveAt: 3.5 + Math.random() * 5,
+              falseAt: plan.falseAt !== null ? 1.2 + Math.random() * 1.8 : null
+            };
+          }
+          G.cpus[s] = plan;
         }
-        $("round-badge").textContent = G.round + " / " + TOTAL_ROUNDS + " ラウンド";
-        setMsg("お題にそろえよう！");
+        $("round-badge").textContent = "お題 " + G.round + "枚目・" + CARDS_TO_WIN + "枚先取";
+        setMsg(G.phase === "spectate"
+          ? "脱落したので観戦中です（CPUは早送り）"
+          : "そろったら「完成！」と宣言しよう");
         renderAll();
         G.lastTick = performance.now();
         if (G.timerId) clearInterval(G.timerId);
         G.timerId = setInterval(tick, 100);
       }
-      function isPenalized() { return G.phase === "playing" && G.elapsed < G.penaltyUntil; }
       function tick() {
-        if (!G || G.paused || (G.phase !== "playing" && G.phase !== "humanDone")) return;
+        if (!G || G.paused || (G.phase !== "playing" && G.phase !== "spectate")) return;
         var now = performance.now();
         var dt = (now - G.lastTick) / 1000;
         G.lastTick = now;
         if (dt > 0.5) dt = 0.5;
         G.elapsed += dt;
+        renderTimer();
 
-        // CPU finishes
-        var changed = false;
+        if (isDeclareLocked()) { renderGrid(); G.lockRendered = true; }
+        else if (G.lockRendered) { G.lockRendered = false; renderGrid(); }
+
+        // CPU declarations (wrong ones and the correct one)
         for (var s = 1; s < G.numPlayers; s++) {
-          if (G.finishes[s] === undefined && G.elapsed >= G.cpus[s].solve) {
-            G.finishes[s] = G.cpus[s].solve;
-            changed = true;
+          var cpu = G.cpus[s];
+          if (!cpu || G.eliminated[s]) continue;
+          if (cpu.falseAt !== null && G.elapsed >= cpu.falseAt) {
+            if (cpuWrongDeclaration(s)) return; // round/game ended
+          } else if (G.elapsed >= cpu.solveAt) {
+            cpuCorrectDeclaration(s);
+            return;
           }
         }
-        if (changed) renderChips();
-        renderTimer();
-        if (G.phase === "playing" && isPenalized()) renderGrid();
-
-        var allDone = true;
-        for (var s2 = 0; s2 < G.numPlayers; s2++) if (G.finishes[s2] === undefined) allDone = false;
-        if (allDone || G.elapsed >= TIME_LIMIT) endRound();
+        if (G.timeLimit > 0 && G.elapsed >= G.timeLimit) {
+          endRound({ winnerSeat: -1, reason: "timeout" });
+        }
+      }
+      // Returns true if the round ended (only one player left).
+      function cpuWrongDeclaration(seat) {
+        setPlayerState(seat, applyWrongDeclaration(playerState(seat)));
+        if (G.eliminated[seat]) {
+          delete G.cpus[seat];
+          renderChips();
+          if (currentWinner() >= 0) {
+            endRound({ winnerSeat: -1, reason: "eliminatedLast", eliminatedSeat: seat });
+            return true;
+          }
+          setMsg(SEATS[seat].name + "が「完成！」…でも間違い！お手つき" + FOULS_TO_OUT + "枚で脱落", "warn");
+          return false;
+        }
+        G.cpus[seat] = cpuAfterWrong(G.cpus[seat], G.elapsed, G.diffKey, Math.random);
+        setMsg(SEATS[seat].name + "が「完成！」…でも間違い！お手つきカード1枚", "warn");
+        renderChips();
+        return false;
+      }
+      function cpuCorrectDeclaration(seat) {
+        setPlayerState(seat, applyCorrectDeclaration(playerState(seat)));
+        endRound({ winnerSeat: seat, reason: "correct" });
       }
       function fastForwardCpus() {
         for (var s = 1; s < G.numPlayers; s++) {
-          if (G.finishes[s] === undefined) {
-            var remain = 0.8 + Math.random() * 2.6;
-            G.cpus[s].solve = Math.min(G.cpus[s].solve, G.elapsed + remain);
+          var cpu = G.cpus[s];
+          if (!cpu || G.eliminated[s]) continue;
+          cpu.solveAt = Math.min(cpu.solveAt, G.elapsed + 3 + Math.random() * 4);
+          if (cpu.falseAt !== null) {
+            cpu.falseAt = Math.min(cpu.falseAt, G.elapsed + 1 + Math.random() * 1.5);
+            if (cpu.falseAt >= cpu.solveAt) cpu.falseAt = null;
           }
         }
       }
       function declare() {
-        if (!G || G.phase !== "playing" || isPenalized()) return;
-        if (countMatches(G.grid, G.theme) === 9) {
-          G.finishes[0] = G.elapsed;
-          G.phase = "humanDone";
-          setMsg("完成！他のプレイヤーを待っています…", "good");
-          fastForwardCpus();
-          renderGrid(); renderChips();
-        } else {
-          G.penaltyUntil = G.elapsed + 3;
-          setMsg("まだそろっていないよ！ペナルティで3秒休み", "warn");
-          var w = $("my-grid-wrap");
-          w.classList.remove("shake"); void w.offsetWidth; w.classList.add("shake");
-          renderGrid();
+        if (!G || G.phase !== "playing" || isDeclareLocked()) return;
+        if (isComplete(G.grid, G.theme)) {
+          setPlayerState(0, applyCorrectDeclaration(playerState(0)));
+          endRound({ winnerSeat: 0, reason: "correct" });
+          return;
         }
+        setPlayerState(0, applyWrongDeclaration(playerState(0)));
+        var w = $("my-grid-wrap");
+        w.classList.remove("shake"); void w.offsetWidth; w.classList.add("shake");
+        if (G.eliminated[0]) {
+          renderChips();
+          if (currentWinner() >= 0) {
+            endRound({ winnerSeat: -1, reason: "eliminatedLast", eliminatedSeat: 0 });
+            return;
+          }
+          G.phase = "spectate";
+          G.selected = -1;
+          fastForwardCpus();
+          setMsg("お手つき" + FOULS_TO_OUT + "枚で脱落…残りのCPUの勝負を観戦中（早送り）", "warn");
+          renderGrid(); renderChips();
+          return;
+        }
+        G.declareLockUntil = G.elapsed + DECLARE_LOCK;
+        setMsg("まだそろっていない！お手つきカード1枚（もう1枚で脱落）", "warn");
+        renderGrid(); renderChips();
       }
-      function endRound() {
+      function endRound(result) {
         if (G.timerId) { clearInterval(G.timerId); G.timerId = null; }
         G.phase = "roundEnd";
-        var data = [];
-        for (var s = 0; s < G.numPlayers; s++) {
-          data.push({
-            seat: s,
-            finished: G.finishes[s] !== undefined,
-            time: G.finishes[s] !== undefined ? G.finishes[s] : null,
-            matched: s === 0 ? countMatches(G.grid, G.theme) : cpuMatched(s)
-          });
-        }
-        var ranks = rankRound(data);
-        G.lastRanks = ranks;
-        ranks.forEach(function (r) {
-          G.scores[r.seat] += r.points;
-          if (r.rank === 1) G.firsts[r.seat]++;
-        });
-        renderChips();
-        showRoundResult(ranks);
+        G.lastResult = result;
+        G.gameWinner = currentWinner();
+        renderGrid(); renderChips(); renderTimer();
+        showRoundResult(result);
       }
-      function showRoundResult(ranks) {
-        $("result-title").textContent = "ラウンド" + G.round + " の結果";
+      function resultExplanation(result) {
+        var text = "";
+        if (result.reason === "correct") {
+          text = result.winnerSeat === 0
+            ? "正しい宣言！あなたがお題カードを獲得しました。"
+            : SEATS[result.winnerSeat].name + "が正しく宣言して、お題カードを獲得しました。";
+        } else if (result.reason === "timeout") {
+          text = "時間切れ。このお題カードは誰ももらえず、流れます。";
+        } else if (result.reason === "eliminatedLast") {
+          text = (result.eliminatedSeat === 0 ? "あなた" : SEATS[result.eliminatedSeat].name) +
+            "がお手つき" + FOULS_TO_OUT + "枚で脱落し、残り1人になりました。";
+        }
+        if (G.gameWinner >= 0) {
+          var wname = G.gameWinner === 0 ? "あなた" : SEATS[G.gameWinner].name;
+          text += G.cards[G.gameWinner] >= CARDS_TO_WIN
+            ? " お題カード" + CARDS_TO_WIN + "枚先取で、" + wname + "の優勝です！"
+            : " 最後に残った" + wname + "の優勝です！";
+        }
+        return text;
+      }
+      function standingsHTML(rows) {
         var html = "";
-        ranks.forEach(function (r) {
-          var detail = r.finished ? r.time.toFixed(1) + "秒で完成" : "未完成（" + r.matched + " / 9 こ一致）";
+        rows.forEach(function (r) {
+          var detail = "お題カード" + r.cards + "枚・お手つき" + r.fouls + "枚" + (r.eliminated ? "・脱落" : "");
           html += '<div class="rank-row">' +
             '<span class="rank-no' + (r.rank === 1 ? " r1" : "") + '">' + r.rank + "位</span>" +
             '<span class="dot" style="background:' + SEATS[r.seat].color + '"></span>' +
             '<span class="who"><span class="nm">' + SEATS[r.seat].name + (r.seat === 0 ? "（あなた）" : "") + '</span><br /><span class="dt">' + detail + "</span></span>" +
-            '<span class="pts">+' + r.points + "点<small>合計 " + G.scores[r.seat] + "点</small></span></div>";
+            '<span class="pts">' + r.cards + "<small>枚</small></span></div>";
         });
-        $("result-list").innerHTML = html;
-        $("btn-next").textContent = G.round >= TOTAL_ROUNDS ? "最終結果を見る" : "つぎのラウンドへ";
+        return html;
+      }
+      function showRoundResult(result) {
+        $("result-title").textContent = G.gameWinner >= 0 ? "勝負あり！" : "お題" + G.round + "枚目の結果";
+        var rows = finalStandings(
+          G.cards.slice(0, G.numPlayers), G.fouls.slice(0, G.numPlayers),
+          G.eliminated.slice(0, G.numPlayers), G.gameWinner);
+        $("result-list").innerHTML =
+          '<p style="margin:0 0 8px;font-size:14px;line-height:1.65;">' + resultExplanation(result) + "</p>" +
+          standingsHTML(rows);
+        $("btn-next").textContent = G.gameWinner >= 0
+          ? "最終結果を見る"
+          : (G.eliminated[0] ? "つぎのお題へ（観戦）" : "つぎのお題へ");
         $("result-modal").classList.remove("hidden");
       }
       function showFinal() {
-        var rows = finalStandings(G.scores, G.firsts);
-        var top = rows.filter(function (r) { return r.rank === 1; });
-        var names = top.map(function (r) { return SEATS[r.seat].name; }).join("・");
-        $("final-winner").textContent = top.length > 1
-          ? names + " の同点優勝！"
-          : (top[0].seat === 0 ? "あなたの優勝！" : names + " の優勝！");
-        var html = "";
-        rows.forEach(function (r) {
-          html += '<div class="rank-row">' +
-            '<span class="rank-no' + (r.rank === 1 ? " r1" : "") + '">' + r.rank + "位</span>" +
-            '<span class="dot" style="background:' + SEATS[r.seat].color + '"></span>' +
-            '<span class="who"><span class="nm">' + SEATS[r.seat].name + (r.seat === 0 ? "（あなた）" : "") + '</span><br /><span class="dt">1位 ' + r.firsts + "回</span></span>" +
-            '<span class="pts">' + r.score + "<small>点</small></span></div>";
-        });
-        $("final-list").innerHTML = html;
+        var rows = finalStandings(
+          G.cards.slice(0, G.numPlayers), G.fouls.slice(0, G.numPlayers),
+          G.eliminated.slice(0, G.numPlayers), G.gameWinner);
+        $("final-winner").textContent = G.gameWinner === 0
+          ? "あなたの優勝！"
+          : SEATS[G.gameWinner].name + " の優勝！";
+        $("final-list").innerHTML = standingsHTML(rows);
         showScreen("final");
       }
 
       /* ================= input ================= */
       function onCellTap(ev) {
-        if (!G || G.phase !== "playing" || isPenalized()) return;
+        if (!G || G.phase !== "playing" || isDeclareLocked()) return;
         var i = parseInt(ev.currentTarget.getAttribute("data-i"), 10);
         if (G.selected === -1) {
           G.selected = i;
@@ -1003,26 +1187,16 @@
         renderGrid();
       }
       function doFlip() {
-        if (!G || G.phase !== "playing" || isPenalized() || G.selected < 0) {
-          if (G && G.phase === "playing" && G.selected < 0) setMsg("まずタイルをタップして選んでね");
-          return;
-        }
+        if (!G || G.phase !== "playing" || isDeclareLocked()) return;
+        if (G.selected < 0) { setMsg("まずタイルをタップして選んでね"); return; }
         opFlip(G.grid, G.selected); G.moves++;
-        renderGrid(); renderChips();
-      }
-      function doRotate() {
-        if (!G || G.phase !== "playing" || isPenalized() || G.selected < 0) {
-          if (G && G.phase === "playing" && G.selected < 0) setMsg("まずタイルをタップして選んでね");
-          return;
-        }
-        opRotate(G.grid, G.selected); G.moves++;
-        renderGrid(); renderChips();
+        renderGrid();
       }
 
       /* ================= rules modal (pauses the race) ================= */
       var rulesReturnPause = false;
       function openRules() {
-        if (G && (G.phase === "playing" || G.phase === "humanDone") && !G.paused) {
+        if (G && (G.phase === "playing" || G.phase === "spectate") && !G.paused) {
           G.paused = true; rulesReturnPause = true;
           G.lastTick = performance.now();
         }
@@ -1037,7 +1211,7 @@
       }
 
       /* ================= wiring ================= */
-      var selPlayers = 3, selDiff = "normal";
+      var selPlayers = 3, selDiff = "normal", selAssist = false, selTimeLimit = 0;
       function segWire(id, cb) {
         var seg = $(id);
         var btns = seg.querySelectorAll("button");
@@ -1052,14 +1226,17 @@
       }
       segWire("seg-players", function (v) { selPlayers = parseInt(v, 10); });
       segWire("seg-diff", function (v) { selDiff = v; });
+      segWire("seg-assist", function (v) { selAssist = v === "on"; });
+      segWire("seg-time", function (v) { selTimeLimit = parseInt(v, 10); });
 
-      $("btn-start").addEventListener("click", function () {
-        G = newGame(selPlayers, selDiff);
+      function startGame() {
+        G = newGame(selPlayers, selDiff, selAssist, selTimeLimit);
         showScreen("game");
         startRound();
-      });
+      }
+      $("btn-start").addEventListener("click", startGame);
+      $("btn-again").addEventListener("click", startGame);
       $("btn-flip").addEventListener("click", doFlip);
-      $("btn-rotate").addEventListener("click", doRotate);
       $("btn-declare").addEventListener("click", declare);
       $("btn-rules-setup").addEventListener("click", openRules);
       $("btn-rules-game").addEventListener("click", openRules);
@@ -1068,14 +1245,14 @@
       for (var rci = 0; rci < rc.length; rci++) rc[rci].addEventListener("click", closeRules);
       $("btn-next").addEventListener("click", function () {
         $("result-modal").classList.add("hidden");
-        if (G.round >= TOTAL_ROUNDS) { showFinal(); return; }
+        if (G.gameWinner >= 0) { showFinal(); return; }
         G.round++;
         startRound();
       });
-      $("btn-again").addEventListener("click", function () {
-        G = newGame(selPlayers, selDiff);
-        showScreen("game");
-        startRound();
+      $("btn-quit").addEventListener("click", function () {
+        if (G && G.timerId) clearInterval(G.timerId);
+        G = null;
+        showScreen("setup");
       });
       $("btn-tosetup").addEventListener("click", function () {
         if (G && G.timerId) clearInterval(G.timerId);
@@ -1096,7 +1273,17 @@
         },
         state: function () { return G; },
         declare: declare,
-        version: "1.0"
+        logic: {
+          TILES: TILES, PATTERNS: PATTERNS,
+          generateTheme: generateTheme, generateGrid: generateGrid,
+          solveGrid: solveGrid, isComplete: isComplete,
+          countMatches: countMatches, rotateTheme: rotateTheme,
+          applyCorrectDeclaration: applyCorrectDeclaration,
+          applyWrongDeclaration: applyWrongDeclaration,
+          gameWinnerSeat: gameWinnerSeat, finalStandings: finalStandings,
+          planCpu: planCpu, simulateCpuGame: simulateCpuGame
+        },
+        version: "2.0"
       };
       try {
         var tr = runTests();
