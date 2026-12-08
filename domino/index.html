@@ -202,11 +202,11 @@ h1,h2,h3,.serif{font-family:"Shippori Mincho B1",serif}
     <div class="felt-hero">
       <div class="hero-tiles" id="hero-tiles"></div>
       <h1>ドミノ</h1>
-      <p>象牙の牌をつなぐ、クラシックなブロックゲーム</p>
+      <p>象牙の牌をつなぐ、クラシックなドミノ（ブロック式／ドロー式）</p>
     </div>
     <div class="panel">
       <h2>対戦設定</h2>
-      <p class="lead">ダブルシックス（0〜6）の28枚を使うブロックゲームです。両端の目に合う牌をつなげ、手牌をすべて出し切るか、詰まったときに手牌の目が一番小さい人がラウンドを取ります。</p>
+      <p class="lead">ダブルシックス（0〜6）の28枚を使うドミノです。既定はブロック式（出せなければパス、残り牌は不使用）で、ドロー式（山札から引く）も選べます。両端の目に合う牌をつなげ、手牌をすべて出し切るか、詰まったときに手牌の目が一番小さい人がラウンドを取ります。</p>
 
       <div class="field">
         <span class="flabel">プレイヤー人数</span>
@@ -215,6 +215,15 @@ h1,h2,h3,.serif{font-family:"Shippori Mincho B1",serif}
           <button type="button" data-n="3">3人</button>
           <button type="button" data-n="4">4人</button>
         </div>
+      </div>
+
+      <div class="field">
+        <span class="flabel">形式</span>
+        <div class="seg" id="seg-mode">
+          <button type="button" data-m="block" class="on">ブロック式</button>
+          <button type="button" data-m="draw">ドロー式</button>
+        </div>
+        <p class="foot-note" id="mode-note">ブロック式：出せる牌がなければパスします。配らなかった牌は使いません。</p>
       </div>
 
       <div class="field">
@@ -286,11 +295,12 @@ h1,h2,h3,.serif{font-family:"Shippori Mincho B1",serif}
 <div class="overlay" id="overlay-rules" role="dialog" aria-modal="true" aria-label="ルール">
   <div class="sheet">
     <h2>ドミノのルール</h2>
-    <p>0〜6の目を持つ牌28枚（ダブルシックス）を使う、クラシックな「ブロックゲーム」形式です。</p>
+    <p>0〜6の目を持つ牌28枚（ダブルシックス）を使うドミノです。形式は「ブロック式」（既定）と「ドロー式」から選べます。</p>
 
     <h3>1. 準備</h3>
     <ul>
-      <li>2人なら7枚ずつ、3〜4人なら5枚ずつ配り、残りは山札（ボーンヤード）になります。</li>
+      <li><strong>ブロック式</strong>：2人なら7枚ずつ、3〜4人なら5枚ずつ配り、残りの牌はこのラウンドでは使いません。</li>
+      <li><strong>ドロー式</strong>：2人なら7枚ずつ、3人なら7枚ずつ、4人なら6枚ずつ配り、残りが山札（ボーンヤード）になります。ただし山札の最後の2枚は引けません。</li>
       <li>一番大きなダブル（両端が同じ目）を持つ人が、その牌を場の最初に置いてスタートします。ダブルが誰にもなければ、目の合計が一番大きい牌を持つ人が出します。</li>
     </ul>
 
@@ -308,8 +318,8 @@ h1,h2,h3,.serif{font-family:"Shippori Mincho B1",serif}
 
     <h3>3. 出せる牌がないとき</h3>
     <ul>
-      <li>山札が残っていれば、出せる牌が出るまで1枚ずつ引きます。</li>
-      <li>山札が尽きても出せる牌がなければ「パス」します。</li>
+      <li><strong>ブロック式</strong>：山札は使いません。出せる牌がなければ、そのまま「パス」します。</li>
+      <li><strong>ドロー式</strong>：出せる牌が出るまで山札から1枚ずつ引きます（最後の2枚は引けません）。引ける牌がなくなっても出せなければ「パス」します。</li>
       <li>全員が続けてパスすると、そのラウンドは「詰まり（ブロック）」で終了します。</li>
     </ul>
 
@@ -393,7 +403,15 @@ function shuffle(arr, rnd){
   }
   return a;
 }
-function dealCount(n){ return n === 2 ? 7 : 5; }
+function dealCount(n, mode){
+  if (mode === "draw") return n === 4 ? 6 : 7; /* ドロー式: 2〜3人7枚、4人6枚 */
+  return n === 2 ? 7 : 5; /* ブロック式: 2人7枚、3〜4人5枚 */
+}
+/* 山札から引ける枚数。ブロック式は0（残り牌は不使用）、ドロー式は最後の2枚を残す */
+function drawableCount(mode, boneyardLength){
+  if (mode !== "draw") return 0;
+  return Math.max(0, boneyardLength - 2);
+}
 /* 開始プレイヤーと開始牌：最大のダブル、なければ合計最大の牌 */
 function findStarter(hands){
   var best = null;
@@ -457,9 +475,14 @@ function runSelfTests(){
   check("28枚すべて異なる組み合わせ", uniq);
   check("全牌の目の総和は168", set.reduce(function(s,t){ return s + tilePips(t); }, 0) === 168);
   /* 配布枚数 */
-  check("2人は7枚", dealCount(2) === 7);
-  check("3人は5枚", dealCount(3) === 5);
-  check("4人は5枚", dealCount(4) === 5);
+  check("ブロック式2人は7枚", dealCount(2, "block") === 7);
+  check("ブロック式3人は5枚", dealCount(3, "block") === 5);
+  check("ブロック式4人は5枚", dealCount(4, "block") === 5);
+  check("ドロー式2人は7枚", dealCount(2, "draw") === 7);
+  check("ドロー式3人は7枚", dealCount(3, "draw") === 7);
+  check("ドロー式4人は6枚", dealCount(4, "draw") === 6);
+  check("ブロック式は山札から引けない", drawableCount("block", 14) === 0);
+  check("ドロー式は最後の2枚を引けない", drawableCount("draw", 7) === 5 && drawableCount("draw", 2) === 0 && drawableCount("draw", 1) === 0);
   /* 配置可否 */
   check("端3に[3|5]は置ける", canPlaceOn({a:3,b:5}, 3) === true);
   check("端3に[2|5]は置けない", canPlaceOn({a:2,b:5}, 3) === false);
@@ -492,11 +515,12 @@ function runSelfTests(){
   var simOk = true, simDetail = "";
   try {
     for (var game = 0; game < 300 && simOk; game++){
+      var mode = (game % 2 === 0) ? "block" : "draw";
       var n = 2 + (game % 3);
       var deck = shuffle(buildSet(), Math.random);
       var hands = [], i2;
       for (i2 = 0; i2 < n; i2++) hands.push([]);
-      var per = dealCount(n);
+      var per = dealCount(n, mode);
       for (i2 = 0; i2 < n; i2++) for (var d = 0; d < per; d++) hands[i2].push(deck.pop());
       var bone = deck;
       var starter = findStarter(hands);
@@ -517,7 +541,7 @@ function runSelfTests(){
           hands[cur] = hand.filter(function(x){ return x.id !== t2.id; });
           passes = 0;
           if (hands[cur].length === 0){ outP = cur; break; }
-        } else if (bone.length){
+        } else if (drawableCount(mode, bone.length) > 0){
           hand.push(bone.pop());
           continue; /* 引いたら同じ人のまま再判定 */
         } else {
@@ -578,8 +602,9 @@ function defaultPlayers(n){
   return arr;
 }
 
-function newGame(players, target){
+function newGame(players, target, mode){
   G = {
+    mode: mode === "draw" ? "draw" : "block",
     players: players.map(function(p){ return { name: p.name, cpu: p.cpu, total: 0, roundsWon: 0 }; }),
     target: target,
     round: 0,
@@ -594,7 +619,7 @@ function startRound(){
   var deck = shuffle(buildSet(), Math.random);
   var hands = [];
   for (var i = 0; i < n; i++) hands.push([]);
-  var per = dealCount(n);
+  var per = dealCount(n, G.mode);
   for (var r = 0; r < per; r++) for (var p = 0; p < n; p++) hands[p].push(deck.pop());
   G.hands = hands;
   G.boneyard = deck;
@@ -606,7 +631,7 @@ function startRound(){
   var starter = findStarter(hands);
   G.current = starter.player;
   G.starterTileId = starter.tile.id;
-  logLine("ラウンド" + G.round + " 開始。" + G.players[starter.player].name + " が [" + starter.tile.a + "|" + starter.tile.b + "] を持っているので先手です。タップして置いてください（CPUの場合は自動で置きます）。");
+  logLine("ラウンド" + G.round + " 開始（" + (G.mode === "draw" ? "ドロー式" : "ブロック式") + "）。" + G.players[starter.player].name + " が [" + starter.tile.a + "|" + starter.tile.b + "] を持っているので先手です。タップして置いてください（CPUの場合は自動で置きます）。");
   ui.selectedTileId = null;
   ui.busy = false;
   showScreen("game");
@@ -679,7 +704,7 @@ function placeTile(playerIdx, tile, side){
 }
 
 function drawTile(playerIdx){
-  if (!G.boneyard.length) return false;
+  if (drawableCount(G.mode, G.boneyard.length) <= 0) return false;
   var t = G.boneyard.pop();
   G.hands[playerIdx].push(t);
   logLine(G.players[playerIdx].name + " が山札から1枚引きました。");
@@ -696,7 +721,7 @@ function passTurn(playerIdx){
   advanceTurn();
 }
 
-/* CPUの手番：置けるまで引き、置けなければパス。置く牌は目の合計が最大のもの */
+/* CPUの手番：ドロー式では置けるまで引き（最後の2枚は引かない）、ブロック式では引かずにパス。置く牌は目の合計が最大のもの */
 function cpuTurn(){
   if (!G || G.roundOver) return;
   var idx = G.current;
@@ -710,7 +735,7 @@ function cpuTurn(){
     return;
   }
   var guard = 0;
-  while (!hasPlayable(G.hands[idx], G.ends) && G.boneyard.length && guard++ < 40){
+  while (!hasPlayable(G.hands[idx], G.ends) && drawableCount(G.mode, G.boneyard.length) > 0 && guard++ < 40){
     drawTile(idx);
   }
   if (!hasPlayable(G.hands[idx], G.ends)){
@@ -808,7 +833,7 @@ function renderAll(){
   renderStatus();
   renderLog();
   document.getElementById("round-label").textContent = "ラウンド " + G.round;
-  document.getElementById("boneyard-label").textContent = "山札 " + G.boneyard.length + "枚";
+  document.getElementById("boneyard-label").textContent = G.mode === "draw" ? ("山札 " + G.boneyard.length + "枚（引けるのは" + drawableCount(G.mode, G.boneyard.length) + "枚）") : ("ブロック式・未使用牌 " + G.boneyard.length + "枚");
   document.getElementById("target-label").textContent = "目標 " + G.target + "点";
 }
 
@@ -887,10 +912,12 @@ function renderHand(){
     hint.textContent = "あなたが先手です。光っている開始牌をタップして場に出してください。";
   } else if (anyPlayable){
     hint.textContent = "金色に光っている牌が出せます。タップして選んでください。両端に出せる牌は、置く側を選べます。";
-  } else if (G.boneyard.length){
-    hint.textContent = "出せる牌がありません。山札から1枚ずつ引いてください。";
+  } else if (drawableCount(G.mode, G.boneyard.length) > 0){
+    hint.textContent = "出せる牌がありません。山札から1枚ずつ引いてください（最後の2枚は引けません）。";
+  } else if (G.mode === "draw"){
+    hint.textContent = "出せる牌がなく、引ける山札もありません（最後の2枚は引けません）。「パスする」を押してください。";
   } else {
-    hint.textContent = "出せる牌がなく、山札も尽きました。「パスする」を押してください。";
+    hint.textContent = "出せる牌がありません。ブロック式では山札から引けないので、「パスする」を押してください。";
   }
   infos.forEach(function(info){
     var playable = info.left || info.right;
@@ -909,8 +936,8 @@ function renderHand(){
     })(info, el);
     handEl.appendChild(el);
   });
-  var canDraw = !anyPlayable && G.boneyard.length > 0;
-  var canPass = !anyPlayable && G.boneyard.length === 0;
+  var canDraw = !anyPlayable && drawableCount(G.mode, G.boneyard.length) > 0;
+  var canPass = !anyPlayable && drawableCount(G.mode, G.boneyard.length) === 0;
   document.getElementById("btn-draw").disabled = !canDraw;
   document.getElementById("btn-pass").disabled = !canPass;
   if (ui.selectedTileId !== null){
@@ -978,7 +1005,7 @@ function renderLog(){
 }
 
 /* ---------- 設定画面 ---------- */
-var setupState = { count: 2, target: 100, players: defaultPlayers(4) };
+var setupState = { count: 2, target: 100, mode: "block", players: defaultPlayers(4) };
 
 function renderPlayerRows(){
   var wrap = document.getElementById("player-rows");
@@ -1015,6 +1042,15 @@ function bindSetup(){
       renderPlayerRows();
     });
   });
+  document.getElementById("seg-mode").querySelectorAll("button").forEach(function(b){
+    b.addEventListener("click", function(){
+      setupState.mode = b.getAttribute("data-m");
+      document.getElementById("seg-mode").querySelectorAll("button").forEach(function(x){ x.classList.toggle("on", x === b); });
+      document.getElementById("mode-note").textContent = setupState.mode === "draw"
+        ? "ドロー式：出せる牌がなければ山札から引きます（最後の2枚は引けません）。配牌は2〜3人7枚、4人6枚です。"
+        : "ブロック式：出せる牌がなければパスします。配らなかった牌は使いません。配牌は2人7枚、3〜4人5枚です。";
+    });
+  });
   document.getElementById("seg-target").querySelectorAll("button").forEach(function(b){
     b.addEventListener("click", function(){
       setupState.target = parseInt(b.getAttribute("data-n"), 10);
@@ -1035,7 +1071,7 @@ function bindSetup(){
       players[0].cpu = false;
     }
     ui.passPendingFor = null;
-    newGame(players, setupState.target);
+    newGame(players, setupState.target, setupState.mode);
   });
 }
 
@@ -1066,7 +1102,7 @@ function bindCommon(){
   });
   document.getElementById("btn-pass").addEventListener("click", function(){
     if (!G || G.roundOver || ui.busy || G.players[G.current].cpu) return;
-    if (hasPlayable(G.hands[G.current], G.ends) || G.boneyard.length) return;
+    if (hasPlayable(G.hands[G.current], G.ends) || drawableCount(G.mode, G.boneyard.length) > 0) return;
     passTurn(G.current);
   });
   document.getElementById("btn-place-left").addEventListener("click", function(){ placeSelected("left"); });
@@ -1092,8 +1128,9 @@ function bindCommon(){
     document.getElementById("overlay-game").classList.remove("show");
     var players = G.players.map(function(p){ return { name: p.name, cpu: p.cpu }; });
     var target = G.target;
+    var mode = G.mode;
     ui.passPendingFor = null;
-    newGame(players, target);
+    newGame(players, target, mode);
   });
 }
 function placeSelected(side){
