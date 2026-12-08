@@ -298,7 +298,7 @@
           <h2>対戦設定</h2>
           <label class="field"><span>チームAの名前</span><input type="text" id="nameA" maxlength="10" value="チームA" /></label>
           <label class="field"><span>チームBの名前</span><input type="text" id="nameB" maxlength="10" value="チームB" /></label>
-          <label class="field"><span>目標スコア（この点数以上で勝利判定）</span>
+          <label class="field"><span>目標スコア（先に到達したチームの勝ち）</span>
             <select id="targetScore">
               <option value="5">5点（さくっと）</option>
               <option value="10" selected>10点（標準）</option>
@@ -460,7 +460,7 @@
         <h3>開始時の点数とキャッチアップ</h3>
         <p>先攻チームは0点、後攻チームは1点から開始します。また、ど真ん中（4点）を取ってもまだ相手チームより点数が低い場合は、サイキック役を替えて同じチームがすぐにもう1ターン行えます（キャッチアップ）。</p>
         <h3>勝敗</h3>
-        <p>両チームが同じ回数ずつターンを終えた時点で、どちらかが目標スコア（5／10／15点から設定可能、標準は10点）以上なら、点数の高いチームの勝利です。同点のまま両チームとも目標以上なら、そのまま延長して次のラウンドで決着をつけます。片方のチームだけが目標に届いていない場合はゲーム続行です。</p>
+        <p>目標スコア（5／10／15点から設定可能、標準は本家通り10点）に先に到達し、相手より点数が高いチームの勝利です。ターンの回数をそろえる必要はありません。両チームとも目標以上で同点の場合はサドンデスとなり、左右予想も含めてラウンドを続け、ラウンド終了時に点数差がついた時点で高い方の勝利です。的の中心が端にわずかに見える位置も有効です。</p>
         <h3>遊ぶときの約束</h3>
         <ul>
           <li>ヒントは「言葉のものさし」でたとえるのがこのゲームの面白さです。位置をそのまま言う言葉（例：「真ん中より少し左」）や数字は使わないでください。</li>
@@ -594,8 +594,9 @@
         return [CX + r * Math.sin(rad), CY - r * Math.cos(rad)];
       }
       function sector(tc, half, rIn, rOut) {
-        var a = pt(tc - half, rOut), b = pt(tc + half, rOut);
-        var c = pt(tc + half, rIn), d = pt(tc - half, rIn);
+        var t0 = Math.max(0, tc - half), t1 = Math.min(1, tc + half);
+        var a = pt(t0, rOut), b = pt(t1, rOut);
+        var c = pt(t1, rIn), d = pt(t0, rIn);
         return "M " + a[0].toFixed(1) + " " + a[1].toFixed(1) +
           " A " + rOut + " " + rOut + " 0 0 1 " + b[0].toFixed(1) + " " + b[1].toFixed(1) +
           " L " + c[0].toFixed(1) + " " + c[1].toFixed(1) +
@@ -714,8 +715,8 @@
 
       function beginTurn() {
         S.card = drawCard();
-        /* keep target away from the very edges so all zones fit */
-        S.targetT = 0.10 + Math.random() * 0.80;
+        /* 本家: 的の中心が端にわずかに見える位置も有効（中心が見えない位置だけ引き直し相当として除く） */
+        S.targetT = 0.005 + Math.random() * 0.99;
         S.needleT = 0.5;
         S.clue = ""; S.oppGuess = null; S.lastGain = null;
         var me = S.teams[S.turnTeam].name;
@@ -820,15 +821,20 @@
         }
         rows += "<tr class=\"total\"><td>現在のスコア</td><td>" + S.teams[0].score + " ─ " + S.teams[1].score + "</td></tr>";
         $("gainBody").innerHTML = rows;
-        /* decide next button label */
-        var finished = S.turns[0] === S.turns[1] && gameWinner() !== null;
-        $("nextBtn").textContent = finished ? "結果を見る" : (g.catchup ? "キャッチアップ！ もう1ターンへ" : "次のターンへ");
+        /* decide next button label: 先取制（同点で目標到達ならサドンデス） */
+        var finished = gameWinner() !== null;
+        var suddenDeath = !finished && S.teams[0].score >= S.targetScore && S.teams[0].score === S.teams[1].score;
+        if (suddenDeath) {
+          rows += "<tr><td colspan=\"2\" style=\"font-weight:700; color:var(--coral);\">サドンデス！ 両チームとも目標点に到達して同点です。次のラウンドで点数差がついたチームの勝ちです。</td></tr>";
+          $("gainBody").innerHTML = rows;
+        }
+        $("nextBtn").textContent = finished ? "結果を見る" : (suddenDeath ? "サドンデスへ" : (g.catchup ? "キャッチアップ！ もう1ターンへ" : "次のターンへ"));
         show("reveal");
         updateBar();
       }
 
-      /* Winner index or null. Judged only when both teams have played equally
-         (i.e. at the end of team B's turn). Tie at/above target -> keep playing. */
+      /* Winner index or null. First to the target with a higher score wins
+         immediately; a tie at/above the target goes to sudden death. */
       function gameWinner() {
         var a = S.teams[0].score, b = S.teams[1].score;
         if (Math.max(a, b) < S.targetScore) return null;
@@ -837,10 +843,8 @@
       }
 
       function nextTurn() {
-        if (S.turns[0] === S.turns[1]) {
-          var w = gameWinner();
-          if (w !== null) { showResult(w); return; }
-        }
+        var w = gameWinner();
+        if (w !== null) { showResult(w); return; }
         if (S.catchup) {
           /* 同じチームがサイキック役を替えて即もう1ターン */
           beginTurn();
