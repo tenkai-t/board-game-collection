@@ -222,6 +222,15 @@
       .hidden { display: none !important; }
       .top-actions { display: flex; gap: 8px; margin-top: 14px; }
       .top-actions button { flex: 1; }
+      .mission-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 7px; margin: 8px 0; }
+      .mission-grid button { padding: 9px 0; font-family: "Share Tech Mono", monospace; }
+      .mission-grid button.on { background: var(--hazard); color: var(--hazard-ink); }
+      .equip-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 10px 0; }
+      .equip { border: 2px solid var(--line); background: var(--panel); padding: 9px; }
+      .equip.locked { opacity: .62; }
+      .equip.used { opacity: .45; }
+      .equip b { display: block; }
+      .equip button { width: 100%; margin-top: 7px; padding: 6px; }
     </style>
   <style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
   <body>
@@ -241,6 +250,9 @@
             <button type="button" data-n="4">4人</button>
             <button type="button" data-n="5">5人</button>
           </div>
+          <h3>ミッション（自作12ミッション）</h3>
+          <div class="mission-grid" id="mission-grid"></div>
+          <p class="small" id="mission-desc"></p>
           <div id="name-fields"></div>
           <div class="btn-row">
             <button type="button" class="btn-hazard" id="btn-start">ミッション開始</button>
@@ -292,6 +304,9 @@
           <div class="btn-row">
             <button type="button" class="btn-hazard" id="btn-again">同じ人数でもう一度</button>
           </div>
+          <div class="btn-row hidden" id="row-next-mission">
+            <button type="button" class="btn-main" id="btn-next-mission">次のミッションへ</button>
+          </div>
           <div class="btn-row">
             <button type="button" id="btn-back-setup">設定に戻る</button>
           </div>
@@ -309,13 +324,14 @@
         <h3>敗北条件</h3>
         <ul>
           <li>赤いワイヤーを切ってしまうと、その場で爆発して失敗です。</li>
-          <li>宣言ミスで起爆ダイヤルが進み、ドクロに達すると爆発して失敗です（この版ではミス4回）。</li>
+          <li>宣言ミスで起爆ダイヤルが進み、ドクロに達すると爆発して失敗です（ミス上限はミッションごとに表示されます）。</li>
         </ul>
         <h3>準備</h3>
         <ul>
-          <li>青いワイヤー（1〜12が各4本）に、黄色2本と赤2本を加えて配ります。黄色・赤の値（1.1〜11.1／1.5〜11.5）はランダムに決まり、入っている値はマーカーとして全員に示されます。小数は並べ替え用で、ゲーム中は黄色はすべて「黄色」、赤はすべて「赤」という値です。</li>
+          <li>ミッションで決まった青いワイヤー（通常1〜12が各4本、訓練ミッションは範囲が狭くなります）に、ミッション指定本数の黄色・赤を加えて配ります。黄色・赤の値（1.1〜11.1／1.5〜11.5）はランダムに決まり、入っている値はマーカーとして全員に示されます。小数は並べ替え用で、ゲーム中は黄色はすべて「黄色」、赤はすべて「赤」という値です。</li>
           <li>スタンドは2人では各2台、3人ではキャプテン（先手）が2台・他は1台、4〜5人では各1台です。スタンドごとに小さい順に並べ、2台分を合わせてその人の手札とします。</li>
-          <li>初期情報として、各自が自分の青いワイヤー1本を選んで値を公開します。</li>
+          <li>初期情報として、各自が自分の青いワイヤー1本を選んで値を公開します（初期情報なしのミッションもあります）。</li>
+          <li>装備カードは人数分をランダムに引きます。カードに書かれた値のワイヤーを2本切ると解錠され、1回だけ使えます。</li>
         </ul>
         <h3>自分の番にすること（1つだけ）</h3>
         <ul>
@@ -324,10 +340,19 @@
           <li><b>赤の公開</b>：自分の残りが赤いワイヤーだけのとき、それらを公開できます。</li>
           <li>ワイヤーが無くなった人は手番を飛ばします。</li>
         </ul>
+        <h3>装備カードとキャプテンのダブル検出器</h3>
+        <ul>
+          <li>装備は解錠後、手番の人が自分の番に1回だけ使えます（使用自体は手番の行動を消費しません。コーヒー水筒だけは手番を終えます）。</li>
+          <li><b>キャプテンのダブル検出器</b>（ミッション2以降、1ミッションに1回）：デュアルカットで同じスタンドのワイヤーを2本指し、値を1つ宣言します。どちらか当たれば成功。両方外れても、片方だけが赤なら爆発せず、赤でない方の値が公開されてミス1回です（両方赤なら爆発）。</li>
+          <li>検出器系の装備（ダブル／トリプル／スーパー）も同じ考え方で、指す本数が増えます。X線・Y線はワイヤー1本に値を2つ宣言できます。</li>
+          <li>その他の装備：情報スキャナー（仲間のワイヤー1本の値を公開）、全体レーダー（宣言した値が仲間全体に何本あるか公開）、スタビライザー（次のミスでダイヤルが進まない。赤は防げません）、ダイヤル巻き戻し、工具箱（使用済み装備を1つ再使用可に）、コーヒー水筒（手番を飛ばす）、予備バッテリー（キャプテンのダブル検出器を再使用可に）。</li>
+        </ul>
+        <h3>ミッション制</h3>
+        <p>ミッション1から順に、青いワイヤーの範囲・黄色・赤の本数・ミス上限・装備の有無・初期情報の有無が段階的に厳しくなります。成功したミッションには✓が付きます（順番に挑むのがおすすめですが、自由に選べます）。</p>
         <h3>相談について</h3>
         <p>相談は戦術や装備についてのみ。自分の手札の内容・値を言ったりほのめかしたり、推測を口に出したりするのは禁止です。</p>
         <h3>この版での簡略化</h3>
-        <p>本家の装備カード、キャプテンのダブル検出器、ミッション制（全66ミッション）は省略し、基本の切断ルールで遊べる形にしています。そのため黄色・赤の本数は固定（各2本）です。また起爆ダイヤルは本家では人数で開始位置が変わりますが、この版では一律ミス4回で爆発します。</p>
+        <p>本家の全66ミッションの正確な内訳は出典で確認できなかったため、この版のミッションは段階的に難しくなる自作12ミッションです（本家の数値を名乗るものではありません）。装備カードの効果もこの版用に整理したもので、装備の使用は受け渡しの都合で手番の人の画面でのみ行えます。起爆ダイヤルのミス上限はミッションごとに設定しています。</p>
 
         <div class="btn-row">
           <button type="button" class="btn-main" id="btn-rules-close">閉じる</button>
@@ -362,14 +387,42 @@
         });
       }
 
-      // ミッション制を省略した基本セットアップでの本数（本家ではミッション指定）
-      var YELLOW_COUNT = 2;
-      var RED_COUNT = 2;
-      // 起爆ダイヤル：本家は人数で開始位置が変わるが、盤面の目盛り数値は
-      // 出典で確認できなかったため、この版では一律4回で爆発（ルール文に明記）
-      var MAX_MISS = 4;
+      // 自作12ミッション（本家66ミッションの内訳は出典未確認のため自作と明記）
+      // blueMax: 青い値の上限 / yellow・red: 本数 / maxMiss: ミス上限
+      // equip: 装備カードあり / detector: キャプテンのダブル検出器あり / info: 初期情報あり
+      var MISSIONS = [
+        { name: "訓練1・はじめての切断", blueMax: 6,  yellow: 0,  red: 0, maxMiss: 5, equip: false, detector: false, info: true },
+        { name: "訓練2・赤い影",         blueMax: 9,  yellow: 0,  red: 1, maxMiss: 5, equip: false, detector: true,  info: true },
+        { name: "訓練3・装備を手に",     blueMax: 12, yellow: 0,  red: 1, maxMiss: 4, equip: true,  detector: true,  info: true },
+        { name: "黄色い罠",               blueMax: 12, yellow: 2,  red: 1, maxMiss: 4, equip: true,  detector: true,  info: true },
+        { name: "二重の起爆線",           blueMax: 12, yellow: 2,  red: 2, maxMiss: 4, equip: true,  detector: true,  info: true },
+        { name: "黄色の束",               blueMax: 12, yellow: 4,  red: 2, maxMiss: 4, equip: true,  detector: true,  info: true },
+        { name: "赤の三重奏",             blueMax: 12, yellow: 4,  red: 3, maxMiss: 4, equip: true,  detector: true,  info: true },
+        { name: "最終試験",               blueMax: 12, yellow: 6,  red: 3, maxMiss: 4, equip: true,  detector: true,  info: true },
+        { name: "沈黙の配線",             blueMax: 12, yellow: 6,  red: 4, maxMiss: 3, equip: true,  detector: true,  info: true },
+        { name: "情報なしの夜",           blueMax: 12, yellow: 8,  red: 4, maxMiss: 3, equip: true,  detector: true,  info: false },
+        { name: "赤の迷宮",               blueMax: 12, yellow: 8,  red: 5, maxMiss: 3, equip: true,  detector: true,  info: false },
+        { name: "最後の爆弾",             blueMax: 12, yellow: 10, red: 6, maxMiss: 3, equip: true,  detector: true,  info: false }
+      ];
+      // 装備カード12種。unlock の値のワイヤーを2本切ると解錠、1回だけ使用可。
+      // 効果はこの版用に整理したもの（ルール文に明記）。
+      var EQUIPMENT = [
+        { unlock: 1,  name: "情報スキャナー",   kind: "scanner",  desc: "仲間のワイヤー1本の値を公開する" },
+        { unlock: 2,  name: "ダブル検出器",     kind: "detector", n: 2, desc: "同じスタンドの2本を指して値を宣言" },
+        { unlock: 3,  name: "スタビライザー",   kind: "shield",   desc: "次のミスでダイヤルが進まない" },
+        { unlock: 4,  name: "X線",              kind: "xy",       desc: "ワイヤー1本に値を2つ宣言" },
+        { unlock: 5,  name: "全体レーダー",     kind: "radar",    desc: "宣言した値が仲間全体に何本あるか公開" },
+        { unlock: 6,  name: "トリプル検出器",   kind: "detector", n: 3, desc: "同じスタンドの3本を指して値を宣言" },
+        { unlock: 7,  name: "ダイヤル巻き戻し", kind: "rewind",   desc: "ミスを1回分戻す" },
+        { unlock: 8,  name: "Y線",              kind: "xy",       desc: "ワイヤー1本に値を2つ宣言" },
+        { unlock: 9,  name: "スーパー検出器",   kind: "super",    desc: "仲間のスタンド全部を指して値を宣言" },
+        { unlock: 10, name: "工具箱",           kind: "toolbox",  desc: "使用済み装備を1つ再使用可にする" },
+        { unlock: 11, name: "コーヒー水筒",     kind: "coffee",   desc: "自分の手番を飛ばす" },
+        { unlock: 12, name: "予備バッテリー",   kind: "battery",  desc: "キャプテンのダブル検出器を再使用可に" }
+      ];
       var S = null;
       var selCount = 3;
+      var selMission = 0;
       var selTarget = null; // {p, s, i}
 
       function standsFor(count, p) {
@@ -377,18 +430,19 @@
         if (count === 3) return p === 0 ? 2 : 1; // キャプテン（先手）が2台
         return 1;
       }
-      function buildPool() {
+      function buildPool(mission) {
         var pool = [], n, k;
-        for (n = 1; n <= 12; n++) for (k = 0; k < 4; k++)
+        for (n = 1; n <= mission.blueMax; n++) for (k = 0; k < 4; k++)
           pool.push({ kind: "blue", v: n, sort: n, cut: false, info: false });
-        var yVals = shuffle([1,2,3,4,5,6,7,8,9,10,11].slice()).slice(0, YELLOW_COUNT).sort(function(a,b){return a-b;});
-        var rVals = shuffle([1,2,3,4,5,6,7,8,9,10,11].slice()).slice(0, RED_COUNT).sort(function(a,b){return a-b;});
+        var yVals = shuffle([1,2,3,4,5,6,7,8,9,10,11].slice()).slice(0, mission.yellow).sort(function(a,b){return a-b;});
+        var rVals = shuffle([1,2,3,4,5,6,7,8,9,10,11].slice()).slice(0, mission.red).sort(function(a,b){return a-b;});
         yVals.forEach(function (v) { pool.push({ kind: "yellow", v: v, sort: v + 0.1, cut: false, info: false }); });
         rVals.forEach(function (v) { pool.push({ kind: "red", v: v, sort: v + 0.5, cut: false, info: false }); });
         return { pool: pool, yVals: yVals, rVals: rVals };
       }
-      function newGame(count, names) {
-        var built = buildPool();
+      function newGame(count, names, missionIdx) {
+        var mission = MISSIONS[missionIdx || 0];
+        var built = buildPool(mission);
         var pool = shuffle(built.pool);
         // スタンド単位で配る（2人:各2台 / 3人:キャプテン2台 / 4-5人:各1台）
         var standOwners = [];
@@ -399,11 +453,17 @@
         var racks = [];
         for (var q = 0; q < count; q++) racks.push([]);
         standOwners.forEach(function (owner, idx) { racks[owner].push(stands[idx]); });
+        var equipPool = shuffle(EQUIPMENT.filter(function (e) { return e.unlock <= mission.blueMax; }).slice());
         S = {
           count: count, names: names, racks: racks,
+          missionIdx: missionIdx || 0, mission: mission, maxMiss: mission.maxMiss,
           yVals: built.yVals, rVals: built.rVals,
+          equipment: mission.equip ? equipPool.slice(0, count).map(function (e) {
+            return { unlock: e.unlock, name: e.name, kind: e.kind, n: e.n || 0, desc: e.desc, used: false };
+          }) : [],
+          captainDetectorUsed: false, shield: false, pending: null, msgAdvance: true,
           miss: 0, turn: 0, over: false, win: false, reason: "", log: [],
-          phase: "info", infoTurn: 0
+          phase: mission.info ? "info" : "play", infoTurn: 0
         };
         selTarget = null;
       }
@@ -445,6 +505,24 @@
         S.reason = "すべてのワイヤーを切り、赤いワイヤーも公開した。";
         return true;
       }
+      function equipUnlocked(e) {
+        var c = 0;
+        for (var p = 0; p < S.count; p++) allTiles(p).forEach(function (x) {
+          if (x.t.cut && x.t.kind === "blue" && x.t.v === e.unlock) c++;
+        });
+        return c >= 2;
+      }
+      // ミス1回分の処理。スタビライザーがあればダイヤルは進まない。
+      function applyMiss() {
+        if (S.shield) { S.shield = false; return false; }
+        S.miss++;
+        return true;
+      }
+      function missText(advanced) {
+        return advanced
+          ? "ミスは残り" + (S.maxMiss - S.miss) + "回まで。"
+          : "スタビライザーが働き、起爆ダイヤルは進まなかった。";
+      }
       // デュアルカット: guess は "B5" / "Y"（自分が持つ値のみ宣言可）
       function resolveGuess(tp, ts, ti, guess) {
         var me = S.turn;
@@ -465,15 +543,15 @@
           if (checkWin()) return { type: "win", text: "最後のワイヤーを切断。爆弾の解除に成功した。" };
           return { type: "success", text: targetName + " さんの " + valueLabel(guess) + " のワイヤーを切断。自分の同じ値も同時に切れた。" };
         }
-        S.miss++;
+        var advanced = applyMiss();
         tile.info = true; // 本当の値を情報トークンで公開
         S.log.unshift({ cls: "bad", text: S.names[me] + "：" + targetName + " のワイヤーを " + valueLabel(guess) + " と宣言してミス（" + S.miss + "回目）。本当の値は " + tileLabel(tile) + "。" });
-        if (S.miss >= MAX_MISS) {
+        if (S.miss >= S.maxMiss) {
           S.over = true; S.win = false;
           S.reason = "起爆ダイヤルがドクロに達した。";
           return { type: "lose", text: valueLabel(guess) + " ではなかった。本当の値は " + tileLabel(tile) + "。起爆ダイヤルがドクロに達して爆発した。" };
         }
-        return { type: "miss", text: valueLabel(guess) + " ではなかった。本当の値「" + tileLabel(tile) + "」が情報トークンで公開された。ミスは残り" + (MAX_MISS - S.miss) + "回まで。" };
+        return { type: "miss", text: valueLabel(guess) + " ではなかった。本当の値「" + tileLabel(tile) + "」が情報トークンで公開された。" + missText(advanced) };
       }
       function soloCutOptions(me) {
         var keys = {};
@@ -508,6 +586,137 @@
         if (checkWin()) return { type: "win", text: "すべてのスタンドが空になった。爆弾の解除に成功した。" };
         return { type: "success", text: "赤いワイヤー" + n + "本を公開した。" };
       }
+      // 検出器（キャプテンのダブル検出器／装備の検出器系）:
+      // 同じスタンドの複数本を指して値を1つ宣言。どれか当たれば成功。
+      // 全外れでも赤でないものが混じれば爆発せず、その1本の値が公開されミス1回。
+      // 指した全部が赤なら爆発。
+      function resolveDetector(targets, guess, sourceName) {
+        var me = S.turn;
+        var mine = allTiles(me).filter(function (x) { return !x.t.cut && valueKey(x.t) === guess; });
+        if (!mine.length) return { type: "invalid", text: "自分が持っていない値は宣言できません。" };
+        if (!targets.length) return { type: "invalid", text: "指すワイヤーを選んでください。" };
+        var tiles = targets.map(function (tg) { return S.racks[tg.p][tg.s][tg.i]; });
+        var hit = -1;
+        tiles.forEach(function (tile, i) { if (hit < 0 && valueKey(tile) === guess) hit = i; });
+        if (hit >= 0) {
+          tiles[hit].cut = true;
+          mine[0].t.cut = true;
+          S.log.unshift({ cls: "good", text: S.names[me] + "：" + sourceName + "で " + valueLabel(guess) + " を切断成功。" });
+          if (checkWin()) return { type: "win", text: "最後のワイヤーを切断。爆弾の解除に成功した。" };
+          return { type: "success", text: sourceName + "が反応した。" + valueLabel(guess) + " のワイヤーを切断。自分の同じ値も同時に切れた。" };
+        }
+        var nonRed = tiles.filter(function (tile) { return tile.kind !== "red"; });
+        if (!nonRed.length) {
+          S.over = true; S.win = false;
+          S.reason = S.names[me] + " さんが赤い起爆ワイヤーを切ってしまった。";
+          S.log.unshift({ cls: "bad", text: "爆発：" + sourceName + "で指した全部が赤だった。" });
+          return { type: "lose", text: "指したワイヤーは全部、赤い起爆ワイヤーだった。爆弾が爆発してしまった。" };
+        }
+        var advanced = applyMiss();
+        nonRed[0].info = true;
+        S.log.unshift({ cls: "bad", text: S.names[me] + "：" + sourceName + "で " + valueLabel(guess) + " と宣言してミス（" + S.miss + "回目）。公開された値は " + tileLabel(nonRed[0]) + "。" });
+        if (S.miss >= S.maxMiss) {
+          S.over = true; S.win = false;
+          S.reason = "起爆ダイヤルがドクロに達した。";
+          return { type: "lose", text: valueLabel(guess) + " はなかった。起爆ダイヤルがドクロに達して爆発した。" };
+        }
+        return { type: "miss", text: valueLabel(guess) + " はなかった。指したうち1本の本当の値「" + tileLabel(nonRed[0]) + "」が公開された。" + missText(advanced) };
+      }
+      // X線・Y線: ワイヤー1本に値を2つ宣言。どちらか当たれば成功。
+      function resolveXY(tp, ts, ti, guesses, sourceName) {
+        var me = S.turn;
+        var tile = S.racks[tp][ts][ti];
+        for (var g = 0; g < guesses.length; g++) {
+          if (!allTiles(me).some(function (x) { return !x.t.cut && valueKey(x.t) === guesses[g]; }))
+            return { type: "invalid", text: "自分が持っていない値は宣言できません。" };
+        }
+        if (tile.kind === "red") {
+          S.over = true; S.win = false;
+          S.reason = S.names[me] + " さんが赤い起爆ワイヤーを切ってしまった。";
+          S.log.unshift({ cls: "bad", text: "爆発：" + sourceName + "で赤いワイヤーを切断。" });
+          return { type: "lose", text: "それは赤い起爆ワイヤーだった。爆弾が爆発してしまった。" };
+        }
+        var hitKey = guesses.indexOf(valueKey(tile)) >= 0 ? valueKey(tile) : null;
+        if (hitKey) {
+          tile.cut = true;
+          allTiles(me).filter(function (x) { return !x.t.cut && valueKey(x.t) === hitKey; })[0].t.cut = true;
+          S.log.unshift({ cls: "good", text: S.names[me] + "：" + sourceName + "で " + valueLabel(hitKey) + " を切断成功。" });
+          if (checkWin()) return { type: "win", text: "最後のワイヤーを切断。爆弾の解除に成功した。" };
+          return { type: "success", text: sourceName + "の読み通り、" + valueLabel(hitKey) + " のワイヤーを切断した。" };
+        }
+        var advanced = applyMiss();
+        tile.info = true;
+        S.log.unshift({ cls: "bad", text: S.names[me] + "：" + sourceName + "でミス（" + S.miss + "回目）。本当の値は " + tileLabel(tile) + "。" });
+        if (S.miss >= S.maxMiss) {
+          S.over = true; S.win = false;
+          S.reason = "起爆ダイヤルがドクロに達した。";
+          return { type: "lose", text: "どちらでもなかった。本当の値は " + tileLabel(tile) + "。起爆ダイヤルがドクロに達して爆発した。" };
+        }
+        return { type: "miss", text: "どちらでもなかった。本当の値「" + tileLabel(tile) + "」が公開された。" + missText(advanced) };
+      }
+      // 装備の使用開始。pending 系は対象選択へ、即時系はその場で解決。
+      // 戻り値 type: "pending" / "equip"（手番継続）/ "skip"（手番終了）/ "invalid"
+      function activateEquipment(idx) {
+        var e = S.equipment[idx];
+        if (!e || e.used) return { type: "invalid", text: "その装備は使えません。" };
+        if (!equipUnlocked(e)) return { type: "invalid", text: "まだ解錠されていません（" + e.unlock + " のワイヤーを2本切ると解錠）。" };
+        var me = S.turn;
+        if (e.kind === "detector" || e.kind === "super") {
+          S.pending = { kind: "detector", n: e.kind === "super" ? 99 : e.n, equipIdx: idx, sourceName: e.name, targets: [] };
+          return { type: "pending", text: e.name + "：仲間の同じスタンドのワイヤーを" + (e.kind === "super" ? "1本タップ（スタンド全部が対象）" : e.n + "本タップ") + "してください。" };
+        }
+        if (e.kind === "xy") {
+          S.pending = { kind: "xy", equipIdx: idx, sourceName: e.name, guesses: [] };
+          selTarget = null;
+          return { type: "pending", text: e.name + "：仲間のワイヤーを1本タップし、値を2つ宣言してください。" };
+        }
+        if (e.kind === "scanner") {
+          S.pending = { kind: "scanner", equipIdx: idx, sourceName: e.name };
+          return { type: "pending", text: e.name + "：値を知りたい仲間のワイヤーを1本タップしてください。" };
+        }
+        if (e.kind === "radar") {
+          S.pending = { kind: "radar", equipIdx: idx, sourceName: e.name };
+          return { type: "pending", text: e.name + "：調べる値を選んでください。" };
+        }
+        if (e.kind === "toolbox") {
+          if (!S.equipment.some(function (x, i) { return i !== idx && x.used; }))
+            return { type: "invalid", text: "再使用できる使用済み装備がありません。" };
+          S.pending = { kind: "toolbox", equipIdx: idx, sourceName: e.name };
+          return { type: "pending", text: e.name + "：再使用可能にする装備を選んでください。" };
+        }
+        if (e.kind === "shield") {
+          if (S.shield) return { type: "invalid", text: "スタビライザーは既に作動中です。" };
+          e.used = true; S.shield = true;
+          S.log.unshift({ cls: "good", text: S.names[me] + "：スタビライザーを使用。次のミスでダイヤルが進まない。" });
+          return { type: "equip", text: "スタビライザーを設置した。次のミスでは起爆ダイヤルが進まない（赤いワイヤーは防げない）。" };
+        }
+        if (e.kind === "rewind") {
+          if (S.miss <= 0) return { type: "invalid", text: "ミスがまだないので戻せません。" };
+          e.used = true; S.miss--;
+          S.log.unshift({ cls: "good", text: S.names[me] + "：ダイヤル巻き戻しを使用。ミスは" + S.miss + "回に。" });
+          return { type: "equip", text: "起爆ダイヤルを1目盛り戻した。ミスは現在" + S.miss + "回。" };
+        }
+        if (e.kind === "battery") {
+          if (!S.mission.detector || !S.captainDetectorUsed)
+            return { type: "invalid", text: "キャプテンのダブル検出器はまだ使用済みではありません。" };
+          e.used = true; S.captainDetectorUsed = false;
+          S.log.unshift({ cls: "good", text: S.names[me] + "：予備バッテリーを使用。ダブル検出器が再使用可能に。" });
+          return { type: "equip", text: "キャプテンのダブル検出器がもう一度使えるようになった。" };
+        }
+        if (e.kind === "coffee") {
+          e.used = true;
+          S.log.unshift({ cls: "good", text: S.names[me] + "：コーヒー水筒で手番を飛ばした。" });
+          return { type: "skip", text: "コーヒーを飲んで、この手番は休んだ。" };
+        }
+        return { type: "invalid", text: "その装備は使えません。" };
+      }
+      function activateCaptainDetector() {
+        if (!S.mission.detector) return { type: "invalid", text: "このミッションではダブル検出器は使えません。" };
+        if (S.turn !== 0) return { type: "invalid", text: "ダブル検出器はキャプテンの手番にだけ使えます。" };
+        if (S.captainDetectorUsed) return { type: "invalid", text: "ダブル検出器は使用済みです。" };
+        S.pending = { kind: "detector", n: 2, equipIdx: -1, sourceName: "キャプテンのダブル検出器", targets: [] };
+        return { type: "pending", text: "ダブル検出器：仲間の同じスタンドのワイヤーを2本タップしてください。" };
+      }
       function hasLeft(p) { return allTiles(p).some(function (x) { return !x.t.cut; }); }
       function nextTurn() {
         selTarget = null;
@@ -538,11 +747,12 @@
         if (t.cut) {
           return '<div class="tile face' + faceCls + ' cut"><span class="num">' + num + '</span><span class="sub">CUT</span></div>';
         }
+        var inPending = S.pending && S.pending.targets && S.pending.targets.some(function (tg) { return tg.p === p && tg.s === s && tg.i === i; });
         if (t.info) {
-          var sel1 = (selTarget && selTarget.p === p && selTarget.s === s && selTarget.i === i) ? " sel" : "";
+          var sel1 = (inPending || (selTarget && selTarget.p === p && selTarget.s === s && selTarget.i === i)) ? " sel" : "";
           return '<button type="button" class="tile back known' + faceCls + sel1 + '" data-p="' + p + '" data-s="' + s + '" data-i="' + i + '"><span class="num">' + num + '</span><span class="sub">情報公開中</span></button>';
         }
-        var sel = (selTarget && selTarget.p === p && selTarget.s === s && selTarget.i === i) ? " sel" : "";
+        var sel = (inPending || (selTarget && selTarget.p === p && selTarget.s === s && selTarget.i === i)) ? " sel" : "";
         return '<button type="button" class="tile back' + sel + '" data-p="' + p + '" data-s="' + s + '" data-i="' + i + '"><span class="led"></span><span class="num">?</span></button>';
       }
       function rackHTML(p, viewer) {
@@ -553,18 +763,41 @@
         }).join("");
       }
       function markersText() {
-        return "マーカー：黄色 " + S.yVals.map(function (v) { return v + ".1"; }).join("・") +
-               " ／ 赤 " + S.rVals.map(function (v) { return v + ".5"; }).join("・") +
-               "（この値の黄色・赤が入っています）";
+        var y = S.yVals.length ? S.yVals.map(function (v) { return v + ".1"; }).join("・") : "なし";
+        var r = S.rVals.length ? S.rVals.map(function (v) { return v + ".5"; }).join("・") : "なし";
+        return "ミッション" + (S.missionIdx + 1) + "「" + S.mission.name + "」／マーカー：黄色 " + y + " ／ 赤 " + r;
+      }
+      function equipmentHTML() {
+        if (!S.equipment.length && !S.mission.detector) return "";
+        var html = '<div class="rack-block"><div class="rack-head"><span class="pname">装備カード</span>' +
+          (S.shield ? '<span class="tag me">スタビライザー作動中</span>' : "") + "</div>";
+        if (S.mission.detector) {
+          html += '<div class="equip' + (S.captainDetectorUsed ? " used" : "") + '"><b>キャプテンのダブル検出器</b>' +
+            '<span class="small">キャプテンの手番に1回。同じスタンドの2本を指して値を宣言</span>' +
+            (S.phase === "play" && S.turn === 0 && !S.captainDetectorUsed && !S.pending
+              ? '<button type="button" data-captain-detector="1">使う</button>'
+              : '<span class="small">' + (S.captainDetectorUsed ? "使用済み" : "キャプテンの手番に使用可") + "</span>") + "</div>";
+        }
+        if (S.equipment.length) {
+          html += '<div class="equip-grid">' + S.equipment.map(function (e, idx) {
+            var unlocked = equipUnlocked(e);
+            var state = e.used ? "使用済み" : unlocked ? "解錠済み" : "未解錠（" + e.unlock + " を2本切ると解錠）";
+            var btn = (S.phase === "play" && unlocked && !e.used && !S.pending)
+              ? '<button type="button" data-equip="' + idx + '">使う</button>' : "";
+            return '<div class="equip' + (e.used ? " used" : unlocked ? "" : " locked") + '"><b>[' + e.unlock + "] " + esc(e.name) + "</b>" +
+              '<span class="small">' + esc(e.desc) + "<br>" + state + "</span>" + btn + "</div>";
+          }).join("") + "</div>";
+        }
+        return html + "</div>";
       }
       function renderGame() {
         var me = S.phase === "info" ? S.infoTurn : S.turn;
         $("st-who").textContent = S.names[me] + (S.phase === "info" ? " の初期情報" : " の番");
         $("st-remain").textContent = "残りワイヤー " + (totalWires() - cutCount()) + " 本";
         var lamps = '<span class="lamp-label">起爆ダイヤル</span>';
-        for (var k = 0; k < MAX_MISS; k++) lamps += '<span class="lamp' + (k < S.miss ? " hit" : "") + '"></span>';
+        for (var k = 0; k < S.maxMiss; k++) lamps += '<span class="lamp' + (k < S.miss ? " hit" : "") + '"></span>';
         $("st-lamps").innerHTML = lamps;
-        var html = '<p class="small">' + esc(markersText()) + "</p>";
+        var html = '<p class="small">' + esc(markersText()) + "</p>" + equipmentHTML();
         html += '<div class="rack-block"><div class="rack-head"><span class="pname">' + esc(S.names[me]) + '</span><span class="tag me">自分のワイヤー</span></div>' + rackHTML(me, me) + "</div>";
         if (S.phase !== "info") {
           for (var p = 0; p < S.count; p++) {
@@ -576,10 +809,15 @@
         var btns = $("board").querySelectorAll("button.tile[data-p]");
         for (var b = 0; b < btns.length; b++) {
           btns[b].addEventListener("click", function () {
-            selTarget = { p: +this.getAttribute("data-p"), s: +this.getAttribute("data-s"), i: +this.getAttribute("data-i") };
-            renderGame();
+            onTileTap(+this.getAttribute("data-p"), +this.getAttribute("data-s"), +this.getAttribute("data-i"));
           });
         }
+        var ebtns = $("board").querySelectorAll("[data-equip]");
+        for (var eb = 0; eb < ebtns.length; eb++) {
+          ebtns[eb].addEventListener("click", function () { doAction(activateEquipment(+this.getAttribute("data-equip"))); });
+        }
+        var cbtn = $("board").querySelector("[data-captain-detector]");
+        if (cbtn) cbtn.addEventListener("click", function () { doAction(activateCaptainDetector()); });
         var ibtns = $("board").querySelectorAll("button.tile[data-info-s]");
         for (var c = 0; c < ibtns.length; c++) {
           ibtns[c].addEventListener("click", function () {
@@ -590,6 +828,74 @@
         $("log").innerHTML = S.log.map(function (e) {
           return '<div class="' + e.cls + '">' + esc(e.text) + "</div>";
         }).join("") || '<div>まだ切断記録はありません。</div>';
+      }
+      function onTileTap(p, s, i) {
+        var tile = S.racks[p][s][i];
+        if (tile.cut) return;
+        if (S.pending && S.pending.kind === "scanner") {
+          var e = S.equipment[S.pending.equipIdx];
+          e.used = true;
+          tile.info = true;
+          S.log.unshift({ cls: "good", text: S.names[S.turn] + "：情報スキャナーで " + S.names[p] + " のワイヤー（" + tileLabel(tile) + "）を公開。" });
+          S.pending = null;
+          doAction({ type: "equip", text: S.names[p] + " さんのそのワイヤーは「" + tileLabel(tile) + "」だった。情報トークンで公開された。" });
+          return;
+        }
+        if (S.pending && S.pending.kind === "detector") {
+          var tg = S.pending.targets;
+          if (S.pending.n >= 99) {
+            // スーパー検出器: スタンド全部が対象
+            tg.length = 0;
+            S.racks[p][s].forEach(function (tt, ii) { if (!tt.cut) tg.push({ p: p, s: s, i: ii }); });
+          } else {
+            var at = -1;
+            tg.forEach(function (x, xi) { if (x.p === p && x.s === s && x.i === i) at = xi; });
+            if (at >= 0) tg.splice(at, 1);
+            else {
+              if (tg.length && (tg[0].p !== p || tg[0].s !== s)) return; // 同じスタンドのみ
+              if (tg.length < S.pending.n) tg.push({ p: p, s: s, i: i });
+            }
+          }
+          renderGame();
+          return;
+        }
+        selTarget = { p: p, s: s, i: i };
+        renderGame();
+      }
+      function finishPendingGuess(guess) {
+        var pend = S.pending;
+        if (!pend) return;
+        if (pend.kind === "detector") {
+          var res = resolveDetector(pend.targets, guess, pend.sourceName);
+          if (res.type === "invalid") { renderGame(); return; }
+          if (pend.equipIdx >= 0) S.equipment[pend.equipIdx].used = true;
+          else S.captainDetectorUsed = true;
+          S.pending = null;
+          doAction(res);
+          return;
+        }
+        if (pend.kind === "xy") {
+          if (pend.guesses.indexOf(guess) >= 0) { renderGame(); return; }
+          pend.guesses.push(guess);
+          if (pend.guesses.length < 2) { renderGame(); return; }
+          var res2 = resolveXY(selTarget.p, selTarget.s, selTarget.i, pend.guesses, pend.sourceName);
+          if (res2.type === "invalid") { pend.guesses = []; renderGame(); return; }
+          S.equipment[pend.equipIdx].used = true;
+          S.pending = null;
+          doAction(res2);
+          return;
+        }
+        if (pend.kind === "radar") {
+          var c = 0;
+          for (var p = 0; p < S.count; p++) {
+            if (p === S.turn) continue;
+            allTiles(p).forEach(function (x) { if (!x.t.cut && valueKey(x.t) === guess) c++; });
+          }
+          S.equipment[pend.equipIdx].used = true;
+          S.pending = null;
+          S.log.unshift({ cls: "good", text: S.names[S.turn] + "：全体レーダーで「" + valueLabel(guess) + "」は仲間全体に" + c + "本。" });
+          doAction({ type: "equip", text: "全体レーダーの結果：「" + valueLabel(guess) + "」のワイヤーは仲間全体に " + c + " 本残っている。" });
+        }
       }
       function chooseInfo(s, i) {
         var me = S.infoTurn;
@@ -611,6 +917,67 @@
           show("scr-pass");
         }
       }
+      function guessGridHTML(me, includeAll) {
+        var keys = {};
+        if (includeAll) {
+          for (var n = 1; n <= S.mission.blueMax; n++) keys["B" + n] = true;
+          if (S.mission.yellow) keys.Y = true;
+        } else {
+          allTiles(me).forEach(function (x) { if (!x.t.cut && x.t.kind !== "red") keys[valueKey(x.t)] = true; });
+        }
+        return Object.keys(keys).sort(function (a, b) {
+          return (a === "Y" ? 99 : +a.slice(1)) - (b === "Y" ? 99 : +b.slice(1));
+        }).map(function (key) {
+          var picked = S.pending && S.pending.guesses && S.pending.guesses.indexOf(key) >= 0;
+          return '<button type="button" data-pguess="' + key + '"' + (picked ? ' style="background:var(--hazard);color:var(--hazard-ink)"' : "") + ">" + valueLabel(key) + "</button>";
+        }).join("");
+      }
+      function renderPendingPad(zone, me) {
+        var pend = S.pending;
+        var title = "";
+        var body = "";
+        if (pend.kind === "detector") {
+          var need = pend.n >= 99 ? "スタンド全部" : pend.n + "本";
+          title = pend.sourceName + "：同じスタンドのワイヤーを" + need + "指してください（選択中 " + pend.targets.length + " 本）";
+          var ready = pend.n >= 99 ? pend.targets.length > 0 : pend.targets.length === pend.n;
+          if (ready) body = '<div class="pad-grid">' + guessGridHTML(me, false) + "</div><p class=\"small\" style=\"color:#c9cfc0\">宣言する値を選んでください</p>";
+        } else if (pend.kind === "scanner") {
+          title = pend.sourceName + "：値を知りたい仲間のワイヤーを1本タップしてください";
+        } else if (pend.kind === "xy") {
+          title = pend.sourceName + (selTarget ? "：宣言する値を2つ選んでください（選択中 " + pend.guesses.length + " つ）" : "：仲間のワイヤーを1本タップしてください");
+          if (selTarget) body = '<div class="pad-grid">' + guessGridHTML(me, false) + "</div>";
+        } else if (pend.kind === "radar") {
+          title = pend.sourceName + "：調べる値を選んでください";
+          body = '<div class="pad-grid">' + guessGridHTML(me, true) + "</div>";
+        } else if (pend.kind === "toolbox") {
+          title = pend.sourceName + "：再使用可能にする装備を選んでください";
+          body = '<div class="btn-row">' + S.equipment.map(function (e, idx) {
+            return (e.used && idx !== pend.equipIdx)
+              ? '<button type="button" data-toolbox="' + idx + '">' + esc(e.name) + "</button>" : "";
+          }).join("") + "</div>";
+        }
+        zone.innerHTML = '<div class="pad"><p class="pad-title">' + esc(title) + "</p>" + body +
+          '<div class="btn-row"><button type="button" id="btn-cancel-pending">装備の使用をやめる</button></div></div>';
+        var gbtns = zone.querySelectorAll("[data-pguess]");
+        for (var b = 0; b < gbtns.length; b++) {
+          gbtns[b].addEventListener("click", function () { finishPendingGuess(this.getAttribute("data-pguess")); });
+        }
+        var tbtns = zone.querySelectorAll("[data-toolbox]");
+        for (var d = 0; d < tbtns.length; d++) {
+          tbtns[d].addEventListener("click", function () {
+            var idx = +this.getAttribute("data-toolbox");
+            S.equipment[S.pending.equipIdx].used = true;
+            S.equipment[idx].used = false;
+            var nm = S.equipment[idx].name;
+            S.pending = null;
+            S.log.unshift({ cls: "good", text: S.names[S.turn] + "：工具箱で「" + nm + "」を再使用可能にした。" });
+            doAction({ type: "equip", text: "「" + nm + "」がもう一度使えるようになった。" });
+          });
+        }
+        $("btn-cancel-pending").addEventListener("click", function () {
+          S.pending = null; selTarget = null; renderGame();
+        });
+      }
       function renderPad() {
         var zone = $("pad-zone");
         if (S.phase === "info") {
@@ -618,6 +985,7 @@
           return;
         }
         var me = S.turn;
+        if (S.pending) { renderPendingPad(zone, me); return; }
         var actions = "";
         soloCutOptions(me).forEach(function (key) {
           actions += '<button type="button" data-solo="' + key + '">ソロカット：' + valueLabel(key) + "</button>";
@@ -653,18 +1021,23 @@
         if (rbtn) rbtn.addEventListener("click", function () { doAction(resolveRevealRed()); });
       }
       function doAction(res) {
-        if (!res || res.type === "invalid" || S.over && res.type !== "win" && res.type !== "lose") {
-          if (res && res.type === "invalid") { renderGame(); return; }
-        }
+        if (!res || res.type === "invalid") { renderGame(); return; }
+        if (res.type === "pending") { renderGame(); return; }
         selTarget = null;
         if (S.over) { renderGame(); showResult(); return; }
         renderGame();
-        $("msg-title").textContent = res.type === "success" ? "切断成功" : "ミス";
-        $("msg-title").style.color = res.type === "success" ? "var(--ok)" : "var(--danger)";
+        var isEquip = res.type === "equip";
+        $("msg-title").textContent = isEquip ? "装備を使用" : res.type === "skip" ? "手番を飛ばした" : res.type === "success" ? "切断成功" : "ミス";
+        $("msg-title").style.color = res.type === "miss" ? "var(--danger)" : "var(--ok)";
         $("msg-desc").textContent = res.text;
-        var nxt = S.turn;
-        for (var k = 0; k < S.count; k++) { nxt = (nxt + 1) % S.count; if (hasLeft(nxt)) break; }
-        $("btn-msg-ok").textContent = "次の人（" + S.names[nxt] + "）へ渡す";
+        S.msgAdvance = !isEquip;
+        if (isEquip) {
+          $("btn-msg-ok").textContent = "続ける";
+        } else {
+          var nxt = S.turn;
+          for (var k = 0; k < S.count; k++) { nxt = (nxt + 1) % S.count; if (hasLeft(nxt)) break; }
+          $("btn-msg-ok").textContent = "次の人（" + S.names[nxt] + "）へ渡す";
+        }
         $("ov-msg").classList.add("open");
       }
       function renderResultBoard() {
@@ -674,8 +1047,19 @@
         }
         $("res-board").innerHTML = html;
       }
+      function clearedMissions() {
+        try { return JSON.parse(localStorage.getItem("bb_cleared") || "[]"); } catch (e) { return []; }
+      }
       function showResult() {
-        $("res-title").textContent = S.win ? "解除成功" : "爆発…ミッション失敗";
+        if (S.win) {
+          var cl = clearedMissions();
+          if (cl.indexOf(S.missionIdx) < 0) {
+            cl.push(S.missionIdx);
+            try { localStorage.setItem("bb_cleared", JSON.stringify(cl)); } catch (e) {}
+          }
+        }
+        $("row-next-mission").classList.toggle("hidden", !(S.win && S.missionIdx < MISSIONS.length - 1));
+        $("res-title").textContent = (S.win ? "解除成功" : "爆発…ミッション失敗") + "（ミッション" + (S.missionIdx + 1) + "）";
         $("res-title").style.color = S.win ? "var(--ok)" : "var(--danger)";
         $("res-desc").textContent = S.reason + "（ミス " + S.miss + " 回／切断 " + cutCount() + " 本）";
         renderResultBoard();
@@ -699,29 +1083,66 @@
       }
       renderNameFields();
 
+      function missionDesc(m) {
+        return "青1〜" + m.blueMax + "／黄色" + m.yellow + "本／赤" + m.red + "本／ミス" + m.maxMiss + "回で爆発／" +
+          (m.equip ? "装備あり" : "装備なし") + "／" + (m.detector ? "ダブル検出器あり" : "ダブル検出器なし") + "／" +
+          (m.info ? "初期情報あり" : "初期情報なし");
+      }
+      function renderMissionGrid() {
+        var cl = clearedMissions();
+        $("mission-grid").innerHTML = MISSIONS.map(function (m, i) {
+          return '<button type="button" data-mission="' + i + '"' + (i === selMission ? ' class="on"' : "") + ">" +
+            (i + 1) + (cl.indexOf(i) >= 0 ? "✓" : "") + "</button>";
+        }).join("");
+        var m = MISSIONS[selMission];
+        $("mission-desc").textContent = "ミッション" + (selMission + 1) + "「" + m.name + "」：" + missionDesc(m) +
+          "（自作ミッションです。順番に挑むのがおすすめです）";
+        var btns = $("mission-grid").querySelectorAll("[data-mission]");
+        for (var b = 0; b < btns.length; b++) {
+          btns[b].addEventListener("click", function () {
+            selMission = +this.getAttribute("data-mission");
+            renderMissionGrid();
+          });
+        }
+      }
+      renderMissionGrid();
+
+      function beginPass() {
+        if (S.phase === "info") {
+          $("pass-name").textContent = S.names[0];
+          $("pass-note").textContent = "初期情報：自分の青いワイヤー1本を選んで値を公開します。本人だけが次の画面を見てください。";
+        } else {
+          $("pass-name").textContent = S.names[S.turn];
+          $("pass-note").textContent = "ミッション" + (S.missionIdx + 1) + "「" + S.mission.name + "」開始。キャプテンから順に手番を行います。本人だけが次の画面を見てください。";
+        }
+        show("scr-pass");
+      }
       function startMission() {
         var names = [];
         for (var i = 0; i < selCount; i++) {
           var v = $("name-" + i).value.trim();
           names.push(v || ("プレイヤー" + (i + 1)));
         }
-        newGame(selCount, names);
-        $("pass-name").textContent = S.names[0];
-        $("pass-note").textContent = "初期情報：自分の青いワイヤー1本を選んで値を公開します。本人だけが次の画面を見てください。";
-        show("scr-pass");
+        newGame(selCount, names, selMission);
+        beginPass();
       }
       $("btn-start").addEventListener("click", startMission);
       $("btn-again").addEventListener("click", function () {
-        var names = S.names.slice(), count = S.count;
-        newGame(count, names);
-        $("pass-name").textContent = S.names[0];
-        $("pass-note").textContent = "初期情報：自分の青いワイヤー1本を選んで値を公開します。本人だけが次の画面を見てください。";
-        show("scr-pass");
+        var names = S.names.slice(), count = S.count, mi = S.missionIdx;
+        newGame(count, names, mi);
+        beginPass();
       });
-      $("btn-back-setup").addEventListener("click", function () { show("scr-setup"); });
+      $("btn-next-mission").addEventListener("click", function () {
+        var names = S.names.slice(), count = S.count, mi = Math.min(S.missionIdx + 1, MISSIONS.length - 1);
+        selMission = mi;
+        newGame(count, names, mi);
+        beginPass();
+      });
+      $("btn-back-setup").addEventListener("click", function () { renderMissionGrid(); show("scr-setup"); });
       $("btn-pass-ok").addEventListener("click", function () { renderGame(); show("scr-game"); });
       $("btn-msg-ok").addEventListener("click", function () {
         $("ov-msg").classList.remove("open");
+        if (!S.msgAdvance) { renderGame(); show("scr-game"); return; }
         nextTurn();
         $("pass-name").textContent = S.names[S.turn];
         $("pass-note").textContent = "本人だけが次の画面を見てください。";
@@ -737,7 +1158,11 @@
       $("btn-rules-close").addEventListener("click", closeRules);
       $("ov-rules").addEventListener("click", function (e) { if (e.target === this) closeRules(); });
 
-      window.__BB = { newGame: newGame, resolveGuess: resolveGuess, resolveSolo: resolveSolo, resolveRevealRed: resolveRevealRed, state: function () { return S; }, totalWires: totalWires, cutCount: cutCount };
+      window.__BB = { newGame: newGame, resolveGuess: resolveGuess, resolveSolo: resolveSolo, resolveRevealRed: resolveRevealRed,
+        resolveDetector: resolveDetector, resolveXY: resolveXY, activateEquipment: activateEquipment,
+        activateCaptainDetector: activateCaptainDetector, equipUnlocked: equipUnlocked,
+        MISSIONS: MISSIONS, EQUIPMENT: EQUIPMENT,
+        state: function () { return S; }, totalWires: totalWires, cutCount: cutCount };
 
 </script>
   <script>window.__PAGE_KEY__="bomubasutazu";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>

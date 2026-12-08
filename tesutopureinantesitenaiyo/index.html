@@ -253,6 +253,7 @@ button.play-card:hover{transform:translateY(-5px) rotate(0deg) !important}
 
     <div class="choice-panel sketch hidden" id="choice-panel">
       <h3 id="choice-title">だれにする？</h3>
+      <p class="note" id="choice-desc"></p>
       <div class="choice-btns" id="choice-btns"></div>
     </div>
 
@@ -303,7 +304,7 @@ button.play-card:hover{transform:translateY(-5px) rotate(0deg) !important}
   <li>ゲーム開始時、全員にカードを2枚ずつ配ります。</li>
   <li>自分の番が来たら、山札から1枚引いて、手札から1枚選んで出します。出されたカードの効果はその場で発動します。</li>
   <li>スマホは1台を回します。人間の番では受け渡し画面が出るので、本人のときだけ手札を見てください。CPUは自動で出します。</li>
-  <li>山札が尽きたら、捨て札を混ぜ直して山札にします（本家では通常そこまで続かないため、これはスマホ版独自の処理です）。</li>
+  <li>山札が尽きて引くべきカードがなくなったら、捨て札は混ぜ直さず、その時点で残っている全員の引き分けでゲーム終了です（本家でも通常はそこまで続かずに決着します）。</li>
 </ul>
 <h3>即勝ち・即負け</h3>
 <ul>
@@ -311,14 +312,14 @@ button.play-card:hover{transform:translateY(-5px) rotate(0deg) !important}
   <li>負けたプレイヤーはそのゲームから脱落します。他の全員が脱落して最後まで残った1人が勝ちです。</li>
   <li>全員同時に脱落して誰も残らなかった場合は引き分けで、ゲーム終了です。</li>
 </ul>
-<h3>この版のオリジナルアレンジについて</h3>
-<p>勝敗の枠組み（1ゲーム完結・最後の1人か勝利条件カードで勝ち）は本家通りですが、<strong>カードプールは全面オリジナル</strong>です。本家は通常45枚＋スター18枚＋混沌パック15枚＋白紙12枚＝90枚で、「指示に従う」理不尽系効果が中心ですが、この版のカードの文章・絵・効果はすべて独自に作ったものです。特に「まもり（シールド）で負けを1回防げる」という防御システムは本家にはない、この版の中核アレンジです。点数を増減・交換するようなカードは得点制前提のため置かず、まもりや手札に作用するオリジナル効果に置き換えています。</p>
-<h3>まもり（シールド）</h3>
-<p>「まもり」を持っていると、負けになる効果を1回だけ防げます（まもりは1つ消費します）。ただし「まもりでも防げない」と書かれたカードは防げません。まもりの数はプレイヤー表示の「まもり」欄で確認できます。</p>
+<h3>カードプールについて</h3>
+<p>勝敗の枠組み（1ゲーム完結・最後の1人か勝利条件カードで勝ち）は本家通りです。カードの文章・絵・効果はすべてオリジナルですが、本家と同じく<strong>「指示に従う」理不尽系効果が中心</strong>です。早口言葉、声真似、ポーズ、カード名やフォント・イラストに関する指定など、文章をよく読んでその場で実行してください。負けを防ぐ「まもり（シールド）」のような防御システムはありません。負けと言われたら負けです。</p>
+<h3>指示カードの判定</h3>
+<p>指示カードが出たら、対象の人はその場で指示を実行し、「できた！」か「できなかった…」を選んでください。判定は全員の合意で決めてください（ごまかしはダメです）。できなかった場合の結果はカードに書かれた通りで、多くはその場で負けです。CPUは自動で判定されます。</p>
+<h3>約束カード</h3>
+<p>「次の自分の番まで○○する」という約束カードは、対象の人の次の番が来たときに「守れた／破ってしまった」を確認します。破っていたらカードに書かれた結果（多くは負け）になります。効いている約束はプレイヤー表示に出ます。</p>
 <h3>カードを出すときの選び方</h3>
 <p>「好きなプレイヤー1人」と書かれたカードを人間が出すと、対象を選ぶパネルが出ます。コインやサイコロを使うカードは自動で判定され、結果が記録に表示されます。</p>
-<h3>次の自分の番まで続くシール</h3>
-<p>「なすりつけシール」と「ほけんシール」は、貼ってから次の自分の番が来るまで効果が続きます。自分の番が来た時点で使われていなければ、効果は切れます。効いている間は、プレイヤー表示に「なすりつけ中」「ほけん中」と出ます。</p>
 <h3>カード一覧（全<span id="rules-card-count">0</span>種）</h3>
     <p>山札に入っているカードの一覧です。右の数字は山札に入っている枚数です。</p>
     <div class="card-list" id="rules-card-list"></div>
@@ -384,60 +385,94 @@ var ICONS={
   fill:   ic('<path d="M7 7h21v29H7z"/><path d="M13 36h21V13"/><path d="M33 25v13M26.5 31.5h13" stroke="var(--green)"/>', INK),
   tag:    ic('<path d="M6 6h21l15 15-21 21L6 27z"/><circle cx="15" cy="15" r="3"/><path d="M17 31l13-13"/>', BLUE),
   again:  ic('<path d="M39 24a15 15 0 1 1-4-11"/><path d="M39 3v11H28"/><path d="M24 17v14M17 24h14" stroke="var(--green)"/>', INK),
-  magnet: ic('<path d="M12 5v17a12 12 0 0 0 24 0V5"/><path d="M12 5h10v11H12zM26 5h10v11H26z" fill="var(--red)"/>', INK)
+  magnet: ic('<path d="M12 5v17a12 12 0 0 0 24 0V5"/><path d="M12 5h10v11H12zM26 5h10v11H26z" fill="var(--red)"/>', INK),
+  font:   ic('<path d="M10 40L24 8l14 32M15 29h18"/><path d="M36 34h8M40 30v8" stroke="var(--red)"/>', INK),
+  talk:   ic('<path d="M8 8h32v22H22l-9 9v-9H8z"/><path d="M15 17h18M15 24h11"/>', BLUE),
+  pose:   ic('<circle cx="28" cy="8" r="5"/><path d="M28 14v12M28 18l-13-6M28 18l11 5M28 26l-8 16M28 26l10 8-2 8"/>', ORG),
+  eye:    ic('<path d="M4 24c6-11 12-16 20-16s14 5 20 16c-6 11-12 16-20 16S10 35 4 24z"/><circle cx="24" cy="24" r="7"/>', INK),
+  cat:    ic('<path d="M12 14l-3-8 10 5M36 14l3-8-10 5"/><circle cx="24" cy="26" r="15"/><circle cx="18" cy="24" r="1.8" fill="var(--ink)"/><circle cx="30" cy="24" r="1.8" fill="var(--ink)"/><path d="M21 31c1 2 5 2 6 0M6 28h8M42 28h-8"/>', ORG),
+  book:   ic('<path d="M24 12c-4-4-10-5-16-4v30c6-1 12 0 16 4 4-4 10-5 16-4V8c-6-1-12 0-16 4z"/><path d="M24 12v30"/>', BLUE),
+  pencil: ic('<path d="M34 6l8 8L18 38l-10 3 3-10z"/><path d="M29 11l8 8"/>', ORG)
 };
 
 /* ================= カード定義（文章・絵はすべてオリジナル） ================= */
 /* effect: 処理キー / copies: 山札に入る枚数 */
 var CARD_TYPES={
-  shield:  {t:"まもりシール",        x:"まもりを1つ得る。負け効果を1回だけ防げる。", icon:"shield", fx:"shield", n:6},
-  safe:    {t:"ただのセーフ",        x:"何も起きない。本当に何も起きない。安全第一。", icon:"safe", fx:"noop", n:8},
-  bolt:    {t:"かみなりドーン",      x:"好きなプレイヤー1人が負け（まもりで防げる）。", icon:"bolt", fx:"elim_choose", n:5},
-  left:    {t:"ひだりバイバイ",      x:"左隣のプレイヤーが負け（まもりで防げる）。", icon:"windL", fx:"elim_left", n:3},
-  right:   {t:"みぎバイバイ",        x:"右隣のプレイヤーが負け（まもりで防げる）。", icon:"windR", fx:"elim_right", n:3},
-  boom_self:{t:"じばくスイッチ",     x:"ポチッ。あなたは負け。まもりでも防げない。", icon:"bomb", fx:"lose_pierce", n:2},
-  star:    {t:"ほしにねがいを",      x:"コイン判定。表ならその場で勝利、裏ならあなたは負け。", icon:"star", fx:"coin_win_lose", n:2},
-  seven:   {t:"ラッキー7チャレンジ", x:"このカードがこのゲームで7枚目に出されたカードなら勝利。ちがえば負け。", icon:"seven", fx:"seven", n:2},
-  solo:    {t:"ふたりきり宣言",      x:"残っているプレイヤーが2人以下なら勝利。そうでなければ負け。", icon:"solo", fx:"solo_win", n:2},
-  shieldwin:{t:"まもりのちから",     x:"まもりを持っていれば勝利。持っていなければ負け。", icon:"shield", fx:"shield_win", n:2},
-  bomball: {t:"みんなまきぞえ",      x:"あなた以外の全員が負け判定（まもりで防げる）。全員が防いだら、あなたが負け。", icon:"bomb", fx:"bomb_all", n:2},
-  swap:    {t:"てふだチェンジ",      x:"好きなプレイヤー1人と、手札を全部交換する。", icon:"swap", fx:"swap", n:3},
-  stealsh: {t:"シールどろぼう",      x:"好きなプレイヤー1人のまもりを1つ奪う。相手にまもりがなければ、あなたは1枚引く。", icon:"steal", fx:"steal_shield", n:3},
-  draw2:   {t:"もっとひきたい",      x:"カードを2枚引く。手札が増えてうれしい。", icon:"draw", fx:"draw2", n:4},
-  refresh: {t:"ひきなおし",          x:"手札を全部捨てて、捨てた枚数だけ引き直す。", icon:"refresh", fx:"refresh", n:3},
-  reverse: {t:"じゅんばん大回転",    x:"進行方向が逆になる。", icon:"reverse", fx:"reverse", n:3},
-  skip:    {t:"つぎのひとおやすみ",  x:"次のプレイヤーは1回休み（引かず、出さない）。", icon:"skip", fx:"skip_next", n:3},
-  alldraw: {t:"みんなでドロー",      x:"残っている全員がカードを1枚引く。", icon:"all", fx:"all_draw", n:3},
-  forcediscard:{t:"1まいすてて",     x:"好きなプレイヤー1人は手札を1枚捨てる。捨てる手札がなければ、そのプレイヤーは負け。", icon:"trash", fx:"force_discard", n:3},
-  rbolt:   {t:"ランダムかみなり",    x:"ランダムな相手1人が負け（まもりで防げる）。", icon:"bolt", fx:"elim_random", n:4},
-  breaksh: {t:"シールはがし大会",    x:"全員のまもりを全部はがす。", icon:"trash", fx:"break_shields", n:2},
-  point:   {t:"ラッキーシール",      x:"まもりを1つ得て、カードを2枚引く。（オリジナル効果）", icon:"point", fx:"shield_draw2", n:3},
-  mirrordraw:{t:"まねっこシール",    x:"まもりを1つ得て、カードを1枚引く。", icon:"mirror", fx:"shield_draw", n:3},
-  duel:    {t:"サイコロたいけつ",    x:"好きなプレイヤー1人とサイコロ対決。出目の小さい方が負け。同点は両方セーフ。", icon:"dice", fx:"duel", n:3},
-  sacrifice:{t:"みがわりシール",     x:"まもりを1つ捨てればセーフ。まもりがなければ負け。", icon:"heart", fx:"lose_unless_shield", n:3},
-  bighand: {t:"てふだ自慢はダメ",    x:"手札が一番多いプレイヤー全員が負け（自分も含む／まもりで防げる）。", icon:"hand", fx:"elim_most", n:2},
-  smallhand:{t:"かるすぎ注意",       x:"手札が一番少ないプレイヤー全員が負け（自分も含む／まもりで防げる）。", icon:"scale", fx:"elim_fewest", n:2},
-  coinbolt:{t:"コインかみなり",      x:"コイン判定。表ならランダムな相手1人が負け、裏ならあなたはカードを2枚引く。", icon:"coin", fx:"coin_bolt", n:3},
-  tornado: {t:"たつまきシャッフル",  x:"残っている全員の手札を、進行方向の隣へ全部回す。", icon:"tornado", fx:"rotate_hands", n:2},
-  stealcard:{t:"ねらいうり",         x:"好きなプレイヤー1人の手札から、ランダムに1枚奪う。", icon:"steal", fx:"steal_card", n:3},
-  countbomb:{t:"3にん以上でドカン",  x:"残りが3人以上ならランダムな相手1人が負け。残り2人ならあなたが負け。", icon:"count", fx:"count_bomb", n:2},
-  revive:  {t:"ふっかつスプレー",    x:"脱落したプレイヤー1人を復活させる（手札2枚を配る）。誰も脱落していなければ1枚引く。", icon:"revive", fx:"revive", n:2},
-  crown:   {t:"おうかんチェック",    x:"まもりが2つ以上あれば勝利。なければ、まもりを1つ得る。", icon:"crown", fx:"crown", n:2},
-  othersdiscard:{t:"みんな1まい",    x:"あなた以外の全員が、手札を1枚捨てる。", icon:"trash", fx:"others_discard", n:2},
-  chaos:   {t:"大カオス",            x:"残っている全員が手札を全部捨てて、2枚引き直す。", icon:"chaos", fx:"all_refresh", n:1},
-  trapnext:{t:"しかけわな",          x:"次のプレイヤーが負け（まもりで防げる）。", icon:"trap", fx:"elim_next", n:3},
-  scoresteal:{t:"シールはがしいただき", x:"好きなプレイヤー1人のまもりを全部はがす。相手にまもりがなければ、あなたは1枚引く。（オリジナル効果）", icon:"hook", fx:"break_target_shields", n:3},
-  scoreswap:{t:"まもりまるごと交換", x:"好きなプレイヤー1人と、まもりの数をそっくり入れ替える。（オリジナル効果）", icon:"exch", fx:"swap_shields", n:2},
-  piercebolt:{t:"まもりスルーかみなり", x:"好きなプレイヤー1人が負け。まもりを持っていてもムダ。すり抜けてドーン。", icon:"pierce", fx:"elim_pierce", n:3},
-  deflect: {t:"なすりつけシール",    x:"次の自分の番まで有効。あなたが負けになりそうになったら、ピンチを他のプレイヤー1人（ランダム）に押しつける（1回だけ）。", icon:"bounce", fx:"deflect", n:3},
-  insurance:{t:"ほけんシール",       x:"次の自分の番まで有効。あなたが負けになりそうになったら、1回だけなかったことになる。おまけに手札を2枚引く。", icon:"umbrella", fx:"insurance", n:2},
-  roundend:{t:"もうおしまい宣言",   x:"このゲームを今すぐ終わらせる。残っている人の中で手札がいちばん多い人が勝ち。並んだら引き分け。", icon:"bell", fx:"game_end_cards", n:2},
-  fillhand:{t:"てふだパンパン作戦",  x:"手札が5枚になるまで山札から引く。すでに5枚以上あるなら、さらに1枚引く。欲張り注意。", icon:"fill", fx:"fill_hand", n:3},
-  namelen: {t:"なまえ長すぎ注意",    x:"名前の文字数がいちばん多いプレイヤー全員が負け（自分も含む／まもりで防げる）。改名は間に合わない。", icon:"tag", fx:"elim_longname", n:2},
-  again:   {t:"もういっちょ！",      x:"このカードを出したあと、もう1枚カードを出せる。調子に乗っても知らない。", icon:"again", fx:"again", n:3},
-  shieldmagnet:{t:"まもり大集合",    x:"他の全員のまもりを、全部まとめて自分のものにする。誰も持っていなければ、代わりに1枚引く。", icon:"magnet", fx:"magnet_shields", n:2}
+  /* ===== 指示カード（自分） ===== */
+  hayakuchi:{t:"早口ことば地獄", x:"指示：あなたは「生麦・生米・生卵」を3回、噛まずに言ってください。噛んだら負けです。", icon:"talk", fx:"task", who:"self", fail:"lose", rate:0.55, n:2},
+  robotvoice:{t:"ロボット声で読め", x:"指示：このカード名と自分の名前を、ロボットのような声で読み上げてください。途中で笑ったら負けです。", icon:"font", fx:"task", who:"self", fail:"lose", rate:0.8, font:"'Courier New',monospace", n:2},
+  mincho:{t:"時代劇ふうに名乗れ", x:"指示：「拙者は○○でござる」と、時代劇の登場人物のように名乗ってください。照れて言えなければ負けです。", icon:"font", fx:"task", who:"self", fail:"lose", rate:0.8, font:"'Hiragino Mincho ProN','Yu Mincho',serif", n:2},
+  pose_self:{t:"片足立ち10秒", x:"指示：あなたは目を開けたまま片足で10秒立ってください。もう片方の足が床についたら負けです。", icon:"pose", fx:"task", who:"self", fail:"lose", rate:0.7, n:2},
+  catvoice:{t:"全力ねこ真似", x:"指示：イラストのねこの鳴き真似を全力でしてください。誰か1人でも笑ったら成功、シーンとしたら負けです。", icon:"cat", fx:"task", who:"self", fail:"lose", rate:0.75, n:2},
+  revname:{t:"名前を逆から言え", x:"指示：あなたの名前を、逆から3秒以内に言ってください。間違えたら負けです。", icon:"tag", fx:"task", who:"self", fail:"lose", rate:0.6, n:2},
+  prevname:{t:"直前のカード名は？", x:"指示：直前に出されたカードの名前を言ってください。言えなければ負けです（直前のカードがなければセーフ）。", icon:"book", fx:"task", who:"self", fail:"lose", rate:0.65, n:2},
+  word5:{t:"あ行のことば5つ", x:"指示：「あ」から始まる言葉を10秒以内に5つ言ってください。言えなければ負けです。", icon:"talk", fx:"task", who:"self", fail:"lose", rate:0.7, n:2},
+  /* ===== 指示カード（対象） ===== */
+  t_hayakuchi:{t:"早口ことばを押しつけろ", x:"指示：好きなプレイヤー1人は「赤巻紙・青巻紙・黄巻紙」を2回、噛まずに言ってください。噛んだらその人は負けです。", icon:"talk", fx:"task", who:"target", fail:"lose", rate:0.55, n:2},
+  t_pose:{t:"変なポーズで笑わせろ", x:"指示：好きなプレイヤー1人は変なポーズを10秒キープしてください。誰も笑わなければ、その人は負けです。", icon:"pose", fx:"task", who:"target", fail:"lose", rate:0.7, n:2},
+  t_opera:{t:"オペラ歌手ふうに歌え", x:"指示：好きなプレイヤー1人は、このカード名をオペラ歌手のように歌ってください。途中で笑ったら、その人は負けです。", icon:"font", fx:"task", who:"target", fail:"lose", rate:0.75, font:"'Hiragino Mincho ProN','Yu Mincho',serif", ls:"0.25em", n:2},
+  t_illust:{t:"イラストを指さして3回", x:"指示：好きなプレイヤー1人は、このカードのイラストを指さして、その名前を3回言ってください。言えなければ、その人は負けです。", icon:"eye", fx:"task", who:"target", fail:"lose", rate:0.85, n:2},
+  t_jikkyo:{t:"実況中継してください", x:"指示：好きなプレイヤー1人は、好きな食べ物について実況中継のように語ってください。詰まって黙り込んだら、その人はカードを3枚引いてください。", icon:"talk", fx:"task", who:"target", fail:"draw3", rate:0.8, n:2},
+  t_count:{t:"3の倍数で手をたたけ", x:"指示：好きなプレイヤー1人は1から20まで数え、3の倍数のときだけ手をたたいてください。間違えたら、その人は負けです。", icon:"count", fx:"task", who:"target", fail:"lose", rate:0.6, n:2},
+  /* ===== 指示カード（次の人・全員） ===== */
+  next_whisper:{t:"次の人は小声で自己紹介", x:"指示：次のプレイヤーは、小声で自己紹介をしてください。大きな声が出たら、その人は負けです。", icon:"talk", fx:"task", who:"next", fail:"lose", rate:0.85, n:2},
+  next_jump:{t:"次の人は3回ジャンプ", x:"指示：次のプレイヤーは、その場で3回ジャンプして最後に決めポーズをしてください。よろけたら、その人は負けです。", icon:"pose", fx:"task", who:"next", fail:"lose", rate:0.8, n:2},
+  others_face:{t:"みんな変顔大会", x:"指示：あなた以外の全員は一斉に変顔をしてください。笑ってしまった人は、カードを2枚引いてください。", icon:"cat", fx:"task", who:"others", fail:"draw2", rate:0.7, n:2},
+  others_shiritori:{t:"強制しりとり1周", x:"指示：あなた以外の全員で、順番にしりとりを1周してください。「ん」で終わる言葉を言った人・言えなかった人は負けです。", icon:"book", fx:"task", who:"others", fail:"lose", rate:0.85, n:1},
+  all_voice:{t:"声をそろえて宣言", x:"指示：全員で「テストプレイなんてしてないよ！」と声をそろえて言ってください。そろわなかった人は負けです。", icon:"all", fx:"task", who:"all", fail:"lose", rate:0.85, n:2},
+  /* ===== 指示で即勝ち ===== */
+  win_hayakuchi:{t:"神早口チャレンジ", x:"指示：「隣の客はよく柿食う客だ」を3回、噛まずに言えたらその場で勝利。噛んだら負けです。", icon:"star", fx:"task_win", who:"self", rate:0.4, n:2},
+  win_pose:{t:"目を閉じて片足15秒", x:"指示：目を閉じて片足で15秒立てたらその場で勝利。足が床についたら負けです。", icon:"star", fx:"task_win", who:"self", rate:0.5, n:1},
+  /* ===== 約束カード（次の自分の番まで） ===== */
+  vow_gobi:{t:"語尾に「にゃん」", x:"約束：あなたは次の自分の番まで、話すとき語尾に必ず「にゃん」をつけてください。破ったら負けです。", icon:"cat", fx:"vow", who:"self", rate:0.7, vow:"語尾に「にゃん」をつける", n:2},
+  vow_gozaru:{t:"語尾に「でござる」", x:"約束：好きなプレイヤー1人は、次の自分の番まで語尾に必ず「でござる」をつけてください。破ったら、その人は負けです。", icon:"font", fx:"vow", who:"target", rate:0.7, vow:"語尾に「でござる」をつける", font:"'Hiragino Mincho ProN','Yu Mincho',serif", n:3},
+  vow_yesno:{t:"はい・いいえ以外禁止", x:"約束：好きなプレイヤー1人は、次の自分の番まで「はい」か「いいえ」しか言ってはいけません。破ったら、その人は負けです。", icon:"talk", fx:"vow", who:"target", rate:0.6, vow:"「はい」「いいえ」しか言わない", n:2},
+  vow_sensei:{t:"みんな「先生」と呼べ", x:"約束：全員は次の自分の番まで、他のプレイヤーを「○○先生」と呼んでください。破ったら、その人は負けです。", icon:"book", fx:"vow", who:"all", rate:0.65, vow:"他の人を「先生」と呼ぶ", n:1},
+  vow_hand:{t:"片手を頭の上に", x:"約束：あなたは次の自分の番まで、片手をずっと頭の上に置いてください。下ろしたら負けです。", icon:"hand", fx:"vow", who:"self", rate:0.8, vow:"片手を頭の上に置き続ける", n:2},
+  /* ===== 文字・文章の条件カード ===== */
+  text_n:{t:"「ん」が入ってたらアウト", x:"あなたの残りの手札に、名前に「ん」が入ったカードがあれば負け。なければカードを2枚引いてください。", icon:"pencil", fx:"text_n", n:1},
+  prev_len:{t:"直前の名前が長いと…", x:"直前に出されたカード名が6文字以上なら、ランダムな相手1人が負け。6文字未満（または直前なし）なら、あなたは2枚引いてください。", icon:"book", fx:"prev_len", n:1},
+  name_vowel:{t:"名前の最初が「あ行」", x:"あなたの名前の最初の文字が「あ・い・う・え・お」のどれかなら負け。ちがえばセーフです。理不尽ですが仕様です。", icon:"tag", fx:"name_vowel", n:1},
+  namelen:{t:"なまえ長すぎ注意", x:"名前の文字数がいちばん多いプレイヤー全員が負け（自分も含む）。改名は間に合わない。", icon:"tag", fx:"elim_longname", n:1},
+  parity:{t:"偶数枚目なら勝利", x:"このカードがこのゲームで偶数枚目に出されたカードなら勝利。奇数枚目なら負けです。数えてましたか？", icon:"count", fx:"parity_win", n:1},
+  hand3win:{t:"手札ちょうど3枚で勝利", x:"このカードを出したあとの手札がちょうど3枚なら、その場で勝利。ちがえば負けです。", icon:"hand", fx:"hand3_win", n:1},
+  /* ===== 即勝ち・即負け ===== */
+  boom_self:{t:"じばくスイッチ", x:"ポチッ。あなたは負けです。言い訳は聞きません。", icon:"bomb", fx:"lose_self", n:1},
+  star:{t:"ほしにねがいを", x:"コイン判定。表ならその場で勝利、裏ならあなたは負け。", icon:"star", fx:"coin_win_lose", n:1},
+  seven:{t:"ラッキー7チャレンジ", x:"このカードがこのゲームで7枚目に出されたカードなら勝利。ちがえば負け。", icon:"seven", fx:"seven", n:1},
+  solo:{t:"ふたりきり宣言", x:"残っているプレイヤーが2人以下なら勝利。そうでなければ負け。", icon:"solo", fx:"solo_win", n:1},
+  bomball:{t:"みんなまきぞえ", x:"あなた以外の全員が負けです。全員いなくなったら、あなたが最後の1人で勝ちです。", icon:"bomb", fx:"bomb_all", n:1},
+  /* ===== 攻撃・妨害 ===== */
+  bolt:{t:"かみなりドーン", x:"好きなプレイヤー1人が負けです。防ぐ方法はありません。", icon:"bolt", fx:"elim_choose", n:2},
+  left:{t:"ひだりバイバイ", x:"左隣のプレイヤーが負けです。", icon:"windL", fx:"elim_left", n:1},
+  right:{t:"みぎバイバイ", x:"右隣のプレイヤーが負けです。", icon:"windR", fx:"elim_right", n:1},
+  trapnext:{t:"しかけわな", x:"次のプレイヤーが負けです。", icon:"trap", fx:"elim_next", n:1},
+  rbolt:{t:"ランダムかみなり", x:"ランダムな相手1人が負けです。", icon:"bolt", fx:"elim_random", n:2},
+  duel:{t:"サイコロたいけつ", x:"好きなプレイヤー1人とサイコロ対決。出目の小さい方が負け。同点は両方セーフ。", icon:"dice", fx:"duel", n:1},
+  bighand:{t:"てふだ自慢はダメ", x:"手札が一番多いプレイヤー全員が負けです（自分も含む）。", icon:"hand", fx:"elim_most", n:1},
+  smallhand:{t:"かるすぎ注意", x:"手札が一番少ないプレイヤー全員が負けです（自分も含む）。", icon:"scale", fx:"elim_fewest", n:1},
+  coinbolt:{t:"コインかみなり", x:"コイン判定。表ならランダムな相手1人が負け、裏ならあなたはカードを2枚引く。", icon:"coin", fx:"coin_bolt", n:1},
+  countbomb:{t:"3にん以上でドカン", x:"残りが3人以上ならランダムな相手1人が負け。残り2人ならあなたが負け。", icon:"count", fx:"count_bomb", n:1},
+  /* ===== 手札・進行のカオス ===== */
+  safe:{t:"ただのセーフ", x:"何も起きない。本当に何も起きない。安全第一。", icon:"safe", fx:"noop", n:1},
+  swap:{t:"てふだチェンジ", x:"好きなプレイヤー1人と、手札を全部交換する。", icon:"swap", fx:"swap", n:1},
+  draw2:{t:"もっとひきたい", x:"カードを2枚引く。手札が増えてうれしい。", icon:"draw", fx:"draw2", n:2},
+  refresh:{t:"ひきなおし", x:"手札を全部捨てて、捨てた枚数だけ引き直す。", icon:"refresh", fx:"refresh", n:1},
+  reverse:{t:"じゅんばん大回転", x:"進行方向が逆になる。", icon:"reverse", fx:"reverse", n:1},
+  skip:{t:"つぎのひとおやすみ", x:"次のプレイヤーは1回休み（引かず、出さない）。", icon:"skip", fx:"skip_next", n:1},
+  alldraw:{t:"みんなでドロー", x:"残っている全員がカードを1枚引く。", icon:"all", fx:"all_draw", n:1},
+  forcediscard:{t:"1まいすてて", x:"好きなプレイヤー1人は手札を1枚捨てる。捨てる手札がなければ、そのプレイヤーは負け。", icon:"trash", fx:"force_discard", n:1},
+  tornado:{t:"たつまきシャッフル", x:"残っている全員の手札を、進行方向の隣へ全部回す。", icon:"tornado", fx:"rotate_hands", n:1},
+  stealcard:{t:"ねらいうり", x:"好きなプレイヤー1人の手札から、ランダムに1枚奪う。", icon:"steal", fx:"steal_card", n:1},
+  revive:{t:"ふっかつスプレー", x:"脱落したプレイヤー1人を復活させる（手札2枚を配る）。誰も脱落していなければ1枚引く。", icon:"revive", fx:"revive", n:1},
+  othersdiscard:{t:"みんな1まい", x:"あなた以外の全員が、手札を1枚捨てる。", icon:"trash", fx:"others_discard", n:1},
+  chaos:{t:"大カオス", x:"残っている全員が手札を全部捨てて、2枚引き直す。", icon:"chaos", fx:"all_refresh", n:1},
+  roundend:{t:"もうおしまい宣言", x:"このゲームを今すぐ終わらせる。残っている人の中で手札がいちばん多い人が勝ち。並んだら引き分け。", icon:"bell", fx:"game_end_cards", n:1},
+  fillhand:{t:"てふだパンパン作戦", x:"手札が5枚になるまで山札から引く。すでに5枚以上あるなら、さらに1枚引く。欲張り注意。", icon:"fill", fx:"fill_hand", n:1},
+  again:{t:"もういっちょ！", x:"このカードを出したあと、もう1枚カードを出せる。調子に乗っても知らない。", icon:"again", fx:"again", n:1}
 };
-var TARGET_FX={elim_choose:1, swap:1, steal_shield:1, force_discard:1, duel:1, steal_card:1, elim_pierce:1, break_target_shields:1, swap_shields:1};
+var TARGET_FX={elim_choose:1, swap:1, force_discard:1, duel:1, steal_card:1};
+function needsTarget(def){ return !!(TARGET_FX[def.fx] || ((def.fx==="task"||def.fx==="vow") && def.who==="target")); }
 var REVIVE_FX={revive:1};
 
 function buildDeck(){
@@ -459,36 +494,16 @@ function nextAliveIdx(from, dir){
 }
 function drawCard(p){
   if(G.deck.length===0){
-    if(G.discard.length===0) return null;
-    G.deck=shuffle(G.discard.slice()); G.discard=[];
-    log("山札が尽きたので、捨て札を混ぜ直しました。");
+    /* 本家寄り：捨て札は混ぜ直さない。引くべきときに山札がなければ全員引き分けで終了 */
+    G.deckExhausted=true;
+    return null;
   }
   var c=G.deck.pop(); p.hand.push(c); return c;
 }
-function eliminate(p, pierce){
+function eliminate(p){
   if(!p.alive) return false;
-  if(p.shields>0 && !pierce){
-    p.shields--; log(p.name+" は まもりで防いだ！（まもり残り "+p.shields+"）");
-    return false;
-  }
-  if(p.deflect){
-    p.deflect=false;
-    var cands=alivePlayers().filter(function(q){ return q!==p && G.players.indexOf(q)!==G.current; });
-    if(cands.length){
-      var dq=pick(cands);
-      log(p.name+" は なすりつけシールでピンチを "+dq.name+" に押しつけた！", true);
-      eliminate(dq, pierce);
-      return false;
-    }
-  }
-  if(p.insurance){
-    p.insurance=false;
-    drawCard(p); drawCard(p);
-    log(p.name+" は ほけんシールでピンチを切り抜けた！ 手札を2枚引いた", true);
-    banner(p.name+" ほけん発動！");
-    return false;
-  }
-  p.alive=false; G.discard.push.apply(G.discard, p.hand); p.hand=[];
+  /* 防御システムなし：負けと言われたら負け */
+  p.alive=false; p.vow=null; G.discard.push.apply(G.discard, p.hand); p.hand=[];
   log(p.name+" が脱落…！", true);
   return true;
 }
@@ -517,9 +532,9 @@ function banner(txt){
 
 /* ================= ゲーム進行（1ゲーム完結） ================= */
 function newGame(playerDefs){
-  G={ players: playerDefs.map(function(d,i){ return {name:d.name, isCPU:d.isCPU, hand:[], shields:0, alive:true, skip:false, deflect:false, insurance:false, deflectTurn:0, insuranceTurn:0}; }),
+  G={ players: playerDefs.map(function(d,i){ return {name:d.name, isCPU:d.isCPU, hand:[], alive:true, skip:false, vow:null}; }),
       deck:buildDeck(), discard:[], current:0, dir:1, played:0,
-      lastCard:null, log:[], gameOver:false, winner:null, pending:null, phase:"setup", testMode:false, again:false, turnSeq:0 };
+      lastCard:null, prevCardKey:null, log:[], gameOver:false, winner:null, pending:null, taskQueue:[], deckExhausted:false, phase:"setup", testMode:false, again:false, turnSeq:0 };
   logEl=document.getElementById("log"); logEl.innerHTML="";
   G.players.forEach(function(p){ drawCard(p); drawCard(p); });
   log("―― ゲームスタート！ 全員に2枚配りました ――", true);
@@ -544,9 +559,18 @@ function advanceTurn(first){
 function beginTurn(){
   var p=G.players[G.current];
   G.turnSeq=(G.turnSeq||0)+1;
-  if(p.deflect && (p.deflectTurn||0)<G.turnSeq){ p.deflect=false; log(p.name+" の なすりつけシールの効果が切れた"); }
-  if(p.insurance && (p.insuranceTurn||0)<G.turnSeq){ p.insurance=false; log(p.name+" の ほけんシールの期限が切れた"); }
+  if(p.vow && p.vow.turn<G.turnSeq){
+    var vow=p.vow; p.vow=null;
+    askVow(p, vow);
+    return;
+  }
+  proceedBeginTurn(p);
+}
+function proceedBeginTurn(p){
+  if(G.gameOver) return;
+  if(!p.alive){ G.current=nextAliveIdx(G.current,G.dir); advanceTurn(false); return; }
   drawCard(p);
+  if(G.deckExhausted){ drawGame("山札が尽きたので、残っている全員の引き分けでゲーム終了。捨て札は混ぜ直しません。"); return; }
   G.phase="play";
   renderAll();
   if(p.isCPU){
@@ -558,6 +582,47 @@ function beginTurn(){
     renderHand(false);
   }
 }
+function askVow(p, vow){
+  log(p.name+" の約束確認：「"+vow.text+"」を守れましたか？");
+  if(p.isCPU){
+    var okv=RNG()<(vow.rate||0.7);
+    log(p.name+" は約束を"+(okv?"守れた！":"破ってしまった…"));
+    if(!okv){ eliminate(p); banner(p.name+" 脱落！"); afterVowFail(); return; }
+    proceedBeginTurn(p);
+    return;
+  }
+  G.pending={vowCheck:true};
+  showJudgement("約束の確認", p.name+" さん：「"+vow.text+"」を次の自分の番まで守れましたか？ 正直に選んでください。",
+    function(okv){
+      G.pending=null;
+      if(!okv){ log(p.name+" は約束を破ってしまった…"); eliminate(p); banner(p.name+" 脱落！"); afterVowFail(); return; }
+      log(p.name+" は約束を守れた！");
+      proceedBeginTurn(p);
+    });
+}
+function afterVowFail(){
+  if(aliveCount()<=1){ endPlay(); return; }
+  G.current=nextAliveIdx(G.current,G.dir);
+  advanceTurn(false);
+}
+/* 指示・約束の自己申告判定パネル（できた／できなかった） */
+function showJudgement(title, desc, cb){
+  var panel=document.getElementById("choice-panel");
+  document.getElementById("choice-title").textContent=title;
+  document.getElementById("choice-desc").textContent=desc;
+  var btns=document.getElementById("choice-btns"); btns.innerHTML="";
+  [["できた！",true],["できなかった…",false]].forEach(function(pair){
+    var b=document.createElement("button"); b.type="button"; b.className="btn"+(pair[1]?" primary":" red");
+    b.textContent=pair[0];
+    b.addEventListener("click", function(){ hideChoice(); cb(pair[1]); });
+    btns.appendChild(b);
+  });
+  /* 他の人の手札が見えないよう、手札表示を伏せる */
+  document.getElementById("hand-cards").innerHTML="";
+  document.getElementById("hand-note").textContent="指示を実行して、結果を選んでください。";
+  panel.classList.remove("hidden");
+  panel.scrollIntoView({behavior:"smooth", block:"nearest"});
+}
 function cpuPlay(){
   if(!G || G.gameOver || G.phase!=="play") return;
   var p=G.players[G.current];
@@ -568,28 +633,26 @@ function cpuPlay(){
   playCard(idx);
 }
 function chooseCpuCard(p){
-  var bad={lose_pierce:1, lose_unless_shield:0, seven:0, solo_win:0, shield_win:0};
   var order=[];
   for(var i=0;i<p.hand.length;i++){
-    var fx=CARD_TYPES[p.hand[i]].fx;
+    var def=CARD_TYPES[p.hand[i]], fx=def.fx;
     var score=50;
-    if(fx==="lose_pierce") score=1;
-    else if(fx==="lose_unless_shield") score=(p.shields>0?60:2);
+    if(fx==="lose_self") score=1;
     else if(fx==="seven") score=(G.played+1===7?100:2);
+    else if(fx==="parity_win") score=((G.played+1)%2===0?100:2);
     else if(fx==="solo_win") score=(aliveCount()<=2?100:2);
-    else if(fx==="shield_win") score=(p.shields>0?100:2);
-    else if(fx==="crown") score=(p.shields>=2?100:70);
+    else if(fx==="hand3_win") score=(p.hand.length-1===3?100:2);
+    else if(fx==="task_win") score=45;
+    else if(fx==="task") score=(def.who==="self"||def.who==="all")?35:75;
+    else if(fx==="vow") score=(def.who==="self"||def.who==="all")?40:72;
     else if(fx==="coin_win_lose") score=30;
-    else if(fx==="bomb_all") score=65;
-    else if(fx==="shield_draw2"||fx==="shield"||fx==="shield_draw"||fx==="draw2") score=80;
-    else if(fx==="elim_pierce") score=85;
-    else if(fx==="break_target_shields") score=alivePlayers().some(function(q){return q!==p&&q.shields>=1;})?78:40;
-    else if(fx==="swap_shields") score=alivePlayers().some(function(q){return q!==p&&q.shields>p.shields;})?88:15;
+    else if(fx==="bomb_all") score=90;
+    else if(fx==="elim_choose"||fx==="elim_random"||fx==="elim_left"||fx==="elim_right"||fx==="elim_next") score=85;
+    else if(fx==="draw2"||fx==="fill_hand") score=70;
     else if(fx==="game_end_cards"){ var om=-1; alivePlayers().forEach(function(q){ if(q!==p) om=Math.max(om,q.hand.length); }); score=(p.hand.length-1>om)?92:12; }
-    else if(fx==="fill_hand") score=p.hand.length<=3?72:42;
     else if(fx==="elim_longname"){ var mxn2=0; alivePlayers().forEach(function(q){ mxn2=Math.max(mxn2,q.name.length); }); score=(p.name.length<mxn2)?58:8; }
-    else if(fx==="magnet_shields"){ var tot=0; alivePlayers().forEach(function(q){ if(q!==p) tot+=q.shields; }); score=tot>=2?82:(tot===1?55:30); }
-    else if(fx==="deflect"||fx==="insurance") score=62;
+    else if(fx==="text_n") score=p.hand.some(function(k){return k!==p.hand[i] && CARD_TYPES[k].t.indexOf("ん")>=0;})?3:68;
+    else if(fx==="name_vowel") score=/^[あいうえお]/.test(p.name)?3:60;
     else if(fx==="again") score=66;
     order.push({i:i,s:score+RNG()*10});
   }
@@ -604,11 +667,12 @@ function playCard(idx){
   p.hand.splice(idx,1);
   G.discard.push(key);
   G.played++;
+  G.prevCardKey=G.lastCard?G.lastCard.key:null;
   G.lastCard={key:key, by:p.name};
   var def=CARD_TYPES[key];
   log(p.name+" が「"+def.t+"」を出した");
   renderAll();
-  if(TARGET_FX[def.fx] || REVIVE_FX[def.fx]){
+  if(needsTarget(def) || REVIVE_FX[def.fx]){
     var targets=validTargets(def.fx, p);
     if(targets.length===0){ finishEffect(p, def, null); return; }
     if(p.isCPU){ finishEffect(p, def, cpuPickTarget(def.fx, p, targets)); return; }
@@ -622,18 +686,58 @@ function validTargets(fx, p){
   if(REVIVE_FX[fx]) return G.players.filter(function(q){return !q.alive;});
   return G.players.filter(function(q){return q.alive && q!==p;});
 }
-/* CPUの対象選び：まもり系・スルー攻撃はまもりの多い相手 */
+/* CPUの対象選び：ランダム（防御がないので狙う相手に差はない） */
 function cpuPickTarget(fx, p, targets){
-  var best=null, i;
-  if(fx==="break_target_shields" || fx==="swap_shields"){
-    for(i=0;i<targets.length;i++) if(!best || targets[i].shields>best.shields) best=targets[i];
-    return best;
-  }
-  if(fx==="elim_pierce"){
-    for(i=0;i<targets.length;i++) if(!best || targets[i].shields>best.shields) best=targets[i];
-    return best;
-  }
   return pick(targets);
+}
+function taskSubjects(p, def, target){
+  switch(def.who){
+    case "self": return [p];
+    case "target": return target?[target]:[];
+    case "next": { var t=G.players[nextAliveIdx(G.current,G.dir)]; return t!==p?[t]:[p]; }
+    case "others": return alivePlayers().filter(function(q){return q!==p;});
+    case "all": return alivePlayers().slice();
+    default: return [p];
+  }
+}
+function processTaskQueue(){
+  if(G.gameOver) return;
+  while(G.taskQueue.length){
+    var job=G.taskQueue.shift();
+    var q=job.player, def=job.def;
+    if(!q.alive) continue;
+    if(def.fx==="task" && def.t.indexOf("直前のカード名")===0 && !G.prevCardKey){
+      log("直前のカードがないのでセーフ。"); continue;
+    }
+    if(q.isCPU){
+      var okc=RNG()<(def.rate||0.7);
+      log(q.name+" は指示を"+(okc?"やり遂げた！":"できなかった…"));
+      if(applyTaskResult(q, def, okc)) return; /* 勝利で終了 */
+      continue;
+    }
+    G.pending={task:true};
+    showJudgement("「"+def.t+"」の指示", q.name+" さん、指示を実行してください。"+def.x,
+      function(okh){
+        G.pending=null;
+        log(q.name+" は指示を"+(okh?"やり遂げた！":"できなかった…"));
+        if(applyTaskResult(q, def, okh)) return;
+        processTaskQueue();
+      });
+    return;
+  }
+  endPlay();
+}
+/* 戻り値 true = ゲーム終了（勝利） */
+function applyTaskResult(q, def, ok){
+  if(def.fx==="task_win"){
+    if(ok){ winGame(q, "指示をやり遂げて即勝利！"); return true; }
+    eliminate(q); banner(q.name+" 脱落！"); return false;
+  }
+  if(ok) return false;
+  if(def.fail==="draw3"){ drawCard(q); drawCard(q); drawCard(q); log(q.name+" はカードを3枚引いた"); }
+  else if(def.fail==="draw2"){ drawCard(q); drawCard(q); log(q.name+" はカードを2枚引いた"); }
+  else { eliminate(q); banner(q.name+" 脱落！"); }
+  return false;
 }
 function finishEffect(p, def, target){
   G.pending=null;
@@ -642,64 +746,77 @@ function finishEffect(p, def, target){
   var others=alivePlayers().filter(function(q){return q!==p;});
   switch(fx){
     case "noop": log("…何も起きなかった。"); break;
-    case "shield": p.shields++; log(p.name+" は まもりを1つ得た（合計 "+p.shields+"）"); break;
-    case "shield_draw": p.shields++; drawCard(p); log(p.name+" は まもり+1＆1枚引いた"); break;
-    case "draw2": drawCard(p); drawCard(p); log(p.name+" は2枚引いた"); break;
-    case "shield_draw2": p.shields++; drawCard(p); drawCard(p); log(p.name+" は まもり+1＆2枚引いた（まもり合計 "+p.shields+"）"); break;
-    case "lose_pierce": eliminate(p, true); banner(p.name+" 脱落！"); break;
-    case "lose_unless_shield":
-      if(p.shields>0){ p.shields--; log(p.name+" は まもりを1つ捨ててセーフ（残り "+p.shields+"）"); }
-      else { eliminate(p,true); banner(p.name+" 脱落！"); }
+    case "task": case "task_win":
+      G.taskQueue=taskSubjects(p,def,target).map(function(q){return {player:q,def:def};});
+      processTaskQueue();
+      return;
+    case "vow": {
+      var subs=taskSubjects(p,def,target);
+      subs.forEach(function(q){
+        q.vow={text:def.vow, rate:def.rate, turn:G.turnSeq||0};
+        log(q.name+" は約束した：「"+def.vow+"」（次の自分の番まで）", true);
+      });
+      break; }
+    case "text_n": {
+      var hasN=p.hand.some(function(k){return CARD_TYPES[k].t.indexOf("ん")>=0;});
+      if(hasN){ log(p.name+" の手札に「ん」の入ったカードがあった…"); eliminate(p); banner(p.name+" 脱落！"); }
+      else { drawCard(p); drawCard(p); log(p.name+" の手札に「ん」はなかった。2枚引いた"); }
+      break; }
+    case "prev_len": {
+      var prevT=G.prevCardKey?CARD_TYPES[G.prevCardKey].t:"";
+      if(prevT.length>=6 && others.length){ var rt0=pick(others); log("直前の「"+prevT+"」は"+prevT.length+"文字。かみなりが落ちる…"); if(eliminate(rt0)) banner(rt0.name+" 脱落！"); }
+      else { drawCard(p); drawCard(p); log("直前のカード名は短かった。"+p.name+" は2枚引いた"); }
+      break; }
+    case "name_vowel":
+      if(/^[あいうえお]/.test(p.name)){ log(p.name+" の名前は「あ行」から始まっていた…"); eliminate(p); banner(p.name+" 脱落！"); }
+      else log(p.name+" の名前はセーフ。");
       break;
+    case "parity_win":
+      if(G.played%2===0){ winGame(p, "偶数枚目で即勝利！"); return; }
+      log("出されたカードは "+G.played+" 枚目（奇数）…");
+      eliminate(p); banner(p.name+" 脱落！"); break;
+    case "hand3_win":
+      if(p.hand.length===3){ winGame(p, "手札ちょうど3枚で即勝利！"); return; }
+      log(p.name+" の手札は "+p.hand.length+" 枚だった…");
+      eliminate(p); banner(p.name+" 脱落！"); break;
+    case "draw2": drawCard(p); drawCard(p); log(p.name+" は2枚引いた"); break;
+    case "lose_self": eliminate(p); banner(p.name+" 脱落！"); break;
     case "coin_win_lose": {
       var heads=RNG()<0.5;
       log("コインは… "+(heads?"表！":"裏…"));
       if(heads){ winGame(p, "コインの表で即勝利！"); return; }
-      eliminate(p,true); banner(p.name+" 脱落！"); break;
+      eliminate(p); banner(p.name+" 脱落！"); break;
     }
     case "seven":
       if(G.played===7){ winGame(p, "ちょうど7枚目で即勝利！"); return; }
       log("出されたカードは "+G.played+" 枚目。7枚目じゃない…");
-      eliminate(p,true); banner(p.name+" 脱落！"); break;
+      eliminate(p); banner(p.name+" 脱落！"); break;
     case "solo_win":
       if(aliveCount()<=2){ winGame(p, "ふたりきり宣言が成功して即勝利！"); return; }
       log("まだ "+aliveCount()+" 人残っている…");
-      eliminate(p,true); banner(p.name+" 脱落！"); break;
-    case "shield_win":
-      if(p.shields>0){ winGame(p, "まもりのちからで即勝利！"); return; }
-      log("まもりを持っていない…");
-      eliminate(p,true); banner(p.name+" 脱落！"); break;
-    case "crown":
-      if(p.shields>=2){ winGame(p, "まもり2つで即勝利！"); return; }
-      p.shields++; log(p.name+" は まもりを1つ得た（合計 "+p.shields+"）"); break;
-    case "elim_choose": if(target){ if(eliminate(target,false)) banner(target.name+" 脱落！"); } break;
-    case "elim_left": { var t=G.players[nextAliveIdx(G.current,-1)]; if(t!==p){ if(eliminate(t,false)) banner(t.name+" 脱落！"); } break; }
-    case "elim_right": { var t2=G.players[nextAliveIdx(G.current,1)]; if(t2!==p){ if(eliminate(t2,false)) banner(t2.name+" 脱落！"); } break; }
-    case "elim_next": { var t3=G.players[nextAliveIdx(G.current,G.dir)]; if(t3!==p){ if(eliminate(t3,false)) banner(t3.name+" 脱落！"); } break; }
-    case "elim_random": if(others.length){ var rt=pick(others); if(eliminate(rt,false)) banner(rt.name+" 脱落！"); } break;
+      eliminate(p); banner(p.name+" 脱落！"); break;
+    case "elim_choose": if(target){ if(eliminate(target)) banner(target.name+" 脱落！"); } break;
+    case "elim_left": { var t=G.players[nextAliveIdx(G.current,-1)]; if(t!==p){ if(eliminate(t)) banner(t.name+" 脱落！"); } break; }
+    case "elim_right": { var t2=G.players[nextAliveIdx(G.current,1)]; if(t2!==p){ if(eliminate(t2)) banner(t2.name+" 脱落！"); } break; }
+    case "elim_next": { var t3=G.players[nextAliveIdx(G.current,G.dir)]; if(t3!==p){ if(eliminate(t3)) banner(t3.name+" 脱落！"); } break; }
+    case "elim_random": if(others.length){ var rt=pick(others); if(eliminate(rt)) banner(rt.name+" 脱落！"); } break;
     case "bomb_all": {
-      var anyOut=false;
-      others.slice().forEach(function(q){ if(eliminate(q,false)) anyOut=true; });
-      if(anyOut){ banner("まきぞえドカン！"); }
-      else { log("全員が防いだ！ 反動で出した人が…"); eliminate(p,true); banner(p.name+" 脱落！"); }
+      others.slice().forEach(function(q){ eliminate(q); });
+      banner("みんなまきぞえ！");
       break; }
     case "swap": if(target){ var tmp=p.hand; p.hand=target.hand; target.hand=tmp; log(p.name+" と "+target.name+" の手札が入れ替わった"); } break;
-    case "steal_shield":
-      if(target){ if(target.shields>0){ target.shields--; p.shields++; log(p.name+" は "+target.name+" のまもりを奪った"); }
-        else { drawCard(p); log(target.name+" にまもりはなく、代わりに1枚引いた"); } }
-      break;
     case "steal_card":
       if(target && target.hand.length>0){ var si=ri(target.hand.length); var stolen=target.hand.splice(si,1)[0]; p.hand.push(stolen); log(p.name+" は "+target.name+" の手札を1枚奪った"); }
       else log("奪える手札がなかった"); break;
     case "force_discard":
-      if(target){ if(target.hand.length===0){ if(eliminate(target,true)) banner(target.name+" 脱落！"); }
+      if(target){ if(target.hand.length===0){ if(eliminate(target)) banner(target.name+" 脱落！"); }
         else { var dc=target.hand.splice(ri(target.hand.length),1)[0]; G.discard.push(dc); log(target.name+" は「"+CARD_TYPES[dc].t+"」を捨てた"); } }
       break;
     case "duel": if(target){
       var a=1+ri(6), b=1+ri(6);
       log("サイコロ対決！ "+p.name+" は "+a+"、"+target.name+" は "+b);
-      if(a<b){ if(eliminate(p,false)) banner(p.name+" 脱落！"); }
-      else if(b<a){ if(eliminate(target,false)) banner(target.name+" 脱落！"); }
+      if(a<b){ if(eliminate(p)) banner(p.name+" 脱落！"); }
+      else if(b<a){ if(eliminate(target)) banner(target.name+" 脱落！"); }
       else log("同点！ 両方セーフ");
       break; }
     case "refresh": { var cnt=p.hand.length; G.discard.push.apply(G.discard,p.hand); p.hand=[]; for(var i=0;i<cnt;i++) drawCard(p); log(p.name+" は手札を "+cnt+" 枚引き直した"); break; }
@@ -708,25 +825,19 @@ function finishEffect(p, def, target){
     case "all_draw": alivePlayers().forEach(function(q){ drawCard(q); }); log("全員が1枚引いた"); break;
     case "others_discard": others.forEach(function(q){ if(q.hand.length){ G.discard.push(q.hand.splice(ri(q.hand.length),1)[0]); } }); log("あなた以外、全員が1枚捨てた"); break;
     case "all_refresh": alivePlayers().forEach(function(q){ G.discard.push.apply(G.discard,q.hand); q.hand=[]; drawCard(q); drawCard(q); }); log("全員が2枚引き直した"); break;
-    case "break_shields": G.players.forEach(function(q){ q.shields=0; }); log("全員のまもりが全部はがれた！"); break;
     case "elim_most": case "elim_fewest": {
       var vals=alivePlayers().map(function(q){return q.hand.length;});
       var ex=(fx==="elim_most")?Math.max.apply(null,vals):Math.min.apply(null,vals);
-      alivePlayers().slice().forEach(function(q){ if(q.hand.length===ex) eliminate(q,false); });
+      alivePlayers().slice().forEach(function(q){ if(q.hand.length===ex) eliminate(q); });
       banner("手札 "+ex+" 枚の人がピンチ！"); break; }
     case "coin_bolt": {
       var h2=RNG()<0.5; log("コインは… "+(h2?"表！":"裏"));
-      if(h2 && others.length){ var rt2=pick(others); if(eliminate(rt2,false)) banner(rt2.name+" 脱落！"); }
+      if(h2 && others.length){ var rt2=pick(others); if(eliminate(rt2)) banner(rt2.name+" 脱落！"); }
       else if(!h2){ drawCard(p); drawCard(p); log(p.name+" は2枚引いた"); }
       break; }
     case "rotate_hands": {
       var alive=alivePlayers();
       if(alive.length>=2){
-        var order=alive.slice().sort(function(a,b){
-          var ia=G.players.indexOf(a), ib=G.players.indexOf(b);
-          return G.dir>0 ? ia-ib : ib-ia;
-        });
-        /* 現在位置を基準に回すため、プレイヤー配列順で回す（方向は次プレイヤー方向） */
         var idxs=alive.map(function(q){return G.players.indexOf(q);}).sort(function(a,b){return a-b;});
         var hands=idxs.map(function(ix){return G.players[ix].hand;});
         idxs.forEach(function(ix, k){
@@ -737,28 +848,12 @@ function finishEffect(p, def, target){
       }
       break; }
     case "count_bomb":
-      if(aliveCount()>=3 && others.length){ var rt3=pick(others); if(eliminate(rt3,false)) banner(rt3.name+" 脱落！"); }
-      else { eliminate(p,true); banner(p.name+" 脱落！"); }
+      if(aliveCount()>=3 && others.length){ var rt3=pick(others); if(eliminate(rt3)) banner(rt3.name+" 脱落！"); }
+      else { eliminate(p); banner(p.name+" 脱落！"); }
       break;
     case "revive":
-      if(target){ target.alive=true; target.hand=[]; target.shields=0; target.skip=false; target.deflect=false; target.insurance=false; drawCard(target); drawCard(target); log(target.name+" が復活！ 手札2枚を配った", true); banner(target.name+" 復活！"); }
+      if(target){ target.alive=true; target.hand=[]; target.skip=false; target.vow=null; drawCard(target); drawCard(target); log(target.name+" が復活！ 手札2枚を配った", true); banner(target.name+" 復活！"); }
       else { drawCard(p); log("脱落者はいないので、代わりに1枚引いた"); }
-      break;
-    case "break_target_shields":
-      if(target){ if(target.shields>0){ log(p.name+" は "+target.name+" のまもり "+target.shields+" 個を全部はがした！", true); target.shields=0; }
-        else { drawCard(p); log(target.name+" にまもりはなく、代わりに1枚引いた"); } }
-      break;
-    case "swap_shields":
-      if(target){ var sw=p.shields; p.shields=target.shields; target.shields=sw; log(p.name+" と "+target.name+" のまもりがそっくり入れ替わった！（"+p.name+" は "+p.shields+"個）", true); }
-      break;
-    case "elim_pierce":
-      if(target){ if(eliminate(target,true)) banner(target.name+" 脱落！"); }
-      break;
-    case "deflect":
-      p.deflect=true; p.deflectTurn=G.turnSeq||0; log(p.name+" は なすりつけシールを貼った（次の自分の番まで有効）");
-      break;
-    case "insurance":
-      p.insurance=true; p.insuranceTurn=G.turnSeq||0; log(p.name+" は ほけんシールに入った（次の自分の番まで有効）");
       break;
     case "game_end_cards":
       endGameByCards();
@@ -772,18 +867,13 @@ function finishEffect(p, def, target){
     case "elim_longname": {
       var mxn=0; alivePlayers().forEach(function(q){ mxn=Math.max(mxn, q.name.length); });
       var hitn=[];
-      alivePlayers().slice().forEach(function(q){ if(q.name.length===mxn){ hitn.push(q.name); eliminate(q,false); } });
+      alivePlayers().slice().forEach(function(q){ if(q.name.length===mxn){ hitn.push(q.name); eliminate(q); } });
       log("名前 "+mxn+" 文字の "+hitn.join("・")+" が対象になった");
       banner("名前が長い人がピンチ！");
       break; }
     case "again":
       G.again=true; log(p.name+" は「もういっちょ！」 もう1枚出せる");
       break;
-    case "magnet_shields": {
-      var got=0; others.forEach(function(q){ got+=q.shields; q.shields=0; });
-      if(got>0){ p.shields+=got; log(p.name+" は全員のまもり "+got+" 個をかき集めた！（合計 "+p.shields+"）", true); }
-      else { drawCard(p); log("誰もまもりを持っていなかったので、代わりに1枚引いた"); }
-      break; }
   }
   endPlay();
 }
@@ -810,6 +900,7 @@ function drawGame(reason){
 }
 function endPlay(){
   if(G.gameOver) return;
+  if(G.deckExhausted && aliveCount()>1){ drawGame("山札が尽きたので、残っている全員の引き分けでゲーム終了。捨て札は混ぜ直しません。"); return; }
   if(aliveCount()<=1){
     var w=alivePlayers()[0];
     if(w){ winGame(w, "最後まで残った！"); }
@@ -844,7 +935,7 @@ function showGameEnd(winner, reason){
     var tr=document.createElement("tr");
     tr.innerHTML="<td></td><td class='pts'></td>";
     tr.children[0].textContent=p.name+(p.isCPU?"（CPU）":"");
-    tr.children[1].textContent = (winner===p)? "勝ち" : (p.alive? "生存（手札 "+p.hand.length+"枚・まもり "+p.shields+"）" : "脱落");
+    tr.children[1].textContent = (winner===p)? "勝ち" : (p.alive? "生存（手札 "+p.hand.length+"枚）" : "脱落");
     tb.appendChild(tr);
   });
   document.getElementById("ov-gameend").classList.remove("hidden");
@@ -860,8 +951,9 @@ function cardHTML(key, clickable, idx){
   var def=CARD_TYPES[key];
   var rot=((idx*37)%7)-3;
   var tag=clickable? "button":"div";
+  var ttlStyle=(def.font?"font-family:"+def.font+";":"")+(def.ls?"letter-spacing:"+def.ls+";":"");
   return "<"+tag+" class='play-card' style='transform:rotate("+rot+"deg)' "+(clickable? "data-card-idx='"+idx+"' type='button'":"")+">"
-    +"<div class='ttl'>"+def.t+"</div><div class='ic'>"+ICONS[def.icon]+"</div><div class='txt'>"+def.x+"</div>"
+    +"<div class='ttl'"+(ttlStyle?" style=\""+ttlStyle+"\"":"")+">"+def.t+"</div><div class='ic'>"+ICONS[def.icon]+"</div><div class='txt'>"+def.x+"</div>"
     +(clickable? "<div class='tap-hint'>タップで出す</div>":"")
     +"</"+tag+">";
 }
@@ -883,7 +975,7 @@ function renderAll(){
     var mark=(i===G.current&&!G.gameOver)? "<span class='turn-mark'>番</span>":"";
     d.innerHTML=mark+"<div class='nm'></div><div class='meta'></div>";
     d.querySelector(".nm").textContent=p.name+(p.isCPU?"（CPU）":"");
-    d.querySelector(".meta").textContent = p.alive? ("手札 "+p.hand.length+"枚 ・ まもり "+p.shields+(p.skip?" ・ 次は休み":"")+(p.deflect?" ・ なすりつけ中":"")+(p.insurance?" ・ ほけん中":"")) : "脱落";
+    d.querySelector(".meta").textContent = p.alive? ("手札 "+p.hand.length+"枚"+(p.skip?" ・ 次は休み":"")+(p.vow?" ・ 約束："+p.vow.text:"")) : "脱落";
     strip.appendChild(d);
   });
   var cur=G.players[G.current];
@@ -923,10 +1015,11 @@ function renderHand(revealed){
 function showChoice(def, targets){
   var panel=document.getElementById("choice-panel");
   document.getElementById("choice-title").textContent="「"+def.t+"」：だれにする？";
+  document.getElementById("choice-desc").textContent=def.x;
   var btns=document.getElementById("choice-btns"); btns.innerHTML="";
   targets.forEach(function(t){
     var b=document.createElement("button"); b.type="button"; b.className="btn";
-    b.textContent=t.name+(t.alive?("（手札 "+t.hand.length+"／まもり "+t.shields+"）"):"（脱落中）");
+    b.textContent=t.name+(t.alive?("（手札 "+t.hand.length+"枚）"):"（脱落中）");
     b.addEventListener("click", function(){
       var p=G.players[G.current];
       finishEffect(p, def, t);
@@ -1034,7 +1127,7 @@ renderSetupRows();
     var def=CARD_TYPES[k];
     var row=document.createElement("div"); row.className="card-row";
     row.innerHTML="<div class='ic'>"+ICONS[def.icon]+"</div><div class='tx'><div class='nm'></div><div class='ds'></div></div><span class='chip cp'></span>";
-    row.querySelector(".nm").textContent=def.t;
+    row.querySelector(".nm").textContent=def.t; if(def.font) row.querySelector(".nm").style.fontFamily=def.font;
     row.querySelector(".ds").textContent=def.x;
     row.querySelector(".cp").textContent="×"+def.n;
     list.appendChild(row);
@@ -1048,69 +1141,88 @@ function runSelfTests(){
   function ok(name, cond){ results.push({name:name, pass:!!cond}); }
   function freshGame(n){
     var defs=[]; for(var i=0;i<n;i++) defs.push({name:"T"+(i+1), isCPU:true});
-    G={ players:defs.map(function(d){return {name:d.name,isCPU:true,hand:[],shields:0,alive:true,skip:false,deflect:false,insurance:false};}),
+    G={ players:defs.map(function(d){return {name:d.name,isCPU:true,hand:[],alive:true,skip:false,vow:null};}),
         deck:buildDeck(), discard:[], current:0, dir:1, played:0,
-        lastCard:null, log:[], gameOver:false, winner:null, pending:null, phase:"play", testMode:true };
+        lastCard:null, prevCardKey:null, log:[], gameOver:false, winner:null, pending:null, taskQueue:[], deckExhausted:false, phase:"play", testMode:true, turnSeq:0 };
     return G;
   }
   try{
-    /* 山札の整合性 */
     var deck=buildDeck();
     var expect=0; Object.keys(CARD_TYPES).forEach(function(k){ expect+=CARD_TYPES[k].n; });
-    ok("山札の総数が定義と一致", deck.length===expect);
+    ok("山札の総数が定義と一致（90枚）", deck.length===expect && expect===90);
     ok("全カードに文章と絵がある", Object.keys(CARD_TYPES).every(function(k){ return CARD_TYPES[k].t && CARD_TYPES[k].x && ICONS[CARD_TYPES[k].icon]; }));
+    var instr=0; Object.keys(CARD_TYPES).forEach(function(k){ var d=CARD_TYPES[k]; if(d.fx==="task"||d.fx==="task_win"||d.fx==="vow") instr+=d.n; });
+    ok("指示・約束カードが過半数", instr>45);
+    ok("まもり系カードが存在しない", Object.keys(CARD_TYPES).every(function(k){ return CARD_TYPES[k].t.indexOf("まもり")<0 && CARD_TYPES[k].x.indexOf("まもりで防")<0; }));
 
-    /* まもりが負けを防ぐ／貫通は防げない */
-    freshGame(3); var p0=G.players[0]; p0.shields=1;
-    ok("まもりで負けを防ぐ", eliminate(p0,false)===false && p0.alive && p0.shields===0);
-    p0.shields=1; ok("貫通効果はまもりを無視", eliminate(p0,true)===true && !p0.alive);
+    /* 防御なし：負けはそのまま脱落 */
+    freshGame(3); ok("負け効果は防げず脱落", eliminate(G.players[0])===true && !G.players[0].alive);
 
-    /* 即勝ち：コイン表 */
+    /* 指示カード：CPU成功で生存／失敗で脱落 */
+    freshGame(3); RNG=function(){return 0;};
+    G.current=0; G.players[0].hand=["hayakuchi"]; playCard(0);
+    ok("指示成功で生存", G.players[0].alive && !G.gameOver);
+    freshGame(3); RNG=function(){return 0.99;};
+    G.current=0; G.players[0].hand=["hayakuchi"]; playCard(0);
+    ok("指示失敗で脱落", !G.players[0].alive);
+    /* 指示カード（対象）：対象が失敗して脱落 */
+    freshGame(3); RNG=function(){return 0.99;};
+    G.current=0; G.players[0].hand=["t_pose"]; playCard(0);
+    ok("対象指示の失敗で対象が脱落", aliveCount()===2 && G.players[0].alive);
+    /* 指示で即勝ち：成功で勝利／失敗で脱落 */
+    freshGame(3); RNG=function(){return 0;};
+    G.current=0; G.players[0].hand=["win_hayakuchi"]; playCard(0);
+    ok("指示成功で即勝利", G.gameOver && G.winner===G.players[0]);
+    freshGame(3); RNG=function(){return 0.99;};
+    G.current=0; G.players[0].hand=["win_hayakuchi"]; playCard(0);
+    ok("指示失敗で即負け", !G.players[0].alive && !G.gameOver);
+    /* 全員指示：全員失敗なら全員脱落で引き分け */
+    freshGame(3); RNG=function(){return 0.99;};
+    G.current=0; G.players[0].hand=["all_voice"]; playCard(0);
+    ok("全員指示の全員失敗で引き分け終了", G.gameOver && G.winner===null);
+    RNG=savedRNG;
+
+    /* 約束カード：付与され、次の自分の番で確認される */
+    freshGame(3); G.turnSeq=1; G.current=0; G.players[0].hand=["vow_gobi"]; playCard(0);
+    ok("約束が付与される", !!G.players[0].vow);
+    RNG=function(){return 0.99;};
+    G.current=0; beginTurn();
+    ok("約束を破ると次の番で脱落", !G.players[0].alive);
+    freshGame(3); G.turnSeq=1; G.players[0].vow={text:"テスト約束",rate:0.7,turn:1}; G.current=0;
+    RNG=function(){return 0;}; beginTurn();
+    ok("約束を守れば生存して番が進む", G.players[0].alive && G.players[0].vow===null && G.phase==="play");
+    RNG=savedRNG;
+
+    /* 文字条件カード */
+    freshGame(3); G.current=0; G.players[0].hand=["text_n","vow_gobi"]; playCard(0);
+    ok("手札に「ん」のカードがあれば脱落", !G.players[0].alive);
+    freshGame(3); G.current=0; G.players[0].hand=["text_n","safe"]; playCard(0);
+    ok("「ん」がなければ2枚引く", G.players[0].alive && G.players[0].hand.length===3);
+    freshGame(3); G.players[0].name="あきら"; G.current=0; G.players[0].hand=["name_vowel"]; playCard(0);
+    ok("名前が「あ行」始まりで脱落", !G.players[0].alive);
+
+    /* 即勝ち：コイン表／裏 */
     freshGame(4); RNG=function(){return 0.1;};
-    G.current=0; G.players[0].hand=["star"];
-    playCard(0);
+    G.current=0; G.players[0].hand=["star"]; playCard(0);
     ok("コイン表でその場で勝利（1ゲーム完結）", G.gameOver && G.winner===G.players[0]);
-    /* 即負け：コイン裏 */
     freshGame(4); RNG=function(){return 0.9;};
-    G.current=0; G.players[0].hand=["star"];
-    playCard(0);
+    G.current=0; G.players[0].hand=["star"]; playCard(0);
     ok("コイン裏で即負け", !G.players[0].alive && !G.gameOver);
+    RNG=savedRNG;
 
-    /* 7枚目ちょうどで勝利／ちがえば負け */
+    /* 7枚目・偶数枚目・ふたりきり・手札3枚 */
     freshGame(3); G.played=6; G.current=0; G.players[0].hand=["seven"]; playCard(0);
     ok("7枚目で即勝利", G.gameOver && G.winner===G.players[0]);
-    freshGame(3); G.played=2; G.current=0; G.players[0].hand=["seven"]; playCard(0);
-    ok("7枚目以外は即負け", !G.players[0].alive);
-
-    /* ふたりきり宣言 */
+    freshGame(3); G.played=1; G.current=0; G.players[0].hand=["parity"]; playCard(0);
+    ok("偶数枚目で即勝利", G.gameOver && G.winner===G.players[0]);
     freshGame(4); G.players[2].alive=false; G.players[3].alive=false; G.current=0; G.players[0].hand=["solo"]; playCard(0);
     ok("残り2人で宣言成功", G.gameOver);
-    freshGame(4); G.current=0; G.players[0].hand=["solo"]; playCard(0);
-    ok("残り3人以上で宣言失敗＝負け", !G.players[0].alive);
+    freshGame(3); G.current=0; G.players[0].hand=["hand3win","safe","safe","safe"]; playCard(0);
+    ok("手札ちょうど3枚で即勝利", G.gameOver && G.winner===G.players[0]);
 
-    /* まもり系の即勝ち */
-    freshGame(3); G.players[0].shields=1; G.current=0; G.players[0].hand=["shieldwin"]; playCard(0);
-    ok("まもりありで即勝利", G.gameOver);
-    freshGame(3); G.players[0].shields=2; G.current=0; G.players[0].hand=["crown"]; playCard(0);
-    ok("まもり2つでおうかん勝利", G.gameOver);
-    freshGame(3); G.current=0; G.players[0].hand=["crown"]; playCard(0);
-    ok("まもり不足のおうかんは+1", !G.gameOver && G.players[0].shields===1);
-
-    /* みがわり：まもり消費で生存／なしで脱落 */
-    freshGame(3); G.players[0].shields=1; G.current=0; G.players[0].hand=["sacrifice"]; playCard(0);
-    ok("みがわりでまもり消費し生存", G.players[0].alive && G.players[0].shields===0);
-    freshGame(3); G.current=0; G.players[0].hand=["sacrifice"]; playCard(0);
-    ok("まもりなしみがわりは脱落", !G.players[0].alive);
-
-    /* みんなまきぞえ：全員防ぐと自分が負け／防げない相手は脱落 */
-    freshGame(3); G.players[1].shields=1; G.players[2].shields=1; G.current=0; G.players[0].hand=["bomball"]; playCard(0);
-    ok("全員まもると出した人が負け", !G.players[0].alive && G.players[1].alive && G.players[2].alive);
+    /* みんなまきぞえ：他全員脱落で最後の1人が勝ち */
     freshGame(3); G.current=0; G.players[0].hand=["bomball"]; playCard(0);
     ok("まきぞえで他全員脱落し最後の1人が勝ち", G.gameOver && G.winner===G.players[0]);
-
-    /* ラッキーシール（旧ポイントカードの置き換え） */
-    freshGame(3); G.current=0; G.players[0].hand=["point"]; playCard(0);
-    ok("ラッキーシールでまもり+1＆2枚引く", G.players[0].shields===1 && G.players[0].hand.length===2 && !G.gameOver);
 
     /* 方向反転・スキップ予約 */
     freshGame(4); G.current=0; G.players[0].hand=["reverse"]; playCard(0);
@@ -1129,78 +1241,55 @@ function runSelfTests(){
     freshGame(3); G.players[1].alive=false; G.current=0; G.players[0].hand=["revive"]; RNG=function(){return 0;};
     playCard(0);
     ok("復活で脱落者が戻り手札2枚以上", G.players[1].alive && G.players[1].hand.length>=2);
+    RNG=savedRNG;
 
-    /* サイコロ対決：同点セーフ／大小で脱落 */
+    /* サイコロ対決 */
     freshGame(3); var seq=[0,0]; var si=0; RNG=function(){return seq[si++%2];};
     G.current=0; G.players[0].hand=["duel"]; playCard(0);
     ok("サイコロ同点は両方セーフ", G.players.every(function(p){return p.alive;}));
     freshGame(3); var seq2=[0.99,0]; si=0; RNG=function(){return seq2[si++%2];};
     G.current=0; G.players[0].hand=["duel"]; playCard(0);
     ok("サイコロ小さい方が脱落", aliveCount()===2);
-
-    /* ===== 新カード10種 ===== */
-    /* シールはがし：相手のまもりを全部はがす／なければ1枚引く */
     RNG=savedRNG;
-    freshGame(3); G.players[1].shields=3; G.current=0; G.players[0].hand=["scoresteal"]; playCard(0);
-    ok("シールはがしで相手のまもりが全部消える", G.players[1].shields===0);
-    freshGame(3); G.current=0; G.players[0].hand=["scoresteal"]; playCard(0);
-    ok("まもりなし相手なら代わりに1枚引く", G.players[0].hand.length===1);
-    /* まもり入れ替え：CPUはまもりの多い相手と交換する */
-    freshGame(3); G.players[0].shields=1; G.players[2].shields=4; G.current=0; G.players[0].hand=["scoreswap"]; playCard(0);
-    ok("まもりまるごと入れ替え", G.players[0].shields===4 && G.players[2].shields===1);
-    /* まもりスルー：まもりを無視して脱落 */
-    freshGame(3); G.players[1].shields=2; G.current=0; G.players[0].hand=["piercebolt"]; playCard(0);
-    ok("まもりスルーはまもりを無視して脱落", !G.players[1].alive);
-    /* なすりつけ：攻撃を別の人に押しつける／次の自分の番で失効 */
-    freshGame(4); RNG=function(){return 0;};
-    G.current=1; G.players[1].hand=["deflect"]; playCard(0);
-    ok("なすりつけシールを貼れる", G.players[1].deflect===true);
-    G.current=0; G.players[0].hand=["bolt"]; playCard(0);
-    ok("なすりつけで別の人が代わりに脱落", G.players[1].alive && !G.players[2].alive);
-    freshGame(3); RNG=savedRNG;
-    G.turnSeq=3; var dp=G.players[0]; dp.deflect=true; dp.deflectTurn=3; G.current=0;
-    beginTurn();
-    ok("なすりつけは次の自分の番で失効", dp.deflect===false);
-    /* ほけん：脱落を1回回避して2枚引く */
-    freshGame(3); G.players[0].insurance=true; var hb=G.players[0].hand.length;
-    ok("ほけんで脱落を回避し2枚引く", eliminate(G.players[0], true)===false && G.players[0].alive && G.players[0].hand.length===hb+2 && G.players[0].insurance===false);
-    /* おしまい宣言：手札最多が判定勝ち／並んだら引き分けでゲーム終了 */
+
+    /* おしまい宣言 */
     freshGame(4); G.players[0].hand=["roundend","safe","safe","safe"]; G.players[1].hand=["safe"]; G.players[2].hand=["safe","safe"]; G.players[3].hand=["safe"];
     G.current=0; playCard(0);
     ok("おしまい宣言は手札最多が判定勝ち", G.gameOver && G.winner===G.players[0]);
     freshGame(4); G.players[0].hand=["roundend","safe"]; G.players[1].hand=["safe"]; G.current=0; playCard(0);
     ok("おしまい宣言で並んだら引き分け・勝者なし", G.gameOver && G.winner===null);
-    /* てふだパンパン：5枚まで引く */
+
+    /* てふだパンパン／名前の長さ／もういっちょ */
     freshGame(3); G.current=0; G.players[0].hand=["fillhand","safe"]; playCard(0);
     ok("手札が5枚になるまで引く", G.players[0].hand.length===5);
-    /* 名前の長さ判定 */
     freshGame(3); G.players[0].name="あ"; G.players[1].name="あいうえお"; G.players[2].name="かき";
     G.current=0; G.players[0].hand=["namelen"]; playCard(0);
     ok("名前が一番長い人が脱落", !G.players[1].alive && G.players[0].alive && G.players[2].alive);
-    /* もういっちょ：同じプレイヤーが続けて出せる */
-    freshGame(3); G.current=0; G.players[0].hand=["again","point"]; playCard(0);
+    freshGame(3); G.current=0; G.players[0].hand=["again","draw2"]; playCard(0);
     ok("もういっちょでもう1枚出せる", G.current===0 && G.phase==="play");
-    playCard(G.players[0].hand.indexOf("point"));
-    ok("2枚目も出せてまもりが増える", G.players[0].shields===1);
-    /* まもり大集合：全員のまもりを集める */
-    freshGame(3); G.players[1].shields=2; G.players[2].shields=1; G.current=0; G.players[0].hand=["shieldmagnet"]; playCard(0);
-    ok("全員のまもりを集める", G.players[0].shields===3 && G.players[1].shields===0 && G.players[2].shields===0);
+    playCard(G.players[0].hand.indexOf("draw2"));
+    ok("2枚目も出せて引ける", G.players[0].hand.length===2);
 
-    /* 全CPUで1ゲーム完走（勝者か引き分けで必ず終わる／無限ループ・例外なし） */
+    /* 山札切れ：捨て札を混ぜ直さず引き分け終了 */
+    freshGame(3); G.deck=[]; G.discard=["safe","safe"]; G.current=0;
+    beginTurn();
+    ok("山札切れで引き分け終了（混ぜ直しなし）", G.gameOver && G.winner===null && G.discard.length===2);
+
+    /* 全CPUで1ゲーム完走 */
     RNG=savedRNG;
-    var finished=false, guardTurns=0;
+    var guardTurns=0;
     freshGame(5);
     G.players.forEach(function(p){ drawCard(p); drawCard(p); });
     while(!G.gameOver && guardTurns++<20000){
       var cur=G.players[G.current];
       if(!cur.alive || cur.skip){ if(cur.skip) cur.skip=false; G.current=nextAliveIdx(G.current,G.dir); continue; }
       drawCard(cur);
+      if(G.deckExhausted){ endPlay(); break; }
       if(cur.hand.length===0){ G.current=nextAliveIdx(G.current,G.dir); continue; }
       playCard(chooseCpuCard(cur));
       if(G.pending){ results.push({name:"CPU対戦で未解決の選択肢が残らない", pass:false}); G.pending=null; break; }
     }
-    finished=G.gameOver;
-    ok("全CPUの1ゲームが勝者／引き分けで完結", finished);
+    ok("全CPUの1ゲームが勝者／引き分けで完結", G.gameOver);
     ok("勝者がいる場合は生存者か勝利条件を満たした人", !G.winner || G.players.indexOf(G.winner)>=0);
   }catch(e){
     results.push({name:"例外なし ("+e.message+")", pass:false});
@@ -1210,7 +1299,6 @@ function runSelfTests(){
   var passed=results.filter(function(r){return r.pass;}).length;
   window.__TEST_RESULTS={total:results.length, passed:passed, results:results};
   if(window.console) console.log("[自己テスト] "+passed+"/"+results.length+" 合格", results.filter(function(r){return !r.pass;}));
-  /* テスト後は状態をリセット（画面はセットアップのまま） */
   G=null;
   return results;
 }
