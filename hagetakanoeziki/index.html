@@ -354,7 +354,7 @@
         <div class="panel">
           <h2>順位</h2>
           <div id="rank-list"></div>
-          <p class="note" style="margin-top:10px;">合計点が一番高い人の勝ちです。同点の場合は同順位とします。</p>
+          <p class="note" style="margin-top:10px;" id="result-note">最高点で同点の人は勝者判定から外れ、単独で一番高い点の人が勝ちです。</p>
           <div class="btn-row">
             <button class="btn gold" id="btn-again" type="button">同じメンバーでもう一度</button>
             <button class="btn sub" id="btn-back-setup" type="button">設定に戻る</button>
@@ -400,7 +400,8 @@
         <h3>得点計算と勝敗</h3>
         <ul>
           <li>取った得点カードの数字をそのまま合計します（マイナスは引き算）。</li>
-          <li>15ラウンド終わった時点で合計点が一番高いプレイヤーの勝ちです。同点の場合は同順位です。</li>
+          <li>15ラウンド終わった時点で、単独で合計点が一番高いプレイヤーの勝ちです。</li>
+          <li><strong>最高点で同点の人は勝者判定から外れます。</strong>たとえば30点が2人、28点が1人なら、28点の人が勝ちです。全員が同点などで単独最高点の人がいない場合は、勝者なし（引き分け）です。順位表示では同点は同じ順位として表示しますが、「優勝」は単独最高点の人だけに付きます。</li>
         </ul>
         <h3>遊び方のコツ</h3>
         <ul>
@@ -724,8 +725,21 @@
         nextRound();
       }
 
+      // 本家方式: 最高点で同点の者は勝者判定から外れ、単独最高点の者が勝つ。
+      // 全員同点などで単独最高点がいなければ勝者なし（null）。
+      function decideWinner(players) {
+        var counts = {};
+        players.forEach(function (p) { counts[p.score] = (counts[p.score] || 0) + 1; });
+        var best = null;
+        players.forEach(function (p, i) {
+          if (counts[p.score] === 1 && (best === null || p.score > players[best].score)) best = i;
+        });
+        return best;
+      }
+
       function showResult() {
         hide("screen-game"); show("screen-result");
+        var winnerIdx = decideWinner(state.players);
         var ranked = state.players.map(function (p, i) { return { p: p, i: i }; })
           .sort(function (a, b) { return b.p.score - a.p.score; });
         var list = $("rank-list");
@@ -738,11 +752,14 @@
           var wonTxt = r.p.won.length ? r.p.won.map(function (v) { return (v > 0 ? "+" : "") + v; }).join(" ") : "なし";
           row.innerHTML = "<div class=\"rank-num\">" + rank + "位</div>" +
             "<div class=\"nm\"><span class=\"p-dot\" style=\"background:" + r.p.color + "\"></span>" + escapeHtml(r.p.name) +
-            (r.p.type === "cpu" ? "（CPU）" : "") + (rank === 1 ? " <span class=\"crown\">優勝</span>" : "") +
+            (r.p.type === "cpu" ? "（CPU）" : "") + (r.i === winnerIdx ? " <span class=\"crown\">優勝</span>" : "") +
             "<br><span style=\"font-weight:500;font-size:.8rem;color:var(--ink-soft)\">獲得カード: " + wonTxt + "</span></div>" +
             "<div class=\"pts\">" + r.p.score + "点</div>";
           list.appendChild(row);
         });
+        $("result-note").textContent = winnerIdx === null
+          ? "全員同点などで単独最高点の人がいないため、勝者なし（引き分け）です。"
+          : "最高点で同点の人は勝者判定から外れ、単独で一番高い点の " + state.players[winnerIdx].name + " さんの勝ちです。";
         $("log-result").innerHTML = state.log.slice().reverse().map(function (l) { return "<div>" + l + "</div>"; }).join("");
       }
 

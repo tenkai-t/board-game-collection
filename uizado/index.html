@@ -261,6 +261,15 @@ footer{max-width:880px; margin:0 auto; padding:0 1rem 2rem; color:var(--ink-soft
     </div>
 
     <div class="panel">
+      <h2>任意ルール</h2>
+      <div class="seg" id="seg-bidlimit">
+        <button type="button" data-b="off" class="sel">ビッド制限なし<small>本家基本ルール（既定）</small></button>
+        <button type="button" data-b="on">ビッド制限あり<small>公式任意バリアント</small></button>
+      </div>
+      <p class="note">「ビッド制限あり」にすると、最後に宣言するディーラーだけ、全員の宣言合計がトリック総数と一致する数字を宣言できなくなります（必ず誰かが外れる形）。本家の基本ルールではこの制限はありません。</p>
+    </div>
+
+    <div class="panel">
       <h2>遊び方</h2>
       <div class="seg" id="seg-mode">
         <button type="button" data-m="cpu" class="sel">CPU対戦<small>あなた1人＋CPU</small></button>
@@ -376,7 +385,8 @@ footer{max-width:880px; margin:0 auto; padding:0 1rem 2rem; color:var(--ink-soft
     <h3>ビッド（取るトリック数の宣言）</h3>
     <ul>
       <li>切り札が決まったら、ディーラーの次の人から順に、このラウンドで自分が取るトリックの数を宣言します（0から、配られた枚数まで）。</li>
-      <li>最後に宣言するディーラーだけは、全員の宣言の合計がトリック総数（＝配られた枚数）とぴったり一致する数字は宣言できません。必ず誰かが外れるようになっています。</li>
+      <li>本家の基本ルールでは、宣言に制限はありません（全員が的中することもあり得ます）。</li>
+      <li>任意ルール「ビッド制限あり」を選んだ場合だけ、最後に宣言するディーラーは、全員の宣言の合計がトリック総数（＝配られた枚数）とぴったり一致する数字を宣言できません。これは公式の任意バリアントで、基本ルールではありません。</li>
     </ul>
 
     <h3>トリックの進め方とフォロー義務</h3>
@@ -413,7 +423,7 @@ footer{max-width:880px; margin:0 auto; padding:0 1rem 2rem; color:var(--ink-soft
     <h3>このアプリの仕様</h3>
     <ul>
       <li>「CPU対戦」では、あなた以外の席をCPUが担当します。「みんなで対戦」では、1台のスマホを回し、受け渡し画面をはさんで各自の手札だけを見て遊びます。</li>
-      <li>ディーラーのビッド制限は全ラウンドに適用しています（本家ルール）。</li>
+      <li>ディーラーのビッド制限は公式の任意バリアントです。設定画面で選べ、既定は本家基本ルールの「制限なし」です。</li>
     </ul>
     <div class="close-row">
       <button class="btn primary" id="btn-rules-close" type="button">閉じる</button>
@@ -722,7 +732,7 @@ function runSelfTests(){
 var CPU_NAMES = ["賢者オルド","魔女セレネ","錬金術師バルト","占い師ユノ","弟子ポム","星読みミラ"];
 var $ = function(id){ return document.getElementById(id); };
 
-var setup = { count:4, mode:"cpu" };
+var setup = { count:4, mode:"cpu", bidLimit:false };
 var G = null; /* ゲーム状態 */
 var viewer = -1; /* いま手札を見ている人間 */
 var handoffCb = null;
@@ -767,6 +777,11 @@ $("seg-count").addEventListener("click", function(e){
   setup.count = parseInt(b.getAttribute("data-n"), 10);
   Array.prototype.forEach.call(this.querySelectorAll("button"), function(x){ x.classList.toggle("sel", x===b); });
   renderNameGrid();
+});
+$("seg-bidlimit").addEventListener("click", function(e){
+  var b = e.target.closest("button"); if(!b) return;
+  setup.bidLimit = b.getAttribute("data-b") === "on";
+  Array.prototype.forEach.call(this.querySelectorAll("button"), function(x){ x.classList.toggle("sel", x===b); });
 });
 $("seg-mode").addEventListener("click", function(e){
   var b = e.target.closest("button"); if(!b) return;
@@ -826,7 +841,7 @@ $("btn-start").addEventListener("click", function(){
   G = {
     players: players, n: setup.count, round: 0, dealer: -1,
     trump: null, trumpCard: null, phase: "idle",
-    trick: [], leader: 0, turn: 0, history: []
+    trick: [], leader: 0, turn: 0, history: [], bidLimit: setup.bidLimit
   };
   viewer = setup.mode === "cpu" ? 0 : -1;
   $("screen-setup").hidden = true; $("screen-game").hidden = false;
@@ -925,7 +940,7 @@ function nextBid(){
   var idx = order[G.bidPos];
   var p = G.players[idx];
   var cards = G.round;
-  var fb = (idx === G.dealer) ? forbiddenBid(cards, sumBidsExcept(idx)) : null;
+  var fb = (G.bidLimit && idx === G.dealer) ? forbiddenBid(cards, sumBidsExcept(idx)) : null;
   renderTable();
   if(!p.human){
     setTimeout(function(){
@@ -955,7 +970,7 @@ function renderBidPanel(idx, fb){
   }
   ap.innerHTML = "<h3>"+escapeHTML(G.players[idx].name)+" のビッド：このラウンドで取るトリック数は？</h3>"
     + (list ? '<div class="bid-list">'+list+"</div>" : "")
-    + (fb !== null ? '<p class="note">ディーラーの制限：合計が '+cards+' と一致する「'+fb+'」は宣言できません。</p>' : "")
+    + (fb !== null ? '<p class="note">任意ルール「ビッド制限あり」：合計が '+cards+' と一致する「'+fb+'」は宣言できません。</p>' : "")
     + '<div class="bid-grid">'+btns+"</div>";
   ap.querySelector(".bid-grid").addEventListener("click", function(e){
     var btn = e.target.closest("button"); if(!btn || btn.disabled) return;

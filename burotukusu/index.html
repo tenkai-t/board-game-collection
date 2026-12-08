@@ -105,6 +105,9 @@
       .btn-row{ display:flex; gap:10px; flex-wrap:wrap; }
       .btn-row .btn{ flex:1; }
       .note{ color:var(--ink-soft); font-size:.82rem; line-height:1.7; }
+      .mode-seg{ display:flex; gap:6px; margin-bottom:8px; }
+      .mode-seg button{ flex:1; border:2px solid var(--line); background:var(--panel2); color:var(--ink-soft); font-family:inherit; font-weight:800; border-radius:12px; padding:9px 4px; min-height:44px; cursor:pointer; }
+      .mode-seg button.on{ background:var(--accent); color:#fff; border-color:#e85f2a; }
 
       /* ===== game screen ===== */
       .topbar{ display:flex; align-items:center; gap:8px; margin-bottom:10px; }
@@ -238,12 +241,17 @@
           <span class="p1"></span><span class="p2"></span><span class="p3"></span><span class="p4"></span>
         </div>
         <h1 class="game-title">ブロックス</h1>
-        <p class="subtitle">4色のピースを角と角でつなげて、盤面いっぱいに広げるパズルゲーム。<br />自分の色同士は「角」でのみ接することができ、「辺」で接することはできません。</p>
+        <p class="subtitle">4色のピースを角と角でつなげて、盤面いっぱいに広げるパズルゲーム（2〜4人）。<br />同じ色同士は「角」でのみ接することができ、「辺」で接することはできません。</p>
 
         <div class="card">
           <h2>プレイヤー設定</h2>
+          <div class="mode-seg" id="mode-seg">
+            <button type="button" data-mode="2p">2人戦</button>
+            <button type="button" data-mode="3p">3人戦</button>
+            <button type="button" data-mode="4p">4人戦</button>
+          </div>
           <div id="slot-list"></div>
-          <p class="note">4色すべてを使って対戦します。「人間」にした色はこの端末で順番に操作します。「CPU」はコンピュータが自動で置きます。最低1色は人間にしてください。</p>
+          <p class="note" id="setup-note"></p>
         </div>
 
         <div class="btn-row" style="margin-bottom:12px;">
@@ -302,6 +310,13 @@
         <h3>ゲームの目的</h3>
         <p>20×20マスの盤面に、自分の色のピースをできるだけたくさん置くゲームです。ピースは全21種類（合計89マス分）。置けなかったピースのマス数がマイナス点になるので、大きなピースから置いていくのがコツです。</p>
 
+        <h3>人数ごとの遊び方</h3>
+        <ul>
+          <li><strong>4人戦：</strong>1人1色を担当します。</li>
+          <li><strong>2人戦（本家方式）：</strong>1人が青＋赤、もう1人が黄＋緑を担当します。手番の順番は青 → 黄 → 赤 → 緑のままで、最後に担当する2色の得点を合計して競います。各色の配置ルールは色ごとに判定します（青と赤は辺で接してもかまいません）。</li>
+          <li><strong>3人戦（本家方式）：</strong>各プレイヤーが青・黄・赤を1色ずつ担当し、残りの緑は共通色です。緑の手番はプレイヤーが順番に担当して置きます。緑の得点は誰のものにもなりません。</li>
+        </ul>
+
         <h3>遊び方</h3>
         <ul>
           <li>青 → 黄 → 赤 → 緑の順に、1ターンに1つずつピースを置きます。</li>
@@ -339,7 +354,7 @@
           <li>ゲーム終了時、<strong>置けなかったピース1マスにつき −1点</strong>です。</li>
           <li>全21ピースをすべて置き切ると<strong>ボーナス +15点</strong>が入ります。</li>
           <li>さらに、最後に置いたピースが1マスのピース（モノミノ）だった場合は、ボーナスが<strong>合計 +20点</strong>になります。</li>
-          <li>最も点数が高いプレイヤーの勝ちです。同点の場合は、置いたマス数が多い方が上位になります。</li>
+          <li>最も点数が高いプレイヤーの勝ちです。2人戦では担当する2色の合計、3人戦では共通色（緑）を除いた自分の色の得点で競います。同点の場合は、置いたマス数が多い方が上位になります。</li>
         </ul>
 
         <h3>操作のしかた</h3>
@@ -368,7 +383,7 @@
           </thead>
           <tbody id="result-body"></tbody>
         </table>
-        <p class="note">得点 ＝ −（残りマス）＋ ボーナス。全ピースを置き切ると +15点、最後のピースが1マスなら合計 +20点です。同点時は置いたマス数で順位を決めています。</p>
+        <p class="note" id="result-note">得点 ＝ −（残りマス）＋ ボーナス。全ピースを置き切ると +15点、最後のピースが1マスなら合計 +20点です。同点時は置いたマス数で順位を決めています。</p>
         <div class="btn-row" style="margin-top:14px;">
           <button class="btn primary" id="btn-again">もう一度遊ぶ</button>
           <button class="btn" id="btn-tosetup">設定へ戻る</button>
@@ -694,6 +709,14 @@
           assert(!hasAnyMove(board, pk, rem[pk], placed[pk]===0), "シミュレーション終了時にプレイヤー"+pk+"の手が残っていない");
         }
       })();
+      /* 2人戦の合計・3人戦の共通色除外（得点集計の考え方） */
+      (function(){
+        var scBlue = computeScore(["I1"], "T5");      /* -1 */
+        var scRed = computeScore([], "I1");           /* +20 */
+        assert(scBlue.score + scRed.score === 19, "2人戦: 青+赤の合計が正しい");
+        var scGreen = computeScore([], "T5");         /* +15だが共通色は数えない */
+        assert(scGreen.score === 15, "3人戦: 共通色の得点自体は計算できる（集計から除外する）");
+      })();
       return { passed: passed, failed: failures.length, failures: failures };
     }
     window.__blokusTestResults = runSelfTests();
@@ -706,7 +729,20 @@
     <script>
     "use strict";
     /* ================= ゲーム状態とUI ================= */
-    var slotTypes = ["human","cpu","cpu","cpu"]; /* 0=青 1=黄 2=赤 3=緑 */
+    var slotTypes = ["human","cpu","cpu","cpu"]; /* 参加者ごとの人間/CPU（最大4人分） */
+    var gameMode = "4p"; /* "2p" | "3p" | "4p" */
+    function participantDefs(){
+      if (gameMode==="2p") return [
+        { name:"プレイヤー1", colors:[0,2], label:"青＋赤" },
+        { name:"プレイヤー2", colors:[1,3], label:"黄＋緑" }
+      ];
+      if (gameMode==="3p") return [
+        { name:"プレイヤー1", colors:[0], label:"青" },
+        { name:"プレイヤー2", colors:[1], label:"黄" },
+        { name:"プレイヤー3", colors:[2], label:"赤" }
+      ];
+      return PLAYER_NAMES.map(function(nm,i){ return { name:nm, colors:[i], label:nm }; });
+    }
     var G = null; /* ゲーム状態 */
     var cpuTimer = null;
 
@@ -720,13 +756,25 @@
 
     /* ---------- 設定画面 ---------- */
     function renderSlots(){
+      var btns = $("mode-seg").querySelectorAll("button");
+      btns.forEach(function(b){
+        b.className = b.dataset.mode===gameMode ? "on" : "";
+        b.onclick = function(){ gameMode = b.dataset.mode; renderSlots(); };
+      });
+      var defs = participantDefs();
       var list = $("slot-list"); list.innerHTML = "";
-      PLAYER_NAMES.forEach(function(nm, i){
+      defs.forEach(function(def, i){
         var row = document.createElement("div"); row.className = "slot-row";
-        var chip = document.createElement("span"); chip.className = "chip-color p"+(i+1);
-        var name = document.createElement("span"); name.className = "slot-name"; name.textContent = nm;
+        def.colors.forEach(function(ci){
+          var chip = document.createElement("span"); chip.className = "chip-color p"+(ci+1);
+          row.appendChild(chip);
+        });
+        var name = document.createElement("span"); name.className = "slot-name"; name.style.width="auto";
+        name.textContent = gameMode==="4p" ? def.name : def.name;
         var corner = document.createElement("span"); corner.className = "slot-corner";
-        corner.textContent = "スタート: " + (["左上の角","右上の角","右下の角","左下の角"])[i];
+        corner.textContent = gameMode==="4p"
+          ? "スタート: " + (["左上の角","右上の角","右下の角","左下の角"])[def.colors[0]]
+          : "担当: " + def.label;
         var seg = document.createElement("div"); seg.className = "seg";
         [["human","人間"],["cpu","CPU"]].forEach(function(opt){
           var b = document.createElement("button");
@@ -735,9 +783,13 @@
           b.addEventListener("click", function(){ slotTypes[i]=opt[0]; renderSlots(); });
           seg.appendChild(b);
         });
-        row.appendChild(chip); row.appendChild(name); row.appendChild(corner); row.appendChild(seg);
+        row.appendChild(name); row.appendChild(corner); row.appendChild(seg);
         list.appendChild(row);
       });
+      $("setup-note").textContent =
+        gameMode==="2p" ? "本家2人戦：プレイヤー1が青＋赤、プレイヤー2が黄＋緑を担当し、2色の合計点で競います。手番は青→黄→赤→緑の順です。最低1人は人間にしてください。"
+        : gameMode==="3p" ? "本家3人戦：青・黄・赤を1色ずつ担当し、緑は共通色として全員が順番に操作します（緑の得点は対象外）。最低1人は人間にしてください。"
+        : "4色すべてを使って対戦します。「人間」にした色はこの端末で順番に操作します。「CPU」はコンピュータが自動で置きます。最低1色は人間にしてください。";
     }
 
     /* ---------- ミニ図形描画 ---------- */
@@ -758,11 +810,17 @@
 
     /* ---------- ゲーム開始 ---------- */
     function newGame(){
+      var defs = participantDefs();
       G = {
+        mode: gameMode,
+        participants: defs.map(function(def, i){
+          return { name: def.name, colors: def.colors.slice(), label: def.label, type: slotTypes[i] };
+        }),
+        neutralOperator: 0, /* 3人戦で共通色（緑）を操作する参加者の番号 */
         board: emptyBoard(),
         players: PLAYER_NAMES.map(function(nm, i){
           return {
-            idx: i, name: nm, type: slotTypes[i],
+            idx: i, name: nm, type: "cpu", controllerName: "",
             remaining: PIECES.map(function(p){ return p.id; }),
             placedCount: 0, lastPieceId: null, finished: false
           };
@@ -778,6 +836,15 @@
       startTurn();
     }
     function curPlayer(){ return G.players[G.current]; }
+    function controllerOf(colorIdx){
+      for (var i=0;i<G.participants.length;i++){
+        if (G.participants[i].colors.indexOf(colorIdx)!==-1) return G.participants[i];
+      }
+      return G.participants[G.neutralOperator]; /* 3人戦の共通色 */
+    }
+    function isNeutralColor(colorIdx){
+      return G.mode==="3p" && colorIdx===3;
+    }
     function isFirstMove(pl){ return pl.placedCount===0; }
 
     function buildBoardDom(){
@@ -847,7 +914,9 @@
       var banner = $("turn-banner");
       if (G.over){ banner.textContent = "ゲーム終了"; banner.className = "turn-banner t1"; }
       else {
-        banner.textContent = pl.name + "の番です" + (pl.type==="cpu" ? "（CPUが考え中…）" : "");
+        var ctrl = controllerOf(pl.idx);
+        banner.textContent = pl.name + (isNeutralColor(pl.idx) ? "（共通色）" : "") + "の番です"
+          + (G.mode!=="4p" ? "（" + ctrl.name + (ctrl.type==="cpu" ? "・CPU" : "") + "が操作）" : (pl.type==="cpu" ? "（CPUが考え中…）" : ""));
         banner.className = "turn-banner t"+(pl.idx+1);
       }
       /* スコアボード */
@@ -859,12 +928,13 @@
         chip.innerHTML = "";
         var head = document.createElement("div"); head.className = "sc-head";
         var dot = document.createElement("span"); dot.className = "dot p"+(p.idx+1);
-        var nm = document.createElement("span"); nm.textContent = p.name + (p.type==="cpu" ? "・CPU" : "");
+        var nm = document.createElement("span");
+        nm.textContent = p.name + (isNeutralColor(p.idx) ? "・共通" : (G.mode==="4p" && controllerOf(p.idx).type==="cpu" ? "・CPU" : (G.mode!=="4p" ? "・" + controllerOf(p.idx).name : "")));
         head.appendChild(dot); head.appendChild(nm);
         var line = document.createElement("div");
         line.innerHTML = "残り <span class='sc-num'>" + sc.remain + "</span> マス / ピース " + p.remaining.length + "個";
         var line2 = document.createElement("div");
-        line2.textContent = p.finished ? "置ける場所なし" : ("現在 " + sc.score + " 点");
+        line2.textContent = isNeutralColor(p.idx) ? "得点対象外" : (p.finished ? "置ける場所なし" : ("現在 " + sc.score + " 点"));
         chip.appendChild(head); chip.appendChild(line); chip.appendChild(line2);
         sb.appendChild(chip);
       });
@@ -895,7 +965,7 @@
     function renderTray(){
       var pl = curPlayer();
       var grid = $("tray-grid"); grid.innerHTML = "";
-      $("tray-title").textContent = pl.name + "の残りのピース（" + pl.remaining.length + "個）";
+      $("tray-title").textContent = pl.name + (isNeutralColor(pl.idx) ? "（共通色・" + controllerOf(pl.idx).name + "が操作）" : "") + "の残りのピース（" + pl.remaining.length + "個）";
       var sorted = PIECES.slice().sort(function(a,b){ return b.cells.length - a.cells.length; });
       sorted.forEach(function(p){
         var used = pl.remaining.indexOf(p.id)===-1;
@@ -971,6 +1041,7 @@
       }
       pl.finished = true;
       toast(pl.name + "は置ける場所がないためパスしました");
+      if (isNeutralColor(pl.idx)) G.neutralOperator = (G.neutralOperator + 1) % G.participants.length;
       advanceTurn();
     }
     function applyMove(pl, pieceId, absCells){
@@ -978,6 +1049,7 @@
       pl.remaining = pl.remaining.filter(function(id){ return id !== pieceId; });
       pl.placedCount++;
       pl.lastPieceId = pieceId;
+      if (isNeutralColor(pl.idx)) G.neutralOperator = (G.neutralOperator + 1) % G.participants.length;
       G.sel = null; G.ghost = null;
       advanceTurn();
     }
@@ -989,6 +1061,7 @@
         var p = G.players[idx];
         if (hasAnyMove(G.board, p.idx, p.remaining, isFirstMove(p))){
           G.current = idx;
+          if (skipped.indexOf("緑")!==-1 && G.mode==="3p") G.neutralOperator = (G.neutralOperator + 1) % G.participants.length;
           if (skipped.length) toast(skipped.join("、") + "は置ける場所がないためパス");
           skipped.forEach(function(nm){
             G.players.forEach(function(pp){ if (pp.name===nm) pp.finished = true; });
@@ -1005,6 +1078,8 @@
       G.sel = null; G.ghost = null;
       var pl = curPlayer();
       pl.finished = false;
+      pl.type = controllerOf(pl.idx).type;
+      pl.controllerName = controllerOf(pl.idx).name;
       render();
       if (pl.type==="cpu" && !G.over){
         clearTimeout(cpuTimer);
@@ -1022,9 +1097,14 @@
     function endGame(){
       G.over = true;
       render();
-      var rows = G.players.map(function(p){
-        var sc = computeScore(p.remaining, p.lastPieceId);
-        return { p: p, sc: sc };
+      var rows = G.participants.map(function(part){
+        var remain = 0, bonus = 0, score = 0, placedSquares = 0;
+        part.colors.forEach(function(ci){
+          var p = G.players[ci];
+          var sc = computeScore(p.remaining, p.lastPieceId);
+          remain += sc.remain; bonus += sc.bonus; score += sc.score; placedSquares += sc.placedSquares;
+        });
+        return { part: part, sc: { remain: remain, bonus: bonus, score: score, placedSquares: placedSquares } };
       });
       rows.sort(function(a,b){
         if (b.sc.score !== a.sc.score) return b.sc.score - a.sc.score;
@@ -1033,19 +1113,34 @@
       var top = rows[0];
       var winners = rows.filter(function(r){ return r.sc.score===top.sc.score && r.sc.placedSquares===top.sc.placedSquares; });
       $("winner-banner").textContent = winners.length>1
-        ? winners.map(function(r){ return r.p.name; }).join("・") + " の引き分けです"
-        : top.p.name + " の勝ちです";
+        ? winners.map(function(r){ return r.part.name; }).join("・") + " の引き分けです"
+        : top.part.name + " の勝ちです";
       var body = $("result-body"); body.innerHTML = "";
       rows.forEach(function(r, i){
         var tr = document.createElement("tr");
         if (i===0) tr.className = "winner";
-        var td0 = document.createElement("td"); td0.textContent = (i+1) + "位 " + r.p.name + (r.p.type==="cpu" ? "（CPU）" : "");
+        var label = G.mode==="4p" ? r.part.name : r.part.name + "（" + r.part.label + "）";
+        var td0 = document.createElement("td"); td0.textContent = (i+1) + "位 " + label + (r.part.type==="cpu" ? "（CPU）" : "");
         var td1 = document.createElement("td"); td1.textContent = r.sc.remain + "マス";
         var td2 = document.createElement("td"); td2.textContent = r.sc.bonus ? "+" + r.sc.bonus : "0";
         var td3 = document.createElement("td"); td3.textContent = r.sc.score + "点";
         tr.appendChild(td0); tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3);
         body.appendChild(tr);
       });
+      if (G.mode==="3p"){
+        var np = G.players[3];
+        var nsc = computeScore(np.remaining, np.lastPieceId);
+        var trn = document.createElement("tr");
+        var n0 = document.createElement("td"); n0.textContent = "共通色 緑（得点対象外）";
+        var n1 = document.createElement("td"); n1.textContent = nsc.remain + "マス";
+        var n2 = document.createElement("td"); n2.textContent = nsc.bonus ? "+" + nsc.bonus : "0";
+        var n3 = document.createElement("td"); n3.textContent = nsc.score + "点";
+        trn.appendChild(n0); trn.appendChild(n1); trn.appendChild(n2); trn.appendChild(n3);
+        body.appendChild(trn);
+      }
+      $("result-note").textContent =
+        (G.mode==="2p" ? "2人戦は担当する2色の得点を合計しています。" : G.mode==="3p" ? "3人戦は共通色（緑）の得点を除いています。" : "")
+        + "得点 ＝ −（残りマス）＋ ボーナス。全ピースを置き切ると +15点、最後のピースが1マスなら合計 +20点です。同点時は置いたマス数で順位を決めています。";
       $("result-back").classList.add("open");
     }
 
@@ -1072,7 +1167,8 @@
     $("btn-rules-close").addEventListener("click", closeRules);
     $("rules-back").addEventListener("click", function(ev){ if (ev.target===this) closeRules(); });
     $("btn-start").addEventListener("click", function(){
-      if (slotTypes.indexOf("human")===-1){ toast("最低1色は「人間」にしてください"); return; }
+      var nPart = participantDefs().length;
+      if (slotTypes.slice(0, nPart).indexOf("human")===-1){ toast("最低1人は「人間」にしてください"); return; }
       newGame();
     });
     $("btn-quit").addEventListener("click", function(){

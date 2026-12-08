@@ -295,9 +295,10 @@
         </ul>
         <h3>ゲームの進め方</h3>
         <ol>
-          <li>手番チームのスパイマスターがキーを見て、ヒントを1つ決めます。ヒントは「1単語」と「数字」の組み合わせです。数字は、そのヒントに関係する自チームの単語の数を示します。</li>
+          <li>手番チームのスパイマスターがキーを見て、ヒントを1つ決めます。ヒントは「1単語」と「数字」の組み合わせです。数字は、そのヒントに関係する自チームの単語の数を示します。数字の代わりに「無制限」と言うこともできます（下記）。</li>
           <li>スマホを工作員に渡します。工作員は話し合って、盤面の単語を1枚選びます。</li>
-          <li>選んだ単語が自チームのものなら続けて推測できます。推測できる回数は「ヒントの数字＋1回」までです（数字が0のときは無制限）。ただし毎ターン最低1回は推測しなければならず、1回以上推測した後でなら途中で「推測を終える」こともできます。</li>
+          <li>選んだ単語が自チームのものなら続けて推測できます。推測できる回数は「ヒントの数字＋1回」までです。ただし数字が0のときと「無制限」ヒントのときは、正解し続ける限り回数に上限はありません。いずれの場合も毎ターン最低1回は推測しなければならず、1回以上推測した後でなら途中で「推測を終える」こともできます。</li>
+          <li><strong>0ヒントと無制限ヒントの違い</strong>：0は「関係する自チームの単語はない」という意味です。無制限は数字を言わず、関係する単語の数を示さない代わりに、推測回数の上限をなくす宣言です。</li>
           <li>中立の単語、または相手チームの単語を選んだら、その時点で手番は相手チームに移ります。</li>
           <li>これを繰り返し、自チームの単語をすべて当てたチームの勝ちです。</li>
         </ol>
@@ -309,7 +310,7 @@
         <h3>ヒントの約束ごと</h3>
         <ul>
           <li>ヒントは1単語だけです。盤面にある単語そのものや、その一部を含む言葉は使えません。</li>
-          <li>数字は「関係する単語の数」だけを表します。場所や文字数などを数字で伝えるのは禁止です。</li>
+          <li>数字は「関係する単語の数」だけを表します。場所や文字数などを数字で伝えるのは禁止です。「無制限」は数字の代わりの宣言で、単語の数は伝わりません。</li>
           <li>ヒントを出すとき以外、スパイマスターは表情や反応で情報を伝えないようにしましょう。</li>
         </ul>
         <h3>このアプリでの受け渡し</h3>
@@ -575,23 +576,25 @@
             <h3 style="margin-bottom:8px;">ヒントを決める</h3>
             <p class="note" style="margin:0 0 10px;">自チームの単語に関係する「1単語」と、その単語の数を入力します。声に出して工作員に伝え、スマホも渡してください。</p>
             <input class="clue-input" id="clueWord" type="text" placeholder="ヒントの単語" maxlength="20" autocomplete="off" />
-            <p class="note" style="margin:12px 0 8px;">関係する単語の数</p>
+            <p class="note" style="margin:12px 0 8px;">関係する単語の数（または「無制限」）</p>
             <div class="num-row" id="numRow">
-              ${[0,1,2,3,4,5,6,7,8,9].map(n => `<button class="btn num-btn ${n === clueNum ? "sel" : ""}" data-num="${n}">${n}</button>`).join("")}
+              ${[0,1,2,3,4,5,6,7,8,9].map(n => `<button class="btn num-btn ${n === clueNum ? "sel" : ""}" data-num="${n}">${n}</button>`).join("")}<button class="btn num-btn ${clueNum === "unlimited" ? "sel" : ""}" data-num="unlimited" style="width:auto;padding:0 14px;font-family:inherit;">無制限</button>
             </div>
             <p class="note" id="clueNote" style="margin-top:10px;"></p>
             <button class="btn ${TEAM[t].id} block" id="submitClue" style="margin-top:8px; min-height:56px; font-size:1.05rem;">工作員に渡す</button>
           </div>`;
         renderKeyInto($("#keyGridMain"));
         const note = () => {
-          $("#clueNote").textContent = clueNum === 0
-            ? "数字が0のとき、工作員は好きなだけ推測できます。"
-            : `工作員は最大で ${clueNum + 1} 回まで推測できます。`;
+          $("#clueNote").textContent = clueNum === "unlimited"
+            ? "無制限ヒント：数字は言わず、工作員は最低1回、正解し続ける限り何回でも推測できます。"
+            : clueNum === 0
+              ? "数字が0のときは「関係する単語はない」という意味で、工作員は最低1回、正解し続ける限り何回でも推測できます。"
+              : `工作員は最大で ${clueNum + 1} 回まで推測できます。`;
         };
         note();
         app.querySelectorAll("[data-num]").forEach(b => b.addEventListener("click", () => {
-          clueNum = +b.dataset.num;
-          app.querySelectorAll("[data-num]").forEach(x => x.classList.toggle("sel", +x.dataset.num === clueNum));
+          clueNum = b.dataset.num === "unlimited" ? "unlimited" : +b.dataset.num;
+          app.querySelectorAll("[data-num]").forEach(x => x.classList.toggle("sel", x.dataset.num === String(clueNum)));
           note();
         }));
         $("#submitClue").addEventListener("click", () => {
@@ -600,7 +603,7 @@
           const clash = S.board.find(c => !c.revealed && (c.word === w || (w.length >= 2 && c.word.includes(w)) || (c.word.length >= 2 && w.includes(c.word))));
           if (clash) { $("#clueWord").focus(); $("#clueNote").textContent = `盤面の単語「${clash.word}」に関わる言葉はヒントに使えません。別のヒントにしてください。`; return; }
           S.clue = { word: w, num: clueNum };
-          S.guessesLeft = clueNum === 0 ? Infinity : clueNum + 1;
+          S.guessesLeft = (clueNum === 0 || clueNum === "unlimited") ? Infinity : clueNum + 1;
           S.guessesMade = 0;
           S.picked = -1; S.msg = null; S.turnOver = false;
           S.history.push({ team: t, word: w, num: clueNum, results: [] });
@@ -623,7 +626,7 @@
         if (!S.history.length) return "";
         const rows = S.history.map(h => `<div class="hist-row">
           <span class="hteam ${TEAM[h.team].id}">${TEAM[h.team].name}</span>
-          <span>「${esc(h.word)}」＋${h.num}</span>
+          <span>「${esc(h.word)}」＋${h.num === "unlimited" ? "無制限" : h.num}</span>
           <span class="hres">${h.results.map(esc).join("、")}</span>
         </div>`).join("");
         return `<div class="panel flat" style="margin-top:12px;"><h3 style="font-size:1rem; margin-bottom:8px;">これまでのヒント</h3><div class="hist">${rows}</div></div>`;
@@ -651,7 +654,7 @@
           <div class="clue-banner ${TEAM[t].id}">
             <div class="tx">— TRANSMISSION —</div>
             <div class="cm">${TEAM[t].name}チームへのヒント／推測は${leftTxt}</div>
-            <div class="cw">${esc(c.word)}　＋　${c.num}</div>
+            <div class="cw">${esc(c.word)}　＋　${c.num === "unlimited" ? "無制限" : c.num}</div>
           </div>
           ${S.msg ? `<div class="banner-msg ${S.msg.kind}">${esc(S.msg.text)}</div>` : ""}
           <div class="panel flat" style="padding:10px;">${boardHTML(!S.turnOver)}</div>
