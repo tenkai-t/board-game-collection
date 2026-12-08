@@ -248,7 +248,7 @@
 
         <h3>ラウンドの流れ</h3>
         <ol>
-          <li><strong>1枚おく：</strong>全員が、自分のディスクを1枚えらんで裏向きに自分の前に置きます（スマホを受け渡して、本人だけが見て選びます）。</li>
+          <li><strong>1枚おく：</strong>全員が、自分のディスクを1枚えらんで裏向きに自分の前に置きます（スマホを受け渡して、本人だけが見て選びます）。スタートプレイヤーは最後に置きます。</li>
           <li><strong>追加かチャレンジ：</strong>スタートプレイヤーから順に、手番では「もう1枚おく」か「チャレンジを宣言する」かを選びます。</li>
           <li><strong>競り：</strong>チャレンジ宣言が出たら、「何枚めくれるか」の数を競ります。次の人から順に、より大きな数を言うか、パスします。最後まで残った人が挑戦者です。</li>
           <li><strong>めくる：</strong>挑戦者は、まず<strong>自分の山を上から全部</strong>めくり、そのあと他の人の山を好きな順に、上から1枚ずつめくります。宣言した数だけバラをめくれば成功です。</li>
@@ -258,8 +258,8 @@
         <h3>チャレンジの結果</h3>
         <ul>
           <li><strong>成功：</strong>得点が1つ増えます（金色の丸が1つ点きます）。2つで勝利です。次のラウンドは挑戦者がスタートです。</li>
-          <li><strong>失敗：</strong>挑戦者は自分のディスクを1枚失います。他人のドクロを踏んだ場合は、失う1枚はランダムに決まります。自分のドクロを踏んだ場合は、失う1枚を自分で選べます。</li>
-          <li>失敗した次のラウンドは、ドクロの持ち主がスタートです（自分のドクロの場合は、その次のプレイヤー）。</li>
+          <li><strong>失敗：</strong>挑戦者は自分のディスクを1枚失います。他人のドクロを踏んだ場合は、挑戦者のディスクを裏向きに混ぜて、ドクロの持ち主が中身を見ずに1枚を選びます。自分のドクロを踏んだ場合は、失う1枚を自分でこっそり選べます。どちらの場合も、失ったディスクの中身は挑戦者だけが知り、他の人には明かされません。</li>
+          <li>次のラウンドは、成功・失敗にかかわらず挑戦者がスタートです。挑戦者が脱落した場合は、踏んだドクロの持ち主がスタートになります（自分のドクロで脱落した場合は、挑戦者が次のスタートを指名します）。</li>
           <li>ラウンドが終わると、置いたディスクは全て手元に戻ります。</li>
         </ul>
 
@@ -409,7 +409,8 @@
         S.placeQueue = [];
         var order = aliveIdx();
         var startPos = order.indexOf(starter);
-        for (var k = 0; k < order.length; k++) S.placeQueue.push(order[(startPos + k) % order.length]);
+        // スタートプレイヤーは最後に置く（本家通り）
+        for (var k = 1; k <= order.length; k++) S.placeQueue.push(order[(startPos + k) % order.length]);
         renderPassForPlace();
       }
       function renderPassForPlace() {
@@ -634,9 +635,11 @@
           if (handCount(cp) <= 0) { cp.alive = false; eliminated = true; log.push(cp.name + " さんはディスクをすべて失い、脱落しました。"); }
           var alive = aliveIdx();
           var gameWinner = alive.length === 1 ? alive[0] : null;
-          var nextStarter;
-          if (ownSkull) nextStarter = nextAlive(c);
-          else nextStarter = S.players[ownerIdx].alive ? ownerIdx : nextAlive(c);
+          // 次ラウンドは挑戦者がスタート。脱落時のみドクロの持ち主（自分のドクロなら挑戦者が指名）
+          var nextStarter = c;
+          var chooseStarter = false;
+          if (eliminated && !ownSkull) nextStarter = S.players[ownerIdx].alive ? ownerIdx : nextAlive(c);
+          else if (eliminated && ownSkull) chooseStarter = true;
           renderRoundResult({
             title: "ドクロ…チャレンジ失敗",
             good: false,
@@ -646,23 +649,20 @@
             nextLabel: gameWinner !== null ? "結果を見る" : "次のラウンドへ",
             next: function () {
               if (gameWinner !== null) renderGameEnd(gameWinner);
+              else if (chooseStarter) renderStarterPick(c);
               else { S.round++; startRound(nextStarter); }
             }
           });
         };
-        if (ownSkull && handCount(cp) > 1) {
-          renderPass(c, "自分のドクロを踏んだので、失うディスクを自分で選べます", function () { renderLosePick(c, finish); });
-        } else if (ownSkull) {
+        if (handCount(cp) <= 1) {
           var only = cp.roses > 0 ? "rose" : "skull";
           discard(cp, only);
-          finish(only, cp.name + " さんは最後の1枚（" + (only === "rose" ? "バラ" : "ドクロ") + "）を失いました。");
+          finish(only, cp.name + " さんは最後の1枚を失いました。");
+        } else if (ownSkull) {
+          renderPass(c, "自分のドクロを踏んだので、失うディスクを自分でこっそり選べます", function () { renderLosePick(c, finish); });
         } else {
-          var pool = [];
-          for (var a = 0; a < cp.roses; a++) pool.push("rose");
-          for (var b = 0; b < cp.skull; b++) pool.push("skull");
-          var pick = pool[Math.floor(Math.random() * pool.length)];
-          discard(cp, pick);
-          finish(pick, cp.name + " さんはランダムに1枚（" + (pick === "rose" ? "バラ" : "ドクロ") + "）を失いました。");
+          // ドクロの持ち主が、挑戦者のディスクを裏向きのまま中身を見ずに1枚選ぶ
+          renderPass(ownerIdx, cp.name + " さんのディスクを裏向きに混ぜました。中身を見ずに1枚選んでください", function () { renderBlindLosePick(ownerIdx, c, finish); });
         }
       }
       function discard(p, kind) { if (kind === "rose") p.roses--; else p.skull--; }
@@ -679,8 +679,43 @@
           btn.addEventListener("click", function () {
             var kind = btn.dataset.lose;
             discard(p, kind);
-            finish(kind, p.name + " さんは " + (kind === "rose" ? "バラ" : "ドクロ") + " を1枚手放しました。");
+            finish(kind, p.name + " さんはディスクを1枚失いました（中身は秘密です）。");
           });
+        });
+        bindCommon();
+      }
+      function renderBlindLosePick(ownerIdx, challengerIdx, finish) {
+        var cp = S.players[challengerIdx];
+        var pool = [];
+        for (var a = 0; a < cp.roses; a++) pool.push("rose");
+        for (var b = 0; b < cp.skull; b++) pool.push("skull");
+        for (var i = pool.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+        var discs = pool.map(function (kind, i) {
+          return '<div class="pick-item"><button class="disc back" style="--pc:' + cp.color + '" data-blind="' + i + '" aria-label="裏向きのディスクを選ぶ">' + BACK_SVG + '</button></div>';
+        }).join("");
+        app.innerHTML = topbarHTML() +
+          '<div class="panel"><div class="section-title">' + esc(S.players[ownerIdx].name) + " さん</div>" +
+          '<p class="center-note">' + esc(cp.name) + " さんのディスクを裏向きに混ぜました。中身は見えません。失わせる1枚を選んでください。</p>" +
+          '<div class="pick-row">' + discs + "</div></div>" + playersHTML(ownerIdx);
+        app.querySelectorAll("[data-blind]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            var kind = pool[Number(btn.dataset.blind)];
+            discard(cp, kind);
+            finish(kind, cp.name + " さんはディスクを1枚失いました（中身は秘密です）。");
+          });
+        });
+        bindCommon();
+      }
+      function renderStarterPick(eliminatedIdx) {
+        var btns = aliveIdx().map(function (i) {
+          return '<button class="btn" data-starter="' + i + '">' + esc(S.players[i].name) + " さん</button>";
+        }).join("");
+        app.innerHTML = topbarHTML() +
+          '<div class="panel"><div class="section-title">' + esc(S.players[eliminatedIdx].name) + " さん</div>" +
+          '<p class="center-note">自分のドクロで脱落したので、次のラウンドのスタートプレイヤーを指名してください。</p>' +
+          '<div class="btn-row">' + btns + "</div></div>" + playersHTML(eliminatedIdx);
+        app.querySelectorAll("[data-starter]").forEach(function (btn) {
+          btn.addEventListener("click", function () { S.round++; startRound(Number(btn.dataset.starter)); });
         });
         bindCommon();
       }

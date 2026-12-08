@@ -256,6 +256,8 @@ const ICONS = {
   escape: svgWrap('<path d="M14 44V5"/><path d="M14 7c6-3 10 2 18 0v13c-8 2-12-3-18 0z"/><path d="M10 44h10"/>'),
   /* マリー（海賊にも脱出にもなる） */
   mary: svgWrap('<path d="M11 15c3-6 8-8 13-8s10 2 13 8c-4-2-8-2-13-2s-9 0-13 2z" fill="currentColor" stroke="none" opacity=".7"/><path d="M13 17c0 10 5 18 11 18s11-8 11-18"/><circle cx="19" cy="22" r="1.6" fill="currentColor" stroke="none"/><circle cx="29" cy="22" r="1.6" fill="currentColor" stroke="none"/><path d="M20 30c2 1.4 6 1.4 8 0"/><path d="M36 32a4 4 0 1 0 4 4" />'),
+  /* 略奪（宝箱） */
+  loot: svgWrap('<path d="M8 20c0-6 7-10 16-10s16 4 16 10v4H8z"/><path d="M8 24h32v14H8z"/><path d="M8 24h32M20 24v6h8v-6"/><circle cx="24" cy="33" r="2.4"/>'),
   /* クラーケン */
   kraken: svgWrap('<path d="M12 26c0-9 5-15 12-15s12 6 12 15"/><path d="M14 26c-3 3-4 7-2 11 1 2 4 2 5 0 1-2 0-4-1-6M22 27c-1 4 0 8 2 11 1 2 4 1 4-1 0-2-1-4-2-5M32 26c3 3 4 7 2 11-1 2-4 2-5 0-1-2 0-4 1-6"/><circle cx="19" cy="20" r="1.7" fill="currentColor" stroke="none"/><circle cx="29" cy="20" r="1.7" fill="currentColor" stroke="none"/>'),
   /* 白鯨 */
@@ -268,23 +270,26 @@ const SUITS = {
   black:  { label:"黒（イカリ）",   icon:"anchor", color:"#e8dcc0" }
 };
 const SUIT_ORDER = ["green","yellow","purple","black"];
-const KIND_LABEL = { pirate:"海賊", mermaid:"人魚", skullking:"スカルキング", escape:"脱出", mary:"マリー", kraken:"クラーケン", whale:"白鯨" };
+const KIND_LABEL = { pirate:"海賊", mermaid:"人魚", skullking:"スカルキング", escape:"脱出", mary:"マリー", loot:"略奪", kraken:"クラーケン", whale:"白鯨" };
 
 let _cid = 0;
 function suitCard(suit, rank){ return { id:++_cid, kind:"suit", suit:suit, rank:rank }; }
 function specialCard(kind){ return { id:++_cid, kind:kind }; }
 
-function buildDeck(){
+function buildDeck(advanced){
   const d = [];
-  for (const s of SUIT_ORDER) for (let r=1;r<=13;r++) d.push(suitCard(s,r));
+  for (const s of SUIT_ORDER) for (let r=1;r<=14;r++) d.push(suitCard(s,r));
   for (let i=0;i<5;i++) d.push(specialCard("pirate"));
   for (let i=0;i<2;i++) d.push(specialCard("mermaid"));
-  for (let i=0;i<2;i++) d.push(specialCard("mary"));
+  d.push(specialCard("mary")); /* ティグレス相当は1枚 */
   d.push(specialCard("skullking"));
   for (let i=0;i<5;i++) d.push(specialCard("escape"));
-  d.push(specialCard("kraken"));
-  d.push(specialCard("whale"));
-  return d; /* 69枚 */
+  if (advanced){ /* 上級カード（合意制）: 略奪2・クラーケン1・白鯨1 */
+    d.push(specialCard("loot")); d.push(specialCard("loot"));
+    d.push(specialCard("kraken"));
+    d.push(specialCard("whale"));
+  }
+  return d; /* 基本70枚／上級入り74枚 */
 }
 function shuffle(a){
   for (let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); const t=a[i]; a[i]=a[j]; a[j]=t; }
@@ -314,41 +319,52 @@ function legalPlays(hand, trick){
 /* トリック勝者判定。trick: [{p, card, as}] 進行順。
    戻り値 {winner:p|null, destroyed:bool, bonuses:[{p, pts, label}]} */
 function resolveTrick(trick){
-  if (trick.some(e=>e.card.kind==="kraken")) return { winner:null, destroyed:true, bonuses:[] };
+  if (trick.some(e=>e.card.kind==="kraken")){
+    /* 破壊。クラーケンが無ければ取っていた人が次のリード */
+    const rest = trick.filter(e=>e.card.kind!=="kraken");
+    const would = rest.length ? resolveTrick(rest).winner : null;
+    return { winner:null, destroyed:true, bonuses:[], alliances:[], wouldWinner:would };
+  }
+  let winner = null, bonuses = [];
   if (trick.some(e=>e.card.kind==="whale")){
     const suits = trick.filter(e=>e.card.kind==="suit");
-    if (!suits.length) return { winner:trick[0].p, destroyed:false, bonuses:[] };
-    let best = suits[0];
-    for (const e of suits) if (e.card.rank > best.card.rank) best = e;
-    return { winner:best.p, destroyed:false, bonuses:[] };
+    if (!suits.length) winner = trick[0].p;
+    else { let best = suits[0]; for (const e of suits) if (e.card.rank > best.card.rank) best = e; winner = best.p; }
+  } else {
+    const sk = trick.find(e=>e.card.kind==="skullking");
+    const mermaids = trick.filter(e=>effKind(e)==="mermaid");
+    const pirates  = trick.filter(e=>effKind(e)==="pirate");
+    if (sk && mermaids.length){
+      winner = mermaids[0].p;
+      bonuses.push({ p:winner, pts:40, label:"人魚がスカルキングを捕獲 +40" });
+    } else if (sk){
+      winner = sk.p;
+      if (pirates.length) bonuses.push({ p:winner, pts:30*pirates.length, label:"スカルキングが海賊×"+pirates.length+"を捕獲 +"+(30*pirates.length) });
+    } else if (pirates.length){
+      winner = pirates[0].p;
+      if (mermaids.length) bonuses.push({ p:winner, pts:20*mermaids.length, label:"海賊が人魚×"+mermaids.length+"を捕獲 +"+(20*mermaids.length) });
+    } else if (mermaids.length){
+      winner = mermaids[0].p;
+    } else {
+      const blacks = trick.filter(e=>e.card.kind==="suit" && e.card.suit==="black");
+      const firstSuit = trick.find(e=>e.card.kind==="suit");
+      const pool = blacks.length ? blacks
+        : firstSuit ? trick.filter(e=>e.card.kind==="suit" && e.card.suit===firstSuit.card.suit) : [];
+      if (pool.length){ let best=pool[0]; for (const e of pool) if (e.card.rank>best.card.rank) best=e; winner = best.p; }
+      else winner = trick[0].p;
+    }
   }
-  const sk = trick.find(e=>e.card.kind==="skullking");
-  const mermaids = trick.filter(e=>effKind(e)==="mermaid");
-  const pirates  = trick.filter(e=>effKind(e)==="pirate");
-  if (sk){
-    if (mermaids.length) return { winner:mermaids[0].p, destroyed:false,
-      bonuses:[{ p:mermaids[0].p, pts:50, label:"人魚がスカルキングを捕獲 +50" }] };
-    const b = pirates.length ? [{ p:sk.p, pts:30*pirates.length, label:"スカルキングが海賊×"+pirates.length+"を捕獲 +"+(30*pirates.length) }] : [];
-    return { winner:sk.p, destroyed:false, bonuses:b };
+  /* 14の捕獲ボーナス（色14は各+10、黒14は+20） */
+  for (const e of trick){
+    if (e.card.kind==="suit" && e.card.rank===14){
+      const pts = e.card.suit==="black" ? 20 : 10;
+      bonuses.push({ p:winner, pts:pts, label:(e.card.suit==="black"?"黒":"色")+"の14を捕獲 +"+pts });
+    }
   }
-  if (pirates.length){
-    const b = mermaids.length ? [{ p:pirates[0].p, pts:20*mermaids.length, label:"海賊が人魚×"+mermaids.length+"を捕獲 +"+(20*mermaids.length) }] : [];
-    return { winner:pirates[0].p, destroyed:false, bonuses:b };
-  }
-  if (mermaids.length) return { winner:mermaids[0].p, destroyed:false, bonuses:[] };
-  const blacks = trick.filter(e=>e.card.kind==="suit" && e.card.suit==="black");
-  if (blacks.length){
-    let best=blacks[0]; for (const e of blacks) if (e.card.rank>best.card.rank) best=e;
-    return { winner:best.p, destroyed:false, bonuses:[] };
-  }
-  const firstSuit = trick.find(e=>e.card.kind==="suit");
-  if (firstSuit){
-    const ls = firstSuit.card.suit;
-    const suited = trick.filter(e=>e.card.kind==="suit" && e.card.suit===ls);
-    let best=suited[0]; for (const e of suited) if (e.card.rank>best.card.rank) best=e;
-    return { winner:best.p, destroyed:false, bonuses:[] };
-  }
-  return { winner:trick[0].p, destroyed:false, bonuses:[] };
+  /* 略奪: 出した人とトリックを取った人が同盟（両方宣言的中で各+20、得点時に判定） */
+  const alliances = trick.filter(e=>e.card.kind==="loot" && e.p!==winner)
+    .map(e=>({ a:e.p, b:winner }));
+  return { winner:winner, destroyed:false, bonuses:bonuses, alliances:alliances };
 }
 
 /* ラウンド得点。bonus は宣言的中のときだけ加算される。 */
@@ -370,8 +386,8 @@ function cpuBid(hand, round){
     else if (c.kind==="mary") est += 0.8;
     else if (c.kind==="mermaid") est += 0.6;
     else if (c.kind==="suit"){
-      if (c.suit==="black"){ if (c.rank>=12) est+=0.75; else if (c.rank>=10) est+=0.45; else if (c.rank>=8) est+=0.2; }
-      else { if (c.rank===13) est+=0.5; else if (c.rank===12) est+=0.32; else if (c.rank===11) est+=0.16; }
+      if (c.suit==="black"){ if (c.rank>=13) est+=0.85; else if (c.rank>=12) est+=0.75; else if (c.rank>=10) est+=0.45; else if (c.rank>=8) est+=0.2; }
+      else { if (c.rank===14) est+=0.65; else if (c.rank===13) est+=0.5; else if (c.rank===12) est+=0.32; else if (c.rank===11) est+=0.16; }
     }
   }
   if (blacks.length>=4) est += 0.3;
@@ -387,7 +403,7 @@ function trickStrength(entry, leadSuit){
   if (k==="skullking") return 600;
   if (k==="pirate") return 500;
   if (k==="mermaid") return 400;
-  if (k==="escape") return 0;
+  if (k==="escape" || k==="loot" || k==="kraken" || k==="whale") return 0;
   const c = entry.card;
   if (c.suit==="black") return 200 + c.rank;
   if (c.suit===leadSuit) return 100 + c.rank;
@@ -424,8 +440,8 @@ function cpuPlay(player){
   function dumpOrder(){
     return legal.slice().sort((a,b)=>{
       const ca=hand[a], cb=hand[b];
-      const da = ca.kind==="escape"?-2 : ca.kind==="kraken"?-1 : ca.kind==="whale"?-0.5 : 0;
-      const db = cb.kind==="escape"?-2 : cb.kind==="kraken"?-1 : cb.kind==="whale"?-0.5 : 0;
+      const da = (ca.kind==="escape"||ca.kind==="loot")?-2 : ca.kind==="kraken"?-1 : ca.kind==="whale"?-0.5 : 0;
+      const db = (cb.kind==="escape"||cb.kind==="loot")?-2 : cb.kind==="kraken"?-1 : cb.kind==="whale"?-0.5 : 0;
       if (da!==db) return da-db;
       return strengthOf(a,"escape") - strengthOf(b,"escape");
     });
@@ -460,11 +476,11 @@ function cpuPlay(player){
       if (hand[pick].kind==="mary") maryAs = "escape";
       const myStr = strengthOf(pick, maryAs);
       if (myStr > curWinStr && !hasKraken){
-        const esc = legal.find(i=>["escape","kraken"].includes(hand[i].kind));
+        const esc = legal.find(i=>["escape","loot","kraken"].includes(hand[i].kind));
         if (esc!==undefined) pick = esc;
       }
     } else if (!S.trick.length && !wantWin){
-      const d = dumpOrder().filter(i=>hand[i].kind!=="escape" || legal.length===1);
+      const d = dumpOrder().filter(i=> (hand[i].kind!=="escape" && hand[i].kind!=="loot") || legal.length===1);
       pick = d.length? d[0] : legal[0];
       if (hand[pick].kind==="mary") maryAs = "escape";
     } else {
@@ -479,9 +495,10 @@ function cpuPlay(player){
 /* ================= ゲーム状態 ================= */
 const CPU_NAMES = ["キャプテン・レッド","航海士ミント","砲手ガン太","見張りソラ","料理長ボン","船医リーフ"];
 let S = null;
-function newGame(playerDefs){
+function newGame(playerDefs, advanced){
   S = {
     players: playerDefs, /* [{name, cpu}] */
+    advanced: !!advanced, alliances: [],
     scores: playerDefs.map(()=>0),
     round: 0, dealer: -1,
     hands: [], bids: [], tricksWon: [], roundBonus: [], bonusNotes: [],
@@ -494,7 +511,7 @@ function startRound(){
   S.round++;
   const n = S.players.length;
   S.dealer = (S.dealer + 1) % n;
-  const deck = shuffle(buildDeck());
+  const deck = shuffle(buildDeck(S.advanced));
   S.hands = S.players.map(()=>[]);
   for (let k=0;k<S.round;k++) for (let p=0;p<n;p++) S.hands[p].push(deck.pop());
   for (let p=0;p<n;p++) sortHand(S.hands[p]);
@@ -502,6 +519,7 @@ function startRound(){
   S.tricksWon = S.players.map(()=>0);
   S.roundBonus = S.players.map(()=>0);
   S.bonusNotes = S.players.map(()=>[]);
+  S.alliances = [];
   S.trick = []; S.lastTrick = null; S.destroyed = 0;
   S.phase = "bid";
   S.bidTurn = (S.dealer + 1) % n;
@@ -509,7 +527,7 @@ function startRound(){
 }
 function sortHand(h){
   const w = c => c.kind==="suit" ? SUIT_ORDER.indexOf(c.suit)*100 + c.rank
-    : {escape:0, whale:10, kraken:20, mermaid:30, mary:40, pirate:50, skullking:60}[c.kind];
+    : {escape:0, loot:5, whale:10, kraken:20, mermaid:30, mary:40, pirate:50, skullking:60}[c.kind];
   h.sort((a,b)=>w(a)-w(b));
 }
 function currentBidderDone(){ return S.bids.every(b=>b!==null); }
@@ -537,8 +555,13 @@ function finishTrick(){
   S.lastTrick = { entries: S.trick.slice(), res: res };
   if (res.destroyed){
     S.destroyed++;
-    logMsg("クラーケンがトリックを破壊！ 誰も取らなかった（リードは " + S.players[S.leader].name + " のまま）");
+    if (res.wouldWinner!==null && res.wouldWinner!==undefined) S.leader = res.wouldWinner;
+    logMsg("クラーケンがトリックを破壊！ 誰も取らなかった（次のリードは " + S.players[S.leader].name + "）");
   } else {
+    for (const al of (res.alliances||[])){
+      S.alliances.push(al);
+      logMsg(S.players[al.a].name + " と " + S.players[al.b].name + " が略奪の同盟を結んだ（両方宣言的中で各+20）");
+    }
     S.tricksWon[res.winner]++;
     for (const b of res.bonuses){ S.roundBonus[b.p] += b.pts; S.bonusNotes[b.p].push(b.label); }
     logMsg(S.players[res.winner].name + " がトリックを取った" + (res.bonuses.length ? "（" + res.bonuses.map(b=>b.label).join("、") + "）" : ""));
@@ -555,11 +578,25 @@ function advanceAfterTrick(){
 }
 function endRound(){
   S.phase = "roundEnd";
+  const baseResults = S.players.map((pl,p)=> scoreRound(S.bids[p], S.tricksWon[p], S.round, S.roundBonus[p]));
+  const allianceBonus = S.players.map(()=>0);
+  const allianceNotes = S.players.map(()=>[]);
+  for (const al of (S.alliances||[])){
+    if (baseResults[al.a].made && baseResults[al.b].made){
+      allianceBonus[al.a] += 20; allianceBonus[al.b] += 20;
+      allianceNotes[al.a].push("略奪の同盟（" + S.players[al.b].name + " と両方的中） +20");
+      allianceNotes[al.b].push("略奪の同盟（" + S.players[al.a].name + " と両方的中） +20");
+    } else {
+      allianceNotes[al.a].push("略奪の同盟は不成立（どちらかが宣言を外した）");
+      allianceNotes[al.b].push("略奪の同盟は不成立（どちらかが宣言を外した）");
+    }
+  }
   S.roundResults = S.players.map((pl,p)=>{
-    const r = scoreRound(S.bids[p], S.tricksWon[p], S.round, S.roundBonus[p]);
-    S.scores[p] += r.total;
-    return { bid:S.bids[p], won:S.tricksWon[p], base:r.base, bonus:r.bonusApplied, total:r.total, made:r.made,
-             bonusAll: S.roundBonus[p], notes: S.bonusNotes[p].slice() };
+    const r = baseResults[p];
+    const total = r.total + allianceBonus[p];
+    S.scores[p] += total;
+    return { bid:S.bids[p], won:S.tricksWon[p], base:r.base, bonus:r.bonusApplied + allianceBonus[p], total:total, made:r.made,
+             bonusAll: S.roundBonus[p] + allianceBonus[p], notes: S.bonusNotes[p].concat(allianceNotes[p]) };
   });
   logMsg("ラウンド" + S.round + " 終了");
 }
@@ -569,7 +606,7 @@ function isGameOver(){ return S.round>=10 && S.phase==="roundEnd"; }
 /* ================= 描画 ================= */
 const app = document.getElementById("app");
 const overlayRoot = document.getElementById("overlay-root");
-let ui = { mode:"cpu", count:3, names:["あなた","","",""], screen:"setup", handoff:null, showRules:false, maryChoice:null, busy:false };
+let ui = { mode:"cpu", count:3, advanced:false, names:["あなた","","",""], screen:"setup", handoff:null, showRules:false, maryChoice:null, busy:false };
 
 function esc(s){ return String(s).replace(/[&<>"']/g, m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m])); }
 function cardHTML(c, opts){
@@ -584,7 +621,7 @@ function cardHTML(c, opts){
       + '<div class="nm2">' + c.rank + "</div>";
   } else {
     cls += " sp-" + c.kind;
-    const col = { pirate:"#8c4a26", mermaid:"#1f7a8c", skullking:"#f3d98a", escape:"#7a7460", mary:"#a03d5c", kraken:"#256b4f", whale:"#4d7182" }[c.kind];
+    const col = { pirate:"#8c4a26", mermaid:"#1f7a8c", skullking:"#f3d98a", escape:"#7a7460", mary:"#a03d5c", loot:"#8a6d1f", kraken:"#256b4f", whale:"#4d7182" }[c.kind];
     const icon = c.kind==="skullking" ? ICONS.skullking : ICONS[c.kind];
     inner = '<div class="nm2" style="font-size:11px;text-align:left;font-weight:900;color:' + col + '">特殊</div>'
       + '<div class="ic" style="color:' + col + '">' + icon + "</div>"
@@ -626,12 +663,19 @@ function renderSetup(){
     + '<div class="field"><label>対戦のしかた</label><div class="seg" id="modeSeg">' + modeBtns + "</div></div>"
     + '<div class="field"><label>人数</label><div class="seg" id="countSeg">' + countBtns + "</div></div>"
     + namesHTML
+    + '<div class="field"><label>上級カード（略奪2・クラーケン・白鯨）</label><div class="seg" id="advSeg">'
+    + '<button data-adv="0" class="' + (!ui.advanced?"on":"") + '">入れない（基本）</button>'
+    + '<button data-adv="1" class="' + (ui.advanced?"on":"") + '">入れる（上級）</button></div>'
+    + '<p class="note">本家では上級カードは合意制です。基本ゲームでは入れません。</p></div>'
     + '<div class="rowbtns"><button class="btn-gold grow" id="startBtn" style="min-height:52px;font-size:17px">ゲームスタート</button>'
     + '<button id="rulesBtn" style="min-height:52px">ルールを見る</button></div>'
-    + '<p class="note mt">デッキは全69枚（スート52枚＋特殊17枚）。黒スート（イカリ）が切り札です。はじめての方は、まずルールをご覧ください。</p>'
+    + '<p class="note mt">デッキは基本70枚（スート56枚＋特殊14枚）' + (ui.advanced ? '＋上級カード4枚＝74枚' : '') + '。黒スート（イカリ）が切り札です。はじめての方は、まずルールをご覧ください。</p>'
     + "</div>";
   document.getElementById("modeSeg").addEventListener("click", e=>{
     const b = e.target.closest("[data-mode]"); if (!b) return; ui.mode = b.dataset.mode; render();
+  });
+  document.getElementById("advSeg").addEventListener("click", e=>{
+    const b = e.target.closest("[data-adv]"); if (!b) return; ui.advanced = b.dataset.adv==="1"; render();
   });
   document.getElementById("countSeg").addEventListener("click", e=>{
     const b = e.target.closest("[data-count]"); if (!b) return; ui.count = +b.dataset.count; render();
@@ -652,7 +696,7 @@ function startGameFromSetup(){
       defs.push({ name:(ui.names[i]||"").trim()||("プレイヤー"+(i+1)), cpu:false });
     }
   }
-  newGame(defs);
+  newGame(defs, ui.advanced);
   ui.screen = "game";
   startRound();
   proceed();
@@ -695,7 +739,7 @@ function renderGame(){
   if (S.phase==="bid"){ banner = esc(S.players[S.bidTurn].name) + " の宣言の番"; sub = "手札を見て、取るトリック数を宣言してください"; }
   else if (S.phase==="play"){ banner = esc(S.players[S.turn].name) + " の番"; sub = S.trick.length ? "リードは " + esc(S.players[S.leader].name) + "／場には " + S.trick.length + " 枚" : "リード：好きなカードを出せます"; }
   else if (S.phase==="trickEnd" && S.lastTrick){
-    if (S.lastTrick.res.destroyed){ banner = "クラーケンがすべてを飲み込んだ！"; sub = "このトリックは無効。リードは " + esc(S.players[S.leader].name) + " のまま次へ"; }
+    if (S.lastTrick.res.destroyed){ banner = "クラーケンがすべてを飲み込んだ！"; sub = "このトリックは無効。次のリードは " + esc(S.players[S.leader].name); }
     else { banner = esc(S.players[S.lastTrick.res.winner].name) + " がトリックを取った"; sub = S.lastTrick.res.bonuses.map(b=>b.label).join("／"); }
   }
   const scoreRows = S.players.map((pl,p)=>{
@@ -835,11 +879,15 @@ function rulesHTML(){
   + "<h3>5. 特殊カード</h3><table>"
   + "<tr><th>カード</th><th>枚数</th><th>効果</th></tr>"
   + "<tr><td>海賊</td><td>5</td><td>すべてのスート札と人魚に勝つ。人魚を捕獲すると1枚につき+20点ボーナス。</td></tr>"
-  + "<tr><td>人魚</td><td>2</td><td>すべてのスート札（切り札含む）に勝つが、海賊には負ける。スカルキングを捕獲すると+50点ボーナス。</td></tr>"
+  + "<tr><td>人魚</td><td>2</td><td>すべてのスート札（切り札含む）に勝つが、海賊には負ける。スカルキングを捕獲すると+40点ボーナス。</td></tr>"
   + "<tr><td>スカルキング</td><td>1</td><td>最強のカード。海賊を捕獲すると1枚につき+30点ボーナス。ただし人魚には負ける。</td></tr>"
-  + "<tr><td>マリー</td><td>2</td><td>出すときに「海賊」として使うか「脱出」として使うか選べる万能カード。</td></tr>"
+  + "<tr><td>マリー</td><td>1</td><td>出すときに「海賊」として使うか「脱出」として使うか選べる万能カード。</td></tr>"
   + "<tr><td>脱出</td><td>5</td><td>必ず負けるカード。トリックを取りたくないときに使う。全員が脱出のときは先に出した人が取る。</td></tr>"
-  + "<tr><td>クラーケン</td><td>1</td><td>出されたトリックそのものを破壊する。誰もトリックを取らず、リードは同じプレイヤーのまま次へ進む。</td></tr>"
+  + "</table>"
+  + "<h3>上級カード（合意制・設定で入れたときだけ）</h3><table>"
+  + "<tr><th>カード</th><th>枚数</th><th>効果</th></tr>"
+  + "<tr><td>略奪</td><td>2</td><td>脱出と同じく必ず負ける。出されたトリックを取った人と同盟を結び、そのラウンドで<b>両方とも宣言を的中</b>させたら各+20点ボーナス。</td></tr>"
+  + "<tr><td>クラーケン</td><td>1</td><td>出されたトリックそのものを破壊する。誰もトリックを取らず、クラーケンが無ければ取っていた人が次のリードを出す。</td></tr>"
   + "<tr><td>白鯨</td><td>1</td><td>そのトリックでは特殊カードがすべて「脱出」扱いになり、スート札は色に関係なく数字の大きい方が勝つ（同数は先に出した方）。</td></tr>"
   + "</table><p>クラーケンと白鯨が同じトリックに出た場合は、クラーケンの破壊が優先します。</p>"
   + "<h3>6. 得点</h3><table>"
@@ -849,7 +897,8 @@ function rulesHTML(){
   + "<tr><td>0</td><td>1つも取らず成功</td><td>ラウンド数 × 10点</td></tr>"
   + "<tr><td>0</td><td>取ってしまい失敗</td><td>ラウンド数 × −10点</td></tr>"
   + "</table><p><b>捕獲ボーナスは、宣言をぴったり当てたときだけ加算されます。</b>宣言を外すと、そのラウンドで稼いだボーナスはすべて無効になります。</p>"
-  + "<h3>7. デッキ構成（全69枚）</h3><p>スート札：緑（オウム）・黄（宝の地図）・紫（ドクロ旗）・黒（イカリ／切り札）の4スート×1〜13＝52枚。特殊カード：海賊5・人魚2・マリー2・スカルキング1・脱出5・クラーケン1・白鯨1＝17枚。</p>"
+  + "<p>捕獲ボーナスの一覧：色（緑・黄・紫）の14を捕獲＝各+10点／黒の14を捕獲＝+20点／海賊が人魚を捕獲＝各+20点／スカルキングが海賊を捕獲＝各+30点／人魚がスカルキングを捕獲＝+40点。略奪の同盟ボーナス（各+20点）は両方の宣言的中が条件です。</p>"
+  + "<h3>7. デッキ構成（基本70枚）</h3><p>スート札：緑（オウム）・黄（宝の地図）・紫（ドクロ旗）・黒（イカリ／切り札）の4スート×1〜14＝56枚。特殊カード：海賊5・人魚2・マリー1・スカルキング1・脱出5＝14枚。上級カード（略奪2・クラーケン1・白鯨1）を入れると74枚になります。</p>"
   + '<div class="rowbtns"><button class="btn-gold grow" id="closeRules" style="min-height:48px">閉じる</button></div>'
   + "</div></div>";
 }
@@ -913,13 +962,17 @@ function runSelfTests(){
   const sc = (s,r)=>suitCard(s,r), sp = k=>specialCard(k);
   /* --- デッキ構成 --- */
   const deck = buildDeck();
-  T("デッキは69枚", deck.length===69);
-  T("スート札52枚", deck.filter(c=>c.kind==="suit").length===52);
-  T("海賊5・人魚2・マリー2・王1・脱出5・クラーケン1・白鯨1",
+  T("基本デッキは70枚", deck.length===70);
+  T("スート札56枚（1〜14）", deck.filter(c=>c.kind==="suit").length===56 && deck.some(c=>c.kind==="suit"&&c.rank===14));
+  T("海賊5・人魚2・マリー1・王1・脱出5・上級カードなし",
     deck.filter(c=>c.kind==="pirate").length===5 && deck.filter(c=>c.kind==="mermaid").length===2 &&
-    deck.filter(c=>c.kind==="mary").length===2 && deck.filter(c=>c.kind==="skullking").length===1 &&
-    deck.filter(c=>c.kind==="escape").length===5 && deck.filter(c=>c.kind==="kraken").length===1 &&
-    deck.filter(c=>c.kind==="whale").length===1);
+    deck.filter(c=>c.kind==="mary").length===1 && deck.filter(c=>c.kind==="skullking").length===1 &&
+    deck.filter(c=>c.kind==="escape").length===5 && deck.filter(c=>c.kind==="kraken").length===0 &&
+    deck.filter(c=>c.kind==="whale").length===0 && deck.filter(c=>c.kind==="loot").length===0);
+  const advDeck = buildDeck(true);
+  T("上級入りは74枚（略奪2・クラーケン1・白鯨1）", advDeck.length===74 &&
+    advDeck.filter(c=>c.kind==="loot").length===2 && advDeck.filter(c=>c.kind==="kraken").length===1 &&
+    advDeck.filter(c=>c.kind==="whale").length===1);
   T("カードIDが一意", new Set(deck.map(c=>c.id)).size===deck.length);
   /* --- トリック判定 --- */
   let r;
@@ -936,9 +989,9 @@ function runSelfTests(){
   r = resolveTrick([E(0,sp("skullking")),E(1,sp("pirate")),E(2,sp("pirate"))]);
   T("王が海賊×2を捕獲 +60", r.winner===0 && r.bonuses.length===1 && r.bonuses[0].pts===60);
   r = resolveTrick([E(0,sp("skullking")),E(1,sp("mermaid"))]);
-  T("人魚が王を捕獲 +50", r.winner===1 && r.bonuses.length===1 && r.bonuses[0].pts===50);
+  T("人魚が王を捕獲 +40", r.winner===1 && r.bonuses.length===1 && r.bonuses[0].pts===40);
   r = resolveTrick([E(0,sp("pirate")),E(1,sp("skullking")),E(2,sp("mermaid"))]);
-  T("王と海賊がいても人魚が王を捕獲", r.winner===2 && r.bonuses[0].pts===50);
+  T("王と海賊がいても人魚が王を捕獲", r.winner===2 && r.bonuses[0].pts===40);
   r = resolveTrick([E(0,sc("black",13)),E(1,sp("mermaid"))]);
   T("人魚は切り札13に勝つ", r.winner===1);
   r = resolveTrick([E(0,sp("mermaid")),E(1,sp("pirate"))]);
@@ -963,6 +1016,18 @@ function runSelfTests(){
   T("海賊同士は先に出した方が勝つ", r.winner===0);
   r = resolveTrick([E(0,sc("yellow",13)),E(1,sp("escape")),E(2,sc("yellow",12))]);
   T("脱出は勝てない", r.winner===0);
+  r = resolveTrick([E(0,sc("green",14)),E(1,sp("pirate"))]);
+  T("色14の捕獲ボーナス +10", r.winner===1 && r.bonuses.some(b=>b.pts===10 && b.p===1));
+  r = resolveTrick([E(0,sc("black",14)),E(1,sp("pirate"))]);
+  T("黒14の捕獲ボーナス +20", r.winner===1 && r.bonuses.some(b=>b.pts===20 && b.p===1));
+  r = resolveTrick([E(0,sc("green",14)),E(1,sc("black",14)),E(2,sp("mermaid"))]);
+  T("14が2枚あれば両方ボーナス", r.winner===2 && r.bonuses.filter(b=>b.p===2).reduce((a,b)=>a+b.pts,0)===30);
+  r = resolveTrick([E(0,sp("loot")),E(1,sc("green",7))]);
+  T("略奪は負けて同盟を結ぶ", r.winner===1 && r.alliances.length===1 && r.alliances[0].a===0 && r.alliances[0].b===1);
+  r = resolveTrick([E(0,sp("loot")),E(1,sp("escape"))]);
+  T("略奪を自分で取ったら同盟なし", r.winner===0 && r.alliances.length===0);
+  r = resolveTrick([E(0,sc("green",5)),E(1,sp("pirate")),E(2,sp("kraken"))]);
+  T("クラーケン破壊時は本来の勝者が次リード", r.destroyed===true && r.wouldWinner===1);
   /* --- フォロー義務 --- */
   let hand = [sc("green",3), sp("pirate"), sc("yellow",5)];
   let lp = legalPlays(hand, [E(1,sc("green",7))]);
@@ -994,9 +1059,9 @@ function runSelfTests(){
 }
 
 /* 全CPUで1ゲーム通し（不変条件を検証しながら） */
-function simulateOneGame(nPlayers){
+function simulateOneGame(nPlayers, advanced){
   const defs = Array.from({length:nPlayers},(_,i)=>({ name:"CPU"+(i+1), cpu:true }));
-  newGame(defs);
+  newGame(defs, advanced);
   for (let round=1; round<=10; round++){
     startRound();
     if (S.round!==round) throw new Error("round mismatch");
@@ -1028,7 +1093,12 @@ function simulateOneGame(nPlayers){
     if (wonSum + destroyed !== S.round) throw new Error("トリック数不整合 round"+round+": won"+wonSum+" destroyed"+destroyed);
     S.players.forEach((pl,p)=>{
       const rr = scoreRound(S.bids[p], S.tricksWon[p], S.round, S.roundBonus[p]);
-      if (S.roundResults[p].total !== rr.total) throw new Error("得点再計算不一致");
+      let alliance = 0;
+      for (const al of S.alliances){
+        const other = al.a===p ? al.b : al.b===p ? al.a : null;
+        if (other!==null && rr.made && scoreRound(S.bids[other], S.tricksWon[other], S.round, 0).made) alliance += 20;
+      }
+      if (S.roundResults[p].total !== rr.total + alliance) throw new Error("得点再計算不一致");
     });
   }
   return S.scores.slice();
@@ -1037,7 +1107,7 @@ function runSimulations(gamesPerCount){
   const out = {};
   for (const n of [2,3,4,5,6]){
     let ok = 0;
-    for (let g=0; g<gamesPerCount; g++){ simulateOneGame(n); ok++; }
+    for (let g=0; g<gamesPerCount; g++){ simulateOneGame(n, g%2===1); ok++; }
     out[n] = ok;
   }
   S = null;

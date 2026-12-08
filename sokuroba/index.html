@@ -526,15 +526,14 @@
 
         <h3>得点</h3>
         <table class="score-table">
-          <tr><th>カードの結果</th><th>得点</th></tr>
-          <tr><td>1回目のチェックで正解</td><td>2点</td></tr>
-          <tr><td>2回目のチェックで正解</td><td>1点</td></tr>
-          <tr><td>2回とも不正解</td><td>0点</td></tr>
+          <tr><th>結果</th><th>得点</th></tr>
+          <tr><td>1回目のチェックで4枚すべて正解</td><td>6点（4点＋ボーナス2点）</td></tr>
+          <tr><td>1枚でも外れて2回目に進んだ場合</td><td>最終的に正解したカード1枚につき1点（最大4点）</td></tr>
         </table>
-        <p>1つのクローバーの満点は8点です。「場所は合っているけれど上下が逆」の場合も不正解になります。仲間外れのカードを正しく見抜くこと自体には点は付きませんが、正解の4枚をそろえるために必要です。</p>
+        <p>1つのクローバーの満点は6点です。1回目に部分正解しても1枚2点にはならず、正解カードを残して2回目に挑戦します。「場所は合っているけれど上下が逆」の場合も不正解になります。仲間外れのカードを正しく見抜くこと自体には点は付きませんが、正解の4枚をそろえるために必要です。</p>
 
         <h3>勝敗</h3>
-        <p>対戦ではなく協力ゲームなので、勝ち負けはありません。全員のクローバーの合計点で、チームの連携が評価されます（満点は プレイヤー人数 × 8点）。</p>
+        <p>対戦ではなく協力ゲームなので、勝ち負けはありません。全員のクローバーの合計点で、チームの連携が評価されます（満点は プレイヤー人数 × 6点）。</p>
 
         <h3>気をつけること</h3>
         <ul>
@@ -636,6 +635,7 @@
           locked: [false, false, false, false],
           results: [null, null, null, null],
           attempt: 1,
+          bonus: 0,
           selected: null,
           shakeSlots: []
         };
@@ -839,7 +839,7 @@
           if (cur.locked[i]) continue;
           if (isCorrect(i)) {
             cur.locked[i] = true;
-            cur.results[i] = cur.attempt === 1 ? 2 : 1;
+            cur.results[i] = 1;
             /* 配置は残す（トレイに戻さないための目印も兼ねる） */
             newly++;
           } else {
@@ -849,6 +849,7 @@
         }
         cur.selected = null;
         var lockedCount = cur.locked.filter(Boolean).length;
+        if (cur.attempt === 1 && lockedCount === 4) cur.bonus = 2;
         if (lockedCount === 4 || cur.attempt === 2) {
           for (var k = 0; k < 4; k++) if (cur.results[k] === null) cur.results[k] = 0;
           finishRound();
@@ -867,7 +868,7 @@
       /* ================= ラウンド結果 ================= */
       function finishRound() {
         var cur = S.cur;
-        var score = 0;
+        var score = cur.bonus || 0;
         for (var i = 0; i < 4; i++) score += cur.results[i];
         S.total += score;
         S.rounds.push({ giver: cur.giver, score: score });
@@ -875,22 +876,23 @@
           "ラウンド " + (S.round + 1) + " 結果　出題者：" + S.names[cur.giver] + " さん";
         el("round-score-num").textContent = score;
         var comment;
-        if (score === 8) comment = "かんぺき！ 4枚すべて1回で当てるなんて、息がぴったりです。";
-        else if (score >= 6) comment = "すごい！ とても良い連携でした。";
-        else if (score >= 4) comment = "なかなかの連携です。あと少しでした。";
-        else if (score >= 2) comment = "惜しい！ 答え合わせで盛り上がりましょう。";
+        if (score === 6) comment = "かんぺき！ 4枚すべて1回で当てて、ボーナス2点も獲得です。";
+        else if (score >= 4) comment = "すごい！ 4枚すべてそろいました。";
+        else if (score >= 3) comment = "なかなかの連携です。あと少しでした。";
+        else if (score >= 1) comment = "惜しい！ 答え合わせで盛り上がりましょう。";
         else comment = "今回は難しかったですね。答えを見て納得しましょう。";
         el("round-result-comment").textContent = comment;
         var html = "";
         for (var j = 0; j < 4; j++) {
           var leaf = cur.leaves[j];
           var pts = cur.results[j];
-          var badgeCls = pts === 2 ? "point-badge perfect" : pts === 1 ? "point-badge" : "point-badge zero";
-          var badgeTxt = pts === 2 ? "2点・1回目" : pts === 1 ? "1点・2回目" : "0点";
+          var badgeCls = pts === 1 ? "point-badge" : "point-badge zero";
+          var badgeTxt = pts === 1 ? "1点" : "0点";
           html += '<div class="result-item"><div><div class="r-clue">ヒント：' + esc(leaf.clue) + '</div>' +
             '<div class="r-pair">正解は「' + esc(leaf.words[0]) + '」と「' + esc(leaf.words[1]) + '」</div></div>' +
             '<span class="' + badgeCls + '">' + badgeTxt + '</span></div>';
         }
+        if (cur.bonus) html += '<div class="result-item"><div><div class="r-clue">1回目で全問正解ボーナス</div></div><span class="point-badge perfect">+2点</span></div>';
         el("round-result-list").innerHTML = html;
         el("round-decoy-line").textContent =
           "仲間外れのカードは「" + cur.decoy.words[0] + "」と「" + cur.decoy.words[1] + "」でした。";
@@ -908,7 +910,7 @@
 
       /* ================= 最終結果 ================= */
       function showFinal() {
-        var max = S.names.length * 8;
+        var max = S.names.length * 6;
         var pct = max > 0 ? S.total / max : 0;
         el("final-score-num").textContent = S.total;
         el("final-score-max").textContent = " / " + max + " 点";
@@ -926,7 +928,7 @@
           var r = S.rounds[i];
           html += '<div class="result-item"><div><div class="r-clue">' + esc(S.names[r.giver]) + ' さんのクローバー</div>' +
             '<div class="r-pair">ラウンド ' + (i + 1) + '</div></div>' +
-            '<span class="point-badge' + (r.score === 8 ? " perfect" : "") + '">' + r.score + " / 8 点</span></div>";
+            '<span class="point-badge' + (r.score === 6 ? " perfect" : "") + '">' + r.score + " / 6 点</span></div>";
         }
         el("final-round-list").innerHTML = html;
         showScreen("screen-final");

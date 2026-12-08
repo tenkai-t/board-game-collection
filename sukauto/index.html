@@ -321,7 +321,7 @@
         <h3>手札の決まり（並べ替え禁止）</h3>
         <ul>
           <li>手札の<b>並び順を変えることはできません</b>。配られた順番のまま持ち続けます。</li>
-          <li>ラウンドの最初に手札を受け取ったときだけ、手札全体を上下ひっくり返して、どちらの数字を上にするか選べます。ラウンドの途中では手札全体をひっくり返すことはできません。</li>
+          <li>ラウンドの最初に手札を受け取ったときだけ、手札全体を180度ひっくり返して、どちらの数字を上にするか選べます（左右の順番も逆になります）。ラウンドの途中では手札全体をひっくり返すことはできません。</li>
           <li>役は、手札の中で<b>となり合っているカード</b>だけで作ります。</li>
         </ul>
 
@@ -342,7 +342,7 @@
         <p>強さの比べ方は次の順番です。</p>
         <ul>
           <li>1. <b>枚数が多い方が強い</b>（例：1が3枚 ＞ 9・10のラン）。</li>
-          <li>2. 枚数が同じなら、<b>ランが同じ数字の組より強い</b>（例：2・3 ＞ 9・9）。</li>
+          <li>2. 枚数が同じなら、<b>同じ数字の組がラン（連番）より強い</b>（例：9・9 ＞ 2・3）。</li>
           <li>3. それも同じなら、<b>数字が大きい方が強い</b>。同じ数字の組はその数字、ランは一番小さい数字で比べます（例：4・5・6 ＞ 3・4・5）。</li>
         </ul>
 
@@ -375,7 +375,7 @@
 
         <h3>配り枚数と調整点</h3>
         <ul>
-          <li>配る枚数：2人＝各12枚、3人＝各15枚、4人＝各11枚、5人＝各9枚。配られなかったカードはそのラウンド使いません（4人のときは1枚余ります）。</li>
+          <li>配る枚数と除外カード（本家通り）：2人・4人は「9／10」のカード1枚を除いて各11枚、3人は「10」が書かれた9枚を除いて各12枚、5人は全45枚で各9枚。2人のとき余った22枚はそのラウンド使いません。</li>
           <li>2人対戦は、スカウト＆ショーが1ラウンドに2回まで、ラウンド終了は「スカウトが2回続いたとき」に調整しています。自分が出した場のカードもスカウトできますが、その場合は得点は動きません。</li>
           <li>このページでは、あなた以外のプレイヤーはCPUが担当します。</li>
         </ul>
@@ -403,7 +403,7 @@
     <div class="overlay hidden" id="orientOverlay">
       <div class="modal" role="dialog" aria-modal="true" aria-label="手札の向き">
         <h2>手札の向きを決めよう</h2>
-        <p>手札を受け取りました。このラウンド中、手札の並び順は変えられません。今だけ、手札全体を上下ひっくり返して、どちらの数字を上にするか選べます。</p>
+        <p>手札を受け取りました。このラウンド中、手札の並び順は変えられません。今だけ、手札全体を180度ひっくり返して、どちらの数字を上にするか選べます（左右の順番も逆になります）。</p>
         <div class="mini-card-row" id="orientPreview"></div>
         <p class="orient-note" id="orientNote"></p>
         <div class="close-row row row-center">
@@ -435,7 +435,14 @@
         }
         return a;
       }
-      function dealCount(n){ return ({ 2:12, 3:15, 4:11, 5:9 })[n]; }
+      function dealCount(n){ return ({ 2:11, 3:12, 4:11, 5:9 })[n]; }
+      // 人数別の除外カード（本家通り）: 3人は10を含む9枚、2・4人は9/10の1枚、5人は除外なし
+      function deckForPlayers(n){
+        const d = buildDeck();
+        if (n === 3) return d.filter(c => c.a !== 10 && c.b !== 10);
+        if (n === 2 || n === 4) return d.filter(c => !(c.a === 9 && c.b === 10));
+        return d;
+      }
       function ssTotalFor(n){ return n === 2 ? 2 : 1; }
       function scoutThreshold(n){ return n === 2 ? 2 : n - 1; }
 
@@ -454,7 +461,8 @@
         if (inc || dec) return { kind:"run", size:values.length, key:Math.min.apply(null, values) };
         return null;
       }
-      function typeRank(kind){ return kind === "run" ? 2 : 1; }
+      // 同枚数では同じ数字の組がランより強い（本家通り）
+      function typeRank(kind){ return kind === "same" ? 2 : 1; }
       // >0: Aが強い / 0: 引き分け / <0: Bが強い
       function compareInfo(A, B){
         if (A.size !== B.size) return A.size - B.size;
@@ -487,7 +495,7 @@
       }
 
       function createRound(n, startPlayer, rng){
-        const deck = shuffled(buildDeck(), rng).map(c => ({ a:c.a, b:c.b, up: rng() < 0.5 ? "a" : "b" }));
+        const deck = shuffled(deckForPlayers(n), rng).map(c => ({ a:c.a, b:c.b, up: rng() < 0.5 ? "a" : "b" }));
         const per = dealCount(n);
         const players = [];
         for (let i = 0; i < n; i++){
@@ -577,7 +585,8 @@
         for (let i = 1; i < hand.length; i++) if (val(hand[i]) === val(hand[i-1])) pairs++;
         return best + pairs * 10 + hand.length;
       }
-      function flipHand(hand){ for (const c of hand) c.up = c.up === "a" ? "b" : "a"; }
+      // 手札全体を180度回す: 上下の数字が入れ替わり、左右の順番も逆になる
+      function flipHand(hand){ hand.reverse(); for (const c of hand) c.up = c.up === "a" ? "b" : "a"; }
       function chooseOrientation(hand, rng){
         const q1 = handQuality(hand);
         flipHand(hand);
@@ -718,7 +727,7 @@
       }
 
       return {
-        val, otherVal, buildDeck, shuffled, dealCount, ssTotalFor,
+        val, otherVal, buildDeck, deckForPlayers, shuffled, dealCount, ssTotalFor,
         scoutThreshold, setInfo, compareInfo, infoOfCards, allSets,
         beatingSets, describeInfo, createRound, applyShow, applyScout,
         roundScores, handQuality, flipHand, chooseOrientation,

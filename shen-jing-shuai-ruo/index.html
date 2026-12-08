@@ -250,7 +250,7 @@
       <section id="screen-setup">
         <div class="setup-card">
           <h1>神経衰弱</h1>
-          <p class="setup-sub">伏せたカードを2枚めくり、同じ絵柄のペアをそろえる記憶の勝負です。</p>
+          <p class="setup-sub">伏せたカードを2枚めくり、同じ数字のペアをそろえる記憶の勝負です。マークは問いません。</p>
 
           <div class="field">
             <div class="label">対戦相手</div>
@@ -310,7 +310,8 @@
         <h3>遊び方</h3>
         <ul>
           <li>カードはすべて裏向きに並んでいます。自分の番では、好きなカードを2枚めくります。</li>
-          <li>2枚のカードの数字とマークが両方そろえば「ペア成立」です。その2枚を自分のものにできます。</li>
+          <li>2枚のカードの数字が同じなら「ペア成立」です（マークは問いません。例えば♠4と♦4でもペアです）。その2枚を自分のものにできます。ジョーカーは使いません。</li>
+          <li>52枚はジョーカーなしの全カード、40枚は10種類の数字×4マーク、26枚は13種類の数字×2マークを使います。</li>
           <li>そろわなければ、2枚は裏向きに戻り、次の人の番になります。めくられたカードは全員が見ているので、場所を覚えておくのが勝負の鍵です。</li>
         </ul>
         <h3>ペアがそろったとき</h3>
@@ -376,19 +377,19 @@
         return arr;
       }
 
-      // pairs ペア分のデッキを作る。各カードは同種2枚。
+      // pairs ペア分のデッキを作る。本家通り、同じ数字（マーク不問）がペア。
+      // 26ペア=52枚全カード、20ペア=10ランク×4マーク、13ペア=13ランク×2マーク。
+      // key はペア判定・CPU記憶用の数字キー。
       function buildDeck(pairs, rnd) {
-        var all = [];
-        for (var s = 0; s < SUITS.length; s++)
-          for (var r = 0; r < RANKS.length; r++)
-            all.push({ suit: SUITS[s].id, rank: RANKS[r], key: SUITS[s].id + "-" + RANKS[r] });
-        shuffle(all, rnd);
-        var chosen = all.slice(0, pairs);
-        var deck = [];
-        chosen.forEach(function (c, i) {
-          deck.push({ uid: i * 2,     key: c.key, suit: c.suit, rank: c.rank, taken: false, up: false });
-          deck.push({ uid: i * 2 + 1, key: c.key, suit: c.suit, rank: c.rank, taken: false, up: false });
-        });
+        var ranks = shuffle(RANKS.slice(), rnd);
+        var suits = shuffle(SUITS.slice(), rnd);
+        var plan = pairs >= 26 ? { rankCount: 13, suitCount: 4 }
+                 : pairs >= 20 ? { rankCount: 10, suitCount: 4 }
+                 :               { rankCount: 13, suitCount: 2 };
+        var deck = [], uid = 0;
+        for (var r = 0; r < plan.rankCount; r++)
+          for (var s = 0; s < plan.suitCount; s++)
+            deck.push({ uid: uid++, key: ranks[r], suit: suits[s].id, rank: ranks[r], taken: false, up: false });
         return shuffle(deck, rnd);
       }
 
@@ -545,15 +546,34 @@
             return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
           };
         }
-        // 1) デッキ構成: 各keyがちょうど2枚
+        // 1) デッキ構成: 同じ数字がペア（マーク不問）、同一カードの複製なし
         (function () {
-          var d = buildDeck(13, mulberry(1)), cnt = {};
-          d.forEach(function (c) { cnt[c.key] = (cnt[c.key] || 0) + 1; });
-          var ok = d.length === 26 && Object.keys(cnt).length === 13 &&
-            Object.keys(cnt).every(function (k) { return cnt[k] === 2; });
-          check("デッキ構成 13ペア=26枚・各2枚", ok);
-          var d2 = buildDeck(26, mulberry(2));
-          check("デッキ構成 26ペア=52枚", d2.length === 52);
+          function counts(d) { var c = {}; d.forEach(function (x) { c[x.key] = (c[x.key] || 0) + 1; }); return c; }
+          function uniqueCards(d) {
+            var seen = {};
+            return d.every(function (x) { var k = x.suit + "-" + x.rank; if (seen[k]) return false; seen[k] = 1; return true; });
+          }
+          var d = buildDeck(13, mulberry(1)), cnt = counts(d);
+          check("デッキ構成 13ペア=26枚・各数字2枚・複製なし",
+            d.length === 26 && Object.keys(cnt).length === 13 &&
+            Object.keys(cnt).every(function (k) { return cnt[k] === 2; }) && uniqueCards(d));
+          var d20 = buildDeck(20, mulberry(4)), c20 = counts(d20);
+          check("デッキ構成 20ペア=40枚・10数字×4マーク",
+            d20.length === 40 && Object.keys(c20).length === 10 &&
+            Object.keys(c20).every(function (k) { return c20[k] === 4; }) && uniqueCards(d20));
+          var d2 = buildDeck(26, mulberry(2)), c26 = counts(d2);
+          check("デッキ構成 26ペア=52枚・13数字×4マーク・複製なし",
+            d2.length === 52 && Object.keys(c26).length === 13 &&
+            Object.keys(c26).every(function (k) { return c26[k] === 4; }) && uniqueCards(d2));
+          // マーク違い・同じ数字でペア成立
+          var st = createGame({ pairs: 26, diff: "hard", rng: mulberry(9),
+            players: [{ name: "A", type: "cpu" }, { name: "B", type: "cpu" }] });
+          var a = 0, mate = -1;
+          st.deck.forEach(function (c, i) {
+            if (i !== a && c.rank === st.deck[a].rank && c.suit !== st.deck[a].suit && mate === -1) mate = i;
+          });
+          flip(st, a);
+          check("マーク違いでも同じ数字ならペア成立", flip(st, mate).matched === true);
         })();
         // 2) ペア判定と連続手番
         (function () {
@@ -598,7 +618,7 @@
           // CPUは a の相方を知らないが、a自体は覚えている。まず既知ペアはないので
           // ランダムにめくり、相方が a なら取る。ここでは記憶投入を直接確認する。
           check("CPUが公開カードを記憶している", st.memory[1].get(a) === st.deck[a].key);
-          // a の相方も公開して既知ペアを作る
+          // a と同じ数字の札も公開して既知ペアを作る
           var mate = -1;
           st.deck.forEach(function (c, i) { if (i !== a && c.key === st.deck[a].key) mate = i; });
           var other = -1;
@@ -606,7 +626,7 @@
             if (j !== a && j !== mate && j !== b && st.deck[j].key !== st.deck[a].key && st.deck[j].key !== st.deck[b].key) { other = j; break; }
           st.current = 0; flip(st, mate); flip(st, other); flipBack(st);
           var kp = knownPair(st, 1);
-          check("既知ペアを検出できる", kp && kp.indexOf(a) !== -1 && kp.indexOf(mate) !== -1);
+          check("既知ペアを検出できる", kp && st.deck[kp[0]].rank === st.deck[kp[1]].rank);
           var f = cpuFirstPick(st, 1);
           var s = cpuSecondPick(st, 1, f);
           check("CPUの2枚が既知ペアになっている", st.deck[f].key === st.deck[s].key);
