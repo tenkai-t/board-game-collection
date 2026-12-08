@@ -469,11 +469,11 @@
 
         <h3>トーキョーの出入り</h3>
         <ul>
-          <li>トーキョーが空のとき、外からツメを出すと<b>トーキョーに入ります</b>（勝利点+1）。</li>
+          <li>ダイスの解決後、トーキョー（5〜6人ではベイも）に空きがあり、自分が外にいる場合は、ツメの有無にかかわらず<b>必ず入ります</b>（勝利点+1）。先手は初手で必ず入ります。</li>
           <li>トーキョーの<b>中</b>の怪獣がツメを出すと、<b>外にいる全員</b>にダメージ。</li>
           <li>トーキョーの<b>外</b>の怪獣がツメを出すと、<b>中にいる怪獣</b>にダメージ。</li>
           <li>トーキョーの中で攻撃された怪獣は、ダメージを受けたあと<b>「ゆずる」</b>を選べます。ゆずると攻撃した怪獣が代わりに入ります（その怪獣は+1点）。倒れてしまった場合も、攻撃した怪獣が入ります。</li>
-          <li>5〜6人プレイでは「トーキョー・ベイ」も使えます。中に2体まで入れ、ルールはトーキョーと同じです（このゲームでは空きがある場合、市の空きを優先して入ります）。</li>
+          <li>5〜6人プレイでは「トーキョー・ベイ」も使えます。中に2体まで入れ、ルールはトーキョーと同じです（このゲームでは空きがある場合、市の空きを優先して入ります）。生存者が4体以下になったらベイは閉鎖され、ベイの怪獣は退去します（シティが空ならシティへ移動します）。以降ベイは使いません。</li>
         </ul>
 
         <h3>パワーカード</h3>
@@ -591,7 +591,7 @@ const cur = () => S.players[S.cur];
 const alivePlayers = () => S.players.filter(p => p.alive);
 const others = (p) => S.players.filter(x => x.alive && x!== p);
 const hasCard = (p, key) => p.cards.some(c => { const d = cardById(c); return d && d.key === key;});
-const tokyoSpots = () => S.players.length >= 5? [1,2]: [1];
+const tokyoSpots = () => alivePlayers().length >= 5? [1,2]: [1]; /* 生存4体以下でベイ閉鎖 */
 const spotName = (s) => s === 2? "トーキョー・ベイ": "トーキョー";
 const occupantOf = (s) => S.players.find(p => p.alive && p.inTokyo === s) || null;
 const freeSpot = () => tokyoSpots().find(s =>!occupantOf(s)) || 0;
@@ -639,6 +639,7 @@ source.hp -= back;
 if (source.hp <= 0){ source.hp = 0; source.alive = false; if (source.inTokyo) source.inTokyo = 0; log(source.name + " は反射で倒れた！");}
 }
 }
+closeBayIfNeeded();
 return dmg;
 }
 
@@ -646,6 +647,22 @@ function enterTokyo(p, spot){
 p.inTokyo = spot;
 gainVP(p, 1);
 log(p.name + " が " + spotName(spot) + " に入った！（勝利点+1 → " + p.vp + "点）");
+}
+/* 生存4体以下になったらベイ閉鎖：ベイの怪獣は退去（シティ空なら移動、入場点なし） */
+function closeBayIfNeeded(){
+if (alivePlayers().length > 4) return;
+const bay = occupantOf(2);
+if (!bay) return;
+if (!occupantOf(1)){ bay.inTokyo = 1; log("生存者が4体以下になったためトーキョー・ベイは閉鎖。" + bay.name + " はシティへ移動した"); }
+else { bay.inTokyo = 0; log("生存者が4体以下になったためトーキョー・ベイは閉鎖。" + bay.name + " はベイを退去した"); }
+}
+/* ダイス解決後の入場ステップ：空きがあればツメの有無にかかわらず必ず入る */
+function maybeEnterTokyo(p){
+if (!p.alive || p.inTokyo) return false;
+const spot = freeSpot();
+if (!spot) return false;
+enterTokyo(p, spot);
+return true;
 }
 
 /* 勝敗チェック。勝者が決まれば true */
@@ -692,6 +709,7 @@ if (spot &&!attacker.inTokyo) enterTokyo(attacker, spot);
 continue;
 }
 if (attacker.inTokyo) break;
+if (!t.inTokyo) continue; /* ベイ閉鎖で退去済み */
 /* 生存しているトーキョーの怪獣に「ゆずるか」を確認 */
 const yieldIt = await askYield(t, attacker, dmg);
 if (yieldIt){
@@ -855,6 +873,8 @@ render();
       } else {
         showResolve(p, lines.length ? lines : ["何も起こらなかった…"]);
       }
+      /* 入場ステップ：空きがあればツメなしでも必ず入る */
+      if (maybeEnterTokyo(p)) lines.push(spotName(p.inTokyo) + " に入った！（勝利点+1）");
       lines.forEach(l => log(p.name + "：" + l));
       render();
       if (checkEnd()){ finishGame(); return; }
@@ -1226,6 +1246,19 @@ render();
         S.players = [mk(0,true), mk(1,true)]; S.cur = 0; S.winner = null;
         dealDamage(S.players[1], 99, S.players[0], false);
         t("残り1体で勝利判定", checkEnd() === true && S.winner === S.players[0]);
+        /* ツメなしでも空き東京へ必ず入場 */
+        S.players = [mk(0,true), mk(1,true)]; S.cur = 0; S.winner = null;
+        t("ツメなしでも空き東京へ入場し+1点", maybeEnterTokyo(S.players[0]) === true && S.players[0].inTokyo === 1 && S.players[0].vp === 1);
+        t("満員なら入場しない", maybeEnterTokyo(S.players[1]) === false && S.players[1].inTokyo === 0);
+        /* ベイ閉鎖：生存4体以下で退去／シティ空なら移動 */
+        S.players = [mk(0,true),mk(1,true),mk(2,true),mk(3,true),mk(4,true)]; S.cur=0; S.winner=null;
+        S.players[0].inTokyo = 1; S.players[1].inTokyo = 2;
+        dealDamage(S.players[4], 99, S.players[0], false);
+        t("生存4体でベイ閉鎖・シティ占有なら退去", S.players[1].inTokyo === 0 && tokyoSpots().length === 1);
+        S.players = [mk(0,true),mk(1,true),mk(2,true),mk(3,true),mk(4,true)]; S.cur=0; S.winner=null;
+        S.players[1].inTokyo = 2;
+        dealDamage(S.players[4], 99, S.players[0], false);
+        t("生存4体でベイ閉鎖・シティ空なら移動（入場点なし）", S.players[1].inTokyo === 1 && S.players[1].vp === 0);
         /* 全CPUシミュレーション：実際のターン処理を回し、必ず勝者が決まること */
         S.players = [mk(0,true), mk(1,true), mk(2,true), mk(3,true)];
         S.deck = buildDeck(); S.shop = []; S.discardPile = []; refillShop();

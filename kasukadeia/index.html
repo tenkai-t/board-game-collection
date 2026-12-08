@@ -282,10 +282,10 @@
 
         <h3>生息地タイルの置き方</h3>
         <ul>
-          <li>タイルは六角形で、森・湿地・川・山・草原のうち1〜3種類の地形と、置ける動物のマークが描かれています。</li>
+          <li>タイルは六角形で、森・湿地・川・山・草原のうち1〜2種類の地形と、置ける動物のマークが描かれています。地形が1種類だけのタイルがキーストーンタイルです。開始時は固定の3ヘクス開始タイル（5種のうち1つ）から始まります。</li>
           <li>置ける場所は、すでに置いたタイルのどれかに辺で接する空きマスだけです。地形同士を合わせる必要はありません。</li>
-          <li>置く前に左右ボタンで60度ずつ回転できます（地形の向きは得点に影響しません）。</li>
-          <li>同じ地形が辺でつながった集まりを「生息地コリドー」と呼び、ゲーム終了時に地形ごとに一番大きなコリドーのタイル数が点数になります。タイルに複数の地形がある場合、そのタイルは両方のコリドーに数えます。</li>
+          <li>置く前に左右ボタンで60度ずつ回転できます。地形の向きはコリドーのつながりに影響するので、同じ地形の辺同士が接するよう向きを合わせましょう。</li>
+          <li>同じ地形の辺同士が接してつながった集まりを「生息地コリドー」と呼び、ゲーム終了時に地形ごとに一番大きなコリドーのタイル数が点数になります。地形が2種類のタイルは両方のコリドーに数えますが、つながるのは同じ地形の辺同士が接している場合だけです（タイル内にその地形があるだけでは、向きの違う辺からはつながりません）。</li>
         </ul>
 
         <h3>動物トークンの置き方</h3>
@@ -298,7 +298,7 @@
         <h3>松ぼっくり（パインコーン）の使い方</h3>
         <ul>
           <li>手番の最初に1つ使うと、場のタイルとトークンをバラバラに好きな組み合わせで取れます。</li>
-          <li>または1つ使って、場の動物トークン4つをすべて入れ替えられます。</li>
+          <li>または1つ使って、場の動物トークンのうち好きな個数（1〜4個）を選んで入れ替えられます。</li>
           <li>ゲーム終了時、残った松ぼっくりは1つ1点になります。</li>
         </ul>
 
@@ -315,7 +315,7 @@
         <ul>
           <li>動物の得点：上のAカードのルールで動物ごとに計算します（ゲーム中も現在の点数が表示されます）。</li>
           <li>生息地の得点：地形ごとに、自分の最大コリドーのタイル数がそのまま点数になります。</li>
-          <li>最大コリドーのボーナス：地形ごとに一番大きなコリドーを持つ人に2点。2人対戦で同点の場合は両者1点。3〜4人では2番目に大きい人に1点、一番が同点の場合は同点の人全員が1点ずつで2番目のボーナスはなし。</li>
+          <li>最大コリドーのボーナス：2人対戦では地形ごとに最大の人に2点、同点なら1点ずつ。3〜4人では最大の人に3点・2番目の人に1点。最大が2人同点なら各2点（2番目のボーナスなし）、3人以上同点なら各1点。2番目が同点の場合はそのボーナスはありません。</li>
           <li>松ぼっくり：残り1つにつき1点。</li>
           <li>合計が一番高い人の勝ち。同点の場合は松ぼっくりが多い方、それも同じなら同点優勝です。</li>
         </ul>
@@ -363,10 +363,10 @@ function parseKey(k){ var p=k.split(","); return [parseInt(p[0],10), parseInt(p[
 
 /* ---------- scoring: animals ---------- */
 var BEAR_TABLE  = [0,4,11,19,27];
-var SALMON_TABLE= [0,2,4,7,11,15,20,25];
+var SALMON_TABLE= [0,2,5,8,12,16,20,25];
 var HAWK_TABLE  = [0,2,5,8,11,14,18,22,26];
-var FOX_TABLE   = [0,1,2,3,5,7];
-function elkLineScore(len){ if(len<=1) return 2; if(len===2) return 5; if(len===3) return 8; return 13; }
+/* fox A: 1 point per unique adjacent species, max 5 (no table) */
+function elkLineScore(len){ if(len<=1) return 2; if(len===2) return 5; if(len===3) return 9; return 13; }
 
 function cellsOf(cells, animalId){
   var out=[]; for(var i=0;i<cells.length;i++) if(cells[i].token===animalId) out.push(cells[i]); return out;
@@ -395,11 +395,24 @@ function scoreBear(cells){
   return { score: BEAR_TABLE[Math.min(pairs,4)], detail:"ペア "+pairs+"組", pairs:pairs };
 }
 function scoreSalmon(cells){
-  var comps=components(cellsOf(cells,"salmon"));
-  var total=0, runs=[];
-  comps.forEach(function(c){ total += SALMON_TABLE[Math.min(c.length,7)]; runs.push(c.length); });
+  var list=cellsOf(cells,"salmon");
+  var set={}; list.forEach(function(c){ set[key(c.q,c.r)]=true; });
+  var comps=components(list);
+  var total=0, runs=[], branched=0;
+  comps.forEach(function(c){
+    /* a run scores only if every salmon touches at most 2 other salmon (no branching) */
+    var isBranched=c.some(function(cell){
+      var n=0;
+      DIRS.forEach(function(d){ if(set[key(cell.q+d[0], cell.r+d[1])]) n++; });
+      return n>2;
+    });
+    if(isBranched){ branched++; return; }
+    total += SALMON_TABLE[Math.min(c.length,7)]; runs.push(c.length);
+  });
   runs.sort(function(a,b){return b-a;});
-  return { score:total, detail: comps.length? ("群れ "+runs.join("・")+"匹") : "なし", runs:runs };
+  var detail = runs.length? ("ラン "+runs.join("・")+"匹") : "なし";
+  if(branched) detail += "（分岐した群れ"+branched+"つは0点）";
+  return { score:total, detail:detail, runs:runs, branched:branched };
 }
 function scoreHawk(cells){
   var list=cellsOf(cells,"hawk");
@@ -421,12 +434,10 @@ function scoreFox(cells){
       var n=byKey[key(f.q+d[0], f.r+d[1])];
       if(n && n.token) species[n.token]=true;
     });
-    var k=Object.keys(species).length;
-    var pairs=k*(k-1)/2;
-    var pts=FOX_TABLE[Math.min(pairs,5)];
-    total+=pts; per.push(pairs);
+    var k=Math.min(Object.keys(species).length,5);
+    total+=k; per.push(k);
   });
-  return { score:total, detail: cellsOf(cells,"fox").length? ("ペア数 "+per.join("・")) : "なし", per:per };
+  return { score:total, detail: cellsOf(cells,"fox").length? ("隣接する種類数 "+per.join("・")) : "なし", per:per };
 }
 function scoreElk(cells){
   var list=cellsOf(cells,"elk");
@@ -473,35 +484,64 @@ function animalTotal(cells){
 }
 /* ---------- scoring: habitat corridors ---------- */
 function corridorSizes(cells){
+  /* A corridor connects only where the same habitat meets edge-to-edge:
+     cell A joins neighbour B in direction d only if A.edges[d] and
+     B.edges[(d+3)%6] are both that habitat. Rotation therefore matters. */
+  var byKey={}; cells.forEach(function(c){ byKey[key(c.q,c.r)]=c; });
   var out={};
   TERRAINS.forEach(function(t){
-    var list=cells.filter(function(c){ return c.tile.edges.indexOf(t.id)>=0; });
-    var comps=components(list);
-    var max=0; comps.forEach(function(c){ if(c.length>max) max=c.length; });
+    var visited={}, max=0;
+    cells.forEach(function(start){
+      var sk=key(start.q,start.r);
+      if(visited[sk] || start.tile.edges.indexOf(t.id)<0) return;
+      var size=0, stack=[start]; visited[sk]=true;
+      while(stack.length){
+        var cur=stack.pop(); size++;
+        for(var d=0;d<6;d++){
+          if(cur.tile.edges[d]!==t.id) continue;
+          var nk=key(cur.q+DIRS[d][0], cur.r+DIRS[d][1]);
+          var nb=byKey[nk];
+          if(nb && !visited[nk] && nb.tile.edges[(d+3)%6]===t.id){
+            visited[nk]=true; stack.push(nb);
+          }
+        }
+      }
+      if(size>max) max=size;
+    });
     out[t.id]=max;
   });
   return out;
 }
 function corridorBonuses(allSizes){
-  /* allSizes: array per player of corridorSizes() result. Returns array of bonus totals. */
+  /* allSizes: array per player of corridorSizes() result. Returns array of bonus totals.
+     2 players: largest corridor 2 pts, tie 1 pt each.
+     3-4 players: largest 3 pts, second largest 1 pt;
+       tie for largest by 2 -> 2 pts each (no second bonus);
+       tie for largest by 3+ -> 1 pt each; tie for second -> no second bonus. */
   var bonus=allSizes.map(function(){ return 0; });
+  var np=allSizes.length;
   TERRAINS.forEach(function(t){
     var sizes=allSizes.map(function(s){ return s[t.id]; });
-    var distinct=sizes.slice().sort(function(a,b){return b-a;});
-    var max=distinct[0];
+    var max=Math.max.apply(null, sizes);
     if(max<=0) return;
-    var topCount=sizes.filter(function(s){ return s===max; }).length;
-    if(topCount===1){
-      bonus[sizes.indexOf(max)] += 2;
-      if(allSizes.length>=3){
-        var second=null;
-        for(var i=0;i<distinct.length;i++){ if(distinct[i]<max){ second=distinct[i]; break; } }
-        if(second!==null && second>0){
-          sizes.forEach(function(s,i){ if(s===second) bonus[i]+=1; });
-        }
+    var top=sizes.map(function(s,i){ return s===max?i:-1; }).filter(function(i){ return i>=0; });
+    if(np===2){
+      if(top.length===1) bonus[top[0]]+=2;
+      else top.forEach(function(i){ bonus[i]+=1; });
+      return;
+    }
+    if(top.length===1){
+      bonus[top[0]]+=3;
+      var second=-1;
+      sizes.forEach(function(s){ if(s<max && s>second) second=s; });
+      if(second>0){
+        var sec=sizes.map(function(s,i){ return s===second?i:-1; }).filter(function(i){ return i>=0; });
+        if(sec.length===1) bonus[sec[0]]+=1;
       }
+    } else if(top.length===2){
+      top.forEach(function(i){ bonus[i]+=2; });
     } else {
-      sizes.forEach(function(s,i){ if(s===max) bonus[i]+=1; });
+      top.forEach(function(i){ bonus[i]+=1; });
     }
   });
   return bonus;
@@ -549,34 +589,36 @@ function shuffled(arr, rng){
   return a;
 }
 function genTile(rng){
-  var roll=rng();
-  var nTerr = roll<0.18 ? 1 : (roll<0.72 ? 2 : 3);
+  /* Habitat tiles carry 1 or 2 habitat types only; 1 type = keystone tile. */
+  var nTerr = rng()<0.18 ? 1 : 2;
   var terrs=shuffled(TERRAINS.map(function(t){return t.id;}), rng).slice(0,nTerr);
-  var edges=[];
-  if(nTerr===1){ for(var i=0;i<6;i++) edges.push(terrs[0]); }
-  else if(nTerr===2){ for(var i=0;i<3;i++) edges.push(terrs[0]); for(var j=0;j<3;j++) edges.push(terrs[1]); }
-  else { for(var i2=0;i2<2;i2++) edges.push(terrs[0]); for(var j2=0;j2<2;j2++) edges.push(terrs[1]); for(var k2=0;k2<2;k2++) edges.push(terrs[2]); }
-  edges=shuffled(edges, rng); /* rotate start randomly but keep contiguity via rotation only */
-  /* rebuild contiguous: choose rotation offset instead */
-  var base=[];
-  if(nTerr===1){ for(var i3=0;i3<6;i3++) base.push(terrs[0]); }
-  else if(nTerr===2){ base=[terrs[0],terrs[0],terrs[0],terrs[1],terrs[1],terrs[1]]; }
-  else { base=[terrs[0],terrs[0],terrs[1],terrs[1],terrs[2],terrs[2]]; }
+  var base = nTerr===1
+    ? [terrs[0],terrs[0],terrs[0],terrs[0],terrs[0],terrs[0]]
+    : [terrs[0],terrs[0],terrs[0],terrs[1],terrs[1],terrs[1]];
   var off=Math.floor(rng()*6);
-  edges=base.map(function(_,i){ return base[(i+off)%6]; });
+  var edges=base.map(function(_,i){ return base[(i+off)%6]; });
   var nAnim = nTerr===1 ? 1 : (rng()<0.55 ? 2 : 3);
   var animals=shuffled(ANIMALS.map(function(a){return a.id;}), rng).slice(0,nAnim);
   return { edges:edges, animals:animals, keystone: nTerr===1 };
 }
-function starterTiles(rng){
-  var terrs=shuffled(TERRAINS.map(function(t){return t.id;}), rng);
-  function dual(t1,t2,anims){ return { edges:[t1,t1,t1,t2,t2,t2], animals:anims, keystone:false }; }
-  function key1(t1,anims){ return { edges:[t1,t1,t1,t1,t1,t1], animals:anims, keystone:true }; }
-  var a=shuffled(ANIMALS.map(function(x){return x.id;}), rng);
+/* The five fixed 3-hex starter tiles (original layouts): one keystone hex
+   plus two dual-habitat hexes, covering all 5 habitats and all 5 animals.
+   Each player is dealt a different one. */
+var STARTER_TYPES=[
+  { key:["forest","bear"],   duals:[["wetland","river","elk","salmon"],["mountain","prairie","hawk","fox"]] },
+  { key:["river","salmon"],  duals:[["forest","prairie","bear","fox"],["wetland","mountain","elk","hawk"]] },
+  { key:["prairie","fox"],   duals:[["mountain","forest","hawk","bear"],["river","wetland","salmon","elk"]] },
+  { key:["mountain","hawk"], duals:[["prairie","wetland","fox","elk"],["forest","river","bear","salmon"]] },
+  { key:["wetland","elk"],   duals:[["river","mountain","salmon","hawk"],["prairie","forest","fox","bear"]] }
+];
+function starterTiles(typeIdx){
+  var t=STARTER_TYPES[((typeIdx%5)+5)%5];
+  function dual(d){ return { edges:[d[0],d[0],d[0],d[1],d[1],d[1]], animals:[d[2],d[3]], keystone:false }; }
+  var k=t.key[0];
   return [
-    { tile:key1(terrs[0],[a[0]]), q:0, r:0 },
-    { tile:dual(terrs[1],terrs[2],[a[1],a[2]]), q:1, r:0 },
-    { tile:dual(terrs[3],terrs[4],[a[3],a[4]]), q:0, r:1 }
+    { tile:{ edges:[k,k,k,k,k,k], animals:[t.key[1]], keystone:true }, q:0, r:0 },
+    { tile:dual(t.duals[0]), q:1, r:0 },
+    { tile:dual(t.duals[1]), q:0, r:1 }
   ];
 }
 function makeTokenBag(rng){
@@ -696,8 +738,9 @@ var CPU_NAMES=["シエラ","コースト","レーニア","オリーブ"];
 function newGameState(numPlayers, humanName, seed){
   var rng=makeRng(seed);
   var players=[];
+  var starterOrder=shuffled([0,1,2,3,4], rng);
   for(var i=0;i<numPlayers;i++){
-    var st=starterTiles(rng);
+    var st=starterTiles(starterOrder[i]);
     players.push({
       name: i===0 ? humanName : CPU_NAMES[(i-1)%CPU_NAMES.length],
       isCPU: i!==0,
@@ -714,7 +757,7 @@ function newGameState(numPlayers, humanName, seed){
   return {
     rng:rng, players:players, deck:deck, bag:bag, display:display,
     current:0, phase:"pick", view:0,
-    sel:null, ghost:null, freeMode:false, freeTile:-1, freeToken:-1,
+    sel:null, ghost:null, freeMode:false, freeTile:-1, freeToken:-1, pineReplaceMode:false, pineSel:[],
     over:false, log:[]
   };
 }
@@ -827,7 +870,7 @@ function endTurn(){
   if(G.players.every(function(x){ return x.turns>=20; })){ finishGame(); return; }
   G.current=(G.current+1)%G.players.length;
   G.phase = G.players[G.current].isCPU ? "cpu" : "pick";
-  G.sel=null; G.ghost=null; G.freeMode=false; G.freeTile=-1; G.freeToken=-1;
+  G.sel=null; G.ghost=null; G.freeMode=false; G.freeTile=-1; G.freeToken=-1; G.pineReplaceMode=false; G.pineSel=[];
   render();
   if(G.players[G.current].isCPU){
     setTimeout(function(){ if(G && !G.over){ cpuTurn(); render(); } }, 650);
@@ -925,7 +968,7 @@ function renderPairs(){
   var html="";
   G.display.forEach(function(pair, i){
     var selCls = G.sel && G.sel.pair===i ? " sel" : "";
-    var freeCls = (G.freeMode && (G.freeTile===i || G.freeToken===i)) ? " free-sel" : "";
+    var freeCls = ((G.freeMode && (G.freeTile===i || G.freeToken===i)) || (G.pineReplaceMode && G.pineSel.indexOf(i)>=0)) ? " free-sel" : "";
     html+='<div class="pair'+selCls+freeCls+'" data-pair="'+i+'">'
       + '<svg class="tilemini" viewBox="-34 -34 68 68" data-tilepick="'+i+'">'+tileSVG(pair.tile, null, {size:30})+'</svg>'
       + '<div class="tokrow" data-tokenpick="'+i+'">'+animalDisc(pair.token)+'</div>'
@@ -945,6 +988,11 @@ function renderPairs(){
   }
 }
 function onPairClick(i, part){
+  if(G.pineReplaceMode){
+    var at=G.pineSel.indexOf(i);
+    if(at>=0) G.pineSel.splice(at,1); else G.pineSel.push(i);
+    render(); return;
+  }
   if(G.freeMode){
     if(part==="token"){ G.freeToken=i; }
     else { G.freeTile=i; if(part==="pair" && G.freeToken<0) G.freeToken=i; }
@@ -969,21 +1017,16 @@ function renderCtrls(){
     var ov=overabundanceKind(tokens);
     var b1=document.createElement("button");
     b1.textContent="松ぼっくり1つ：好きな組み合わせで取る";
-    b1.disabled = me.pinecones<1 || G.freeMode;
+    b1.disabled = me.pinecones<1 || G.freeMode || G.pineReplaceMode;
     b1.addEventListener("click", function(){
       me.pinecones--; G.freeMode=true; G.freeTile=-1; G.freeToken=-1; render();
     });
     pc.appendChild(b1);
     var b2=document.createElement("button");
-    b2.textContent="松ぼっくり1つ：場のトークンを総入れ替え";
-    b2.disabled = me.pinecones<1 || G.freeMode;
+    b2.textContent="松ぼっくり1つ：場のトークンを好きな個数入れ替え";
+    b2.disabled = me.pinecones<1 || G.freeMode || G.pineReplaceMode;
     b2.addEventListener("click", function(){
-      me.pinecones--;
-      G.display.forEach(function(d){ if(d.token) G.bag.push(d.token); d.token=null; });
-      G.bag=shuffled(G.bag, G.rng);
-      G.display.forEach(function(d){ d.token=drawToken(); });
-      logMsg("松ぼっくりを使って場のトークンを総入れ替えしました。");
-      resolveOverabundance(true); render();
+      me.pinecones--; G.pineReplaceMode=true; G.pineSel=[]; render();
     });
     pc.appendChild(b2);
     if(ov && ov.kind===3){
@@ -999,7 +1042,26 @@ function renderCtrls(){
     return;
   }
   if(G.phase==="pick"){
-    if(G.freeMode){
+    if(G.pineReplaceMode){
+      msg.innerHTML="<b>トークン入れ替え</b><br>入れ替えたい場のトークンをタップして選んでください（1〜4個、現在 "+G.pineSel.length+"個選択中）。";
+      var okR=document.createElement("button");
+      okR.className="primary"; okR.textContent="選んだ"+G.pineSel.length+"個を入れ替える";
+      okR.disabled = G.pineSel.length<1;
+      okR.addEventListener("click", function(){
+        var idxs=G.pineSel.slice();
+        idxs.forEach(function(i){ if(G.display[i].token) G.bag.push(G.display[i].token); G.display[i].token=null; });
+        G.bag=shuffled(G.bag, G.rng);
+        idxs.forEach(function(i){ G.display[i].token=drawToken(); });
+        logMsg("松ぼっくりを使って場のトークン"+idxs.length+"個を入れ替えました。");
+        G.pineReplaceMode=false; G.pineSel=[];
+        resolveOverabundance(true); render();
+      });
+      cc.appendChild(okR);
+      var cancelR=document.createElement("button");
+      cancelR.textContent="やめる（松ぼっくりを戻す）";
+      cancelR.addEventListener("click", function(){ me.pinecones++; G.pineReplaceMode=false; G.pineSel=[]; render(); });
+      cc.appendChild(cancelR);
+    } else if(G.freeMode){
       var ft = G.freeTile>=0 ? "タイル："+(G.freeTile+1)+"番" : "タイル：未選択（タイルの絵をタップ）";
       var fk = G.freeToken>=0 ? "トークン："+ANIMALS[aIdx(G.display[G.freeToken].token)].name : "トークン：未選択（トークンをタップ）";
       msg.innerHTML="<b>好きな組み合わせモード</b><br>"+ft+"<br>"+fk;
@@ -1025,7 +1087,7 @@ function renderCtrls(){
       back.addEventListener("click", function(){ G.sel=null; G.phase="pick"; render(); });
       cc.appendChild(back);
     } else {
-      msg.innerHTML="タイルの向きを調整して「決定」を押してください（向きは得点に影響しません）。";
+      msg.innerHTML="タイルの向きを調整して「決定」を押してください（同じ地形の辺同士が接するとコリドーがつながります）。";
       var L=document.createElement("button"); L.textContent="左に回す";
       L.addEventListener("click", function(){ G.ghost.rot=(G.ghost.rot+5)%6; render(); });
       var R=document.createElement("button"); R.textContent="右に回す";
@@ -1102,7 +1164,7 @@ function renderScore(){
   }).join("");
   $("myScore").innerHTML='<table class="score-table">'+rows+'</table>'
     +'<p style="margin:8px 0 4px; font-weight:700; font-size:.85rem;">最大コリドー（地形ごと）</p><div class="terr-dots">'+chips+'</div>'
-    +'<p class="note" style="margin-top:6px;">松ぼっくり '+me.pinecones+'個（1個1点）。最大コリドーのボーナス（最大2点／地形）は最終計算で入ります。</p>';
+    +'<p class="note" style="margin-top:6px;">松ぼっくり '+me.pinecones+'個（1個1点）。最大コリドーのボーナスは最終計算で入ります（2人：最大2点／3〜4人：最大3点＋2位1点）。</p>';
 }
 function renderLog(){
   $("log").innerHTML = G.log.map(function(l){ return "<div>"+esc(l)+"</div>"; }).join("") || "<div>まだ記録はありません。</div>";
@@ -1130,7 +1192,7 @@ function showResult(){
   rows.push("<tr><td class='lbl'>松ぼっくり</td>"+results.map(function(r){ return "<td>"+r.pinecones+"点</td>"; }).join("")+"</tr>");
   rows.push("<tr class='grand'><td class='lbl'>総合得点</td>"+results.map(function(r){ return "<td>"+r.total+"点</td>"; }).join("")+"</tr>");
   $("resultTable").innerHTML='<table class="result-table">'+rows.join("")+"</table>";
-  $("resultDetail").innerHTML='<p class="note">動物はAカードで計算しています。生息地は地形ごとの最大コリドーのタイル数、ボーナスは地形ごとに最大コリドーの保持者へ2点（同点時は1点ずつ、3人以上では2番目に1点）です。</p>';
+  $("resultDetail").innerHTML='<p class="note">動物はAカードで計算しています。生息地は地形ごとの最大コリドーのタイル数です。ボーナスは2人対戦では最大2点・同点1点ずつ、3〜4人では最大3点・2位1点（最大2人同点は各2点、3人以上同点は各1点、2位同点はなし）です。</p>';
 }
 /* ================= SELF TESTS ================= */
 function runSelfTests(){
@@ -1149,42 +1211,47 @@ function runSelfTests(){
   eq(scoreBear([cell(0,0,"bear"),cell(1,0,"bear"),cell(0,1,"bear")]).score, 0, "bear L trio zero");
   /* salmon */
   eq(scoreSalmon([cell(0,0,"salmon")]).score, 2, "salmon 1");
-  eq(scoreSalmon([cell(0,0,"salmon"),cell(1,0,"salmon"),cell(2,0,"salmon")]).score, 7, "salmon run3");
-  eq(scoreSalmon([cell(0,0,"salmon"),cell(1,0,"salmon"),cell(5,0,"salmon"),cell(6,0,"salmon"),cell(7,0,"salmon"),cell(8,0,"salmon")]).score, 4+11, "salmon two runs");
+  eq(scoreSalmon([cell(0,0,"salmon"),cell(1,0,"salmon"),cell(2,0,"salmon")]).score, 8, "salmon run3");
+  eq(scoreSalmon([cell(0,0,"salmon"),cell(1,0,"salmon"),cell(5,0,"salmon"),cell(6,0,"salmon"),cell(7,0,"salmon"),cell(8,0,"salmon")]).score, 5+12, "salmon two runs");
+  /* branched run (center touches 3) scores 0 */
+  eq(scoreSalmon([cell(0,0,"salmon"),cell(1,0,"salmon"),cell(-1,0,"salmon"),cell(0,1,"salmon")]).score, 0, "salmon branched zero");
   /* hawk */
   eq(scoreHawk([cell(0,0,"hawk")]).score, 2, "hawk solo1");
   eq(scoreHawk([cell(0,0,"hawk"),cell(1,0,"hawk")]).score, 0, "hawk adjacent zero");
   eq(scoreHawk([cell(0,0,"hawk"),cell(3,0,"hawk"),cell(0,3,"hawk")]).score, 8, "hawk solo3");
-  /* fox: neighbors bear+elk -> 1 pair =1 ; bear+elk+salmon -> 3 pairs=3 ; all5 species neighbors -> 10 pairs capped 5 -> 7 */
+  /* fox A: points = number of unique adjacent species, max 5 */
   (function(){
     var cells=[cell(0,0,"fox"),cell(1,0,"bear"),cell(0,1,"elk")];
-    eq(scoreFox(cells).score, 1, "fox 1 pair");
+    eq(scoreFox(cells).score, 2, "fox 2 species");
     var c2=[cell(0,0,"fox"),cell(1,0,"bear"),cell(0,1,"elk"),cell(-1,0,"salmon")];
-    eq(scoreFox(c2).score, 3, "fox 3 pairs");
+    eq(scoreFox(c2).score, 3, "fox 3 species");
     var c3=[cell(0,0,"fox"),cell(1,0,"bear"),cell(0,1,"elk"),cell(-1,0,"salmon"),cell(0,-1,"hawk"),cell(1,-1,"bear")];
-    eq(scoreFox(c3).score, 7, "fox 6 pairs capped at 7");
+    eq(scoreFox(c3).score, 4, "fox 4 species (dup bear counts once)");
     var c4=[cell(0,0,"fox"),cell(1,0,"bear"),cell(0,1,"bear")];
-    eq(scoreFox(c4).score, 0, "fox same species no pair");
+    eq(scoreFox(c4).score, 1, "fox same species counts once");
   })();
   /* elk lines */
   eq(scoreElk([cell(0,0,"elk")]).score, 2, "elk 1");
-  eq(scoreElk([cell(0,0,"elk"),cell(1,0,"elk"),cell(2,0,"elk")]).score, 8, "elk line3");
+  eq(scoreElk([cell(0,0,"elk"),cell(1,0,"elk"),cell(2,0,"elk")]).score, 9, "elk line3");
   eq(scoreElk([cell(0,0,"elk"),cell(1,0,"elk"),cell(2,0,"elk"),cell(3,0,"elk")]).score, 13, "elk line4");
   (function(){
     /* cross: horizontal 3 + vertical shares center; longest line 3 taken, remaining two singles score 2+2 */
     var cells=[cell(0,0,"elk"),cell(1,0,"elk"),cell(2,0,"elk"),cell(1,-1,"elk"),cell(1,1,"elk")];
-    eq(scoreElk(cells).score, 8+2+2, "elk cross greedy");
+    eq(scoreElk(cells).score, 9+2+2, "elk cross greedy");
     /* two separate lines */
     var c2=[cell(0,0,"elk"),cell(1,0,"elk"),cell(5,5,"elk"),cell(5,6,"elk"),cell(5,7,"elk")];
-    eq(scoreElk(c2).score, 5+8, "elk two lines");
+    eq(scoreElk(c2).score, 5+9, "elk two lines");
   })();
   /* corridors */
   (function(){
     var cells=[cell(0,0,null,"forest"),cell(1,0,null,"forest"),cell(5,5,null,"forest")];
     eq(corridorSizes(cells).forest, 2, "corridor forest 2");
     var dual={ q:2, r:0, tile:{ edges:["forest","forest","forest","river","river","river"], animals:[], keystone:false }, token:null };
-    eq(corridorSizes(cells.concat([dual])).forest, 3, "corridor dual counts forest");
+    /* west edge of dual is river, so its forest does NOT join the forest corridor */
+    eq(corridorSizes(cells.concat([dual])).forest, 2, "corridor edge mismatch does not connect");
     eq(corridorSizes(cells.concat([dual])).river, 1, "corridor dual counts river");
+    var dualRot={ q:2, r:0, tile:{ edges:rotateEdges(dual.tile.edges,3), animals:[], keystone:false }, token:null };
+    eq(corridorSizes(cells.concat([dualRot])).forest, 3, "corridor matching edges connect");
   })();
   /* corridor bonuses */
   (function(){
@@ -1194,9 +1261,13 @@ function runSelfTests(){
     var bt=corridorBonuses([sz(5),sz(5)]);
     eq(bt[0],1,"bonus tie a"); eq(bt[1],1,"bonus tie b");
     var b3=corridorBonuses([sz(5),sz(3),sz(4)]);
-    eq(b3[0],2,"bonus 3p first"); eq(b3[2],1,"bonus 3p second"); eq(b3[1],0,"bonus 3p third");
+    eq(b3[0],3,"bonus 3p first"); eq(b3[2],1,"bonus 3p second"); eq(b3[1],0,"bonus 3p third");
     var b3t=corridorBonuses([sz(5),sz(5),sz(4)]);
-    eq(b3t[0],1,"bonus 3p tie a"); eq(b3t[1],1,"bonus 3p tie b"); eq(b3t[2],0,"bonus 3p tie no second");
+    eq(b3t[0],2,"bonus 3p tie2 a"); eq(b3t[1],2,"bonus 3p tie2 b"); eq(b3t[2],0,"bonus 3p tie2 no second");
+    var b4t=corridorBonuses([sz(5),sz(5),sz(5),sz(4)]);
+    eq(b4t[0],1,"bonus tie3 a"); eq(b4t[3],0,"bonus tie3 no second");
+    var b4s=corridorBonuses([sz(6),sz(4),sz(4),sz(2)]);
+    eq(b4s[0],3,"bonus 4p first"); eq(b4s[1],0,"bonus second tie none a"); eq(b4s[2],0,"bonus second tie none b");
   })();
   /* overabundance */
   eq(overabundanceKind(["bear","bear","bear","bear"]).kind, 4, "over 4");
@@ -1213,6 +1284,22 @@ function runSelfTests(){
   (function(){
     var t=genTile(makeRng(42));
     ok(t.edges.length===6 && t.animals.length>=1, "genTile shape");
+    (function(){
+      var rng=makeRng(7), bad=0;
+      for(var i=0;i<500;i++){ var gt=genTile(rng); var kinds={}; gt.edges.forEach(function(e){kinds[e]=true;});
+        var nk=Object.keys(kinds).length; if(nk<1||nk>2) bad++; if(gt.keystone!==(nk===1)) bad++; }
+      eq(bad,0,"genTile 1-2 habitats, keystone iff 1");
+      var seenTypes={};
+      for(var k=0;k<5;k++){ var st=starterTiles(k);
+        eq(st.length,3,"starter 3 hexes type "+k);
+        var terrs={}, anims={};
+        st.forEach(function(c){ c.tile.edges.forEach(function(e){terrs[e]=true;}); c.tile.animals.forEach(function(a){anims[a]=true;}); });
+        eq(Object.keys(terrs).length,5,"starter all habitats type "+k);
+        eq(Object.keys(anims).length,5,"starter all animals type "+k);
+        seenTypes[JSON.stringify(st.map(function(c){return c.tile.edges[0];}))]=true;
+      }
+      eq(Object.keys(seenTypes).length,5,"starter 5 distinct fixed types");
+    })();
     var ks={ edges:["forest","forest","forest","forest","forest","forest"], animals:["bear"], keystone:true };
     var cells=[{q:0,r:0,tile:ks,token:null},{q:1,r:0,tile:ks,token:"bear"}];
     eq(tokenTargets(cells,"bear").length, 1, "tokenTargets excludes occupied");
@@ -1270,10 +1357,10 @@ function cpuTurnSim(){
 function buildRulesAnimals(){
   var data=[
     ["bear","ヒグマ","2頭だけが隣り合った「ペア」が得点。1頭だけ、3頭以上の集まりは0点。",[["ペア数","1","2","3","4"],["点数","4","11","19","27"]]],
-    ["elk","ワピチ","一直線に並んだ列が得点。1頭はどの列にも1回だけ数えます（長い列から優先）。",[["列の長さ","1","2","3","4以上"],["点数","2","5","8","13"]]],
-    ["salmon","サケ","つながった群れ（ラン）が、大きさに応じて得点。",[["群れの数","1","2","3","4","5","6","7以上"],["点数","2","4","7","11","15","20","25"]]],
+    ["elk","ワピチ","一直線に並んだ列が得点。1頭はどの列にも1回だけ数えます（長い列から優先）。",[["列の長さ","1","2","3","4以上"],["点数","2","5","9","13"]]],
+    ["salmon","サケ","つながった群れ（ラン）が、大きさに応じて得点。ただし各サケが接するサケは2匹までで、枝分かれした群れは得点になりません。",[["ランの数","1","2","3","4","5","6","7以上"],["点数","2","5","8","12","16","20","25"]]],
     ["hawk","アカオノスリ","他のアカオノスリと1つも接していない「単独」の羽数が得点。",[["単独の羽数","1","2","3","4","5","6","7","8以上"],["点数","2","5","8","11","14","18","22","26"]]],
-    ["fox","キツネ","キツネ1匹ごとに、周囲6マスにいる動物の「異なる種類同士のペア」の数が得点。同じ種類同士はペアになりません。",[["ペア数","1","2","3","4","5以上"],["点数","1","2","3","5","7"]]]
+    ["fox","キツネ","キツネ1匹ごとに、周囲6マスにいる動物の「異なる種類の数」がそのまま得点（最大5点）。同じ種類が何匹いても1種類と数えます。",[["種類数","1","2","3","4","5"],["点数","1","2","3","4","5"]]]
   ];
   $("rulesAnimals").innerHTML=data.map(function(d){
     var tbl='<table class="mini-table"><tr>'+d[3][0].map(function(h){ return "<th>"+h+"</th>"; }).join("")+'</tr><tr>'+d[3][1].map(function(h){ return "<td>"+h+"</td>"; }).join("")+"</tr></table>";
