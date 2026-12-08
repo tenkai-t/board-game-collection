@@ -387,6 +387,25 @@
       .rank-table td.r-team.ta{ color:var(--red-deep); }
       .rank-table td.r-team.tb{ color:var(--blue-deep); }
 
+      /* ---------- deck building (draft) ---------- */
+      .draft-head{ text-align:center; padding-top:22px; }
+      .draft-progress{ font-size:13px; letter-spacing:.16em; color:var(--ink-soft); font-weight:900; margin:0; }
+      .draft-name{ font-weight:900; font-size:30px; margin:10px 0 2px; }
+      .draft-count{ font-weight:900; font-size:17px; text-align:center; margin:16px 0 4px; }
+      .draft-grid{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:12px; }
+      @media (max-width:480px){ .draft-grid{ grid-template-columns:minmax(0,1fr); } }
+      .draft-card{
+        text-align:left; font-family:inherit; cursor:pointer; color:#1c1a17; background:#fff;
+        border:2.5px solid #1c1a17; border-radius:12px; padding:0 0 10px; overflow:hidden;
+        box-shadow:3px 3px 0 rgba(28,26,23,.85);
+      }
+      .draft-card .dc-cat{ display:flex; justify-content:space-between; gap:8px; color:#fff; font-weight:900; font-size:12px; letter-spacing:.08em; padding:5px 10px; }
+      .draft-card .dc-name{ display:block; font-family:"M PLUS Rounded 1c",sans-serif; font-weight:800; font-size:19px; padding:8px 10px 0; }
+      .draft-card .dc-desc{ display:block; font-size:12.5px; font-weight:700; color:#45403a; padding:3px 10px 0; line-height:1.5; }
+      .draft-card .dc-mark{ display:block; font-size:12.5px; font-weight:900; color:#6b6455; padding:6px 10px 0; }
+      .draft-card.selected{ outline:4px solid var(--yellow); outline-offset:-4px; background:var(--yellow-soft); }
+      .draft-card.selected .dc-mark{ color:var(--red-deep); }
+
       /* ---------- modals ---------- */
       .modal-back{
         position:fixed; inset:0; z-index:60; background:rgba(10,9,5,.66);
@@ -429,7 +448,7 @@
         <div class="cover">
           <span class="cover-tag">名前カード当てゲーム</span>
           <h1><span class="c1">モ</span><span class="c2">ニ</span><span class="c3">カ</span><span class="c4">ー</span><span class="c5">ズ</span></h1>
-          <p class="cover-sub">カードに書かれた人物やキャラクターの名前を、チームメイトに当ててもらうチーム戦。同じカードで<b>3ラウンド</b>戦います。第1ラウンドは言葉で、第2ラウンドは一言だけで、第3ラウンドはジェスチャーだけで伝えます。</p>
+          <p class="cover-sub">カードに書かれた人物やキャラクターの名前を、チームメイトに当ててもらうチーム戦。最初に各自がカードを選んで山を作り、同じカードで<b>3ラウンド</b>戦います。第1ラウンドは言葉で、第2ラウンドは一言だけで、第3ラウンドはジェスチャーだけで伝えます。</p>
           <div class="fan" aria-hidden="true">
             <div class="mini-card"><span class="mc-cat" style="background:#e8871e;"></span><span class="mc-name">織田信長</span><span class="mc-pt">1点カード</span></div>
             <div class="mini-card"><span class="mc-cat" style="background:#d64570;"></span><span class="mc-name">桃太郎</span><span class="mc-pt">1点カード</span></div>
@@ -465,7 +484,7 @@
         <div class="panel">
           <h2><span class="h-badge">設定 2</span>進め方の設定</h2>
           <div class="field">
-            <div class="field-label">制限時間（1ターン）</div>
+            <div class="field-label">制限時間（1ターン・本家は60秒）</div>
             <div class="seg" id="segTime">
               <button type="button" data-v="30">30秒</button>
               <button type="button" data-v="60" class="on">60秒</button>
@@ -473,12 +492,12 @@
             </div>
           </div>
           <div class="field">
-            <div class="field-label">使うカードの枚数（3ラウンドとも同じカード）</div>
+            <div class="field-label">山作り（各自10枚配られ、選んだカードで山を作る）</div>
             <div class="seg" id="segDeck">
-              <button type="button" data-v="12">12枚</button>
-              <button type="button" data-v="20" class="on">20枚</button>
-              <button type="button" data-v="28">28枚</button>
+              <button type="button" data-v="1" class="on">本家目安 40〜50枚</button>
+              <button type="button" data-v="0">短め（各5枚だけ）</button>
             </div>
+            <p class="note" id="deckPlanNote"></p>
           </div>
           <p class="note">カードには1〜3点の点数がついています。正解すると、その点数がそのままチームの得点になります。詳しくはルールをご覧ください。</p>
         </div>
@@ -486,6 +505,31 @@
         <div class="actions">
           <button type="button" class="btn" id="btnStart">ゲームをはじめる</button>
           <button type="button" class="btn ghost" id="btnRulesSetup">ルールを見る</button>
+        </div>
+      </section>
+
+      <!-- ============ deck building ============ -->
+      <section id="scr-draft" class="hidden">
+        <div class="draft-head">
+          <p class="draft-progress" id="draftProgress"></p>
+          <span class="pass-team" id="draftTeam"></span>
+          <p class="draft-name"><span id="draftName"></span>さん</p>
+          <p class="pass-role" id="draftRole"></p>
+        </div>
+        <div id="draftPassBox">
+          <div class="pass-rule" id="draftPassRule"></div>
+          <p class="pass-note">この端末を本人に渡してください。配られたカードは本人だけが見て、他の人には見せないでください。</p>
+          <div class="actions">
+            <button type="button" class="btn" id="btnDraftReveal">配られた10枚を見る</button>
+          </div>
+        </div>
+        <div id="draftPickBox" class="hidden">
+          <p class="draft-count" id="draftCount"></p>
+          <p class="note" style="text-align:center;">山に入れたいカードをタップして選んでください。選ばなかったカードは山に入りません。</p>
+          <div class="draft-grid" id="draftGrid"></div>
+          <div class="actions">
+            <button type="button" class="btn" id="btnDraftConfirm" disabled>このカードで決定</button>
+          </div>
         </div>
       </section>
 
@@ -549,7 +593,7 @@
         </div>
         <div class="play-actions">
           <button type="button" class="btn yellow" id="btnCorrect">正解！（次のカードへ）</button>
-          <button type="button" class="btn ghost" id="btnPassCard">パスする</button>
+          <button type="button" class="btn ghost" id="btnPassCard">パスする（手元に伏せる）</button>
         </div>
         <p class="pass-hint" id="passHint"></p>
         <p class="play-people" id="playPeople"></p>
@@ -619,7 +663,7 @@
           <p class="note">「当てさせた枚数」は、その人がヒントを出す人だったときに、チームメイトが当てたカードの枚数です。</p>
         </div>
         <div class="actions">
-          <button type="button" class="btn" id="btnAgain">もう一度（同じ設定）</button>
+          <button type="button" class="btn" id="btnAgain">もう一度（同じ設定・山作りから）</button>
           <button type="button" class="btn ghost" id="btnBackSetup">設定に戻る</button>
         </div>
       </section>
@@ -631,9 +675,17 @@
         <h2>ルール</h2>
         <p>モニカーズは、カードに書かれた人物やキャラクターの名前を、ヒントを出す人がチームメイトに当ててもらうチーム戦です。同じカードの山を3ラウンド使い回し、ラウンドごとにヒントの出し方が厳しくなっていくのが一番の特徴です。</p>
 
+        <h3>山作り（デッキ構築）</h3>
+        <ol>
+          <li>2チームに分かれたら、まず山を作ります。各人に10枚ずつ配られ、本人だけが見て、その中から山に入れたい5枚を秘密に選びます（このデジタル版では端末を受け渡して1人ずつ選びます）。</li>
+          <li>全員が選んだカードを集めてシャッフルし、1つの山にします。選ばれなかったカードは山に入れず、このゲームでは使いません。</li>
+          <li>山は40〜50枚が目安です。8〜10人なら各5枚でその枚数になります。人数が少ないときは、各自10枚から選ぶ手順をもう1周して不足分を選び、山が40〜50枚になるよう調整します（設定で「短め（各5枚だけ）」も選べます）。</li>
+          <li>このデジタル版はカードの総数が限られるため、配る候補が足りなくなった場合に限り、選ばれなかったカードを混ぜ直して配り直します。同じカードが山に2枚入ることはありません。</li>
+        </ol>
+
         <h3>遊び方</h3>
         <ol>
-          <li>2チームに分かれます。チームが交互にターンを進めます。</li>
+          <li>作った山を使い、チームが交互にターンを進めます。制限時間は本家どおり1ターン60秒が既定です（設定で変更もできます）。</li>
           <li>ターンの最初に、ヒントを出す人へ端末を渡します。カードを見られるのは出す人だけです。</li>
           <li>タイマーが動いている間、出す人はそのラウンドの決まりに沿ってヒントを出し、チームメイトは分かったら声に出して答えます。何度答えてもかまいません。</li>
           <li>正解が出たら「正解！」を押して次のカードへ進みます。制限時間内に、できるだけ多くのカードを当てさせるのが目的です。</li>
@@ -642,9 +694,9 @@
         </ol>
 
         <h3>3ラウンドのルール</h3>
-        <p><b>第1ラウンド「言葉で説明」</b>：言葉で自由に説明できます。ただし、名前そのもの（名前の一部や読み方、頭文字も含みます）を言うのは禁止です。身振りも使ってかまいません。</p>
-        <p><b>第2ラウンド「一言だけ」</b>：言えるのは、たった一言（1つの単語）だけです。それ以外は言葉を発してはいけません。身振りは使ってかまいません。第1ラウンドで出たカードなので、チームの記憶が頼りです。</p>
-        <p><b>第3ラウンド「ジェスチャーだけ」</b>：言葉も音も一切禁止です。身振り手振りと表情だけで伝えます。口を動かして言葉の形を作るのも禁止です。</p>
+        <p><b>第1ラウンド「言葉で説明」</b>：言葉・音・身振りを自由に使って説明できます。ただし、名前そのもの（名前の一部や読み方、頭文字も含みます）を言うのは禁止です。</p>
+        <p><b>第2ラウンド「一言だけ」</b>：言えるのは、たった一言（1つの単語）だけです。その一言は何度繰り返してもかまいませんが、身振りや音で補うのは禁止です。第1ラウンドで出たカードなので、チームの記憶が頼りです。</p>
+        <p><b>第3ラウンド「ジェスチャーだけ」</b>：言葉は禁止で、身振り手振りと表情だけで伝えます。常識の範囲で効果音を出すのはかまいません。口を動かして言葉の形を作るのは禁止です。</p>
         <ul>
           <li>どのラウンドでも、答える側（チームメイト）は何度答えてもかまいません。</li>
           <li>どのラウンドでも、カードに書かれた名前そのものを言ったり、文字を書いたりするのは禁止です。</li>
@@ -652,9 +704,9 @@
 
         <h3>パスと時間切れ</h3>
         <ul>
-          <li>分からないカードは「パスする」で山の最後尾に戻せます。パスに点数の増減はありません。そのカードは、このラウンドの後半でまた出てきます。</li>
-          <li>ただし、そのラウンドで残り1枚になったカードはパスできません。</li>
-          <li>時間切れになったときに出ていたカードは、得点にならず、山の最後尾に戻ります。</li>
+          <li>分からないカードは「パスする」で手元に伏せておきます。パスに点数の増減はありません。伏せたカードはそのターン中には再登場せず、ターン終了後に山へ混ぜ戻して、次のチームのターンからまた出てきます。</li>
+          <li>残り1枚のカードもパスできます。その場合は山のカードがなくなるので、その時点でターン終了となり、伏せていたカードを山へ混ぜ戻します。</li>
+          <li>時間切れになったときに出ていたカードは、得点にならず、パスしたカードと一緒に山へ混ぜ戻ります。</li>
         </ul>
 
         <h3>得点</h3>
@@ -761,12 +813,12 @@
 
       var ROUND_INFO = [
         null,
-        { tag: "ROUND 1", name: "言葉で説明", short: "名前は言わずに、言葉で自由に説明しよう（身振りOK）",
-          desc: "名前そのものは言えませんが、それ以外は言葉で自由に説明できます。身振りも使ってかまいません。まずはカードの顔ぶれをチームで覚えるラウンドです。" },
-        { tag: "ROUND 2", name: "一言だけ", short: "言えるのは、たった一言（1つの単語）だけ",
-          desc: "言えるのは1つの単語だけ。それ以外の言葉は発してはいけません。身振りは使えます。第1ラウンドで出たカードばかりなので、チームの記憶が勝負です。" },
-        { tag: "ROUND 3", name: "ジェスチャーだけ", short: "言葉も音も禁止。身振りと表情だけで伝えよう",
-          desc: "言葉も音も一切禁止。身振り手振りと表情だけで伝えます。口を動かして言葉の形を作るのも禁止です。同じカード3回目、チームの呼吸が試されます。" }
+        { tag: "ROUND 1", name: "言葉で説明", short: "名前は言わずに、言葉・音・身振りで自由に伝えよう",
+          desc: "名前そのものは言えませんが、それ以外は言葉・音・身振りを自由に使えます。まずはカードの顔ぶれをチームで覚えるラウンドです。" },
+        { tag: "ROUND 2", name: "一言だけ", short: "一言だけ（繰り返し可）。身振り・音は禁止",
+          desc: "言えるのは1つの単語だけ。その一言は何度繰り返してもかまいませんが、身振りや音で補うのは禁止です。第1ラウンドで出たカードばかりなので、チームの記憶が勝負です。" },
+        { tag: "ROUND 3", name: "ジェスチャーだけ", short: "身振りだけ。言葉は禁止、常識の範囲で効果音は可",
+          desc: "言葉は禁止。身振り手振りと表情だけで伝えます。常識の範囲で効果音を出すのはかまいません。口を動かして言葉の形を作るのは禁止です。同じカード3回目、チームの呼吸が試されます。" }
       ];
 
       /* ================= 状態 ================= */
@@ -774,27 +826,36 @@
         screen: "setup",
         playerCount: 6,
         names: [],
-        timeLimit: 60,
-        deckSize: 20,
+        timeLimit: 60,          // 本家は60秒が既定
+        deckStandard: true,     // true: 山40〜50枚目安 / false: 各5枚だけの短め
         players: [],            // {name, team:0|1, okCount, okPoints}
         totalScores: [0, 0],
         roundScores: [[0, 0], [0, 0], [0, 0]],
-        deckAll: [],            // このゲームで使うカード（3ラウンド共通）
-        remaining: [],          // このラウンドでまだ当たっていないカード
+        deckAll: [],            // 全員で選んで作った山（3ラウンド共通）
+        draftPlan: [],          // 山作りの順番 [{playerIdx, pick, cycle}]
+        draftIdx: 0,
+        draftPool: [],          // まだ配っていない候補
+        draftDiscards: [],      // 選ばれなかったカード（候補不足時のみ混ぜ直す）
+        draftHand: [],          // 今の人に配られた10枚
+        draftSelected: [],      // draftHand と対応する選択フラグ
+        remaining: [],          // このラウンドでまだ当たっていないカード（山）
         round: 1,
         turnTeam: 0,
         giverPtr: [0, 0],       // チームごとの出す人の順番ポインタ
         giverIdx: -1,
         card: null,
         turnGuessed: [],        // このターンで当てたカード
+        turnPassedCards: [],    // パスして手元に伏せたカード（ターン終了後に山へ混ぜ戻す）
         turnPasses: 0,
+        turnEndReason: "",      // timeout | deckEmpty
+        turnTimeoutCard: false, // 時間切れ時に出ていたカードがあったか
         turnPoints: 0,
         timeLeft: 0,
         timerId: null,
         stampId: null,
         paused: false,
         busy: false,
-        phase: "setup"          // setup | round | pass | play | turnend | roundend | final
+        phase: "setup"          // setup | draft | round | pass | play | turnend | roundend | final
       };
 
       function $(id){ return document.getElementById(id); }
@@ -818,14 +879,17 @@
       }
 
       /* ================= 画面遷移 ================= */
-      var SCREENS = ["setup", "round", "pass", "play", "turnend", "roundend", "final"];
+      var SCREENS = ["setup", "draft", "round", "pass", "play", "turnend", "roundend", "final"];
       function show(name){
         S.screen = name;
         for (var i = 0; i < SCREENS.length; i++){
           $("scr-" + SCREENS[i]).classList.toggle("hidden", SCREENS[i] !== name);
         }
         $("topbar").classList.toggle("hidden", name === "setup");
-        if (name !== "setup"){
+        if (name === "draft"){
+          $("tbProgress").textContent = "山作り " + Math.min(S.draftIdx + 1, S.draftPlan.length) +
+            " / " + S.draftPlan.length + " 人目 ・ 山は現在 " + S.deckAll.length + " 枚";
+        } else if (name !== "setup"){
           $("tbProgress").textContent = "ラウンド " + S.round + " / 3 ・ " +
             (S.turnTeam === 0 ? "A" : "B") + "チームのターン";
         }
@@ -888,6 +952,126 @@
         $("timerWrap").classList.toggle("danger", S.timeLeft <= 10.05 && S.phase === "play");
       }
 
+      /* ================= 山作り（デッキ構築） =================
+         基本は各人10枚配られ5枚選ぶ。山の目安40〜50枚に届かない人数では
+         10枚から選ぶ手順をもう1周し、不足分だけ選んで調整する。 */
+      function draftTarget(playerCount, standard){
+        if (!standard) return playerCount * 5;
+        if (playerCount * 5 >= 40) return playerCount * 5; // 8人40枚・9人45枚・10人50枚
+        if (playerCount === 4) return 40;
+        if (playerCount === 7) return 42;
+        return 45; // 5人・6人
+      }
+      function buildDraftPlan(playerCount, standard){
+        var plan = [];
+        var left = draftTarget(playerCount, standard);
+        var cycle = 1;
+        while (left > 0){
+          var cycleTotal = Math.min(playerCount * 5, left);
+          var base = Math.floor(cycleTotal / playerCount);
+          var extra = cycleTotal % playerCount;
+          for (var i = 0; i < playerCount; i++){
+            var pick = base + (i < extra ? 1 : 0);
+            if (pick > 0) plan.push({ playerIdx: i, pick: pick, cycle: cycle });
+          }
+          left -= cycleTotal;
+          cycle++;
+        }
+        return plan;
+      }
+      function updateDeckPlanNote(){
+        var plan = buildDraftPlan(S.playerCount, S.deckStandard);
+        var target = draftTarget(S.playerCount, S.deckStandard);
+        var cycles = plan.length ? plan[plan.length - 1].cycle : 1;
+        var text = S.playerCount + "人では、各自10枚配られて5枚選ぶのが基本です。";
+        if (cycles > 1){
+          text += "山を40〜50枚にするため、2周目に不足分（各" +
+            Math.min.apply(null, plan.filter(function(e){ return e.cycle > 1; }).map(function(e){ return e.pick; })) +
+            "〜" +
+            Math.max.apply(null, plan.filter(function(e){ return e.cycle > 1; }).map(function(e){ return e.pick; })) +
+            "枚）を選び、山は" + target + "枚になります。";
+        } else {
+          text += "山は" + target + "枚になります。";
+        }
+        $("deckPlanNote").textContent = text;
+      }
+      function goDraftPass(){
+        S.phase = "draft";
+        stopTimer();
+        var entry = S.draftPlan[S.draftIdx];
+        var p = S.players[entry.playerIdx];
+        // 10枚配る。候補が足りない場合に限り、選ばれなかったカードを混ぜ直す
+        if (S.draftPool.length < 10){
+          S.draftPool = shuffle(S.draftPool.concat(S.draftDiscards));
+          S.draftDiscards = [];
+        }
+        S.draftHand = S.draftPool.splice(0, 10);
+        S.draftSelected = S.draftHand.map(function(){ return false; });
+        $("draftProgress").textContent = "山作り " + (S.draftIdx + 1) + " / " + S.draftPlan.length + " 人目" +
+          (entry.cycle > 1 ? "（" + entry.cycle + "周目）" : "") + " ・ 山は現在 " + S.deckAll.length + " 枚";
+        var badge = $("draftTeam");
+        badge.textContent = (p.team === 0 ? "Aチーム" : "Bチーム");
+        badge.className = "pass-team " + (p.team === 0 ? "ta" : "tb");
+        $("draftName").textContent = p.name;
+        $("draftRole").textContent = "配られた10枚から、山に入れる" + entry.pick + "枚を選んでください";
+        $("draftPassRule").innerHTML = "選んだカードは全員の分を集めてシャッフルし、3ラウンド共通の山になります。" +
+          "選ばなかったカードは山に入りません。";
+        $("draftPassBox").classList.remove("hidden");
+        $("draftPickBox").classList.add("hidden");
+        show("draft");
+      }
+      function renderDraftHand(){
+        var entry = S.draftPlan[S.draftIdx];
+        var chosen = S.draftSelected.filter(Boolean).length;
+        $("draftCount").textContent = chosen + " / " + entry.pick + " 枚選択中";
+        $("btnDraftConfirm").disabled = chosen !== entry.pick;
+        $("btnDraftConfirm").textContent = chosen === entry.pick
+          ? "この" + entry.pick + "枚で決定" : "あと" + (entry.pick - chosen) + "枚選んでください";
+        var html = "";
+        S.draftHand.forEach(function(card, i){
+          var cat = CATS[card.c];
+          var sel = S.draftSelected[i];
+          html += '<button type="button" class="draft-card' + (sel ? " selected" : "") +
+            '" data-i="' + i + '" aria-pressed="' + (sel ? "true" : "false") + '">' +
+            '<span class="dc-cat" style="background:' + cat.color + '"><span>' + escapeHtml(cat.label) +
+            "</span><span>" + card.p + "点</span></span>" +
+            '<span class="dc-name">' + escapeHtml(card.n) + "</span>" +
+            '<span class="dc-desc">' + escapeHtml(card.d) + "</span>" +
+            '<span class="dc-mark">' + (sel ? "選んだカード" : "タップで選ぶ") + "</span></button>";
+        });
+        $("draftGrid").innerHTML = html;
+        var btns = $("draftGrid").querySelectorAll(".draft-card");
+        for (var k = 0; k < btns.length; k++){
+          btns[k].addEventListener("click", function(ev){
+            var idx = parseInt(ev.currentTarget.getAttribute("data-i"), 10);
+            var now = S.draftSelected.filter(Boolean).length;
+            if (!S.draftSelected[idx] && now >= entry.pick) return;
+            S.draftSelected[idx] = !S.draftSelected[idx];
+            renderDraftHand();
+          });
+        }
+      }
+      function confirmDraftPick(){
+        if (S.phase !== "draft") return;
+        var entry = S.draftPlan[S.draftIdx];
+        if (S.draftSelected.filter(Boolean).length !== entry.pick) return;
+        S.draftHand.forEach(function(card, i){
+          if (S.draftSelected[i]) S.deckAll.push(card);
+          else S.draftDiscards.push(card);
+        });
+        S.draftHand = [];
+        S.draftSelected = [];
+        S.draftIdx++;
+        if (S.draftIdx < S.draftPlan.length){
+          goDraftPass();
+        } else {
+          S.deckAll = shuffle(S.deckAll);
+          S.draftPool = [];
+          S.draftDiscards = [];
+          goRoundIntro();
+        }
+      }
+
       /* ================= ゲーム進行 ================= */
       function startGame(){
         S.players = [];
@@ -897,11 +1081,15 @@
         }
         S.totalScores = [0, 0];
         S.roundScores = [[0, 0], [0, 0], [0, 0]];
-        S.deckAll = shuffle(CARDS.slice()).slice(0, S.deckSize);
+        S.deckAll = [];
+        S.draftPlan = buildDraftPlan(S.playerCount, S.deckStandard);
+        S.draftIdx = 0;
+        S.draftPool = shuffle(CARDS.slice());
+        S.draftDiscards = [];
         S.round = 1;
         S.turnTeam = 0;
         S.giverPtr = [0, 0];
-        goRoundIntro();
+        goDraftPass();
       }
       function goRoundIntro(){
         S.phase = "round";
@@ -914,7 +1102,7 @@
         $("rhNum").textContent = S.round;
         $("rhRule").textContent = info.name;
         var extra = S.round === 1
-          ? "使うカードは全部で " + S.deckAll.length + " 枚です。"
+          ? "山作り完了。全員で選んだ " + S.deckAll.length + " 枚をシャッフルした山を使います。"
           : "カードは第1ラウンドから同じ " + S.deckAll.length + " 枚をシャッフルし直して使います。";
         $("rhDesc").textContent = info.desc + extra;
         renderTeams($("roundTeams"), -1);
@@ -947,7 +1135,10 @@
       function goPlay(){
         S.phase = "play";
         S.turnGuessed = [];
+        S.turnPassedCards = [];
         S.turnPasses = 0;
+        S.turnEndReason = "";
+        S.turnTimeoutCard = false;
         S.turnPoints = 0;
         S.timeLeft = S.timeLimit;
         var info = ROUND_INFO[S.round];
@@ -984,13 +1175,15 @@
         nm.className = nameClass(S.card.n);
         $("ncDesc").textContent = S.card.d;
         $("ncFoot").textContent = ROUND_INFO[S.round].short;
-        $("passHint").textContent = "";
+        $("passHint").textContent = S.turnPassedCards.length > 0
+          ? "パスした " + S.turnPassedCards.length + " 枚は手元に伏せてあり、このターンには出ません。ターン終了後に山へ混ぜ戻します。"
+          : "";
         $("btnPassCard").disabled = false;
       }
       function renderTally(){
         $("tallyOk").textContent = S.turnGuessed.length;
         $("tallyPt").textContent = S.turnPoints;
-        $("tallyLeft").textContent = S.remaining.length + (S.card ? 1 : 0);
+        $("tallyLeft").textContent = S.remaining.length + (S.card ? 1 : 0) + S.turnPassedCards.length;
       }
       function clearStamp(){
         if (S.stampId !== null){ clearTimeout(S.stampId); S.stampId = null; }
@@ -1023,8 +1216,11 @@
         renderTally();
         renderScoreStrip($("playScores"));
         showStamp("正解！", "ok", function(){
-          if (S.remaining.length === 0){
+          if (S.remaining.length === 0 && S.turnPassedCards.length === 0){
             finishRound();
+          } else if (S.remaining.length === 0){
+            // 山は空だが伏せたパスカードが残っているので、ターン終了後に混ぜ戻す
+            endTurn("deckEmpty");
           } else {
             drawNext();
           }
@@ -1032,24 +1228,39 @@
       }
       function onPass(){
         if (S.phase !== "play" || S.busy || !S.card) return;
-        if (S.remaining.length === 0){
-          $("passHint").textContent = "このラウンド最後の1枚はパスできません。当たるまで頑張りましょう。";
-          return;
-        }
-        var card = S.card;
+        // 残り1枚でもパス可。パスしたカードは手元に伏せ、このターンには再登場しない
         S.turnPasses += 1;
-        S.remaining.push(card);
+        S.turnPassedCards.push(S.card);
         S.card = null;
+        renderTally();
         showStamp("パス", "pass", function(){
-          drawNext();
+          if (S.remaining.length === 0){
+            endTurn("deckEmpty");
+          } else {
+            drawNext();
+          }
         });
       }
       function onTimeout(){
         if (S.phase !== "play") return;
+        if (!S.card && S.remaining.length === 0 && S.turnPassedCards.length === 0){
+          finishRound();
+          return;
+        }
+        endTurn("timeout");
+      }
+      function endTurn(reason){
+        if (S.phase !== "play") return;
+        stopTimer();
         clearStamp();
-        if (S.card){
-          S.remaining.push(S.card);
-          S.card = null;
+        S.turnEndReason = reason;
+        S.turnTimeoutCard = reason === "timeout" && !!S.card;
+        var returning = S.turnPassedCards.slice();
+        if (S.card) returning.push(S.card);
+        S.card = null;
+        S.turnPassedCards = [];
+        if (returning.length > 0){
+          S.remaining = shuffle(S.remaining.concat(returning));
         }
         goTurnEnd();
       }
@@ -1059,7 +1270,7 @@
         var g = giver();
         var stamp = $("stampResult");
         stamp.className = "stamp-result " + (S.turnTeam === 0 ? "ta" : "tb");
-        stamp.innerHTML = "時間<br>切れ";
+        stamp.innerHTML = S.turnEndReason === "deckEmpty" ? "山が<br>空に" : "時間<br>切れ";
         $("turnendDetail").innerHTML =
           "<span class='who'>" + escapeHtml(g.name) + "さん</span>（" + (S.turnTeam === 0 ? "A" : "B") + "チーム）のターン終了。" +
           "このターンは " + S.turnGuessed.length + " 枚当てて " + S.turnPoints + " 点獲得しました。";
@@ -1073,9 +1284,13 @@
         }
         $("logList").innerHTML = html;
         var notes = [];
-        if (S.turnPasses > 0) notes.push("パスしたカード：" + S.turnPasses + " 枚（山の最後尾に戻りました）");
-        notes.push("時間切れのときに出ていたカードは、得点にならず山の最後尾に戻りました。");
+        if (S.turnEndReason === "deckEmpty"){
+          notes.push("山のカードがなくなったため、時間を残してターン終了です");
+        }
+        if (S.turnPasses > 0) notes.push("手元に伏せていたパスカード：" + S.turnPasses + " 枚（ターン終了後に山へ混ぜ戻しました）");
+        if (S.turnTimeoutCard) notes.push("時間切れのときに出ていたカードは、得点にならず山へ混ぜ戻しました");
         notes.push("このラウンドの残りカード：" + S.remaining.length + " 枚");
+        $("btnNextTurn").textContent = "次のチームへ";
         $("turnendNote").textContent = notes.join(" ／ ");
         renderTeams($("endTeams"), -1);
         show("turnend");
@@ -1165,6 +1380,7 @@
         S.playerCount = Math.max(4, Math.min(10, n));
         $("cntVal").textContent = S.playerCount;
         renderNameGrid();
+        updateDeckPlanNote();
       }
       function segWire(id, fn){
         var seg = $(id);
@@ -1195,8 +1411,16 @@
         $("cntMinus").addEventListener("click", function(){ setCount(S.playerCount - 1); });
         $("cntPlus").addEventListener("click", function(){ setCount(S.playerCount + 1); });
         segWire("segTime", function(v){ S.timeLimit = v; });
-        segWire("segDeck", function(v){ S.deckSize = v; });
+        segWire("segDeck", function(v){ S.deckStandard = v === 1; updateDeckPlanNote(); });
         $("btnStart").addEventListener("click", startGame);
+        $("btnDraftReveal").addEventListener("click", function(){
+          if (S.phase !== "draft") return;
+          $("draftPassBox").classList.add("hidden");
+          $("draftPickBox").classList.remove("hidden");
+          renderDraftHand();
+          window.scrollTo(0, 0);
+        });
+        $("btnDraftConfirm").addEventListener("click", confirmDraftPick);
         $("btnRoundGo").addEventListener("click", goPass);
         $("btnToCard").addEventListener("click", goPlay);
         $("btnCorrect").addEventListener("click", onCorrect);

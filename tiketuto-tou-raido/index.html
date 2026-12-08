@@ -180,7 +180,7 @@ h1,h2,h3{font-family:"Zen Old Mincho",serif; margin:0}
     <h2>プレイヤー設定</h2>
     <div id="setupPlayers"></div>
     <div class="btnrow">
-      <button id="addPlayerBtn" type="button">プレイヤーを追加（最大4人）</button>
+      <button id="addPlayerBtn" type="button">プレイヤーを追加（最大5人）</button>
       <button id="removePlayerBtn" type="button">プレイヤーを減らす（最小2人）</button>
     </div>
     <p class="note">人間どうしは1台を回して遊びます（手番ごとに受け渡し画面が出ます）。CPUは自動で手番を行います。</p>
@@ -263,8 +263,8 @@ h1,h2,h3{font-family:"Zen Old Mincho",serif; margin:0}
 var CARD_COLORS = ["red","blue","green","yellow","orange","black","white","pink"];
 var COLOR_JA = {red:"赤", blue:"青", green:"緑", yellow:"黄", orange:"橙", black:"黒", white:"白", pink:"桃", loco:"機関車", gray:"グレー（何色でも可）"};
 var COLOR_HEX = {red:"#c23b2a", blue:"#2b6cb0", green:"#2e8b57", yellow:"#e3b505", orange:"#dd7a1e", black:"#33302c", white:"#f5f1e6", pink:"#d173a5", loco:"#7a4b21", gray:"#9a958a"};
-var PLAYER_COLORS = ["#b03a2e","#1a5f8a","#14755a","#9a7b0a"];
-var PLAYER_NAMES_DEFAULT = ["プレイヤー1","プレイヤー2","プレイヤー3","プレイヤー4"];
+var PLAYER_COLORS = ["#b03a2e","#1a5f8a","#14755a","#9a7b0a","#6e3a8e"];
+var PLAYER_NAMES_DEFAULT = ["プレイヤー1","プレイヤー2","プレイヤー3","プレイヤー4","プレイヤー5"];
 
 /* ---------- map data (all original) ---------- */
 var CITIES = [
@@ -290,7 +290,8 @@ var CITIES = [
   {id:"ombra",   name:"オンブラ",   x:645, y:505},
   {id:"celestia",name:"セレスティア",x:460, y:515},
   {id:"maribel", name:"マリーベル", x:280, y:525},
-  {id:"granada", name:"グラナダ",   x:120, y:545}
+  {id:"granada", name:"グラナダ",   x:120, y:545},
+  {id:"aurelia", name:"アウレリア", x:520, y:150}
 ];
 var CITY = {}; CITIES.forEach(function(c){ CITY[c.id]=c; });
 
@@ -298,7 +299,7 @@ var CITY = {}; CITIES.forEach(function(c){ CITY[c.id]=c; });
 var ROUTES = [
   {a:"serena", b:"mistral", color:"yellow", len:2},
   {a:"serena", b:"emera",   color:"blue",   len:2},
-  {a:"serena", b:"capela",  color:"gray",   len:3},
+  {a:"serena", b:"capela",  color:"gray",   len:5},
   {a:"mistral",b:"kardan",  color:"red",    len:2},
   {a:"mistral",b:"emera",   color:"green",  len:2},
   {a:"kardan", b:"verde",   color:"gray",   len:2},
@@ -334,15 +335,40 @@ var ROUTES = [
   {a:"rivale", b:"ombra",   color:"pink",   len:3},
   {a:"azurite",b:"polaris", color:"yellow", len:3},
   {a:"azurite",b:"ombra",   color:"white",  len:2},
-  {a:"polaris",b:"ombra",   color:"gray",   len:4},
+  {a:"polaris",b:"ombra",   color:"gray",   len:6},
   {a:"ombra",  b:"celestia",color:"orange", len:3},
-  {a:"celestia",b:"maribel",color:"green",  len:3},
-  {a:"maribel",b:"granada", color:"red",    len:2}
+  {a:"celestia",b:"maribel",color:"green",  len:5},
+  {a:"maribel",b:"granada", color:"red",    len:2},
+  /* アウレリアへの短い路線（長さ1） */
+  {a:"luminas",b:"aurelia", color:"gray",   len:1},
+  {a:"aurelia",b:"orbia",   color:"pink",   len:1},
+  {a:"aurelia",b:"terranoa",color:"white",  len:2},
+  /* 二重路線（同じ2都市を結ぶ2本目。2〜3人戦では閉鎖） */
+  {a:"luminas",b:"montero", color:"green",  len:2},
+  {a:"terranoa",b:"rivale", color:"orange", len:2},
+  {a:"viola",  b:"montero", color:"yellow", len:3},
+  {a:"montero",b:"rivale",  color:"blue",   len:2},
+  {a:"rivale", b:"azurite", color:"gray",   len:2},
+  {a:"brissa", b:"terranoa",color:"blue",   len:2},
+  {a:"sanford",b:"viola",   color:"pink",   len:2},
+  {a:"azurite",b:"ombra",   color:"red",    len:2}
 ];
-ROUTES.forEach(function(r,i){ r.id=i; r.owner=-1; });
+ROUTES.forEach(function(r,i){ r.id=i; r.owner=-1; r.closed=false; r.offset=0; });
+/* 二重路線の判定と描画オフセット（並行にずらして表示） */
+(function(){
+  var groups={};
+  ROUTES.forEach(function(r){
+    var k=[r.a,r.b].sort().join("|");
+    (groups[k]=groups[k]||[]).push(r);
+  });
+  Object.keys(groups).forEach(function(k){
+    var g=groups[k];
+    if(g.length>1) g.forEach(function(r,i){ r.double=true; r.offset=(i===0?-10:10); });
+  });
+})();
 
 var ROUTE_POINTS = {1:1, 2:2, 3:4, 4:7, 5:10, 6:15};
-var START_TRAINS = 30;
+var START_TRAINS = 45;
 var LONGEST_BONUS = 10;
 
 /* ---------- graph helpers (pure logic, tested) ---------- */
@@ -441,7 +467,19 @@ function paymentOptions(hand, route){
   return out;
 }
 function canClaim(hand, trains, route){
-  return route.owner===-1 && trains>=route.len && paymentOptions(hand, route).length>0;
+  return route.owner===-1 && !route.closed && trains>=route.len && paymentOptions(hand, route).length>0;
+}
+/* 二重路線は同じプレイヤーが両方を確保できない */
+function routeAvailableFor(p, route){
+  if(route.owner!==-1 || route.closed) return false;
+  if(route.double){
+    var pairTaken = p.claimed.some(function(id){
+      var r=ROUTES[id];
+      return (r.a===route.a && r.b===route.b) || (r.a===route.b && r.b===route.a);
+    });
+    if(pairTaken) return false;
+  }
+  return true;
 }
 </script>
 <script>
@@ -515,11 +553,11 @@ sel.addEventListener("change",function(){ s.isCPU = sel.value==="cpu";});
 row.appendChild(dot); row.appendChild(inp); row.appendChild(sel);
 box.appendChild(row);
 });
-$("addPlayerBtn").disabled = setupList.length>=4;
+$("addPlayerBtn").disabled = setupList.length>=5;
 $("removePlayerBtn").disabled = setupList.length<=2;
 }
 $("addPlayerBtn").addEventListener("click",function(){
-if(setupList.length<4){ setupList.push({name:PLAYER_NAMES_DEFAULT[setupList.length], isCPU:true}); renderSetup();}
+if(setupList.length<5){ setupList.push({name:PLAYER_NAMES_DEFAULT[setupList.length], isCPU:true}); renderSetup();}
 });
 $("removePlayerBtn").addEventListener("click",function(){
 if(setupList.length>2){ setupList.pop(); renderSetup();}
@@ -543,7 +581,16 @@ closeModal();
 game start / initial tickets
 ============================================================ */
 function startGame(){
-ROUTES.forEach(function(r){ r.owner=-1;});
+ROUTES.forEach(function(r){ r.owner=-1; r.closed=false;});
+/* 2〜3人戦では二重路線の片側（2本目）を閉鎖する（本家ルール） */
+if(setupList.length<=3){
+  var seenPair={};
+  ROUTES.forEach(function(r){
+    if(!r.double) return;
+    var k=[r.a,r.b].sort().join("|");
+    if(seenPair[k]) r.closed=true; else seenPair[k]=true;
+  });
+}
 G = {
 players: setupList.map(function(s,i){ return newPlayer(s.name, s.isCPU, i);}),
 deck: buildDeck(), discard: [], faceUp: [],
@@ -612,6 +659,11 @@ showPassScreen(p, function(){ renderAll();});
 }
 function endTurn(){
 if(G.gameOver) return;
+/* 地図の路線がすべて確保・閉鎖されたらその時点で終了（列車45個でも終局するように） */
+if(G.finalTurnsLeft===-1 && !ROUTES.some(function(r){ return r.owner===-1 && !r.closed; })){
+log("確保できる路線がなくなりました。ゲームを終了します。");
+finishGame(); return;
+}
 /* final round bookkeeping */
 if(G.finalTurnsLeft>0){
 G.finalTurnsLeft--;
@@ -637,12 +689,17 @@ var ok = isConnected(owned, t.from, t.to);
 tScore += ok? t.points: -t.points;
 tDetail.push({ticket:t, ok:ok});
 });
-return { player:p, routeScore:p.score, ticketScore:tScore, tDetail:tDetail, longest:longestPath(owned)};
+return { player:p, routeScore:p.score, ticketScore:tScore, tDetail:tDetail, longest:longestPath(owned), ticketsDone:tDetail.filter(function(d){return d.ok;}).length};
 });
 var maxLong = Math.max.apply(null, results.map(function(r){return r.longest;}));
 results.forEach(function(r){ r.longestBonus = (r.longest===maxLong && maxLong>0)? LONGEST_BONUS:0; r.total = r.routeScore + r.ticketScore + r.longestBonus;});
 var best = Math.max.apply(null, results.map(function(r){return r.total;}));
-var winners = results.filter(function(r){return r.total===best;});
+/* 同点処理（本家）: 合計点 → 達成チケット数 → 最長路線 の順で決める */
+var tied = results.filter(function(r){return r.total===best;});
+var bestTickets = Math.max.apply(null, tied.map(function(r){return r.ticketsDone;}));
+tied = tied.filter(function(r){return r.ticketsDone===bestTickets;});
+var bestLongest = Math.max.apply(null, tied.map(function(r){return r.longest;}));
+var winners = tied.filter(function(r){return r.longest===bestLongest;});
 log("ゲーム終了。勝者："+winners.map(function(r){return r.player.name;}).join("・"));
 renderAll();
 showResults(results, winners, maxLong);
@@ -689,7 +746,7 @@ function afterDrawStep(){
 function startClaimSelect(){
   var p=curPlayer(); if(p.isCPU) return;
   if(G.mode==="drawing"){ setMsg("カードを引いた手番では路線を確保できません。", true); return; }
-  var any = ROUTES.some(function(r){ return canClaim(p.hand, p.trains, r); });
+  var any = ROUTES.some(function(r){ return routeAvailableFor(p, r) && canClaim(p.hand, p.trains, r); });
   if(!any){ setMsg("今は確保できる路線がありません（カードか列車が足りません）。", true); return; }
   G.mode="claimSelect"; G.pendingRoute=null;
   setMsg("地図の光っている路線をタップして選んでください。");
@@ -701,7 +758,9 @@ function cancelClaim(){
 function onRouteClick(route){
   var p=curPlayer(); if(!p || p.isCPU || G.gameOver) return;
   if(G.mode!=="claimSelect") return;
+  if(route.closed){ setMsg("2〜3人戦では、二重路線の片側は閉鎖されています。", true); return; }
   if(route.owner!==-1){ setMsg("その路線はすでに確保されています。", true); return; }
+  if(!routeAvailableFor(p, route)){ setMsg("二重路線の両方を同じプレイヤーが確保することはできません。", true); return; }
   if(!canClaim(p.hand, p.trains, route)){
     setMsg(CITY[route.a].name+"〜"+CITY[route.b].name+" は今の手札・列車では確保できません。", true); return;
   }
@@ -745,7 +804,7 @@ function startTicketDraw(){
    ============================================================ */
 function cpuPlan(p){
   var owned = p.claimed.map(function(id){return ROUTES[id];});
-  var open = ROUTES.filter(function(r){return r.owner===-1;});
+  var open = ROUTES.filter(function(r){return routeAvailableFor(p, r);});
   /* routes blocked by others are excluded automatically since open only */
   for(var ti=0; ti<p.tickets.length; ti++){
     var t=p.tickets[ti];
@@ -754,7 +813,7 @@ function cpuPlan(p){
     if(!path) continue;
     for(var ri=0; ri<path.length; ri++){
       var r=path[ri];
-      if(r.owner===-1 && canClaim(p.hand, p.trains, r)){
+      if(routeAvailableFor(p, r) && canClaim(p.hand, p.trains, r)){
         return {type:"claim", route:r};
       }
     }
@@ -943,9 +1002,12 @@ function renderMap(){
      +'<path d="M880,-20 C830,200 920,420 860,660"/></g>';
   /* routes */
   ROUTES.forEach(function(r){
-    var A=CITY[r.a], B=CITY[r.b];
+    var A0=CITY[r.a], B0=CITY[r.b];
+    var dx0=B0.x-A0.x, dy0=B0.y-A0.y, len0=Math.sqrt(dx0*dx0+dy0*dy0);
+    var ox = r.offset? (-dy0/len0)*r.offset : 0, oy = r.offset? (dx0/len0)*r.offset : 0;
+    var A={x:A0.x+ox, y:A0.y+oy}, B={x:B0.x+ox, y:B0.y+oy};
     var dx=B.x-A.x, dy=B.y-A.y, len=Math.sqrt(dx*dx+dy*dy), ang=Math.atan2(dy,dx)*180/Math.PI;
-    var claimable = claimMode && canClaim(p.hand, p.trains, r);
+    var claimable = claimMode && routeAvailableFor(p, r) && canClaim(p.hand, p.trains, r);
     /* hit area + base line */
     svg+='<line x1="'+A.x+'" y1="'+A.y+'" x2="'+B.x+'" y2="'+B.y+'" stroke="rgba(0,0,0,0)" stroke-width="26" data-route="'+r.id+'" style="cursor:'+(claimMode?"pointer":"default")+'"/>';
     svg+='<line x1="'+A.x+'" y1="'+A.y+'" x2="'+B.x+'" y2="'+B.y+'" stroke="#8a7a52" stroke-width="9" stroke-linecap="round" opacity="0.55"/>';
@@ -953,7 +1015,7 @@ function renderMap(){
       var t=(i+0.5)/r.len;
       var cx=A.x+dx*t, cy=A.y+dy*t;
       var segW=Math.min(30, len/r.len-7), segH=13;
-      var fill = r.owner>=0? G.players[r.owner].color : COLOR_HEX[r.color];
+      var fill = r.closed? "#cfc8b8" : (r.owner>=0? G.players[r.owner].color : COLOR_HEX[r.color]);
       var stroke = claimable? "#c99b3f" : "rgba(40,30,10,.55)";
       var sw = claimable? 3 : 1.4;
       if(r.color==="white" && r.owner<0) stroke="rgba(40,30,10,.7)";
@@ -1102,7 +1164,7 @@ function showPaymentChoice(p, route){
   md.querySelector("#payCancel").addEventListener("click", function(){ closeModal(); });
 }
 function showResults(results, winners, maxLong){
-  var rows=results.slice().sort(function(a,b){return b.total-a.total;}).map(function(r){
+  var rows=results.slice().sort(function(a,b){return (b.total-a.total)||(b.ticketsDone-a.ticketsDone)||(b.longest-a.longest);}).map(function(r){
     var tlines=r.tDetail.map(function(d){
       return CITY[d.ticket.from].name+"〜"+CITY[d.ticket.to].name+"（"+(d.ok? "+":"−")+d.ticket.points+"）";
     }).join("、");
@@ -1113,7 +1175,7 @@ function showResults(results, winners, maxLong){
   var html="<h2>最終結果</h2>"
     +"<div class='winner'>勝者："+winners.map(function(r){return r.player.name;}).join("・")+"</div>"
     +"<table class='score-table'><tr><th>プレイヤー</th><th class='n'>路線点</th><th class='n'>チケット</th><th class='n'>最長路線</th><th class='n'>合計</th></tr>"+rows+"</table>"
-    +"<p class='note'>最長路線は "+maxLong+" マスです（同点の場合は全員にボーナス）。</p>"
+    +"<p class='note'>最長路線は "+maxLong+" マスです（同点の場合は全員にボーナス）。合計点が同点の場合は、達成チケット数が多い方、それも同じなら最長路線が長い方の勝ちです。</p>"
     +"<div class='btnrow'><button type='button' class='primary' id='resAgain'>もう一度遊ぶ</button><button type='button' id='resSetup'>設定に戻る</button></div>";
   var md=openModal(html);
   md.querySelector("#resAgain").addEventListener("click", function(){ closeModal(); startGame(); });
@@ -1125,9 +1187,9 @@ function showResults(results, winners, maxLong){
    ============================================================ */
 var RULES_HTML = ""
 +"<h2>ルール（遊び方）</h2>"
-+"<p>列車カードを集めて路線を確保し、自分の目的地チケットに書かれた2都市を自分の路線でつなぐゲームです。2〜4人、1台を回して遊べます（CPU対戦も可能）。</p>"
++"<p>列車カードを集めて路線を確保し、自分の目的地チケットに書かれた2都市を自分の路線でつなぐゲームです。2〜5人、1台を回して遊べます（CPU対戦も可能）。</p>"
 +"<h3>準備</h3><ul>"
-+"<li>各プレイヤーは列車コマ30個と列車カード4枚を持って開始します。</li>"
++"<li>各プレイヤーは列車コマ45個と列車カード4枚を持って開始します。</li>"
 +"<li>目的地チケットは3枚配られ、2枚以上を手元に残します（残りは山札に戻ります）。チケットは最後まで秘密です。</li></ul>"
 +"<h3>手番にできること（どれか1つだけ）</h3><ul>"
 +"<li><b>列車カードを引く</b>：場に表向きの5枚か山札から、合計2枚まで引きます。ただし場の機関車カードを引くと、それだけで2枚分（手番終了）です。場に機関車が3枚以上並んだら、5枚すべてを捨てて引き直します。</li>"
@@ -1141,15 +1203,13 @@ var RULES_HTML = ""
 +"<li>チケットの2都市が自分の路線でつながっていれば、その点数がプラス、つながっていなければ同じ点数がマイナスになります。</li>"
 +"<li>誰かの残り列車が2個以下になったら最終ラウンドに入り、全員があと1手番ずつ行って終了します。</li>"
 +"<li>最後に、一番長い連続路線（同じ路線は1回だけ数える）を持つプレイヤー全員に、最長路線ボーナス+10点が入ります。</li>"
-+"<li>合計点が一番高いプレイヤーの勝ちです。同点の場合はチケット達成数が多い方、それも同じなら最長路線が長い方の勝ちとなります（この実装では同点の場合は全員を勝者として表示します）。</li></ul>"
++"<li>合計点が一番高いプレイヤーの勝ちです。同点の場合はチケット達成数が多い方、それも同じなら最長路線が長い方の勝ちです。</li>"
++"<li>同じ2都市を結ぶ二重路線は、4〜5人戦では両方使えますが、同じプレイヤーが両方を確保することはできません。2〜3人戦では片側が閉鎖され、片方だけ使えます。</li></ul>"
 +"<h3>地図の操作</h3><ul>"
 +"<li>地図はドラッグで移動、右上のボタンやマウスホイールで拡大・縮小できます。</li></ul>"
 +"<h3>本家からの簡略化点（この実装の仕様）</h3><ul>"
-+"<li>地図・都市・路線・チケットはすべてオリジナルの架空大陸「ノルディア」（23都市・全42路線）です。公式の地図やカード絵は使っていません。</li>"
-+"<li>二重路線（同じ2都市を結ぶ並行路線）はありません。そのため「少人数では二重路線の片方だけ使える」というルールもありません。</li>"
-+"<li>駅・トンネル・フェリーなどの拡張ルールはありません。</li>"
-+"<li>列車コマは本家の45個ではなく30個で、盤面の大きさに合わせて調整しています。</li>"
-+"<li>同点時の細かい順位付けは行わず、同点全員を勝者として表示します。</li></ul>"
++"<li>地図・都市・路線・チケットはすべてオリジナルの架空大陸「ノルディア」（24都市・全53路線、長さ1〜6、二重路線あり）です。公式の地図やカード絵は使っていません。盤面が本家より小さいため、確保できる路線がなくなった時点でゲームを終了します。</li>"
++"<li>駅・トンネル・フェリーなどの拡張ルールはありません。</li></ul>"
 +"<div class='btnrow'><button type='button' class='primary' id='rulesClose'>閉じる</button></div>";
 function showRules(){
   var md=openModal(RULES_HTML);
@@ -1196,6 +1256,10 @@ function runSelfTests(){
   TICKETS.forEach(function(t){ var sp=shortestPathLen(ROUTES,t.from,t.to); ok("ticket pts sane "+t.id, t.points>sp && t.points<=sp*1.6); });
   /* deck composition */
   var d=buildDeck(); eq("deck size", d.length, 110);
+  eq("start trains 45", START_TRAINS, 45);
+  ok("route lengths 1,5,6 exist", [1,5,6].every(function(L){ return ROUTES.some(function(r){return r.len===L;}); }));
+  ok("double routes exist", ROUTES.some(function(r){return r.double;}));
+  ok("canClaim false when closed", !canClaim({red:3}, 45, {id:96,a:"A",b:"B",color:"red",len:3,owner:-1,closed:true}));
   eq("loco count", d.filter(function(c){return c==="loco";}).length, 14);
   /* CPU path: findPath prefers own routes */
   var pr=findPath(g1.concat([{id:5,a:"A",b:"C",len:9}]), "A","C", [g1[0],g1[1]]);

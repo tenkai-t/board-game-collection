@@ -399,8 +399,8 @@
         <h3>準備</h3>
         <ul>
           <li>各プレイヤーはメニューカードを1枚引きます（8種類の中から重ならないように配られます）。</li>
-          <li>具材カードを1人6枚ずつ配り、残りは山札にします。</li>
-          <li>配られた時点でメニューに必要な具材は、キッチンカウンターに置きます。集めた具材は裏向きで、他の人には何を集めたか分かりません（集めた数だけ見えます）。</li>
+          <li>具材カードは全部で48枚です（よく使う具材は複数枚、1枚しか入っていない具材もあります）。1人6枚ずつ配り、残りは山札にします。</li>
+          <li>配られた時点でメニューに必要な具材は、キッチンカウンターに置きます。集めた具材は裏向きで、他の人には何を集めたか分かりません。ただしメニューの何番目の位置が埋まったかは全員に見えます。</li>
         </ul>
         <h3>自分の手番</h3>
         <ol>
@@ -418,7 +418,7 @@
         <h3>スマホ版の簡略化点</h3>
         <ul>
           <li>メニューと手札は、受け渡し画面のあと本人だけに表示されます。</li>
-          <li>カウンターの具材は裏向き表示で、集めた数だけ全員に見えます。</li>
+          <li>カウンターの具材は裏向き表示で、メニューの並び位置のどこが埋まったかだけが全員に見えます（具材そのものは秘密です）。</li>
           <li>「レシピ！」の確認は、捨てられた直後に必要な人へ順番に受け渡し画面をはさんで聞きます。</li>
           <li>配られた時点で必要な具材は、自動でカウンターに置かれます。</li>
         </ul>
@@ -560,13 +560,16 @@
       p.hand.push(id);
       return "hand";
     }
+    /* 本家に合わせた48枚構成: 全34種を1枚ずつ + よく使う具材を追加
+       （たまねぎ5枚、たまご4枚、ケチャップ3枚、2つのメニューで使う具材各2枚、
+         残りの26種は1枚だけ。希少具材を取り逃がす緊張感が出る） */
     function buildDeck() {
       var freq = {};
       Object.keys(ING).forEach(function (id) { freq[id] = 0; });
       MENUS.forEach(function (m) { m.ings.forEach(function (id) { freq[id]++; }); });
       var deck = [];
       Object.keys(ING).forEach(function (id) {
-        var c = freq[id] >= 4 ? 6 : freq[id] === 3 ? 5 : freq[id] === 2 ? 4 : 3;
+        var c = freq[id] >= 2 ? freq[id] : 1;
         for (var i = 0; i < c; i++) deck.push(id);
       });
       return shuffle(deck);
@@ -692,7 +695,7 @@
       var html = "";
       S.players.forEach(function (p, i) {
         var backs = "";
-        for (var k = 0; k < 6; k++) backs += '<span class="miniback' + (k < p.counter.length ? "" : " empty") + '"></span>';
+        for (var k = 0; k < 6; k++) backs += '<span class="miniback' + (p.counter.indexOf(menuOf(p).ings[k]) >= 0 ? "" : " empty") + '" title="メニューの' + (k + 1) + '番目"></span>';
         html += '<div class="pchip' + (S.turn === i && S.winner < 0 ? " turn" : "") + '">' +
           '<div class="nm"><span class="dot" style="background:' + PCOLORS[i] + '"></span>' + esc(p.name) +
           (p.isCPU ? ' <span style="color:var(--ink-soft);font-size:.75rem;">CPU</span>' : "") + "</div>" +
@@ -722,8 +725,8 @@
       }).join("");
       var slots = "";
       for (var k = 0; k < 6; k++) {
-        if (k < p.counter.length) slots += '<div class="slot"><span>' + ING[p.counter[k]].name + "</span></div>";
-        else slots += '<div class="slot empty"><span>あと' + "" + "</span></div>";
+        if (p.counter.indexOf(m.ings[k]) >= 0) slots += '<div class="slot"><span>' + ING[m.ings[k]].name + "</span></div>";
+        else slots += '<div class="slot empty"><span>' + (k + 1) + "番目</span></div>";
       }
       var canDiscard = (!busy && S.phase === "discard" && viewer === S.turn) || S.phase === "claimDiscard";
       var hand = p.hand.map(function (id) { return cardHTML(id, true, canDiscard); }).join("");
@@ -737,7 +740,7 @@
           '<div class="mt"><span class="dish">' + m.name + "</span></div>" +
           '<div class="ings">' + chips + "</div>" +
         "</div>" +
-        '<div class="secttl">キッチンカウンター <span class="sub">集めた具材（他の人には裏向き）</span></div>' +
+        '<div class="secttl">キッチンカウンター <span class="sub">集めた具材（他の人には裏向き・埋まった位置だけ見える）</span></div>' +
         '<div class="slots">' + slots + "</div>" +
         '<div class="secttl">手札 <span class="sub">' + p.hand.length + " 枚</span></div>" +
         '<div class="hand">' + (hand || '<p class="note">手札はありません</p>') + "</div>" +
@@ -1017,7 +1020,7 @@
       var counts = {};
       deck.forEach(function (id) { counts[id] = (counts[id] || 0) + 1; });
       var allIng = Object.keys(ING);
-      t("デッキに全具材が3枚以上ある", allIng.every(function (id) { return counts[id] >= 3; }), "デッキ総数 " + deck.length + " 枚");
+      t("デッキは48枚で、1枚だけの具材がある", deck.length === 48 && allIng.every(function (id) { return counts[id] >= 1; }) && allIng.some(function (id) { return counts[id] === 1; }), "デッキ総数 " + deck.length + " 枚");
       t("メニューは8種類・各6具材", MENUS.length === 8 && MENUS.every(function (m) { return m.ings.length === 6; }), "");
       /* 2. 配布 */
       var st = createState([{ name: "A", isCPU: true }, { name: "B", isCPU: true }, { name: "C", isCPU: false }, { name: "D", isCPU: true }]);
