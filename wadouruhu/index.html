@@ -242,14 +242,12 @@
       .progress-dots span.now { background: var(--navy); transform: scale(1.25); }
 
       /* ---------- guess ---------- */
-      .guess-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-      @media (max-width: 420px) { .guess-grid { grid-template-columns: 1fr; } }
-      .guess-btn {
-        padding: 18px 12px; min-height: 64px; border-radius: 14px; cursor: pointer;
-        border: 2px solid var(--line); background: var(--surface); color: var(--ink);
-        font-family: inherit; font-size: 1.15rem; font-weight: 900;
+      .guess-input {
+        width: 100%; padding: 14px; font-family: inherit; font-size: 1.2rem; font-weight: 900;
+        border: 2px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink);
+        min-height: 56px; margin-top: 8px;
       }
-      .guess-btn.selected { border-color: var(--accent); background: var(--accent-soft); }
+      .guess-input:focus { outline: none; border-color: var(--accent); }
 
       /* ---------- result ---------- */
       .winner-banner { text-align: center; padding: 30px 20px 24px; }
@@ -491,7 +489,7 @@
         <div class="progress-dots" id="vote-dots"></div>
         <div class="card">
           <h2 id="vote-title">○○ さんの投票</h2>
-          <p class="hint" style="margin-top:-6px;">ワードウルフだと思う人を1人選んでください（自分には投票できません）。投票は秘密です。</p>
+          <p class="hint" id="vote-hint" style="margin-top:-6px;">ワードウルフだと思う人を1人選んでください（自分には投票できません）。投票は秘密です。</p>
           <div class="vote-list" id="vote-list" style="margin-top:12px;"></div>
           <div class="btn-row">
             <button class="btn btn-primary" id="btn-vote-confirm" type="button" disabled>この人に投票する</button>
@@ -507,10 +505,23 @@
         </div>
         <div class="card">
           <h2 id="guess-title">最後のチャンス</h2>
-          <p id="guess-text">あなたがワードウルフでした。多数派（市民）のお題を当てれば逆転勝ちです。4つの中から1つ選んでください。</p>
-          <div class="guess-grid" id="guess-grid"></div>
-          <div class="btn-row">
-            <button class="btn btn-primary" id="btn-guess-confirm" type="button" disabled>これに決める</button>
+          <p id="guess-text">あなたがワードウルフでした。多数派（市民）のお題を当てれば逆転勝ちです。候補は出ません。自由回答で答えてください。</p>
+          <div id="guess-form">
+            <label for="guess-input"><strong>市民のお題だと思う言葉</strong></label>
+            <input class="guess-input" id="guess-input" type="text" maxlength="30" autocomplete="off" placeholder="自由に入力" />
+            <p class="hint">ひらがな・カタカナなどの表記ゆれは吸収されます。確定したあとは回答を変更できません。</p>
+            <div class="btn-row">
+              <button class="btn btn-primary" id="btn-guess-confirm" type="button" disabled>この回答で確定する</button>
+            </div>
+          </div>
+          <div id="guess-confirm" hidden>
+            <h3>みんなで判定の確認</h3>
+            <p id="guess-confirm-text"></p>
+            <p class="hint">漢字表記・言い換えなど、同じものを指しているとみんなで認める場合だけ正解にしてください。</p>
+            <div class="btn-row">
+              <button class="btn btn-primary" id="btn-guess-accept" type="button">同じものとして正解にする</button>
+              <button class="btn btn-ghost" id="btn-guess-reject" type="button">違うので不正解にする</button>
+            </div>
           </div>
         </div>
       </section>
@@ -559,7 +570,7 @@
           <li><strong>お題の確認</strong>：スマホを回し、1人ずつこっそり自分の言葉だけを見ます。他の人に見せてはいけません。</li>
           <li><strong>話し合い</strong>：お題そのものを言わずに、お題について質問し合います。答えのズレからウルフを探します。</li>
           <li><strong>投票</strong>：スマホを回し、1人ずつ秘密で「ウルフだと思う人」に投票します。自分には投票できません。</li>
-          <li><strong>結果</strong>：一番多く票を集めた人が指名されます。同点で1人に決まらない場合は、ウルフは逃げ切ったことになります。</li>
+          <li><strong>結果</strong>：一番多く票を集めた人が指名されます。同票の場合は、同票の人だけを対象に決選投票を1回行います。決選投票でも同票で1人に決まらない場合は、ウルフは逃げ切ったことになります。</li>
         </ol>
 
         <h3>勝敗条件</h3>
@@ -569,7 +580,7 @@
         </ul>
 
         <h3>逆転当てとは</h3>
-        <p>投票で指名されたのがワードウルフだった場合、ウルフに最後のチャンスがあります。4つの選択肢から多数派（市民）のお題を当てれば、ウルフの逆転勝ちになります。</p>
+        <p>投票で指名されたのがワードウルフだった場合、ウルフに最後のチャンスがあります。候補は出ないので、多数派（市民）のお題を自由回答で言い当てれば、ウルフの逆転勝ちになります。ひらがな・カタカナなどの表記ゆれは吸収されます。漢字表記や言い換えなど判定に迷う回答は、回答を確定したあとにみんなで確認して正解にするかどうか決められます。</p>
 
         <h3>話し合いのコツ</h3>
         <ul>
@@ -737,7 +748,8 @@
           pair: pair, citizenWord: citizenWord, wolfWord: wolfWord,
           players: players, votes: new Array(names.length).fill(null),
           distIdx: 0, voteIdx: 0, voteSel: -1,
-          caughtIdx: -1, guessSel: null, guessOptions: [], guessCorrect: null,
+          caughtIdx: -1, guessSel: null, guessCorrect: null,
+          voteRound: 1, runoffCandidates: null, firstTieNames: null, firstTieVotes: 0, runoffTied: false,
           timerTotal: setup.minutes * 60, timerLeft: setup.minutes * 60,
           timerId: null, timerRunning: false
         };
@@ -856,13 +868,18 @@
       $("btn-to-vote").addEventListener("click", function () {
         stopTimer();
         G.voteIdx = 0;
+        G.voteRound = 1;
+        G.runoffCandidates = null;
+        G.firstTieNames = null;
+        G.firstTieVotes = 0;
+        G.runoffTied = false;
         showPassForVote();
       });
 
       /* ---- voting ---- */
       function showPassForVote() {
         var p = G.players[G.voteIdx];
-        $("pass-phase").textContent = "投票（" + (G.voteIdx + 1) + " / " + G.players.length + " 人目）";
+        $("pass-phase").textContent = (G.voteRound === 2 ? "決選投票" : "投票") + "（" + (G.voteIdx + 1) + " / " + G.players.length + " 人目）";
         $("pass-name").textContent = p.name + " さん";
         $("pass-sub").textContent = "投票のため、スマホを渡してください";
         $("btn-pass-next").textContent = "本人のみ押す（投票する）";
@@ -873,12 +890,16 @@
       function renderVote() {
         var me = G.voteIdx;
         G.voteSel = -1;
-        $("vote-title").textContent = G.players[me].name + " さんの投票";
+        $("vote-title").textContent = G.players[me].name + " さんの" + (G.voteRound === 2 ? "決選投票" : "投票");
+        $("vote-hint").textContent = G.voteRound === 2
+          ? "決選投票です。同票だった人の中から、ワードウルフだと思う人を1人選んでください（自分には投票できません）。投票は秘密です。"
+          : "ワードウルフだと思う人を1人選んでください（自分には投票できません）。投票は秘密です。";
         renderDots($("vote-dots"), G.players.length, me, me);
         var list = $("vote-list");
         list.innerHTML = "";
         G.players.forEach(function (p, i) {
           if (i === me) return;
+          if (G.voteRound === 2 && G.runoffCandidates && G.runoffCandidates.indexOf(i) < 0) return;
           var b = document.createElement("button");
           b.type = "button"; b.className = "vote-btn";
           var av = document.createElement("span");
@@ -917,10 +938,29 @@
           if (p.votes > max) { max = p.votes; leaders = [i]; }
           else if (p.votes === max) leaders.push(i);
         });
+        if (leaders.length > 1 && G.voteRound === 1) {
+          /* 同票：同票の人だけを対象に決選投票を1回行う */
+          G.firstTieVotes = max;
+          G.firstTieNames = leaders.map(function (i) { return G.players[i].name + " さん"; });
+          G.voteRound = 2;
+          G.runoffCandidates = leaders.slice();
+          G.votes = new Array(G.players.length).fill(null);
+          G.players.forEach(function (p) { p.votes = 0; });
+          G.voteIdx = 0;
+          $("pass-phase").textContent = "同票のため決選投票";
+          $("pass-name").textContent = "同票でした";
+          $("pass-sub").textContent = G.firstTieNames.join("、") + " が " + max + " 票で同票です。同票の人だけを対象に、全員でもう一度投票します。";
+          $("btn-pass-next").textContent = "みんなで確認したら決選投票へ";
+          renderDots($("pass-dots"), 0, -1, 0);
+          show("scr-pass");
+          $("btn-pass-next").onclick = function () { showPassForVote(); };
+          return;
+        }
         if (leaders.length === 1) {
           G.caughtIdx = leaders[0];
         } else {
-          G.caughtIdx = -1; // 同点：指名なし
+          G.caughtIdx = -1; // 決選投票でも同票：指名なしでウルフ勝ち
+          G.runoffTied = true;
         }
         if (G.caughtIdx >= 0 && G.players[G.caughtIdx].isWolf) {
           startGuess();
@@ -940,38 +980,64 @@
         show("scr-pass");
         $("btn-pass-next").onclick = function () { renderGuess(); };
       }
+      /* 自由回答の表記ゆれ吸収（ひらがな/カタカナ・小さいかな・長音・空白や記号など） */
+      function normalizeAnswer(s) {
+        s = String(s || "").normalize("NFKC").trim().toLowerCase();
+        s = s.replace(/^(たぶん|きっと|おそらく)/, "");
+        s = s.replace(/(だと思います|と思います|だと思う|と思う|ですよね|ですね|です|だよ|かな|だ)$/, "");
+        s = s.replace(/[\s\u3000・･.,。、!！?？「」『』()（）\-ー―~〜]/g, "");
+        s = s.replace(/[\u30a1-\u30f6]/g, function (c) {
+          return String.fromCharCode(c.charCodeAt(0) - 0x60);
+        });
+        var small = { "ぁ": "あ", "ぃ": "い", "ぅ": "う", "ぇ": "え", "ぉ": "お", "っ": "つ", "ゃ": "や", "ゅ": "ゆ", "ょ": "よ", "ゎ": "わ", "ゖ": "け", "ぢ": "じ", "づ": "ず", "を": "お" };
+        s = s.replace(/[ぁぃぅぇぉっゃゅょゎゖぢづを]/g, function (c) { return small[c] || c; });
+        return s;
+      }
+      function isAnswerMatch(answer, topic) {
+        var a = normalizeAnswer(answer);
+        return a !== "" && a === normalizeAnswer(topic);
+      }
       function renderGuess() {
         var wolf = G.players[G.caughtIdx];
         $("guess-title").textContent = wolf.name + " さん、最後のチャンス";
-        var pool = [];
-        PAIRS.forEach(function (pr) {
-          pr.forEach(function (w) {
-            if (w !== G.citizenWord && w !== G.wolfWord && pool.indexOf(w) < 0) pool.push(w);
-          });
-        });
-        shuffle(pool);
-        G.guessOptions = shuffle([G.citizenWord, pool[0], pool[1], pool[2]]);
         G.guessSel = null;
-        var grid = $("guess-grid");
-        grid.innerHTML = "";
-        G.guessOptions.forEach(function (w) {
-          var b = document.createElement("button");
-          b.type = "button"; b.className = "guess-btn"; b.textContent = w;
-          b.addEventListener("click", function () {
-            G.guessSel = w;
-            var btns = grid.querySelectorAll(".guess-btn");
-            for (var k = 0; k < btns.length; k++) btns[k].classList.remove("selected");
-            b.classList.add("selected");
-            $("btn-guess-confirm").disabled = false;
-          });
-          grid.appendChild(b);
-        });
-        $("btn-guess-confirm").disabled = true;
+        var input = $("guess-input");
+        var confirmBtn = $("btn-guess-confirm");
+        input.value = "";
+        input.disabled = false;
+        confirmBtn.disabled = true;
+        $("guess-form").hidden = false;
+        $("guess-confirm").hidden = true;
+        input.oninput = function () { confirmBtn.disabled = input.value.trim() === ""; };
+        input.onkeydown = function (e) {
+          if (e.key === "Enter" && !confirmBtn.disabled) confirmBtn.click();
+        };
         show("scr-guess");
+        setTimeout(function () { input.focus(); }, 50);
       }
       $("btn-guess-confirm").addEventListener("click", function () {
-        if (G.guessSel === null) return;
-        G.guessCorrect = (G.guessSel === G.citizenWord);
+        var answer = $("guess-input").value.trim();
+        if (!answer) return;
+        G.guessSel = answer;
+        $("guess-input").disabled = true;
+        $("btn-guess-confirm").disabled = true;
+        if (isAnswerMatch(answer, G.citizenWord)) {
+          G.guessCorrect = true;
+          showResult();
+          return;
+        }
+        /* 表記ゆれで吸収できない場合は、回答を固定したうえでみんなで確認する */
+        $("guess-form").hidden = true;
+        $("guess-confirm-text").textContent =
+          "回答は「" + answer + "」でした。市民のお題は「" + G.citizenWord + "」です。";
+        $("guess-confirm").hidden = false;
+      });
+      $("btn-guess-accept").addEventListener("click", function () {
+        G.guessCorrect = true;
+        showResult();
+      });
+      $("btn-guess-reject").addEventListener("click", function () {
+        G.guessCorrect = false;
         showResult();
       });
 
@@ -983,9 +1049,12 @@
         banner.classList.remove("citizen", "wolf");
 
         var maxVotes = Math.max.apply(null, G.players.map(function (p) { return p.votes; }));
+        if (G.firstTieNames) {
+          story.push("最初の投票は " + G.firstTieNames.join("、") + " が " + G.firstTieVotes + " 票で同票だったため、決選投票を行いました。");
+        }
         if (G.caughtIdx >= 0) {
           var caught = G.players[G.caughtIdx];
-          story.push("投票の結果、一番票を集めたのは " + caught.name + " さん（" + maxVotes + "票）でした。");
+          story.push((G.firstTieNames ? "決選投票の結果" : "投票の結果") + "、一番票を集めたのは " + caught.name + " さん（" + maxVotes + "票）でした。");
           if (caught.isWolf) {
             story.push(caught.name + " さんはワードウルフでした（お題：「" + G.wolfWord + "」）。");
             if (G.guessCorrect) {
@@ -1005,10 +1074,10 @@
         } else {
           var names = [];
           G.players.forEach(function (p) { if (p.votes === maxVotes) names.push(p.name + " さん"); });
-          story.push("投票は " + names.join("、") + " が " + maxVotes + " 票で同点となり、1人に絞れませんでした。");
+          story.push("決選投票でも " + names.join("、") + " が " + maxVotes + " 票で同票となり、1人に絞れませんでした。");
           story.push("ワードウルフは指名を逃れて逃げ切りました。");
           wolfWin = true;
-          desc = "投票が同点で決まらず、ワードウルフの勝ちです。";
+          desc = "決選投票でも同票で決まらず、ワードウルフの勝ちです。";
         }
         var wolfNames = G.players.filter(function (p) { return p.isWolf; }).map(function (p) { return p.name + " さん"; }).join("、");
         story.push("ワードウルフは " + wolfNames + " でした（お題：「" + G.wolfWord + "」）。市民のお題は「" + G.citizenWord + "」でした。");
@@ -1043,7 +1112,7 @@
           bd.className = "badge " + (p.isWolf ? "wolf" : "citizen");
           bd.textContent = p.isWolf ? "ワードウルフ" : "市民";
           var vt = document.createElement("span");
-          vt.className = "badge votes"; vt.textContent = p.votes + "票";
+          vt.className = "badge votes"; vt.textContent = (G.firstTieNames ? "決選" : "") + p.votes + "票";
           row.appendChild(nm); row.appendChild(wd); row.appendChild(bd); row.appendChild(vt);
           rl.appendChild(row);
         });

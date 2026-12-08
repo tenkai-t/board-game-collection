@@ -374,6 +374,12 @@
         background: var(--accent-soft);
       }
       .choice-btn.word { justify-content: center; text-align: center; font-size: 20px; font-weight: 900; }
+      .guess-input {
+        width: 100%; min-height: 56px; font-family: inherit; font-size: 20px; font-weight: 900;
+        color: var(--ink); background: var(--surface-2); border: 2px solid var(--line);
+        border-radius: 8px; padding: 10px 12px; margin: 8px 0;
+      }
+      .guess-input:focus { outline: none; border-color: var(--accent); }
 
       /* Result */
       .winner-banner {
@@ -582,7 +588,7 @@
             </div>
             <ul>
               <li>同票のときは、エセ芸術家が最多票の中に含まれていれば「指名された」扱いになります。</li>
-              <li>指名されたエセ芸術家には逆転チャンスがあります。同じテーマの4つの候補から本当のお題を1つ選び、当てれば逆転勝ち、外せば芸術家チームの勝ちです。</li>
+              <li>指名されたエセ芸術家には逆転チャンスがあります。候補は出ないので、本当のお題を自由回答で言い当ててください。当てれば逆転勝ち、外せば芸術家チームの勝ちです。ひらがな・カタカナなどの表記ゆれは吸収されます。漢字表記や言い換えなど判定に迷う回答は、回答を確定したあとにみんなで確認して正解にするかどうか決められます。</li>
             </ul>
 
             <h3>一筆のルールと注意</h3>
@@ -631,7 +637,7 @@
             <li>スマホを回して、1人ずつこっそりお題を確認します。ただし1人だけ、お題の代わりに「×」が表示されます。その人がエセ芸術家です（本人以外には分かりません）。</li>
             <li>順番に、自分の色でキャンバスへ「一筆」だけ描きます。指を離すと確認が出て、間違えたときは「書き直す」で自分の今の一筆だけを消してもう一度描けます。「これで決定」を押すと次の人の番です。全員が2回ずつ描いたら絵の完成です。</li>
             <li>話し合ったら、スマホを回して1人ずつ秘密投票。エセ芸術家だと思う人を1人選びます（自分には投票できません）。</li>
-            <li>エセ芸術家が最多票を集めたら芸術家チームの勝ち。ただしエセ芸術家には最後のチャンスがあり、お題を言い当てればエセ芸術家とスマホ出題者の逆転勝ちです。</li>
+            <li>エセ芸術家が最多票を集めたら芸術家チームの勝ち。ただしエセ芸術家には最後のチャンスがあり、候補なしの自由回答でお題を言い当てればエセ芸術家とスマホ出題者の逆転勝ちです。</li>
             <li>エセ芸術家が最多票でなければ、エセ芸術家とスマホ出題者の勝ちです。同票のときは、エセ芸術家が最多票の中に含まれていれば「指名された」扱いになります。</li>
           </ol>
           <div class="spacer"></div>
@@ -730,9 +736,24 @@
         <h2 class="screen-title">エセ芸術家の逆転チャンス</h2>
         <div class="card">
           <img class="art-img" id="guess-art" alt="完成した絵" />
-          <p style="margin-top:10px;"><strong id="guess-who"></strong>さん、お題は何だったでしょう？<br />テーマは「<span id="guess-theme"></span>」です。当てれば逆転勝ち！</p>
+          <p style="margin-top:10px;"><strong id="guess-who"></strong>さん、お題は何だったでしょう？<br />テーマは「<span id="guess-theme"></span>」です。候補は出ません。自由回答で当てれば逆転勝ち！</p>
         </div>
-        <div class="choice-list" id="guess-list"></div>
+        <div class="card" id="guess-form-card">
+          <label for="guess-input"><strong>お題だと思う言葉</strong></label>
+          <input class="guess-input" id="guess-input" type="text" maxlength="30" autocomplete="off" placeholder="自由に入力" />
+          <p class="small">ひらがな・カタカナなどの表記ゆれは吸収されます。確定したあとは回答を変更できません。</p>
+          <div class="spacer"></div>
+          <button type="button" class="btn-primary" id="btn-guess-submit" disabled style="opacity:.45;">この回答で確定する</button>
+        </div>
+        <div class="card" id="guess-confirm" hidden>
+          <div class="section-head">みんなで判定の確認</div>
+          <p id="guess-confirm-text"></p>
+          <p class="small">漢字表記・言い換えなど、同じものを指しているとみんなで認める場合だけ正解にしてください。</p>
+          <div class="spacer"></div>
+          <button type="button" class="btn-primary" id="btn-guess-accept">同じものとして正解にする</button>
+          <div class="spacer"></div>
+          <button type="button" class="btn-secondary" id="btn-guess-reject">違うので不正解にする</button>
+        </div>
       </section>
 
       <!-- ============ 結果 ============ -->
@@ -1254,26 +1275,65 @@
         }
       }
 
+      /* 自由回答の表記ゆれ吸収（ひらがな/カタカナ・小さいかな・長音・空白や記号など） */
+      function normalizeAnswer(s) {
+        s = String(s || "").normalize("NFKC").trim().toLowerCase();
+        s = s.replace(/^(たぶん|きっと|おそらく)/, "");
+        s = s.replace(/(だと思います|と思います|だと思う|と思う|ですよね|ですね|です|だよ|かな|だ)$/, "");
+        s = s.replace(/[\s\u3000・･.,。、!！?？「」『』()（）\-ー―~〜]/g, "");
+        s = s.replace(/[\u30a1-\u30f6]/g, function (c) {
+          return String.fromCharCode(c.charCodeAt(0) - 0x60);
+        });
+        var small = { "ぁ": "あ", "ぃ": "い", "ぅ": "う", "ぇ": "え", "ぉ": "お", "っ": "つ", "ゃ": "や", "ゅ": "ゆ", "ょ": "よ", "ゎ": "わ", "ゖ": "け", "ぢ": "じ", "づ": "ず", "を": "お" };
+        s = s.replace(/[ぁぃぅぇぉっゃゅょゎゖぢづを]/g, function (c) { return small[c] || c; });
+        return s;
+      }
+      function isAnswerMatch(answer, topic) {
+        var a = normalizeAnswer(answer);
+        return a !== "" && a === normalizeAnswer(topic);
+      }
+
       function showGuess() {
         var fake = state.players[state.fakeIndex];
         $("guess-art").src = artDataUrl;
         $("guess-who").textContent = fake.name;
         $("guess-theme").textContent = state.theme;
-        var others = shuffle(TOPIC_POOL[state.theme].filter(function (t) { return t !== state.topic; })).slice(0, 3);
-        var options = shuffle([state.topic].concat(others));
-        var list = $("guess-list");
-        list.innerHTML = "";
-        options.forEach(function (opt) {
-          var b = document.createElement("button");
-          b.className = "choice-btn word";
-          b.textContent = opt;
-          b.addEventListener("click", function () {
-            state.guessAnswer = opt;
-            finishGame(opt === state.topic ? "fake-guess-right" : "artists-win");
-          });
-          list.appendChild(b);
-        });
+        var input = $("guess-input");
+        var submit = $("btn-guess-submit");
+        input.value = "";
+        input.disabled = false;
+        submit.disabled = true;
+        submit.style.opacity = ".45";
+        $("guess-form-card").hidden = false;
+        $("guess-confirm").hidden = true;
+        input.oninput = function () {
+          var ok = input.value.trim() !== "";
+          submit.disabled = !ok;
+          submit.style.opacity = ok ? "" : ".45";
+        };
+        input.onkeydown = function (e) {
+          if (e.key === "Enter" && !submit.disabled) submit.click();
+        };
+        submit.onclick = function () {
+          var answer = input.value.trim();
+          if (!answer) return;
+          state.guessAnswer = answer;
+          input.disabled = true;
+          submit.disabled = true;
+          if (isAnswerMatch(answer, state.topic)) {
+            finishGame("fake-guess-right");
+            return;
+          }
+          /* 表記ゆれで吸収できない場合は、回答を固定したうえでみんなで確認する */
+          $("guess-form-card").hidden = true;
+          $("guess-confirm-text").textContent =
+            "回答は「" + answer + "」でした。本当のお題は「" + state.topic + "」です。";
+          $("guess-confirm").hidden = false;
+        };
+        $("btn-guess-accept").onclick = function () { finishGame("fake-guess-right"); };
+        $("btn-guess-reject").onclick = function () { finishGame("artists-win"); };
         showScreen("screen-guess");
+        setTimeout(function () { input.focus(); }, 50);
       }
 
       /* ---------- 結果 ---------- */
