@@ -260,6 +260,14 @@
             <button type="button" data-v="5">5ゲーム</button>
           </div>
         </div>
+        <div class="field">
+          <span class="label" id="lblTimeLimit">1ターンの制限時間（時間切れは元に戻して罰則3枚）</span>
+          <div class="seg" role="group" aria-labelledby="lblTimeLimit" id="segTimeLimit">
+            <button type="button" data-v="0" class="on">なし</button>
+            <button type="button" data-v="60">1分（本家）</button>
+            <button type="button" data-v="120">2分</button>
+          </div>
+        </div>
         <div class="setup-actions">
           <button type="button" class="btn sub" id="btnRulesSetup">ルールを見る</button>
           <button type="button" class="btn" id="btnStart">ゲームスタート</button>
@@ -276,7 +284,7 @@
         <button type="button" class="btn ghost" id="btnRulesGame">ルール</button>
         <button type="button" class="btn ghost" id="btnQuit">やめる</button>
       </div>
-      <div class="turn-banner"><span id="turnText">あなたの番です</span><span class="sub" id="turnSub"></span></div>
+      <div class="turn-banner"><span id="turnText">あなたの番です</span><span class="sub" id="turnSub"></span><span class="sub" id="timerInfo"></span></div>
       <div class="opponents" id="opponents"></div>
       <div class="table-wrap">
         <div class="table-title">場の役</div>
@@ -340,6 +348,7 @@
           <li>ただし、<strong>組み替えだけのターンはできません</strong>。必ず自分のタイルを1枚以上場に出してください。</li>
           <li>ターンの終わりに、場のすべての役が正しい形（3枚以上のラン／グループ）になっていて、作業エリアにタイルが残っていないことが必要です。うまくいかないときは「ターンの最初に戻す」でやり直せます。</li>
           <li><strong>罰則</strong>：場が不正な状態（役が崩れている、作業エリアにタイルが残っている等）のままターンを終えると、場はターン開始時の状態に戻され、罰則として山札から<strong>3枚</strong>引いてターン終了になります（山札が3枚未満ならある分だけ引きます）。</li>
+          <li><strong>制限時間</strong>：設定で1ターン1分（本家）／2分／なしを選べます。時間切れのとき、場が正しい状態で自分のタイルを出せていればそのままターン終了、出していない場合は1枚引いて終了（山札がなければパス）、組み替えや初回メルドが未完成・不正な状態の場合は場と手持ちをターン開始時に戻し、罰則として山札から<strong>3枚</strong>引いてターン終了になります。</li>
         </ul>
         <h3>ジョーカー</h3>
         <ul>
@@ -356,9 +365,9 @@
         </ul>
         <h3>このゲームでの簡略化</h3>
         <ul>
-          <li>1ターンの制限時間（本家では1〜2分）は設けていません。そのため罰則は、時間切れではなく「不正な状態のままターンを終えたとき」に適用されます。</li>
+          <li>1ターンの制限時間は設定で選べます（なし／1分（本家）／2分、既定はなし）。制限時間はあなたのターンにだけ適用されます（CPUのターンは即座に進みます）。</li>
           <li>マッチはゲーム数制（1／3／5ゲーム）です。本家の200点先取などの方式は行いません。</li>
-          <li>CPUの「ふつう」は役作りと場の役への付け足しまで、「つよい」はそれに加えて場の組み替えも行います。ただしCPUは場のジョーカーの交換取り出しは行いません（CPUの手は常に正しい形で終わるため、罰則も適用されません）。</li>
+          <li>CPUの「ふつう」は役作り・場の役への付け足し・場のジョーカーの交換取り出し（ぴったりのタイルと交換し、そのターンのうちに即使用）まで、「つよい」はそれに加えて場の組み替えも行います（CPUの手は常に正しい形で終わるため、罰則も適用されません）。</li>
         </ul>
         <div class="close-row">
           <button type="button" class="btn" id="btnCloseRules">閉じる</button>
@@ -569,7 +578,8 @@ function rcPlayNewSet(state, player, tiles) {
    場のタイル1〜2枚（取り除いても元の役が崩れないもの）を自分のタイルと組み合わせて新しい役を作る */
 function rcCpuManipulate(state, p, ev) {
   const tryMove = sources => {
-    /* 場のジョーカーはぴったりタイルとの交換でしか取り出せない。CPUは交換を行わないため対象外。 */
+    /* 場のジョーカーはぴったりタイルとの交換でしか取り出せないため、組み替えの対象外
+       （交換は rcCpuJokerExchange で別に行う）。 */
     if (sources.some(({ tile }) => rcIsJoker(tile))) return false;
     const bySet = {};
     sources.forEach(({ set, tile }) => { (bySet[set.id] = bySet[set.id] || { set: set, tiles: [] }).tiles.push(tile); });
@@ -621,6 +631,48 @@ function rcCpuManipulate(state, p, ev) {
   }
   return false;
 }
+/* CPUのジョーカー交換取り出し（本家方式）:
+   場のジョーカーが代用しているぴったりのタイルを手持ちから交換に出し、
+   取り出したジョーカーをそのターンのうちに即使用できる場合だけ実行する。
+   即使用は「手持ちの残りと組んで新しい役を作る」か「元の役以外の場の役に付け足す」。
+   交換に出したぴったりタイルは元の役に残し、このターン中は動かさない。
+   実行したら true（手持ちは必ず1枚以上減る）。 */
+function rcCpuJokerExchange(state, p, ev) {
+  for (const set of state.table) {
+    for (const joker of set.tiles.filter(rcIsJoker)) {
+      const reps = rcJokerRepresentations(set.tiles, joker);
+      const exacts = p.rack.filter(t => reps.some(r => r.color === t.color && r.num === t.num));
+      for (const exact of exacts) {
+        const rackAfter = p.rack.filter(t => t.id !== exact.id);
+        /* 新しい役で即使用できるか（使う手持ちが多い組み合わせを優先） */
+        const uses = rcCandidateSets(rackAfter.concat([joker]))
+          .filter(c => c.some(t => t.id === joker.id))
+          .sort((a, b) => (b.length - a.length) ||
+            (rcAnalyzeSet(b).value - rcAnalyzeSet(a).value));
+        /* 元の役以外の場の役への付け足しで即使用できるか */
+        const appendTarget = uses.length ? null
+          : state.table.find(s => s.id !== set.id && rcAnalyzeSet(s.tiles.concat([joker])).valid);
+        if (!uses.length && !appendTarget) continue;
+        /* 交換を実行: ぴったりタイルを元の役へ、ジョーカーを取り出す */
+        p.rack.splice(p.rack.indexOf(exact), 1);
+        set.tiles[set.tiles.indexOf(joker)] = exact;
+        if (uses.length) {
+          const c = uses[0];
+          c.filter(t => t.id !== joker.id).forEach(t => {
+            const i = p.rack.indexOf(t);
+            if (i >= 0) p.rack.splice(i, 1);
+          });
+          state.table.push({ id: state.nextSetId++, tiles: c.slice() });
+        } else {
+          appendTarget.tiles.push(joker);
+        }
+        ev.push(p.name + ' がぴったりのタイルと交換して場のジョーカーを取り出し、すぐに使った（残り ' + p.rack.length + ' 枚）');
+        return true;
+      }
+    }
+  }
+  return false;
+}
 /* CPUが場に出し続ける処理。1つでも出したら true */
 function rcCpuContinue(state, p, strong, ev) {
   let any = false, manipTries = 0;
@@ -646,6 +698,7 @@ function rcCpuContinue(state, p, strong, ev) {
       if (done) break;
     }
     if (appended) continue;
+    if (rcCpuJokerExchange(state, p, ev)) { any = true; continue; }
     if (strong && manipTries < 2 && rcCpuManipulate(state, p, ev)) { manipTries++; any = true; continue; }
     break;
   }
@@ -759,8 +812,38 @@ function rcComputeScores(state, exhaustion) {
   ];
   let fails = 0;
   cases.forEach(c => { if (rcAnalyzeSet(c[0]).valid !== c[1]) fails++; });
+  /* CPUジョーカー交換: 赤4・ジョーカー・赤6 のジョーカー（赤5の代わり）を
+     手持ちの赤5と交換し、青9・黒9と組んで即使用できること */
+  {
+    let nid = 1;
+    const mk = (color, num) => ({ id: nid++, color: color, num: num });
+    const joker = mk('joker', 0), exact = mk('red', 5);
+    const state = {
+      players: [{ name: 'CPU', cpu: true, melded: true,
+        rack: [exact, mk('blue', 9), mk('black', 9)] }],
+      table: [{ id: 1, tiles: [mk('red', 4), joker, mk('red', 6)] }],
+      pool: [], turn: 0, nextSetId: 2, passes: 0, over: false
+    };
+    const ev = [];
+    const done = rcCpuJokerExchange(state, state.players[0], ev);
+    const origin = state.table.find(s => s.id === 1);
+    if (!done || state.players[0].rack.length !== 0 ||
+        !origin.tiles.some(t => t.id === exact.id) ||
+        origin.tiles.some(t => t.id === joker.id) ||
+        !state.table.some(s => s.id !== 1 && s.tiles.some(t => t.id === joker.id)) ||
+        !state.table.every(s => rcAnalyzeSet(s.tiles).valid)) fails++;
+    /* 即使用できない場合は交換しないこと */
+    const joker2 = mk('joker', 0);
+    const state2 = {
+      players: [{ name: 'CPU', cpu: true, melded: true, rack: [mk('red', 5), mk('blue', 1)] }],
+      table: [{ id: 1, tiles: [mk('red', 4), joker2, mk('red', 6)] }],
+      pool: [], turn: 0, nextSetId: 2, passes: 0, over: false
+    };
+    if (rcCpuJokerExchange(state2, state2.players[0], []) ||
+        state2.players[0].rack.length !== 2) fails++;
+  }
   if (fails) console.warn('[ラミィキューブ] セルフテスト失敗: ' + fails + ' 件');
-  else console.log('[ラミィキューブ] セルフテスト合格 (' + cases.length + ' 件)');
+  else console.log('[ラミィキューブ] セルフテスト合格 (' + (cases.length + 2) + ' 件)');
 })();
 </script>
 
@@ -771,12 +854,13 @@ function rcComputeScores(state, exhaustion) {
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  const settings = { cpuCount: 2, level: 'normal', matchGames: 3 };
+  const settings = { cpuCount: 2, level: 'normal', matchGames: 3, timeLimitSec: 0 };
   let S = null;               // ゲーム状態
   let match = null;           // マッチ状態 {total, game, totals[], finished}
   let ui = null;              // 人間ターン用の一時状態
   let busy = false;           // CPU進行中フラグ
   let quitArmed = false, quitTimer = null;
+  let turnTimer = null, turnDeadline = 0;   // 人間ターンの制限時間
   let logLines = [];
 
   const COLOR_CLASS = { red: 'c-red', blue: 'c-blue', orange: 'c-orange', black: 'c-black' };
@@ -831,6 +915,67 @@ function rcComputeScores(state, exhaustion) {
       snapshotRack: human().rack.slice(),
       snapshotSer: rcSerializeTable(S.table)
     };
+    startTurnTimer();
+  }
+  /* ---------- 制限時間（任意設定。本家は1ターン1分） ---------- */
+  function stopTurnTimer() {
+    if (turnTimer) { clearInterval(turnTimer); turnTimer = null; }
+    turnDeadline = 0;
+    const el = $('timerInfo');
+    if (el) { el.textContent = ''; el.style.color = ''; el.style.fontWeight = ''; }
+  }
+  function updateTimerInfo() {
+    const el = $('timerInfo');
+    if (!el) return;
+    if (!turnTimer || !settings.timeLimitSec) { el.textContent = ''; return; }
+    const remain = Math.max(0, Math.ceil((turnDeadline - Date.now()) / 1000));
+    el.textContent = ' ／ 残り ' + remain + ' 秒';
+    el.style.color = remain <= 10 ? '#c0272d' : '';
+    el.style.fontWeight = remain <= 10 ? '700' : '';
+  }
+  function startTurnTimer() {
+    stopTurnTimer();
+    if (!settings.timeLimitSec) return;
+    turnDeadline = Date.now() + settings.timeLimitSec * 1000;
+    updateTimerInfo();
+    turnTimer = setInterval(() => {
+      if (!isHumanTurn() || !ui) { stopTurnTimer(); return; }
+      updateTimerInfo();
+      if (Date.now() >= turnDeadline) onTimeUp();
+    }, 200);
+  }
+  /* 時間切れ（本家方式）:
+     正しく出せていればそのまま終了／何も出していなければ1枚引いて終了／
+     組み替え・初回メルドが未完成・不正なら元に戻して罰則3枚で終了。 */
+  function onTimeUp() {
+    if (!isHumanTurn() || !ui) return;
+    stopTurnTimer();
+    const changed = rcSerializeTable(S.table) !== ui.snapshotSer || ui.holding.length > 0;
+    if (!changed) {
+      if (S.pool.length) {
+        human().rack.push(S.pool.pop());
+        log('時間切れです。タイルを1枚引いてターン終了しました。');
+      } else log('時間切れです。山札がないためパスしてターン終了しました。');
+      finishHumanTurn(false);
+      return;
+    }
+    const res = rcValidateHumanTurn(S, 0, {
+      holding: ui.holding, createdIds: ui.createdIds,
+      turnStartRackIds: ui.turnStartRackIds, snapshotSer: ui.snapshotSer,
+      retrievedJokerIds: ui.retrievedJokerIds, exchangeTileIds: ui.exchangeTileIds,
+      jokerOrigin: ui.jokerOrigin
+    });
+    if (res.ok) {
+      if (!human().melded) {
+        human().melded = true;
+        log('時間切れですが、初回メルドは成立しています（' + res.meldValue + ' 点）。ターン終了しました。');
+      } else log('時間切れです。出していた内容のままターン終了しました。');
+      finishHumanTurn(true);
+      return;
+    }
+    const drawn = rcApplyPenalty(S, 0, ui.snapshotTable, ui.snapshotRack);
+    log('時間切れで組み替えが未完成のため罰則です。場と手持ちをターン開始時に戻し、山から ' + drawn + ' 枚引いてターン終了しました。');
+    finishHumanTurn(false);
   }
   function restoreSnapshot() {
     S.table = ui.snapshotTable.map(s => ({ id: s.id, tiles: s.tiles.slice() }));
@@ -1121,6 +1266,7 @@ function rcComputeScores(state, exhaustion) {
     finishHumanTurn(true);
   }
   function finishHumanTurn(played) {
+    stopTurnTimer();
     ui = null;
     if (human().rack.length === 0) { endGame(false); return; }
     afterTurn(played);
@@ -1266,6 +1412,7 @@ function rcComputeScores(state, exhaustion) {
   segWire('segCpuCount', v => { settings.cpuCount = parseInt(v, 10); });
   segWire('segCpuLevel', v => { settings.level = v; });
   segWire('segMatchGames', v => { settings.matchGames = parseInt(v, 10); });
+  segWire('segTimeLimit', v => { settings.timeLimitSec = parseInt(v, 10); });
   $('btnStart').addEventListener('click', startMatch);
   $('btnRulesSetup').addEventListener('click', () => $('rulesModal').classList.remove('hidden'));
   $('btnRulesGame').addEventListener('click', () => $('rulesModal').classList.remove('hidden'));
@@ -1300,6 +1447,7 @@ function rcComputeScores(state, exhaustion) {
     }
     clearTimeout(quitTimer);
     quitArmed = false; $('btnQuit').textContent = 'やめる'; $('btnQuit').classList.remove('danger-armed');
+    stopTurnTimer();
     busy = false; S = null; ui = null; match = null;
     $('gameScreen').classList.add('hidden');
     $('setupScreen').classList.remove('hidden');

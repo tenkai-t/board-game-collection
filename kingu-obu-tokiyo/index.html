@@ -314,6 +314,9 @@
       .yield-mon svg{ width:100%; height:100%; }
       .yield-btns{ display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-top:14px; }
       .yield-btns button{ font-size:1.05rem; padding:.7rem 1.4rem; }
+      .choice-btns{ display:flex; flex-direction:column; gap:10px; margin-top:14px; }
+      .choice-btns button{ font-size:1rem; padding:.7rem 1rem; text-align:left; }
+      .choice-btns button small{ display:block; font-size:.8rem; opacity:.75; margin-top:2px; }
 
       /* result */
       .result-hero{ text-align:center; padding:10px 0 4px; }
@@ -486,7 +489,7 @@
           <li><b>毒トークン</b>を受けた怪獣は、自分の次の番の開始時にトークン1個につき1ダメージを受け、トークンはすべてなくなります。</li>
           <li>「HPが0になる代わりに生き残る」キープカードは、発動するとそのカードを失い、トーキョーからは退去します。</li>
           <li>同じキープカードを重ねて持てるものは効果が重なります（装甲・ツメ強化・ダイス追加など）。重ねられないキープカードは、すでに持っている場合は買えません。</li>
-          <li>対象を選ぶ使い切りカードは、カードに書かれた条件（勝利点が一番多い相手、HPが一番少ない相手など）で自動的に決まります。翼でダメージを防ぐ効果も、条件を満たすと自動で発動します。</li>
+          <li>対象を選ぶ使い切りカード（集中ビーム・集中砲火・ポイント泥棒・縮小光線・まねっこ・エネルギー変換）は、買うときに人間プレイヤーが対象や量を自分で選びます（購入をやめることもできます）。CPUは自動で選びます。翼でダメージを防ぐ効果も、人間プレイヤーは使うかどうかを選べます（CPUは自動で使います）。</li>
         </ul>
 
         <h3>勝敗</h3>
@@ -511,6 +514,16 @@
           <button class="gold" id="yieldStayBtn">とどまる</button>
           <button class="primary" id="yieldLeaveBtn">ゆずる</button>
         </div>
+      </div>
+    </div>
+
+    <!-- ================= CHOICE MODAL ================= -->
+    <div class="modal-back hidden" id="choiceModal">
+      <div class="modal" role="dialog" aria-modal="true" aria-label="選択してください" style="max-width:480px;">
+        <h2 id="choiceTitle">選んでください</h2>
+        <p id="choiceText">―</p>
+        <div class="choice-btns" id="choiceBtns"></div>
+        <div class="close-row"><button id="choiceCancelBtn">やめる</button></div>
       </div>
     </div>
 
@@ -562,8 +575,8 @@ const CARDS = [
 { id:"heal4", name:"いやしの光", cost:3, type:"discard", copies:2, desc:"HPを 4 回復する（トーキョーの中でも回復できる）。", apply(p){ const h = healPlayer(p,4); return "HP+" + h;}},
 { id:"rampage", name:"大あばれ", cost:5, type:"discard", copies:1, desc:"自分以外の全ての怪獣に 2 ダメージ。", apply(p){ others(p).forEach(o=>dealDamage(o,2,p,false)); return "全員に2ダメージ";}},
 { id:"star3", name:"スターダム", cost:4, type:"discard", copies:2, desc:"勝利点を +3 得る。", apply(p){ gainVP(p,3); return "勝利点+3";}},
-{ id:"beam", name:"集中ビーム", cost:3, type:"discard", copies:1, desc:"トーキョーにいる怪獣に 3 ダメージ。いなければ勝利点が一番多い相手に 3 ダメージ。", apply(p){
-let t = S.players.find(x=>x.alive && x.inTokyo===1) || S.players.find(x=>x.alive && x.inTokyo===2);
+{ id:"beam", name:"集中ビーム", cost:3, type:"discard", copies:1, desc:"相手を1体選んで 3 ダメージ。", apply(p, choice){
+let t = others(p).find(x=>x.id===choice) || S.players.find(x=>x.alive && x.inTokyo===1) || S.players.find(x=>x.alive && x.inTokyo===2);
 if (!t){ const os = others(p); os.sort((a,b)=>b.vp-a.vp); t = os[0];}
 if (t) dealDamage(t,3,p,false); return t? t.name + "に3ダメージ": "対象なし";}},
 { id:"drain", name:"エネルギー吸収", cost:3, type:"discard", copies:1, desc:"自分以外の全員からエネルギーを2ずつ奪う。", apply(p){ let got=0; others(p).forEach(o=>{ const t=Math.min(2,o.energy); o.energy-=t; got+=t;}); p.energy+=got; return "エネルギーを" + got + "奪った";}},
@@ -592,7 +605,7 @@ CARDS.push(
 /* --- キープ：防御・死亡時 --- */
 { id:"plated", name:"硬いウロコ", cost:3, type:"keep", key:"plated", copies:1, ai:40, tag:"keep", desc:"1ダメージだけのツメ攻撃を無効にする。"},
 { id:"camo", name:"迷彩ボディ", cost:3, type:"keep", key:"camo", copies:1, ai:38, tag:"keep", desc:"ツメ攻撃を受けたとき、6分の1の確率でそのダメージをすべて無効にする。"},
-{ id:"wings", name:"翼", cost:5, type:"keep", key:"wings", copies:1, ai:52, tag:"keep", desc:"2以上のツメダメージを受けるとき、エネルギーを2払えば自動でそのダメージをすべて無効にする。"},
+{ id:"wings", name:"翼", cost:5, type:"keep", key:"wings", copies:1, ai:52, tag:"keep", desc:"2以上のツメダメージを受けるとき、エネルギーを2払えばそのダメージをすべて無効にできる（使うかどうか選べる）。"},
 { id:"tail", name:"しっぽ切り", cost:2, type:"keep", key:"tail", copies:1, ai:36, tag:"keep", desc:"HPが0になる代わりに、このカードを失ってHP1で生き残る（トーキョーからは退去する）。"},
 { id:"child", name:"小さな相棒", cost:7, type:"keep", key:"child", copies:1, ai:72, tag:"keep", desc:"HPが0になる代わりに、このカードを失ってHP6で生き残る。勝利点は半分（切り捨て）になり、トーキョーからは退去する。"},
 /* --- キープ：ダイス操作 --- */
@@ -623,19 +636,20 @@ CARDS.push(
 { id:"tanks", name:"戦車隊と激突", cost:4, type:"discard", copies:1, ai:50, tag:"riskvp", amt:3, self:2, desc:"勝利点を +3 得るが、自分に 2 ダメージ。", apply(p){ gainVP(p,3); dealDamage(p,2,p,false); return "勝利点+3、自分に2ダメージ";}},
 { id:"jets", name:"ジェット機と激突", cost:5, type:"discard", copies:1, ai:58, tag:"riskvp", amt:4, self:3, desc:"勝利点を +4 得るが、自分に 3 ダメージ。", apply(p){ gainVP(p,4); dealDamage(p,3,p,false); return "勝利点+4、自分に3ダメージ";}},
 { id:"guard", name:"自衛隊出動", cost:3, type:"discard", copies:1, ai:40, tag:"riskvp", amt:2, self:2, desc:"勝利点を +2 得るが、自分に 2 ダメージ。", apply(p){ gainVP(p,2); dealDamage(p,2,p,false); return "勝利点+2、自分に2ダメージ";}},
-{ id:"stealvp", name:"ポイント泥棒", cost:4, type:"discard", copies:1, ai:48, tag:"stealvp", amt:1, desc:"勝利点が一番多い相手から勝利点を1点奪う（相手全員が0点なら、自分が+1点）。", apply(p){
-  const t = leaderOpponent(p);
+{ id:"stealvp", name:"ポイント泥棒", cost:4, type:"discard", copies:1, ai:48, tag:"stealvp", amt:1, desc:"勝利点を持つ相手を1体選んで、勝利点を1点奪う（相手全員が0点なら、自分が+1点）。", apply(p, choice){
+  const chosen = others(p).find(x=>x.id===choice && x.vp>0);
+  const t = chosen || leaderOpponent(p);
   if (t && t.vp > 0){ t.vp -= 1; gainVP(p,1); return t.name + "から勝利点を1点奪った";}
   gainVP(p,1); return "勝利点+1";}},
-{ id:"convert", name:"エネルギー変換", cost:2, type:"discard", copies:1, ai:34, tag:"convert", amt:3, desc:"持っているエネルギーを最大3まで、1につき勝利点1点に変換する。", apply(p){
-  const n = Math.min(3, p.energy); p.energy -= n; gainVP(p,n); return "エネルギー" + n + "を勝利点" + n + "点に変換";}},
+{ id:"convert", name:"エネルギー変換", cost:2, type:"discard", copies:1, ai:34, tag:"convert", amt:3, desc:"持っているエネルギーを最大3まで選んで、1につき勝利点1点に変換する。", apply(p, choice){
+  const n = choice===undefined || choice===null ? Math.min(3, p.energy) : Math.max(0, Math.min(3, p.energy, Math.floor(choice))); p.energy -= n; gainVP(p,n); return "エネルギー" + n + "を勝利点" + n + "点に変換";}},
 /* --- 使い切り：攻撃・妨害 --- */
-{ id:"snipe", name:"集中砲火", cost:4, type:"discard", copies:1, ai:50, tag:"damage", amt:4, desc:"HPが一番少ない相手に 4 ダメージ。", apply(p){
-  const t = weakestOpponent(p); if (t) dealDamage(t,4,p,false); return t ? t.name + "に4ダメージ" : "対象なし";}},
+{ id:"snipe", name:"集中砲火", cost:4, type:"discard", copies:1, ai:50, tag:"damage", amt:4, desc:"相手を1体選んで 4 ダメージ。", apply(p, choice){
+  const t = others(p).find(x=>x.id===choice) || weakestOpponent(p); if (t) dealDamage(t,4,p,false); return t ? t.name + "に4ダメージ" : "対象なし";}},
 { id:"poisonbomb", name:"毒ガス散布", cost:4, type:"discard", copies:1, ai:50, tag:"damage", amt:1, desc:"自分以外の全ての怪獣に 1 ダメージと毒トークンを1個ずつ置く。", apply(p){
   others(p).forEach(o=>{ applyPoison(o,p); dealDamage(o,1,p,false); }); return "全員に1ダメージ＋毒トークン";}},
-{ id:"shrink", name:"縮小光線", cost:6, type:"discard", copies:1, ai:58, tag:"shrink", amt:1, desc:"勝利点が一番多い相手に 1 ダメージ。その相手は次の自分の番に振るダイスが1個減る。", apply(p){
-  const t = leaderOpponent(p); if (!t) return "対象なし";
+{ id:"shrink", name:"縮小光線", cost:6, type:"discard", copies:1, ai:58, tag:"shrink", amt:1, desc:"相手を1体選んで 1 ダメージ。その相手は次の自分の番に振るダイスが1個減る。", apply(p, choice){
+  const t = others(p).find(x=>x.id===choice) || leaderOpponent(p); if (!t) return "対象なし";
   t.shrink = (t.shrink || 0) + 1; dealDamage(t,1,p,false);
   return t.name + "に1ダメージ、次の番はダイス-1個";}},
 { id:"evacuation", name:"避難命令", cost:7, type:"discard", copies:1, ai:70, tag:"evac", amt:1, desc:"トーキョーにいる他の怪獣を全員退去させ、自分がトーキョーに入る（入場の+1点あり）。すでに自分がトーキョーにいる場合は勝利点+2。", apply(p){
@@ -646,13 +660,13 @@ CARDS.push(
 { id:"fullheal", name:"大いやしの光", cost:6, type:"discard", copies:1, ai:64, tag:"heal", amt:99, desc:"HPを全回復する（トーキョーの中でも回復できる）。", apply(p){ const h = healPlayer(p,99); return "HP+" + h + "（全回復）";}},
 { id:"frenzy", name:"熱狂", cost:7, type:"discard", copies:1, ai:74, tag:"extraturn", amt:1, desc:"この番のあと、もう1回自分の番を行う。", apply(p){ p.extraTurns = (p.extraTurns || 0) + 1; return "もう1回自分の番";}},
 { id:"freezetime", name:"時を止める", cost:4, type:"discard", copies:1, ai:48, tag:"bonusdice", amt:2, desc:"次の自分の番に振るダイスが2個増える。", apply(p){ p.bonusDiceNext = (p.bonusDiceNext || 0) + 2; return "次の番はダイス+2個";}},
-{ id:"mimic", name:"まねっこ", cost:5, type:"discard", copies:1, ai:56, tag:"mimic", amt:1, desc:"他の怪獣が持っているキープカードのうち、コストが一番高いものを1枚コピーして自分のものにする（重ねられないカードをすでに持っている場合は次に高いもの）。コピーできるカードがなければエネルギー+5。", apply(p){
+{ id:"mimic", name:"まねっこ", cost:5, type:"discard", copies:1, ai:56, tag:"mimic", amt:1, desc:"他の怪獣が持っているキープカードを1枚選んでコピーして自分のものにする（重ねられないカードをすでに持っているものは選べない）。コピーできるカードがなければエネルギー+5。", apply(p, choice){
   const cand = [];
   others(p).forEach(o=>o.cards.forEach(cid=>{ const c = cardById(cid);
     if (c && c.type === "keep" && (c.stack || !p.cards.includes(cid)) && !cand.includes(cid)) cand.push(cid); }));
   if (!cand.length){ p.energy += 5; return "コピーできるカードがなくエネルギー+5";}
   cand.sort((a,b)=>cardById(b).cost - cardById(a).cost);
-  const c = cardById(cand[0]);
+  const c = cardById(cand.includes(choice) ? choice : cand[0]);
   p.cards.push(c.id); if (c.onBuy) c.onBuy(p);
   return "「" + c.name + "」をコピーした";}}
 );
@@ -677,7 +691,7 @@ dice: [], kept: [], rollsLeft: 0, rolled: false,
 deck: [], shop: [], discardPile: [],
 log: [], winner: null, winReason: "",
 testMode: false, busy: false, started: false,
-yieldResolver: null
+yieldResolver: null, choiceResolver: null, wingsDecisions: {}
 };
 const cur = () => S.players[S.cur];
 const alivePlayers = () => S.players.filter(p => p.alive);
@@ -688,6 +702,57 @@ function effectiveCost(p, card){ return Math.max(1, card.cost - countCard(p, "me
 function isDuplicateKeep(p, card){ return card.type === "keep" && !card.stack && p.cards.includes(card.id); }
 function leaderOpponent(p){ const os = others(p); os.sort((a,b)=>(b.vp-a.vp)||(a.hp-b.hp)); return os[0] || null; }
 function weakestOpponent(p){ const os = others(p); os.sort((a,b)=>(a.hp-b.hp)||(b.vp-a.vp)); return os[0] || null; }
+/* 人間が買うときに対象・量を選ぶカードの選択肢。選択不要なら null */
+function choiceOptions(p, card){
+  const oppOpt = (list) => list.map(o=>({ value:o.id, label:o.name,
+    sub:"HP " + o.hp + "/" + o.maxHp + " ／ 勝利点 " + o.vp + " ／ エネルギー " + o.energy + (o.inTokyo ? " ／ " + spotName(o.inTokyo) + "にいる" : "") }));
+  switch(card.id){
+    case "beam": case "snipe": case "shrink":
+      return others(p).length ? { title:"「" + card.name + "」の対象を選んでください", options:oppOpt(others(p)) } : null;
+    case "stealvp": {
+      const list = others(p).filter(o=>o.vp>0);
+      return list.length ? { title:"「ポイント泥棒」で奪う相手を選んでください", options:oppOpt(list) } : null;
+    }
+    case "convert": {
+      const max = Math.min(3, Math.max(0, p.energy - effectiveCost(p, card)));
+      const options = [];
+      for (let n=max; n>=0; n--) options.push({ value:n, label:"エネルギー" + n + " → 勝利点" + n + "点", sub:"購入後のエネルギー残り " + (p.energy - effectiveCost(p, card) - n) });
+      return { title:"「エネルギー変換」で変換する量を選んでください", options };
+    }
+    case "mimic": {
+      const seen = new Set(); const options = [];
+      others(p).forEach(o=>o.cards.forEach(cid=>{ const c = cardById(cid);
+        if (c && c.type==="keep" && (c.stack || !p.cards.includes(cid)) && !seen.has(cid)){
+          seen.add(cid);
+          options.push({ value:cid, label:"「" + c.name + "」をコピー", sub:o.name + "が保有 ／ コスト" + c.cost + " ／ " + c.desc });
+        }}));
+      options.sort((a,b)=>cardById(b.value).cost - cardById(a.value).cost);
+      return options.length ? { title:"「まねっこ」でコピーするキープカードを選んでください", options } : null;
+    }
+    default: return null;
+  }
+}
+/* 選択モーダル。選んだ value、やめたら null を返す */
+function askChoice(title, text, options, allowCancel){
+  if (S.testMode) return Promise.resolve(options.length ? options[0].value : null);
+  return new Promise(res=>{
+    S.choiceResolver = res;
+    $("choiceTitle").textContent = title;
+    $("choiceText").textContent = text || "";
+    $("choiceCancelBtn").style.display = allowCancel===false ? "none" : "";
+    const box = $("choiceBtns");
+    box.innerHTML = "";
+    options.forEach(o=>{
+      const b = document.createElement("button");
+      b.className = "primary";
+      b.innerHTML = esc(o.label) + (o.sub ? "<small>" + esc(o.sub) + "</small>" : "");
+      b.addEventListener("click", ()=>{ $("choiceModal").classList.add("hidden"); const r=S.choiceResolver; S.choiceResolver=null; if (r) r(o.value); });
+      box.appendChild(b);
+    });
+    $("choiceModal").classList.remove("hidden");
+    if (typeof render === "function") render();
+  });
+}
 function applyPoison(target, source){
   if (!target.alive) return;
   target.poison = (target.poison || 0) + 1;
@@ -758,7 +823,9 @@ function dealDamage(target, amount, source, isClaw){
     if (armor) dmg = Math.max(0, dmg - armor);
     if (dmg === 1 && hasCard(target, "plated")){ dmg = 0; log(target.name + " の硬いウロコが1ダメージを無効にした"); }
     if (dmg > 0 && hasCard(target, "camo") && Math.random() < 1/6){ dmg = 0; log(target.name + " の迷彩ボディで攻撃が外れた！"); }
-    if (dmg >= 2 && hasCard(target, "wings") && target.energy >= 2){
+    const wingsDecision = S.wingsDecisions ? S.wingsDecisions[target.id] : undefined;
+    const useWings = wingsDecision !== undefined ? wingsDecision : (target.isCPU || S.testMode);
+    if (dmg >= 2 && hasCard(target, "wings") && target.energy >= 2 && useWings){
       target.energy -= 2; dmg = 0;
       log(target.name + " は翼でエネルギー2を使ってダメージを無効にした");
     }
@@ -845,7 +912,21 @@ async function resolveAttack(attacker, claws){
     });
   }
   const hitList = targets.slice();
+  /* 翼を持つ人間プレイヤーには、使うかどうかを先に聞く（迷彩で無効になった場合はエネルギーを使わない） */
+  S.wingsDecisions = {};
+  for (const t of hitList){
+    if (t.isCPU || S.testMode || !hasCard(t, "wings") || t.energy < 2) continue;
+    let preview = dmgFor(t) - countCard(t, "armor");
+    if (preview === 1 && hasCard(t, "plated")) preview = 0;
+    if (preview < 2) continue;
+    const use = await askChoice(t.name + "、翼を使いますか？",
+      attacker.name + " の攻撃で " + preview + " ダメージを受けます（残りHP " + t.hp + "、エネルギー " + t.energy + "）。エネルギー2を払えばダメージをすべて無効にできます。",
+      [ { value:true, label:"翼を使う（エネルギー-2、ダメージ無効）" },
+        { value:false, label:"使わない（" + preview + "ダメージ受ける）" } ], false);
+    S.wingsDecisions[t.id] = !!use;
+  }
   hitList.forEach(t => dealDamage(t, dmgFor(t), attacker, true));
+  S.wingsDecisions = {};
   if (hasCard(attacker, "poisonspit")) hitList.forEach(t => { if (t.alive) applyPoison(t, attacker); });
   splash.forEach(t => { if (t.alive){ log("炎のブレスが " + t.name + " にも届いた"); dealDamage(t, 1, attacker, false); }});
   if (attacker.inTokyo) return;
@@ -1096,7 +1177,7 @@ render();
     }
 
     /* ---------- カード購入 ---------- */
-    function buyCard(idx, buyer){
+    function buyCard(idx, buyer, choice){
       const p = buyer || cur();
       const cid = S.shop[idx];
       if (!cid) return false;
@@ -1109,7 +1190,7 @@ render();
       S.shop.splice(idx, 1);
       let extra = "";
       if (card.type === "discard"){
-        extra = card.apply ? card.apply(p) : "";
+        extra = card.apply ? card.apply(p, choice) : "";
         S.discardPile.push(cid);
         log(p.name + " が「" + card.name + "」を購入・使用：" + extra);
       } else {
@@ -1123,6 +1204,25 @@ render();
       if (checkEnd()){ finishGame(); return true; }
       if (!p.alive && !p.isCPU && p === cur()) endBuyPhase();
       return true;
+    }
+    /* 人間の購入：対象・量を選ぶカードは先に選ばせ、やめたら買わない */
+    async function humanBuy(idx){
+      const p = cur();
+      if (!p || p.isCPU || S.phase !== "buy" || S.busy) return;
+      const cid = S.shop[idx];
+      if (!cid) return;
+      const card = cardById(cid);
+      const spec = choiceOptions(p, card);
+      if (!spec){ buyCard(idx, p); return; }
+      S.busy = true; render();
+      const choice = await askChoice(spec.title, p.name + " が「" + card.name + "」を買います（エネルギー" + effectiveCost(p, card) + "）。" + card.desc, spec.options, true);
+      S.busy = false;
+      if (choice === null || choice === undefined){ render(); return; }
+      /* 選択中に店が変わっていないか確認 */
+      const nowIdx = S.shop.indexOf(cid);
+      if (nowIdx < 0){ render(); return; }
+      buyCard(nowIdx, p, choice);
+      render();
     }
     function sweepShop(p){
       if (p.energy < 2) return false;
@@ -1430,7 +1530,7 @@ render();
     function renderShop(){
       const grid = $("shopGrid");
       const p = cur();
-      const canBuy = S.phase === "buy" && p && !p.isCPU && p.alive;
+      const canBuy = S.phase === "buy" && p && !p.isCPU && p.alive && !S.busy;
       grid.innerHTML = S.shop.map((cid, idx) => {
         const c = cardById(cid);
         if (!c) return "";
@@ -1443,7 +1543,7 @@ render();
           '<span class="cost">' + ICON.bolt + cost + (cost !== c.cost ? ' <span style="text-decoration:line-through;opacity:.55;">' + c.cost + "</span>" : "") + "</span>" +
           '<button class="small ' + (canBuy && afford ? "primary" : "") + '" data-buy="' + idx + '"' + (canBuy && afford ? "" : " disabled") + ">" + (dup ? "保有中" : "買う") + "</button></div></div>";
       }).join("");
-      grid.querySelectorAll("[data-buy]").forEach(b => b.addEventListener("click", () => { buyCard(Number(b.dataset.buy)); }));
+      grid.querySelectorAll("[data-buy]").forEach(b => b.addEventListener("click", () => { humanBuy(Number(b.dataset.buy)); }));
       $("sweepBtn").disabled = !(canBuy && p.energy >= 2);
       $("endBuyBtn").disabled = !canBuy;
       $("deckInfo").textContent = "山札 残り " + S.deck.length + " 枚 ／ 捨て札 " + S.discardPile.length + " 枚" +
@@ -1656,6 +1756,32 @@ render();
         reset3(); S.players[0].energy=8; S.shop=["convert","corner","corner"];
         buyCard(0, S.players[0]);
         t("エネルギー変換で最大3点を獲得", S.players[0].vp===3 && S.players[0].energy===3);
+        /* 対象・量の手動選択（choice を渡すとその対象に当たる） */
+        reset3(); S.players[1].hp=2; S.players[2].hp=9; S.players[0].energy=4; S.shop=["snipe","corner","corner"];
+        buyCard(0, S.players[0], S.players[2].id);
+        t("集中砲火は選んだ相手に当たる（最弱でなくてもよい）", S.players[2].hp===5 && S.players[1].hp===2);
+        reset3(); S.players[1].vp=10; S.players[2].vp=3; S.players[0].energy=4; S.shop=["stealvp","corner","corner"];
+        buyCard(0, S.players[0], S.players[2].id);
+        t("ポイント泥棒は選んだ相手から奪う", S.players[2].vp===2 && S.players[1].vp===10 && S.players[0].vp===1);
+        reset3(); S.players[1].cards=["lucky"]; S.players[2].cards=["armor"]; S.players[0].energy=5; S.shop=["mimic","corner","corner"];
+        buyCard(0, S.players[0], "armor");
+        t("まねっこは選んだカードをコピーする", S.players[0].cards.includes("armor") && !S.players[0].cards.includes("lucky"));
+        reset3(); S.players[0].energy=8; S.shop=["convert","corner","corner"];
+        buyCard(0, S.players[0], 1);
+        t("エネルギー変換は選んだ量だけ変換する", S.players[0].vp===1 && S.players[0].energy===5);
+        reset3(); S.players[1].vp=5;
+        t("選択肢が用意されるカード", !!choiceOptions(S.players[0], cardById("beam")) && !!choiceOptions(S.players[0], cardById("stealvp")) && !!choiceOptions(S.players[0], cardById("convert")) && choiceOptions(S.players[0], cardById("corner"))===null);
+        /* 翼：人間の決定を尊重する */
+        reset3(); S.players[0].isCPU=false; S.players[0].cards=["wings"]; S.players[0].energy=3;
+        S.wingsDecisions = { 0:false };
+        dealDamage(S.players[0],4,S.players[1],true);
+        t("翼を使わない選択ではダメージを受けエネルギーも減らない", S.players[0].hp===6 && S.players[0].energy===3);
+        S.wingsDecisions = { 0:true };
+        dealDamage(S.players[0],4,S.players[1],true);
+        t("翼を使う選択では無効化してエネルギー-2", S.players[0].hp===6 && S.players[0].energy===1);
+        S.wingsDecisions = {};
+        dealDamage(S.players[0],2,S.players[1],true);
+        t("決定がない人間には翼を自動発動しない", S.players[0].hp===4 && S.players[0].energy===1);
         /* CPU購入判断 */
         reset3(); S.players[0].energy=6; S.players[0].vp=17; S.shop=["skyscraper","bandage","corner"];
         cpuBuy();
@@ -1700,6 +1826,7 @@ render();
     $("rulesModal").addEventListener("click", (e) => { if (e.target === $("rulesModal")) closeRules(); });
     $("yieldStayBtn").addEventListener("click", () => { $("yieldModal").classList.add("hidden"); if (S.yieldResolver){ const r = S.yieldResolver; S.yieldResolver = null; r(false); } });
     $("yieldLeaveBtn").addEventListener("click", () => { $("yieldModal").classList.add("hidden"); if (S.yieldResolver){ const r = S.yieldResolver; S.yieldResolver = null; r(true); } });
+    $("choiceCancelBtn").addEventListener("click", () => { $("choiceModal").classList.add("hidden"); if (S.choiceResolver){ const r = S.choiceResolver; S.choiceResolver = null; r(null); } });
     $("sweepBtn").addEventListener("click", () => { const p = cur(); if (p && !p.isCPU && S.phase === "buy") sweepShop(p); });
     $("endBuyBtn").addEventListener("click", () => { const p = cur(); if (p && !p.isCPU && S.phase === "buy") endBuyPhase(); });
     $("quitBtn").addEventListener("click", () => { S.started = false; S.phase = "setup"; showScreen("setup"); });
