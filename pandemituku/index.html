@@ -652,6 +652,7 @@
       const p = cur(), cityId = p.city;
       if (G.stations.has(cityId)) return;
       if (p.role === 'ops') {
+        if (G.stationSupply <= 0) { toast('研究所の在庫がありません。既存の研究所を移設してください（カードは不要です）。'); return; }
         if (addStation(cityId, '。オペレーション・エキスパートはカード不要。')) spendAction();
         return;
       }
@@ -660,10 +661,13 @@
       p.hand.splice(i, 1); G.playerDiscard.push(cityId);
       if (addStation(cityId)) spendAction();
     }
-    function actRelocateStation(fromId) {
+    function actRelocateStation(fromId, free) {
       const p = cur();
-      const i = p.hand.indexOf(p.city); if (i < 0 || G.stations.has(p.city)) return;
-      p.hand.splice(i, 1); G.playerDiscard.push(p.city);
+      if (G.stations.has(p.city) || !G.stations.has(fromId)) return;
+      if (!free) {
+        const i = p.hand.indexOf(p.city); if (i < 0) return;
+        p.hand.splice(i, 1); G.playerDiscard.push(p.city);
+      }
       G.stations.delete(fromId); G.stationSupply++;
       log(CITIES[fromId].name + ' の研究所を閉鎖して移設。');
       if (addStation(p.city)) spendAction();
@@ -709,13 +713,26 @@
       spendAction();
       checkLimit(receiverIdx);
     }
-    function actRecoverEvent() {
+    function actRecoverEvent(cardId) {
       const p = cur(); if (p.role !== 'planner' || p.stored) return;
-      const evIdx = G.playerDiscard.findIndex(c => EVENTS[c]);
-      if (evIdx < 0) return;
+      const evIdx = G.playerDiscard.indexOf(cardId);
+      if (evIdx < 0 || !EVENTS[cardId]) return;
       p.stored = G.playerDiscard.splice(evIdx, 1)[0];
       log('<b>' + p.name + '</b> がイベント「' + EVENTS[p.stored].name + '」を回収して保管した。');
       spendAction();
+    }
+    function recoverSheet() {
+      const cands = [...new Set(G.playerDiscard.filter(c => EVENTS[c]))];
+      setTimeout(() => {
+        $('ov-sheet').querySelectorAll('[data-recover]').forEach(b => b.onclick = () => {
+          closeOverlay();
+          actRecoverEvent(b.getAttribute('data-recover'));
+        });
+        const cancel = $('ov-cancel'); if (cancel) cancel.onclick = closeOverlay;
+      }, 0);
+      return '<h2>危機管理官：回収するイベントを選んでください</h2>' +
+        cands.map(id => '<div class="fc-row"><span class="nm">イベント：' + EVENTS[id].name + '</span><span class="sub">' + EVENTS[id].text + '</span><button data-recover="' + id + '">回収する</button></div>').join('') +
+        '<div class="close-row"><button id="ov-cancel">やめる（アクションは使わない）</button></div>';
     }
 
     /* ==================== イベントカード ==================== */
@@ -744,11 +761,22 @@
       }
       if (cardId === 'grant') {
         const cands = CITY_IDS.filter(id => !G.stations.has(id));
-        if (G.stationSupply <= 0) { toast('研究所の在庫がありません。'); return; }
         showOverlay(cityPickerSheet('政府の援助：研究所を建てる都市を選んでください', cands, (cid) => {
-          consumeEvent(ownerIdx, cardId, fromStored);
-          addStation(cid, '（政府の援助）');
-          closeOverlay(); renderAll();
+          if (G.stationSupply > 0) {
+            consumeEvent(ownerIdx, cardId, fromStored);
+            addStation(cid, '（政府の援助）');
+            closeOverlay(); renderAll();
+            return;
+          }
+          // 在庫切れ：既存の研究所を移設する（本家）
+          showOverlay(cityPickerSheet('政府の援助：研究所の在庫がありません。' + CITIES[cid].name + ' へ移設する既存の研究所を選んでください',
+            [...G.stations], (fromId) => {
+              consumeEvent(ownerIdx, cardId, fromStored);
+              G.stations.delete(fromId); G.stationSupply++;
+              log(CITIES[fromId].name + ' の研究所を閉鎖して移設。');
+              addStation(cid, '（政府の援助・移設）');
+              closeOverlay(); renderAll();
+            }));
         }));
         return;
       }
@@ -791,8 +819,9 @@
         G.infectionDiscard.push(bottom);
         const col = CITIES[bottom].color;
         let res = '';
-        for (let i = 0; i < 3 && !G.over; i++) { const r = placeCube(bottom, col, null); if (r === 'outbreak') res = 'アウトブレイクが発生！'; }
-        note += ' 感染デッキの一番下は ' + CITIES[bottom].name + '：キューブ3個を配置。' + res;
+        // キューブを3個置くが、アウトブレイクは1回だけ（4個目を置く代わりに1回発生）
+        for (let i = 0; i < 3 && !G.over; i++) { const r = placeCube(bottom, col, null); if (r === 'outbreak') { res = 'アウトブレイクが発生！'; break; } if (r !== 'placed') break; }
+        note += ' 感染デッキの一番下は ' + CITIES[bottom].name + '：キューブを3個まで配置（アウトブレイクは1回だけ）。' + res;
       }
       const sh = shuffle(G.infectionDiscard);
       G.infectionDeck = sh.concat(G.infectionDeck);
@@ -866,15 +895,38 @@
       log('感染：' + result, r === 'outbreak' ? 'alert' : '');
       INF.idx++;
       if (G.over) { INF = null; return; }
+      INF.current = { cid, col, result };
+      renderInfectOverlay();
+      renderAll();
+    }
+    function eventButtonsHtml() {
+      // 全プレイヤーの手札・保管中イベント（感染フェイズ中など、いつでも使用可）
+      const btns = [];
+      G.players.forEach((p, i) => {
+        p.hand.forEach(card => { if (EVENTS[card]) btns.push('<button data-ev-any="' + i + ':' + card + ':0">' + p.name + '：' + EVENTS[card].name + 'を使う</button>'); });
+        if (p.stored) btns.push('<button data-ev-any="' + i + ':' + p.stored + ':1">' + p.name + '：保管中の' + EVENTS[p.stored].name + 'を使う</button>');
+      });
+      return btns.length ? '<p class="sub">イベントカードはいつでも使えます。</p><div class="btn-row">' + btns.join('') + '</div>' : '';
+    }
+    function wireEventButtons(returnFn) {
+      $('ov-sheet').querySelectorAll('[data-ev-any]').forEach(b => b.onclick = () => {
+        const [oi, card, st] = b.getAttribute('data-ev-any').split(':');
+        overlayReturn = returnFn;
+        playEvent(Number(oi), card, st === '1');
+        if (card === 'quietnight') closeOverlay(); // オーバーレイを開かないイベントは元の表示へ戻す
+      });
+    }
+    function renderInfectOverlay() {
+      const { cid, col, result } = INF.current;
       const html = '<h2>感染フェイズ（' + INF.idx + ' / ' + INF.cards.length + '）</h2>' +
         '<div class="big-card" style="border-color:var(--c-' + col + ')">' +
         '<div class="city-name">' + CITIES[cid].name + '</div>' +
         '<div class="city-sub">' + DISEASE_JA[col] + ' ― 現在のキューブ ' + G.cubes[cid][col] + ' 個</div></div>' +
-        '<p>' + result + '</p>' +
+        '<p>' + result + '</p>' + eventButtonsHtml() +
         '<div class="close-row"><button class="primary" id="ov-ok">' + (INF.idx >= INF.cards.length ? '結果を確認する' : '次の感染カードへ') + '</button></div>';
       showOverlay(html);
       $('ov-ok').onclick = infectStep;
-      renderAll();
+      wireEventButtons(() => { if (INF && INF.current && !G.over) { renderInfectOverlay(); renderAll(); } });
     }
     function finishTurn() {
       if (G.over) return;
@@ -1054,6 +1106,8 @@
           if (G.stationSupply > 0) {
             if (cp.role === 'ops') ab.push('<button data-act="build">研究所を建てる<small>エキスパートはカード不要・1アクション</small></button>');
             else if (cp.hand.includes(sel)) ab.push('<button data-act="build">研究所を建てる<small>「' + c.name + '」カードを捨てる・1アクション</small></button>');
+          } else if (cp.role === 'ops' && G.stations.size > 0) {
+            G.stations.forEach(sid => { if (sid !== sel) ab.push('<button data-ops-relocate="' + sid + '">研究所を移設（' + CITIES[sid].name + '→ここ）<small>在庫切れのため移設・エキスパートはカード不要・1アクション</small></button>'); });
           } else if (cp.hand.includes(sel) && G.stations.size > 0) {
             G.stations.forEach(sid => { if (sid !== sel) ab.push('<button data-relocate="' + sid + '">研究所を移設（' + CITIES[sid].name + '→ここ）<small>在庫切れのため移設・1アクション</small></button>'); });
           }
@@ -1087,11 +1141,12 @@
         else if (a === 'gather') actDispatchGather(s);
         else if (a === 'opsflight') actOpsFlight(s);
         else if (a === 'build') actBuildStation();
-        else if (a === 'recover') actRecoverEvent();
+        else if (a === 'recover') showOverlay(recoverSheet());
       });
       panel.querySelectorAll('[data-treat]').forEach(b => b.onclick = () => actTreat(b.getAttribute('data-treat')));
       panel.querySelectorAll('[data-cure]').forEach(b => b.onclick = () => actCure(b.getAttribute('data-cure')));
       panel.querySelectorAll('[data-relocate]').forEach(b => b.onclick = () => actRelocateStation(b.getAttribute('data-relocate')));
+      panel.querySelectorAll('[data-ops-relocate]').forEach(b => b.onclick = () => actRelocateStation(b.getAttribute('data-ops-relocate'), true));
       panel.querySelectorAll('[data-share]').forEach(b => b.onclick = () => {
         const [, oi, card] = b.getAttribute('data-share').split(':');
         if (b.getAttribute('data-share').startsWith('give')) actShare(G.current, Number(oi), card);
@@ -1129,14 +1184,14 @@
       $('hands').innerHTML = G.players.map((p, i) => {
         const cards = p.hand.map(card => {
           if (EVENTS[card]) {
-            const canUse = !G.over && (G.phase === 'action' || G.phase === 'limit');
+            const canUse = !G.over; // イベントはいつでも使用可（本家）
             return '<span class="pcard event">' + EVENTS[card].name + (canUse ? ' <button data-ev="' + i + ':' + card + ':0">使う</button>' : '') + '</span>';
           }
           const c = CITIES[card];
           return '<button class="pcard ' + c.color + '" data-goto="' + card + '">' + c.name + '</button>';
         }).join('');
         const stored = p.stored ? '<div class="stored-note">保管中のイベント：「' + EVENTS[p.stored].name + '」' +
-          (!G.over && (G.phase === 'action' || G.phase === 'limit') ? ' <button data-ev="' + i + ':' + p.stored + ':1" style="min-height:1.9rem;padding:.1rem .55rem;font-size:.74rem">使う</button>' : '') + '</div>' : '';
+          (!G.over ? ' <button data-ev="' + i + ':' + p.stored + ':1" style="min-height:1.9rem;padding:.1rem .55rem;font-size:.74rem">使う</button>' : '') + '</div>' : '';
         return '<div class="hand-card' + (i === G.current ? ' cur' : '') + '">' +
           '<div class="hand-head"><span class="pnum" style="background:' + PLAYER_COLORS[i] + '">' + (i + 1) + '</span>' +
           '<b>' + p.name + '</b><span class="role">' + roleName(p.role) + '</span>' +
@@ -1151,8 +1206,9 @@
     }
 
     /* ==================== オーバーレイ ==================== */
+    let overlayReturn = null; // 感染フェイズ中にイベントを使った後、感染表示へ戻るためのコールバック
     function showOverlay(html) { $('ov-sheet').innerHTML = html; $('ov').classList.add('on'); $('ov').scrollTop = 0; }
-    function closeOverlay() { $('ov').classList.remove('on'); }
+    function closeOverlay() { $('ov').classList.remove('on'); if (overlayReturn) { const f = overlayReturn; overlayReturn = null; f(); } }
     function rolesSheet() {
       return '<div class="result-hero"><div class="mark">MISSION START</div><h2>作戦開始</h2></div>' +
         '<p>全員のコマはアトランタの研究所から出発します。役職はランダムで割り当てられました。</p>' +
@@ -1263,7 +1319,7 @@
       ROLES.map(r => '<p><b>' + r.name + '</b>：' + r.text + '</p>').join('') +
       '<h3>イベントカード</h3>' +
       EVENT_IDS.map(id => '<p><b>' + EVENTS[id].name + '</b>：' + EVENTS[id].text + '</p>').join('') +
-      '<p>イベントカードはアクションを使わずに使えます。この再現では、誰かの行動フェイズ中と手札調整中に、手札のイベントボタンから使用できます。</p>' +
+      '<p>イベントカードはアクションを使わず、<b>いつでも</b>使えます（他のプレイヤーのターン中、カードを引く前後、感染フェイズの途中でも使用できます）。手札のイベントボタン、または感染フェイズ画面のボタンから使用してください。研究所が6か所とも盤上にあるときに「政府の援助」で建てる場合は、既存の研究所を移設します。オペレーション・エキスパートの建設も同様に移設できます。危機管理官は回収するイベントを捨て札から選べます。エピデミックでキューブを置くとき、アウトブレイクは1回だけ発生します。</p>' +
       '<h3>この再現での簡略化</h3>' +
       '<ul><li>手札は全員に公開（協力ゲームのため。端末を回しながら相談して遊んでください）</li>' +
       '<li>スタートプレイヤーはランダム（本家は人口の多い都市カードを持つ人）</li>' +
@@ -1358,9 +1414,11 @@
       if (limEv) {
         const pi = G.players.findIndex(p => p.hand.includes(limEv));
         closeOverlay();
+        overlayReturn = () => { if (G && !G.over && G.phase === 'limit') { if (cur().hand.length > 7) showOverlay(limitSheet(G.current)); else { G.phase = 'infectReady'; renderAll(); } } };
         if (pi >= 0) playEvent(pi, limEv, false);
-        if (G && !G.over && G.phase === 'limit' && cur().hand.length > 7) showOverlay(limitSheet(G.current));
-        else if (G && !G.over && G.phase === 'limit') { G.phase = 'infectReady'; renderAll(); }
+        if (limEv === 'quietnight') closeOverlay();
+        if (G && !G.over && G.phase === 'limit' && cur().hand.length > 7 && !$('ov').classList.contains('on')) showOverlay(limitSheet(G.current));
+        else if (G && !G.over && G.phase === 'limit' && !$('ov').classList.contains('on')) { G.phase = 'infectReady'; renderAll(); }
       }
     });
     renderNameInputs();

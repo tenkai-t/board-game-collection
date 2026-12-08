@@ -256,7 +256,7 @@
           <p class="hint" id="pass-round">ラウンド1</p>
           <p class="p-sub">つぎのプレイヤーにスマホを渡してください</p>
           <p class="p-name" id="pass-name">プレイヤー1</p>
-          <p class="p-sub">タイルはシャッフルされた状態から始まります。<br />制限時間内にテーマに合う街を作って「完成」ボタンを押してください。</p>
+          <p class="p-sub">タイルはシャッフルされた状態から始まります。<br />道がすべてつながり、行き止まりがなく、道が街の外へ出る街を作って「完成」ボタンを押してください。条件を満たさない街は得点できません。</p>
         </div>
         <div class="card">
           <h2>このラウンドのテーマ</h2>
@@ -340,7 +340,8 @@
         <ul>
           <li>ラウンドのテーマ3つを全員で確認します。</li>
           <li>スマホを順番に回し、1人ずつ制限時間内に自分の街を作ります。他の人の街は見えません。</li>
-          <li>できたら「完成！」ボタンを押します。時間切れになると、その時点の街で自動的に完成になります。</li>
+          <li>できたら「完成！」ボタンを押します。時間切れになると、その時点の街で自動的に終了します。</li>
+          <li><b>街の完成条件：</b>道がすべてつながっていて（となり合うタイルの向かい合う辺同士に道がある）、行き止まり（道の出口が1つだけのタイルや、道が途中で途切れている場所）がなく、すべての道が街の外へ出ていること。この条件を満たさない街は、テーマ得点もスピードボーナスも<b>0点</b>です。プレイ中、画面上に完成条件を満たしているかどうかが表示されます。</li>
           <li>全員の番が終わると、テーマごとに集計して得点を配ります。</li>
         </ul>
 
@@ -371,9 +372,9 @@
           <tr><td>4位以下</td><td>0点</td></tr>
         </table>
         <ul>
-          <li>同点の人がいたら同じ順位・同じ得点です（例：1位が2人なら2人とも3点、次は3位で1点）。</li>
+          <li>テーマの数値が同点のときは、<b>早く完成した人が上位</b>になります（完成タイムまで同じときだけ同じ順位・同じ得点です）。</li>
           <li>「街の外へ出る道」だけは、数が少ない方が勝ちです。</li>
-          <li><b>スピードボーナス：</b>そのラウンドで一番速く「完成！」を押した人に2点、2番目に1点が入ります。時間切れで終わった人も、その時点までの時間で比べます。</li>
+          <li><b>スピードボーナス：</b>完成条件を満たした人の中で一番速く「完成！」を押した人に2点、2番目に1点が入ります。条件を満たさない街には入りません。</li>
           <li>プレイ中、画面上のテーマチップに今の街の数値がリアルタイムで表示されます。</li>
         </ul>
 
@@ -382,7 +383,7 @@
           <li><b>つながった道：</b>道でつながっているタイルの集まりのうち、一番大きい集まりのタイル数（最大9）。</li>
           <li><b>道でつながったおうち：</b>上の「一番大きい道の集まり」の中にあるおうちアイコンの数。同じ大きさの集まりが複数あれば、おうちが多い方で数えます。</li>
           <li><b>交差点：</b>道の出口が3つ以上あるタイルの数。</li>
-          <li><b>行き止まり：</b>道の出口が1つだけのタイルの数。</li>
+          <li><b>カーブの道：</b>となり合う2辺に出口があるカーブタイルの数（行き止まりのある街は完成条件を満たさないため、テーマにはしません）。</li>
           <li><b>まっすぐな道：</b>向かい合う2辺にだけ出口があるタイルの数（カーブは含みません）。</li>
           <li><b>街の外へ出る道：</b>3×3の外側を向いた道の出口の合計。少ない方が勝ちです。</li>
           <li><b>住人：</b>男の子＋女の子＋犬のアイコンの合計。</li>
@@ -439,7 +440,7 @@ var THEMES = [
   { id: "girls",      title: "女の子をさがせ",       desc: "「女の子」アイコンの数が多い方が勝ち。", low: false },
   { id: "dogs",       title: "わんわんタウン",       desc: "「犬」アイコンの数が多い方が勝ち。", low: false },
   { id: "crossings",  title: "交差点の街",           desc: "道の出口が3つ以上あるタイルの数が多い方が勝ち。", low: false },
-  { id: "deadends",   title: "行き止まりの多い街",   desc: "道の出口が1つだけのタイルの数が多い方が勝ち。", low: false },
+  { id: "curves",     title: "カーブの多い街",       desc: "カーブの道のタイルの数が多い方が勝ち。", low: false },
   { id: "straights",  title: "まっすぐな道",         desc: "まっすぐな道のタイル（カーブは除く）の数が多い方が勝ち。", low: false },
   { id: "outward",    title: "街の外へ出る道",       desc: "3×3の外を向いた道の出口の合計が少ない方が勝ち。", low: true }
 ];
@@ -541,44 +542,112 @@ function computeMetrics(grid) {
   };
 }
 
+/* 本家の街の完成条件:
+   - 道がすべてつながっている（向かい合う辺同士に道がある）
+   - 行き止まりがない（出口1つのタイル、途切れた道がない）
+   - すべての道が街の外へ出ている（外へ出ない輪・閉じた道がない） */
+function validateTown(grid) {
+  var exitsList = [], i, r, c;
+  for (i = 0; i < 9; i++) exitsList.push(tileExits(grid[i]));
+  function has(idx, dir) { return exitsList[idx].indexOf(dir) >= 0; }
+  var reasons = [];
+  function addReason(t) { if (reasons.indexOf(t) < 0) reasons.push(t); }
+  var outward = 0;
+  for (i = 0; i < 9; i++) {
+    r = Math.floor(i / 3); c = i % 3;
+    if (exitsList[i].length === 1) addReason("行き止まりがある");
+    if (c < 2 && has(i, "E") !== has(i + 1, "W")) addReason("道が途切れている");
+    if (r < 2 && has(i, "S") !== has(i + 3, "N")) addReason("道が途切れている");
+    if (r === 0 && has(i, "N")) outward++;
+    if (r === 2 && has(i, "S")) outward++;
+    if (c === 0 && has(i, "W")) outward++;
+    if (c === 2 && has(i, "E")) outward++;
+  }
+  if (outward === 0) addReason("道が街の外へ出ていない");
+  /* 道の集まりごとに、外へ出る出口があるか確認（輪・閉じた道の検出） */
+  var visited = [false,false,false,false,false,false,false,false,false];
+  for (i = 0; i < 9; i++) {
+    if (visited[i] || exitsList[i].length === 0) continue;
+    var comp = [], stack = [i];
+    visited[i] = true;
+    while (stack.length) {
+      var cur = stack.pop();
+      comp.push(cur);
+      r = Math.floor(cur / 3); c = cur % 3;
+      var nb = [];
+      if (c < 2) nb.push([cur + 1, "E"]);
+      if (c > 0) nb.push([cur - 1, "W"]);
+      if (r < 2) nb.push([cur + 3, "S"]);
+      if (r > 0) nb.push([cur - 3, "N"]);
+      for (var k = 0; k < nb.length; k++) {
+        var nIdx = nb[k][0], dir = nb[k][1];
+        if (!visited[nIdx] && has(cur, dir) && has(nIdx, OPP[dir])) {
+          visited[nIdx] = true;
+          stack.push(nIdx);
+        }
+      }
+    }
+    var touchesOutside = false;
+    for (var j = 0; j < comp.length; j++) {
+      var idx = comp[j], rr = Math.floor(idx / 3), cc = idx % 3;
+      if ((rr === 0 && has(idx, "N")) || (rr === 2 && has(idx, "S")) ||
+          (cc === 0 && has(idx, "W")) || (cc === 2 && has(idx, "E"))) touchesOutside = true;
+    }
+    if (!touchesOutside) addReason("外へ出ない道（輪）がある");
+  }
+  return { valid: reasons.length === 0, reasons: reasons };
+}
+
 var RANK_PTS = [3, 2, 1, 0, 0];
 var SPEED_PTS = [2, 1, 0, 0, 0];
 
-/* Competition ranking: rank = number of strictly-better players. */
-function rankOf(values, idx, low) {
-  var rank = 0;
-  for (var i = 0; i < values.length; i++) {
-    if (i === idx) continue;
-    if (low ? values[i] < values[idx] : values[i] > values[idx]) rank++;
-  }
-  return rank;
-}
-
-/* results: [{metrics:{...}, elapsedMs:number}] in player order.
-   themes: array of theme objects. Returns awards per player. */
+/* results: [{metrics:{...}, elapsedMs:number, valid?:boolean, grid?:[...]}] in player order.
+   themes: array of theme objects. Returns awards per player.
+   完成条件を満たさない街はテーマ得点・スピードボーナスとも0点。
+   テーマ数値が同点のときは早く完成した人が上位（本家準拠）。 */
 function scoreRound(results, themes) {
   var n = results.length, i, t;
+  var valid = [];
+  for (i = 0; i < n; i++) {
+    valid.push(results[i].valid !== undefined ? !!results[i].valid
+      : (results[i].grid ? validateTown(results[i].grid).valid : true));
+  }
   var themePts = [], speedPts = [], totals = [];
-  for (i = 0; i < n; i++) { themePts.push([]); totals.push(0); }
-  for (t = 0; t < themes.length; t++) {
-    var vals = [];
-    for (i = 0; i < n; i++) vals.push(results[i].metrics[themes[t].id]);
-    for (i = 0; i < n; i++) {
-      var rk = rankOf(vals, i, themes[t].low);
-      var pts = rk < RANK_PTS.length ? RANK_PTS[rk] : 0;
-      themePts[i].push(pts);
-      totals[i] += pts;
+  for (i = 0; i < n; i++) { themePts.push([]); speedPts.push(0); totals.push(0); }
+  function award(order, ptsTable, apply) {
+    var prevKey = null, prevRank = 0;
+    for (var k = 0; k < order.length; k++) {
+      var idx = order[k].i;
+      var rank = (prevKey !== null && order[k].key === prevKey) ? prevRank : k;
+      prevKey = order[k].key; prevRank = rank;
+      var pts = rank < ptsTable.length ? ptsTable[rank] : 0;
+      apply(idx, pts);
+      totals[idx] += pts;
     }
   }
-  var times = [];
-  for (i = 0; i < n; i++) times.push(results[i].elapsedMs);
-  for (i = 0; i < n; i++) {
-    var srk = rankOf(times, i, true);
-    var sp = srk < SPEED_PTS.length ? SPEED_PTS[srk] : 0;
-    speedPts.push(sp);
-    totals[i] += sp;
+  for (t = 0; t < themes.length; t++) {
+    (function (theme, ti) {
+      var order = [];
+      for (var i2 = 0; i2 < n; i2++) {
+        if (!valid[i2]) { themePts[i2].push(0); continue; }
+        order.push({ i: i2, v: results[i2].metrics[theme.id], ms: results[i2].elapsedMs });
+      }
+      order.sort(function (a, b) {
+        var dv = theme.low ? a.v - b.v : b.v - a.v;
+        return dv !== 0 ? dv : a.ms - b.ms;
+      });
+      order.forEach(function (o) { o.key = o.v + "|" + o.ms; });
+      /* themePts はテーマ順に積むため、まず仮置きしてから確定する */
+      var tmp = {};
+      award(order, RANK_PTS, function (idx, pts) { tmp[idx] = pts; });
+      for (var i3 = 0; i3 < n; i3++) if (valid[i3]) themePts[i3].push(tmp[i3] || 0);
+    })(themes[t], t);
   }
-  return { themePts: themePts, speedPts: speedPts, totals: totals };
+  var speedOrder = [];
+  for (i = 0; i < n; i++) if (valid[i]) speedOrder.push({ i: i, ms: results[i].elapsedMs, key: String(results[i].elapsedMs) });
+  speedOrder.sort(function (a, b) { return a.ms - b.ms; });
+  award(speedOrder, SPEED_PTS, function (idx, pts) { speedPts[idx] = pts; });
+  return { themePts: themePts, speedPts: speedPts, totals: totals, valid: valid };
 }
 
 function shuffleArray(arr, rng) {
@@ -865,6 +934,10 @@ function updateLiveThemes() {
   for (var i = 0; i < themes.length; i++) {
     h += '<span class="live-chip">' + themes[i].title + "： <b>" + m[themes[i].id] + "</b></span>";
   }
+  var v = validateTown(G.grid);
+  h += '<span class="live-chip">' + (v.valid
+    ? "街の完成条件： <b>クリア</b>"
+    : "街の完成条件： <b>未達成</b>（" + v.reasons.join("・") + "）このままでは0点") + "</span>";
   $("live-themes").innerHTML = h;
 }
 function updateSelInfo() {
@@ -914,8 +987,11 @@ function finishTurn() {
   G.finished = true;
   stopTimer();
   var elapsed = G.timeLimit > 0 ? Math.min(elapsedNow(), G.timeLimit * 1000) : elapsedNow();
+  var validity = validateTown(G.grid);
   G.roundResults.push({
     metrics: computeMetrics(G.grid),
+    valid: validity.valid,
+    validReasons: validity.reasons,
     elapsedMs: elapsed,
     grid: G.grid.map(function (t) { return { id: t.id, side: t.side, rot: t.rot }; })
   });
@@ -963,7 +1039,8 @@ function showRoundResult() {
   var h = "";
   for (i = 0; i < G.playerCount; i++) {
     h += '<div class="card"><div class="result-player">' + miniTownHTML(G.roundResults[i].grid)
-      + '<div class="result-lines"><div class="r-row" style="border-bottom:3px solid var(--line);"><b>' + escapeHTML(G.names[i]) + '</b><span>完成 ' + fmtTime(G.roundResults[i].elapsedMs) + "</span></div>";
+      + '<div class="result-lines"><div class="r-row" style="border-bottom:3px solid var(--line);"><b>' + escapeHTML(G.names[i]) + '</b><span>完成 ' + fmtTime(G.roundResults[i].elapsedMs) + "</span></div>"
+      + '<div class="r-row"><span>' + (scored.valid[i] ? "街の完成条件クリア" : "街の完成条件 未達成（" + (G.roundResults[i].validReasons || []).join("・") + "）得点なし") + "</span><span></span></div>";
     for (t = 0; t < themes.length; t++) {
       h += '<div class="r-row"><span>' + themes[t].title + "：" + G.roundResults[i].metrics[themes[t].id] + '</span><span class="r-pts">+' + scored.themePts[i][t] + "点</span></div>";
     }
