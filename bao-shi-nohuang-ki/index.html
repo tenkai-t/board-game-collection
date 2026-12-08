@@ -339,14 +339,14 @@
         <ul>
           <li>宝石は5色（ダイヤモンド＝白、サファイア＝青、エメラルド＝緑、ルビー＝赤、オニキス＝黒）あります。</li>
           <li>取り方は2通り：<strong>異なる3色を1枚ずつ</strong>、または<strong>同じ色を2枚</strong>（その色の在庫が4枚以上あるときだけ）。</li>
-          <li>在庫が少ないときは、取れる分だけ取ってかまいません。</li>
+          <li>異なる色を少なく取ることができるのは、在庫のある色が3色未満のときだけです（その場合は在庫のある全色から1枚ずつ取ります）。</li>
           <li>手番の終わりにトークンを<strong>10枚を超えて</strong>持っていたら、10枚になるまで捨てなければなりません（金トークンも数えます）。</li>
         </ul>
         <h3>カードの購入</h3>
         <ul>
           <li>カード左下のコストの分だけ宝石トークンを支払います。</li>
           <li>購入済みカードの<strong>ボーナス</strong>（カード右上の宝石の色）は、その色のコストを1つずつ永続的に割り引きます。ボーナスがコスト以上あれば、その色は支払い不要です。</li>
-          <li>不足分は<strong>金トークン</strong>（ジョーカー）で代用できます。金はどの色の代わりにもなります。</li>
+          <li>不足分は<strong>金トークン</strong>（ジョーカー）で代用できます。金はどの色の代わりにもなります。支払いの内訳（どの色を何枚払い、金で何枚分を代用するか）は自分で選べます。色トークンを持っていても、金で代用して色を温存することもできます。</li>
           <li>買ったカードは場に補充されます。カードの点数がそのまま名声になります。</li>
         </ul>
         <h3>カードの予約</h3>
@@ -540,6 +540,7 @@ var S = null;         /* ゲーム状態 */
 var lastConfig = null;
 var selTokens = {};   /* 選択中トークン {color:count} */
 var selCard = null;   /* 選択中カード {kind:'table'|'reserved'|'deck', level, idx} */
+var paySel = null;    /* 購入時の支払い内訳の選択 {色:枚数}（null=自動） */
 var discardSel = {};  /* 捨てる選択 */
 var busy = false;     /* CPU手番中など入力ロック */
 
@@ -599,6 +600,23 @@ function paymentPlan(p, card){
   pay.GOLD = need;
   return pay;
 }
+/* プレイヤーが選んだ支払い内訳が合法か検証し、完全なプランを返す。不合法なら null。
+   choice は {色: 支払う枚数}。残りは金で支払う。 */
+function paymentPlanChoice(p, card, choice){
+  var plan = {}, colorSum = 0, totalDue = 0;
+  for(var i=0;i<COLORS.length;i++){
+    var c = COLORS[i];
+    var due = Math.max(0, (card.cost[c]||0) - bonusCount(p,c));
+    totalDue += due;
+    var use = choice && choice[c] ? choice[c] : 0;
+    if(use < 0 || use > Math.min(due, p.tokens[c])) return null;
+    plan[c] = use; colorSum += use;
+  }
+  var gold = totalDue - colorSum;
+  if(gold < 0 || gold > p.tokens.GOLD) return null;
+  plan.GOLD = gold;
+  return plan;
+}
 function qualifies(p, noble){
   for(var c in noble.req){ if(bonusCount(p,c) < noble.req[c]) return false; }
   return true;
@@ -608,9 +626,12 @@ function selCount(){ var t=0; for(var k in selTokens) t+=selTokens[k]; return t;
 function selValid(){
   var keys = Object.keys(selTokens).filter(function(k){ return selTokens[k]>0; });
   if(keys.length===0) return false;
+  if(keys.some(function(k){ return selTokens[k] > S.supply[k]; })) return false;
   if(keys.length===1 && selTokens[keys[0]]===2) return S.supply[keys[0]]>=4;
   if(keys.some(function(k){ return selTokens[k]!==1; })) return false;
-  return keys.length<=3;
+  /* 異なる色は原則3色1枚ずつ。少なく取れるのは在庫のある色が3色未満のときだけ */
+  var available = COLORS.filter(function(c){ return S.supply[c]>0; }).length;
+  return keys.length === Math.min(3, available);
 }
 
 /* ================= アクション ================= */
@@ -624,17 +645,19 @@ function doTakeTokens(){
   selTokens = {}; selCard = null;
   afterAction();
 }
-function doBuy(ref){
+function doBuy(ref, choice){
   var p = cur();
   var card = ref.card;
-  var plan = paymentPlan(p, card);
+  var plan = choice ? paymentPlanChoice(p, card, choice) : paymentPlan(p, card);
   if(!plan) return;
   for(var k in plan){ p.tokens[k]-=plan[k]; S.supply[k]+=plan[k]; }
   p.cards.push(card); p.bonus[card.bonus]++;
   if(ref.kind==="table"){ S.table[ref.level][ref.idx] = S.decks[ref.level].pop() || null; }
   if(ref.kind==="reserved"){ p.reserved.splice(ref.idx,1); }
-  logMsg("<b>"+p.name+"</b> がレベル"+["","I","II","III"][card.level]+"の"+COLOR_NAME[card.bonus]+"カードを購入（名声+"+card.points+"）。");
-  selCard = null; selTokens = {};
+  var payText = COLORS.concat(["GOLD"]).filter(function(k){ return plan[k]>0; })
+    .map(function(k){ return COLOR_NAME[k]+"×"+plan[k]; }).join("、");
+  logMsg("<b>"+p.name+"</b> がレベル"+["","I","II","III"][card.level]+"の"+COLOR_NAME[card.bonus]+"カードを購入（名声+"+card.points+(payText?"／支払い："+payText:"／支払いなし")+"）。");
+  selCard = null; selTokens = {}; paySel = null;
   afterAction();
 }
 function doReserve(ref){
@@ -646,7 +669,7 @@ function doReserve(ref){
   var gotGold = false;
   if(S.supply.GOLD>0){ S.supply.GOLD--; p.tokens.GOLD++; gotGold = true; }
   logMsg("<b>"+p.name+"</b> がレベル"+["","I","II","III"][card.level]+"のカードを予約"+(gotGold?"し、金トークンを受け取りました":"しました")+"。");
-  selCard = null; selTokens = {};
+  selCard = null; selTokens = {}; paySel = null;
   afterAction();
 }
 /* 行動後：トークン超過→貴族→手番交代 */
@@ -970,11 +993,11 @@ function updateTakeUI(){
   document.getElementById("clearSelBtn").disabled = selCount()===0 || busy;
   var info = document.getElementById("selInfo");
   if(selCount()===0){
-    info.textContent = "トークンをクリックで選択します。異なる3色を1枚ずつ、または同じ色を2枚（在庫4枚以上のとき）取れます。金は予約したときだけ手に入ります。";
+    info.textContent = "トークンをクリックで選択します。異なる3色を1枚ずつ（在庫のある色が3色未満のときだけ少なく取れます）、または同じ色を2枚（在庫4枚以上のとき）取れます。金は予約したときだけ手に入ります。";
   } else {
     info.textContent = "選択中：" + Object.keys(selTokens).filter(function(k){return selTokens[k]>0;})
       .map(function(k){ return COLOR_NAME[k]+"×"+selTokens[k]; }).join("、")
-      + (selValid() ? " ― 「宝石を取る」で確定します。" : " ― この組み合わせでは取れません。");
+      + (selValid() ? " ― 「宝石を取る」で確定します。" : " ― 異なる色は3色そろえてください（在庫不足のときを除く）。");
   }
 }
 function renderActionBox(){
@@ -993,17 +1016,56 @@ function renderActionBox(){
     mkBtn("この山札から予約する","teal", function(){ doReserve({kind:"deck", level:selCard.level}); }, p.reserved.length>=MAX_RESERVED);
   } else {
     var card = selCard.card;
-    var plan = paymentPlan(p, card);
+    var autoPlan = paymentPlan(p, card);
+    if(autoPlan && !paySel){
+      paySel = {};
+      COLORS.forEach(function(c){ paySel[c] = autoPlan[c]; });
+    }
+    var plan = autoPlan ? paymentPlanChoice(p, card, paySel) : null;
     var costText = COLORS.filter(function(c){return card.cost[c];}).map(function(c){
       var due = Math.max(0, card.cost[c]-bonusCount(p,c));
       return COLOR_NAME[c]+" "+card.cost[c]+(bonusCount(p,c)?"（割引後 "+due+"）":"");
     }).join("、");
     desc.innerHTML = "レベル"+["","I","II","III"][card.level]+"／"+COLOR_NAME[card.bonus]+"ボーナス／名声 "+card.points+" 点<br>コスト："+costText
-      + (plan ? "<br>支払い可能"+(plan.GOLD?"（金トークン "+plan.GOLD+" 枚を使用）":"")+"です。" : "<br>トークンが不足していて、まだ購入できません。");
-    mkBtn("購入する","primary", function(){ doBuy(selCard); }, !plan);
+      + (autoPlan ? "<br>支払いの内訳を選べます（残りは金で支払います）。" : "<br>トークンが不足していて、まだ購入できません。");
+    if(autoPlan){
+      var payBox = document.createElement("div");
+      payBox.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;align-items:center;";
+      COLORS.forEach(function(c){
+        var due = Math.max(0, (card.cost[c]||0) - bonusCount(p,c));
+        if(due===0) return;
+        var maxUse = Math.min(due, p.tokens[c]);
+        var wrap = document.createElement("span");
+        wrap.style.cssText = "display:inline-flex;align-items:center;gap:4px;";
+        wrap.innerHTML = gemSVG(c,20) + "<span>" + COLOR_NAME[c] + " " + (paySel[c]||0) + "/" + due + "</span>";
+        var minus = document.createElement("button");
+        minus.type="button"; minus.className="btn"; minus.textContent="−";
+        minus.setAttribute("aria-label", COLOR_NAME[c]+"の支払いを減らす（金で代用）");
+        minus.disabled = (paySel[c]||0) <= 0;
+        minus.addEventListener("click", function(){ paySel[c]--; renderAll(); });
+        var plus = document.createElement("button");
+        plus.type="button"; plus.className="btn"; plus.textContent="＋";
+        plus.setAttribute("aria-label", COLOR_NAME[c]+"の支払いを増やす");
+        plus.disabled = (paySel[c]||0) >= maxUse;
+        plus.addEventListener("click", function(){ paySel[c]++; renderAll(); });
+        wrap.appendChild(minus); wrap.appendChild(plus);
+        payBox.appendChild(wrap);
+      });
+      var goldInfo = document.createElement("span");
+      goldInfo.innerHTML = gemSVG("GOLD",20) + " 金で支払う：" + (plan ? plan.GOLD : "不足") + " 枚（所持 " + p.tokens.GOLD + " 枚）";
+      goldInfo.style.cssText = "display:inline-flex;align-items:center;gap:4px;";
+      payBox.appendChild(goldInfo);
+      desc.appendChild(payBox);
+      if(!plan){
+        var warn = document.createElement("div");
+        warn.textContent = "金が足りません。色トークンの支払いを増やしてください。";
+        desc.appendChild(warn);
+      }
+    }
+    mkBtn("購入する","primary", function(){ doBuy(selCard, paySel); }, !plan);
     if(selCard.kind==="table") mkBtn("予約する","teal", function(){ doReserve(selCard); }, p.reserved.length>=MAX_RESERVED);
   }
-  mkBtn("やめる","", function(){ selCard=null; renderAll(); }, false);
+  mkBtn("やめる","", function(){ selCard=null; paySel=null; renderAll(); }, false);
 }
 
 /* ================= 入力 ================= */
@@ -1011,6 +1073,7 @@ function selectCard(ref){
   if(busy || !S || cur().type!=="human" || S.over) return;
   selTokens = {};
   selCard = ref;
+  paySel = null;
   renderAll();
 }
 function clickBankToken(c){
@@ -1103,7 +1166,7 @@ renderSetup();
 /* テスト用に状態を公開 */
 window.__splendor = { get state(){ return S; }, startGame:startGame, paymentPlan:paymentPlan, qualifies:qualifies,
   clickBankToken:clickBankToken, doTakeTokens:doTakeTokens, doBuy:doBuy, doReserve:doReserve,
-  get selTokens(){ return selTokens; }, selValid:selValid, playerPoints:playerPoints, tokenTotal:tokenTotal };
+  get selTokens(){ return selTokens; }, selValid:selValid, paymentPlanChoice:paymentPlanChoice, playerPoints:playerPoints, tokenTotal:tokenTotal };
 </script>
   <script>window.__PAGE_KEY__="bao-shi-nohuang-ki";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">

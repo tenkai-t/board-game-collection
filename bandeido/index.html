@@ -197,7 +197,7 @@
         <div class="panel">
           <h2>あそびかた（かんたん）</h2>
           <ul class="howto">
-            <li>中央の牢屋から、トンネルが四方に伸びています。</li>
+            <li>中央の牢屋（スタートカード）から、トンネルが伸びています。出口は難易度で選べます（易しい面5つ／通常面6つ）。</li>
             <li>カードは<strong>長方形（2マス分）</strong>です。自分の番に手札のトンネルカードを1枚つなげて置き、出口を少しずつふさぎます。</li>
             <li>ランプの丸い行き止まりで終わるカードもあり、出口を直接ふさげます（ランプは閉じた端で、出口にはなりません）。</li>
             <li><strong>出口が0になれば全員の勝ち</strong>。山札と手札が尽きて出口が残れば、脱走成功で<strong>全員の負け</strong>です。</li>
@@ -213,6 +213,11 @@
             <button type="button" data-n="2" class="sel">2人</button>
             <button type="button" data-n="3">3人</button>
             <button type="button" data-n="4">4人</button>
+          </div>
+          <h2>難易度（スタートカードの出口の数）</h2>
+          <div class="seg" id="segDifficulty">
+            <button type="button" data-exits="5">易しい（出口5つ）</button>
+            <button type="button" data-exits="6" class="sel">通常（出口6つ）</button>
           </div>
           <button class="btn primary big" id="btnStart" type="button">ゲームスタート</button>
         </div>
@@ -251,7 +256,7 @@
             </button>
             <button class="btn" id="btnDiscard" type="button">
               <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 7h12l-1.2 13.2a2 2 0 0 1-2 1.8H9.2a2 2 0 0 1-2-1.8L6 7zm3-3h6l1 2H8l1-2zM4 4h16v2H4z"/></svg>
-              1枚捨てて引く
+              手札全部を山札の下へ入れて引き直す
             </button>
           </div>
           <div class="game-sub">
@@ -294,7 +299,7 @@
 
         <h3>準備</h3>
         <ul>
-          <li>盤の中央に牢屋のスタートカードを置きます。トンネルは上下左右の4方向に伸びています（出口4つ）。スタートカードは山札には含めません。</li>
+          <li>盤の中央に牢屋のスタートカード（長方形・2マス分）を置きます。スタートカードは両面で、<strong>易しい面は出口5つ、通常面は出口6つ</strong>です。開始前に難易度で選びます（既定は通常面）。スタートカードは山札には含めません。</li>
           <li>山札（全69枚）をよく切り、各プレイヤーに手札を3枚ずつ配ります。手札は自分の番のときだけ見ます。</li>
         </ul>
 
@@ -334,8 +339,9 @@
 
         <h3>置けるカードがないとき</h3>
         <ul>
-          <li>手札のどれも置けないとき（置きたいカードを置けないときも）は、カードを1枚選んで捨て、山札から1枚引いて番を終えられます。</li>
-          <li>各カードの右上の印は、そのカードを置ける場所の数です。0のカードは今は置けません。</li>
+          <li>置けるカードがあるときは、必ずどれか1枚を置かなければなりません。</li>
+          <li><strong>手札のどれも置けないときだけ</strong>、手札3枚すべてを山札の下に入れて、山札から3枚引き直して番を終えられます。1枚だけ捨てて引き直すことはできません。</li>
+          <li>各カードの右上の印は、そのカードを置ける場所の数です。0のカードは今は置けません。全カードが0のときだけ引き直しボタンが使えます。</li>
         </ul>
 
         <h3>この再現版について</h3>
@@ -447,13 +453,17 @@
         }
         return deck;
       }
-      function createGame(numPlayers, rand) {
+      // Start card is a rectangular (2-cell) card like the others.
+      // Easy side: 5 exits (no port at TA). Normal side: 6 exits (all ports).
+      function createGame(numPlayers, rand, startExits) {
+        var exits = startExits === 5 ? 5 : 6;
         var deck = buildDeck(rand);
         var board = new Map();
-        board.set(key(0, 0), { edges: [1, 1, 1, 1], start: true, gid: 0, lamp: false });
+        board.set(key(0, 0), { edges: [exits === 5 ? 0 : 1, 1, 1, 1], start: true, gid: 0, lamp: false });
+        board.set(key(1, 0), { edges: [1, 1, 1, 1], start: false, gid: 0, lamp: false });
         var hands = [];
         for (var p = 0; p < numPlayers; p++) hands.push([deck.pop(), deck.pop(), deck.pop()]);
-        return { numPlayers: numPlayers, deck: deck, board: board, hands: hands, current: 0, placed: 0, turns: 0, over: null, nextGid: 1 };
+        return { numPlayers: numPlayers, deck: deck, board: board, hands: hands, current: 0, placed: 0, turns: 0, over: null, nextGid: 1, startExits: exits };
       }
       // canPlace(board, x, y, cells): cells from getCells(); (x, y) is the anchor
       // (top-left of the card's bounding box). For backward compatibility, an
@@ -549,6 +559,7 @@
         if (state.over) return state.over;
         if (countExits(state.board) === 0) { state.over = "win"; return state.over; }
         if (state.deck.length === 0 && allHandsEmpty(state)) { state.over = "lose"; return state.over; }
+        if (state.deck.length === 0 && !state.hands.some(function (h) { return handHasMove(state.board, h); })) { state.over = "lose"; return state.over; }
         return null;
       }
       function advance(state) {
@@ -576,11 +587,25 @@
         if (!end) advance(state);
         return { ok: true, end: end };
       }
-      function doDiscard(state, handIdx) {
+      // Official rule: only when NO card in hand can be placed, put the whole
+      // hand under the draw pile and draw the same number of new cards.
+      // (Deck top is the end of the array, so "under the pile" = front.)
+      function doDiscard(state) {
         if (state.over) return { ok: false, reason: "over" };
         var p = state.current;
-        if (state.hands[p][handIdx] === undefined) return { ok: false, reason: "nocard" };
-        refill(state, p, handIdx);
+        if (state.hands[p].length === 0) return { ok: false, reason: "nocard" };
+        if (handHasMove(state.board, state.hands[p])) return { ok: false, reason: "hasmove" };
+        if (state.deck.length === 0) {
+          // Nothing to swap with: pass if someone else can still play,
+          // otherwise the exits can never be closed.
+          var end0 = evaluateEnd(state);
+          if (!end0) advance(state);
+          return { ok: true, end: end0, passed: !end0 };
+        }
+        var old = state.hands[p].slice();
+        state.hands[p] = [];
+        state.deck = old.concat(state.deck);
+        for (var i = 0; i < old.length; i++) state.hands[p].push(state.deck.pop());
         var end = evaluateEnd(state);
         if (!end) advance(state);
         return { ok: true, end: end };
@@ -603,6 +628,7 @@
         var $ = function (id) { return document.getElementById(id); };
         var state = null;
         var numPlayersSel = 2;
+        var difficultySel = 6; // start-card exits: 5 = easy, 6 = normal (default)
         var selIdx = 0, selRot = 0;
 
         function typeName(shape) { return shape.name; }
@@ -703,7 +729,7 @@
         function closeRules() { $("rulesModal").classList.add("hidden"); }
 
         function startGame() {
-          state = createGame(numPlayersSel);
+          state = createGame(numPlayersSel, null, difficultySel);
           selIdx = 0; selRot = 0;
           if (state.numPlayers > 1) showPass(); else { show("scr-game"); renderGame("ゲーム開始。置くカードを選んでください。"); }
         }
@@ -759,7 +785,7 @@
               if (tile) {
                 var borders = [0, 1, 2, 3].map(function (d) {
                   var nb = state.board.get(key(x + DIRS[d].dx, y + DIRS[d].dy));
-                  return !(nb && nb.gid === tile.gid && tile.gid !== 0);
+                  return !(nb && nb.gid === tile.gid);
                 });
                 var dEl = document.createElement("div");
                 dEl.className = "cell";
@@ -801,13 +827,13 @@
             handEl.appendChild(btn);
           });
           $("btnRotate").disabled = hand.length === 0;
-          $("btnDiscard").disabled = hand.length === 0;
+          $("btnDiscard").disabled = hand.length === 0 || handHasMove(state.board, hand);
         }
         function selectionMsg() {
           var hand = currentHand();
           if (hand.length === 0) return "手札がありません。";
           var total = placementCellCount(state.board, hand[selIdx]);
-          if (total === 0) return "「" + typeName(hand[selIdx]) + "」は今は置けません。別のカードを選ぶか、1枚捨てて引き直しましょう。";
+          if (total === 0) return "「" + typeName(hand[selIdx]) + "」は今は置けません。" + (handHasMove(state.board, hand) ? "置ける別のカードを選びましょう（置けるカードがあるときは必ず置きます）。" : "手札のどれも置けないので、手札全部を山札の下へ入れて引き直しましょう。");
           var cur = validForSelectedRot().length;
           return "「" + typeName(hand[selIdx]) + "」：この向きで置ける場所は <strong>" + cur + "か所</strong>（置ける場所は全" + total + "か所）。光っているマスを押して置きます。";
         }
@@ -858,17 +884,23 @@
           numPlayersSel = +b.getAttribute("data-n");
           Array.prototype.forEach.call($("segPlayers").children, function (c) { c.classList.toggle("sel", c === b); });
         });
+        $("segDifficulty").addEventListener("click", function (ev) {
+          var b = ev.target.closest("button[data-exits]");
+          if (!b) return;
+          difficultySel = +b.getAttribute("data-exits");
+          Array.prototype.forEach.call($("segDifficulty").children, function (c) { c.classList.toggle("sel", c === b); });
+        });
         $("btnStart").addEventListener("click", startGame);
         $("btnPassOk").addEventListener("click", function () { show("scr-game"); renderGame(selectionMsg()); });
         $("btnRotate").addEventListener("click", function () { selRot = (selRot + 1) % 4; renderGame(selectionMsg()); });
         $("btnDiscard").addEventListener("click", function () {
           if (currentHand().length === 0) return;
-          var res = doDiscard(state, selIdx);
-          if (!res.ok) return;
+          var res = doDiscard(state);
+          if (!res.ok) { renderGame(res.reason === "hasmove" ? "置けるカードがあるので、必ず置かなければなりません。" : "引き直せません。"); return; }
           if (state.over) { showResult(); return; }
           selIdx = 0; selRot = 0;
           if (state.numPlayers > 1) showPass();
-          else renderGame("1枚捨てて引き直しました。");
+          else renderGame(res.passed ? "山札がなく引き直せないので、番を飛ばしました。" : "手札全部を山札の下へ入れて引き直しました。");
         });
         $("btnQuit").addEventListener("click", function () { show("scr-setup"); });
         $("btnAgain").addEventListener("click", startGame);

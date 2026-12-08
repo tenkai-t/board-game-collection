@@ -356,7 +356,7 @@
 
         <h3>4. 床ラインのマイナス</h3>
         <ul>
-          <li>床ラインに置かれたタイル（先手マーカーを含む）は、左から順に <b>−1、−1、−2、−2、−2、−3、−3</b> 点。8枚目以降は1枚につき−3点です。</li>
+          <li>床ラインは<b>7マス</b>までです。置かれたタイル（先手マーカーを含む）は、左から順に <b>−1、−1、−2、−2、−2、−3、−3</b> 点（最大−14点）。床ラインがいっぱいのときにあふれたタイルは箱（捨て札）へ行き、追加のマイナスはありません。</li>
           <li>壁面の得点から床のマイナスを引いた分が、そのラウンドの増減になります（合計スコアが0未満になることはありません）。床のタイルは捨て札になり、先手マーカーは中央に戻ります。</li>
         </ul>
 
@@ -399,8 +399,7 @@ function colorAt(row, col) { return (((col - row) % 5) + 5) % 5; }
 function floorPenalty(n) {
   var p = 0, i;
   for (i = 0; i < Math.min(n, 7); i++) p += FLOOR_PEN[i];
-  if (n > 7) p += -3 * (n - 7);
-  return p;
+  return p; // floor line has 7 spaces; excess tiles go to the box, no extra penalty
 }
 
 function shuffle(arr, rnd) {
@@ -508,7 +507,10 @@ function applyMove(state, pIdx, source, color, dest) {
     for (i = 0; i < placed; i++) player.pattern[dest].push(color);
     overflow = taken.length - placed;
   }
-  for (i = 0; i < overflow; i++) player.floor.push(color);
+  for (i = 0; i < overflow; i++) {
+    if (player.floor.length < 7) player.floor.push(color);
+    else state.discard.push(color); // floor full: excess tiles go to the box
+  }
   return { taken: taken.length, placed: placed, overflow: overflow };
 }
 
@@ -940,7 +942,7 @@ function renderBoards() {
         if (pl.floor[f] === -1) html += '<span class="token-tile">1</span>';
         else html += '<span class="tile">' + tileSVG(pl.floor[f]) + "</span>";
       }
-      html += '</span><span class="pen">' + (f < 7 ? FLOOR_PEN[f] : -3) + "</span></span>";
+      html += '</span><span class="pen">' + (f < 7 ? FLOOR_PEN[f] : 0) + "</span></span>";
     }
     html += "</div>";
     if (isCurrent && sel && !pl.isCPU) {
