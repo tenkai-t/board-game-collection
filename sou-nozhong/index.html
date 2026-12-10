@@ -415,6 +415,89 @@
         };
       }
 
+      /* ============ 自動保存（localStorage） ============ */
+      var SAVE_KEY = "bgc_save_sou-nozhong";
+      var SAVE_VER = 1;
+      function saveSnapshot(){
+        if (!S || S.screen === "setup") return;
+        try {
+          if (S.screen === "final"){
+            localStorage.removeItem(SAVE_KEY);
+            return;
+          }
+          var clone = JSON.parse(JSON.stringify(S));
+          /* 秘密情報の画面で閉じても、再開時は受け渡し画面から始める */
+          if (clone.screen === "alibi"){
+            clone.screen = "handoff";
+            clone.handoff = { player: clone.alibiIdx, title: "アリバイ確認", next: "alibi" };
+          } else if (clone.screen === "turn"){
+            var tp = (clone.turn && typeof clone.turn.player === "number")
+              ? clone.turn.player : clone.turnOrder[clone.turnPos];
+            clone.screen = "handoff";
+            clone.handoff = {
+              player: tp,
+              title: "告発 ― " + clone.players[tp].name + " さんの番",
+              next: "turn", showScene: true
+            };
+          }
+          localStorage.setItem(SAVE_KEY, JSON.stringify({
+            v: SAVE_VER, savedAt: Date.now(), state: clone
+          }));
+        } catch (e) { /* 保存できない環境でもゲームは続行できる */ }
+      }
+      function isNum(x){ return typeof x === "number" && isFinite(x); }
+      function validSavedState(st){
+        if (!st || typeof st !== "object") return false;
+        var screens = ["roundIntro", "handoff", "alibi", "turn", "revealIntro", "reveal"];
+        if (screens.indexOf(st.screen) < 0) return false;
+        if (!Array.isArray(st.players) || st.players.length < 2 || st.players.length > 5) return false;
+        var n = st.players.length, i;
+        for (i = 0; i < n; i++){
+          var p = st.players[i];
+          if (!p || typeof p.name !== "string" || !isNum(p.colorIdx) ||
+              !isNum(p.accuse) || !isNum(p.liar)) return false;
+        }
+        if (!isNum(st.round) || st.round < 1) return false;
+        if (!isNum(st.discoverer) || st.discoverer < 0 || st.discoverer >= n) return false;
+        if (!Array.isArray(st.alibi) || st.alibi.length !== n || !st.alibi.every(isNum)) return false;
+        if (!(st.shared === null || isNum(st.shared))) return false;
+        if (!isNum(st.victim)) return false;
+        if (!Array.isArray(st.suspects) || st.suspects.length !== 3 || !st.suspects.every(isNum)) return false;
+        if (!Array.isArray(st.seenAlibi) || st.seenAlibi.length !== n) return false;
+        if (!isNum(st.alibiIdx) || st.alibiIdx < 0 || st.alibiIdx >= n) return false;
+        if (!isNum(st.alibiStep)) return false;
+        if (!Array.isArray(st.turnOrder) || st.turnOrder.length !== n) return false;
+        if (!isNum(st.turnPos) || st.turnPos < 0 || st.turnPos >= n) return false;
+        if (!Array.isArray(st.stacks) || st.stacks.length !== 3) return false;
+        if (!st.accuseOrder || typeof st.accuseOrder !== "object") return false;
+        if (!Array.isArray(st.log)) return false;
+        if (st.screen === "handoff"){
+          if (!st.handoff || !isNum(st.handoff.player) ||
+              st.handoff.player < 0 || st.handoff.player >= n) return false;
+          if (st.handoff.next !== "alibi" && st.handoff.next !== "turn") return false;
+        }
+        if (st.screen === "turn" || (st.screen === "handoff" && st.handoff.next === "turn")){
+          if (!st.turn || !isNum(st.turn.player) ||
+              ["look", "swap", "accuse"].indexOf(st.turn.phase) < 0) return false;
+        }
+        return true;
+      }
+      function loadSave(){
+        try {
+          var raw = localStorage.getItem(SAVE_KEY);
+          if (!raw) return null;
+          var data = JSON.parse(raw);
+          if (!data || data.v !== SAVE_VER || !validSavedState(data.state)){
+            localStorage.removeItem(SAVE_KEY);
+            return null;
+          }
+          return data;
+        } catch (e) { return null; }
+      }
+      function clearSave(){
+        try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+      }
+
       function startRound(){
         var n = S.players.length;
         var tiles = shuffle(tilesForCount(n).slice());
@@ -538,10 +621,22 @@
       var setupCount = 4;
       var setupNames = ["プレイヤー1", "プレイヤー2", "プレイヤー3", "プレイヤー4", "プレイヤー5"];
       function renderSetup(){
+        var saved = loadSave();
         var h = groveSVG() + '<h1 class="title">藪の中</h1>' +
           '<p class="subtitle">竹藪で起きた殺人事件。目撃者たちの証言は食い違い、真実は藪の中 ― 犯人を告発する推理とブラフのゲーム</p>' +
           '<p class="center muted small">2〜5人 ／ 1台のスマホを回して遊びます</p>' +
-          '<div class="stack" style="margin-top:16px;">' +
+          '<div class="stack" style="margin-top:16px;">';
+        if (saved){
+          var sv = saved.state;
+          h += '<div class="card" style="border:2px solid var(--accent);">' +
+            '<div style="font-weight:900;margin-bottom:4px;">途中の対局が保存されています</div>' +
+            '<div class="small muted" style="margin-bottom:10px;">第' + sv.round + 'ラウンド ／ ' +
+            sv.players.map(function(p){ return esc(p.name); }).join("・") + '（' + sv.players.length + '人）</div>' +
+            '<button class="btn primary big" id="continueBtn" type="button">つづきから再開する</button>' +
+            '<button class="btn ghost small" id="discardSaveBtn" type="button" style="margin-top:8px;">保存を消す</button>' +
+            '</div>';
+        }
+        h +=
           '<div class="card"><div style="font-weight:900;margin-bottom:8px;">プレイヤーの人数</div>' +
           '<div class="countRow">';
         for (var n = 2; n <= 5; n++){
@@ -558,6 +653,18 @@
           '<div class="note">はじめての人は、まずルールを確認してください。犯人の決め方（5があると最小の数字が犯人）だけは、全員で共有してから始めるのがおすすめです。</div>' +
           '</div>';
         app.innerHTML = h;
+        var contBtn = document.getElementById("continueBtn");
+        if (contBtn) contBtn.addEventListener("click", function(){
+          var data = loadSave();
+          if (!data){ renderSetup(); return; }
+          S = data.state;
+          render();
+        });
+        var discBtn = document.getElementById("discardSaveBtn");
+        if (discBtn) discBtn.addEventListener("click", function(){
+          clearSave();
+          renderSetup();
+        });
         Array.prototype.forEach.call(app.querySelectorAll("[data-count]"), function(b){
           b.addEventListener("click", function(){
             collectNames();
@@ -962,6 +1069,7 @@
 
       /* ============ 描画ルーター ============ */
       function render(){
+        saveSnapshot();
         window.scrollTo(0, 0);
         if (!S || S.screen === "setup") return renderSetup();
         switch (S.screen){
@@ -983,10 +1091,14 @@
       function closeRules(){ overlay.classList.remove("open"); closeBtn.classList.remove("open"); }
       document.getElementById("rulesBtn").addEventListener("click", openRules);
       closeBtn.addEventListener("click", closeRules);
+      window.addEventListener("pagehide", saveSnapshot);
+      document.addEventListener("visibilitychange", function(){
+        if (document.visibilityState === "hidden") saveSnapshot();
+      });
 
       render();
     </script>
-  <script>window.__PAGE_KEY__="sou-nozhong";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -1003,5 +1115,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="sou-nozhong";window.__PAGE_VER__="20261210-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

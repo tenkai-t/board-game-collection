@@ -294,7 +294,7 @@
     <div class="overlay" id="rulesOverlay" role="dialog" aria-label="ルール・遊び方">
       <div class="rules-sheet">
         <h2><span class="rules-seal">恋</span>ラブレター 遊び方</h2>
-        <p>姫に恋の手紙を届けようとするゲームです。この版は旧版（全16枚・2〜4人）のルールで、新版（21枚・スパイなど）は含みません。手札の人物カードを使ってライバルを脱落させ、最後まで残るか、山札が尽きたときに一番位の高い人物を手元に残した人が、そのラウンドで姫の好意を得ます。</p>
+        <p>姫に恋の手紙を届けようとするゲームです。手札の人物カードを使ってライバルを脱落させ、最後まで残るか、山札が尽きたときに一番位の高い人物を手元に残した人が、そのラウンドで姫の好意を得ます。</p>
 
         <h3>勝敗条件</h3>
         <ul>
@@ -319,7 +319,7 @@
         <ul>
           <li>カードの効果で脱落した人は、手札を表向きにして置き、そのラウンドはもう参加できません。</li>
           <li>残りが1人になった時点でラウンド終了。その人が勝ちです。</li>
-          <li>山札が尽きたら、残っている人全員が手札を公開し、一番数字の大きい人が勝ちです。同点なら、そのラウンドに捨てたカードの数字の合計が大きい人が勝ちます（それも同じなら、そのラウンドは誰も好意トークンを得ません）。</li>
+          <li>山札が尽きたら、残っている人全員が手札を公開し、一番数字の大きい人が勝ちです。同点なら、そのラウンドに捨てたカードの数字の合計が大きい人が勝ちます（それも同じなら両方とも勝ちです）。</li>
         </ul>
 
         <h3>全カードの効果（数字が大きいほど位が高い）</h3>
@@ -376,8 +376,71 @@
           deck: [], reserve: null, removedOpen: [],
           current: 0, round: 1, log: [],
           phase: "pass", // pass | turn | private | roundEnd | gameEnd
-          pendingPrivate: null, roundWinners: [], lastRoundNote: "", roundStarter: 0
+          pendingPrivate: null, roundWinners: [], lastRoundNote: "",
+          turnDrawn: false, resumePrivate: false, gameWinners: []
         };
+      }
+
+      /* ================= 自動保存＋つづきから再開 ================= */
+      var SAVE_KEY = "bgc_save_rabureta";
+      function saveGame() {
+        if (!S) return;
+        try {
+          if (S.phase === "gameEnd") { localStorage.removeItem(SAVE_KEY); return; }
+          var st = JSON.parse(JSON.stringify(S));
+          delete st.sel;
+          // 秘密が見える画面の途中では、受け渡し画面から再開できる形で保存する
+          if (st.phase === "turn") { st.phase = "pass"; st.turnDrawn = true; }
+          else if (st.phase === "private") { st.phase = "pass"; st.resumePrivate = true; }
+          localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, savedAt: Date.now(), state: st }));
+        } catch (e) { /* 保存できない環境でもゲームは続ける */ }
+      }
+      function clearSave() {
+        try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+      }
+      function isCardVal(v) { return Number.isInteger(v) && v >= 1 && v <= 8; }
+      function isCardArr(a) { return Array.isArray(a) && a.every(isCardVal); }
+      function loadSave() {
+        try {
+          var raw = localStorage.getItem(SAVE_KEY);
+          if (!raw) return null;
+          var data = JSON.parse(raw);
+          var st = data && data.state;
+          if (!data || data.v !== 1 || !st || typeof st !== "object") return null;
+          if (!Number.isInteger(st.numPlayers) || st.numPlayers < 2 || st.numPlayers > 4) return null;
+          if (!Array.isArray(st.players) || st.players.length !== st.numPlayers) return null;
+          for (var i = 0; i < st.players.length; i++) {
+            var p = st.players[i];
+            if (!p || typeof p.name !== "string" || !isCardArr(p.hand) || p.hand.length > 2 ||
+                !isCardArr(p.discards) || typeof p.out !== "boolean" ||
+                typeof p.guarded !== "boolean" || !Number.isInteger(p.tokens) || p.tokens < 0) return null;
+          }
+          if (!isCardArr(st.deck) || !(st.reserve === null || isCardVal(st.reserve)) ||
+              !isCardArr(st.removedOpen)) return null;
+          if (!Number.isInteger(st.current) || st.current < 0 || st.current >= st.numPlayers) return null;
+          if (!Number.isInteger(st.round) || st.round < 1) return null;
+          if (!Array.isArray(st.log) || !st.log.every(function (m) { return typeof m === "string"; })) return null;
+          if (["pass", "turn", "private", "roundEnd"].indexOf(st.phase) < 0) return null;
+          if (!Array.isArray(st.roundWinners) ||
+              !st.roundWinners.every(function (w) { return Number.isInteger(w) && w >= 0 && w < st.numPlayers; })) return null;
+          if (typeof st.lastRoundNote !== "string") st.lastRoundNote = "";
+          st.turnDrawn = st.turnDrawn === true;
+          st.resumePrivate = st.resumePrivate === true;
+          if (!Array.isArray(st.gameWinners)) st.gameWinners = [];
+          // 秘密情報へ戻る保存は、中身がそろっているときだけ有効にする
+          if (st.phase === "private" || st.resumePrivate) {
+            var pv = st.pendingPrivate;
+            if (!pv || typeof pv.title !== "string" || typeof pv.body !== "string" ||
+                !(pv.card === null || pv.card === undefined || isCardVal(pv.card))) return null;
+            st.phase = "pass";
+            st.resumePrivate = true;
+          } else if (st.phase === "turn") {
+            st.phase = "pass";
+            st.turnDrawn = true;
+          }
+          if (st.phase === "roundEnd" && !st.roundWinners.length) return null;
+          return { savedAt: Number.isFinite(data.savedAt) ? data.savedAt : null, state: st };
+        } catch (e) { return null; }
       }
       function buildDeck() {
         var d = [];
@@ -398,8 +461,10 @@
         if (S.numPlayers === 2) { S.removedOpen = [S.deck.pop(), S.deck.pop(), S.deck.pop()]; }
         S.players.forEach(function (p) { p.hand = [S.deck.pop()]; p.discards = []; p.out = false; p.guarded = false; });
         S.current = firstIdx;
-        S.roundStarter = firstIdx;
         S.phase = "pass";
+        S.pendingPrivate = null;
+        S.turnDrawn = false;
+        S.resumePrivate = false;
         addLog("第" + S.round + "ラウンド開始。");
       }
 
@@ -452,6 +517,20 @@
       var setupNames = ["プレイヤー1", "プレイヤー2", "プレイヤー3", "プレイヤー4"];
       function renderSetup() {
         document.getElementById("homeBtnTop").style.display = "none";
+        var saved = loadSave();
+        var continueHTML = "";
+        if (saved) {
+          var sv = saved.state;
+          var when = saved.savedAt ? new Date(saved.savedAt).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+          var who = sv.phase === "roundEnd" ? "ラウンド結果" : esc(sv.players[sv.current].name) + " さんの番";
+          continueHTML =
+            '<div class="panel" style="margin-bottom:14px">' +
+              '<p class="note" style="margin:0 0 10px">途中の対局が保存されています：第' + sv.round + 'ラウンド・' + who +
+              '（' + sv.numPlayers + '人' + (when ? "／" + when + " 保存" : "") + '）</p>' +
+              '<button class="btn" id="continueBtn" type="button">つづきから再開する</button>' +
+              '<div class="btn-row"><button class="btn sub" id="discardSaveBtn" type="button">保存を消して最初から</button></div>' +
+            '</div>';
+        }
         var seg = [2, 3, 4].map(function (n) {
           return '<button type="button" data-count="' + n + '" class="' + (setupCount === n ? "on" : "") + '">' + n + '人</button>';
         }).join("");
@@ -464,6 +543,7 @@
           '<h1 class="title">ラブレター</h1>' +
           '<div class="orn">◆ ◆ ◆</div>' +
           '<p class="subtitle">姫への手紙を託す相手を競う、16枚だけのカードゲーム。<br />スマホを回して、1台で2〜4人で遊べます。</p>' +
+          continueHTML +
           '<div class="panel">' +
             '<label class="f-label">プレイヤーの人数</label>' +
             '<div class="seg" id="countSeg">' + seg + '</div>' +
@@ -494,6 +574,21 @@
           render();
         });
         document.getElementById("rulesBtnSetup").addEventListener("click", openRules);
+        if (saved) {
+          document.getElementById("continueBtn").addEventListener("click", function () {
+            var again = loadSave();
+            if (!again) { renderSetup(); return; }
+            S = again.state;
+            setupCount = S.numPlayers;
+            S.players.forEach(function (p, i) { setupNames[i] = p.name; });
+            document.getElementById("homeBtnTop").style.display = "";
+            render();
+          });
+          document.getElementById("discardSaveBtn").addEventListener("click", function () {
+            clearSave();
+            renderSetup();
+          });
+        }
       }
 
       /* ================= 画面：受け渡し ================= */
@@ -504,7 +599,7 @@
             '<div class="envelope">' + ICONS.envelope + '</div>' +
             '<div class="who">' + esc(p.name) + ' さんへ</div>' +
             '<p class="msg-text">スマホを <b>' + esc(p.name) + '</b> さんに渡してください。<br />他の人は画面を見ないでください。</p>' +
-            '<div class="btn-row"><button class="btn" id="passOk" type="button">私は ' + esc(p.name) + ' です（手札を見る）</button></div>' +
+            '<div class="btn-row"><button class="btn" id="passOk" type="button">私は ' + esc(p.name) + ' です（' + (S.resumePrivate ? "結果を見る" : "手札を見る") + '）</button></div>' +
           '</div>';
         document.getElementById("passOk").addEventListener("click", function () {
           beginTurn();
@@ -514,8 +609,20 @@
       /* ================= ターン進行 ================= */
       function beginTurn() {
         var p = S.players[S.current];
-        p.guarded = false; // 自分の番が来たので侍女の守りが解ける
-        if (S.deck.length > 0) p.hand.push(S.deck.pop());
+        if (S.resumePrivate) {
+          // 秘密情報の画面で閉じていた場合は、受け渡しのあとにその画面へ戻る
+          S.resumePrivate = false;
+          S.phase = "private";
+          render();
+          return;
+        }
+        if (S.turnDrawn) {
+          // 手札を見ている途中で閉じていた場合は、引き直さずにそのまま手札へ戻る
+          S.turnDrawn = false;
+        } else {
+          p.guarded = false; // 自分の番が来たので侍女の守りが解ける
+          if (S.deck.length > 0) p.hand.push(S.deck.pop());
+        }
         S.phase = "turn";
         S.sel = { cardIndex: null, target: null };
         render();
@@ -702,8 +809,7 @@
             if (score > best) { best = score; winners = [i]; }
             else if (score === best) winners.push(i);
           });
-          if (winners.length > 1) endRound([], "山札が尽き、手札も捨て札の合計も同点のため、誰も好意トークンを得ませんでした");
-          else endRound(winners, "山札が尽き、手札比べで勝利");
+          endRound(winners, "山札が尽き、手札比べで勝利");
           return;
         }
         // 次の人へ
@@ -711,6 +817,8 @@
         do { n = (n + 1) % S.numPlayers; } while (S.players[n].out);
         S.current = n;
         S.phase = "pass";
+        S.turnDrawn = false;
+        S.resumePrivate = false;
         render();
       }
 
@@ -720,6 +828,9 @@
         S.lastRoundNote = note;
         var gameWinners = winnerIdxs.filter(function (i) { return S.players[i].tokens >= TOKEN_TARGET[S.numPlayers]; });
         S.phase = gameWinners.length ? "gameEnd" : "roundEnd";
+        S.turnDrawn = false;
+        S.resumePrivate = false;
+        S.pendingPrivate = null;
         if (gameWinners.length) S.gameWinners = gameWinners;
         render();
       }
@@ -749,18 +860,15 @@
       }
       function renderRoundEnd() {
         var names = S.roundWinners.map(function (i) { return esc(S.players[i].name); }).join(" さん、");
-        var resultMsg = S.roundWinners.length
-          ? '<b>' + names + '</b> さんが好意トークンを獲得しました。'
-          : '<b>同点のため、誰も好意トークンを得ませんでした。</b>';
         app.innerHTML =
           '<div class="panel"><div class="win-banner">第' + S.round + 'ラウンド結果</div>' +
-          '<p class="msg-text">' + resultMsg + '<br /><span class="note" style="color:var(--paper-dim)">' + esc(S.lastRoundNote) + '</span></p>' +
+          '<p class="msg-text"><b>' + names + '</b> さんが好意トークンを獲得しました。<br /><span class="note" style="color:var(--paper-dim)">' + esc(S.lastRoundNote) + '</span></p>' +
           scoreTableHTML() +
           '<div class="btn-row"><button class="btn" id="nextRound" type="button">次のラウンドへ</button>' +
           '<button class="btn sub" id="rulesBtnRound" type="button">ルール・遊び方を見る</button></div></div>';
         document.getElementById("nextRound").addEventListener("click", function () {
           S.round++;
-          startRound(S.roundWinners.length ? S.roundWinners[0] : S.roundStarter);
+          startRound(S.roundWinners[0]);
           render();
         });
         document.getElementById("rulesBtnRound").addEventListener("click", openRules);
@@ -803,6 +911,7 @@
       /* ================= メイン描画 ================= */
       function render() {
         if (!S) { renderSetup(); return; }
+        saveGame(); // 状態が変わるたびに自動保存（対局終了時は保存を消す）
         if (S.phase === "pass") renderPass();
         else if (S.phase === "turn") renderTurn();
         else if (S.phase === "private") renderPrivate();
@@ -811,7 +920,7 @@
       }
       renderSetup();
     </script>
-  <script>window.__PAGE_KEY__="rabureta";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -828,5 +937,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="rabureta";window.__PAGE_VER__="20261210-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

@@ -329,8 +329,215 @@
 
       /* ================= 状態 ================= */
       var G = null;          // ゲーム状態
-      var scores = {};       // 名前 -> 勝利数（このページを開いている間）
+      var scores = {};       // 名前 -> 勝利数
       var nextFn = null;     // 受け渡し画面の続き
+
+      /* ================= 自動保存＋つづきから再開 =================
+         画面が変わるたびに「ゲーム状態＋次にやること（cont）」を保存する。
+         cont はコールバックではなくデータなので、閉じて開き直しても
+         同じ場面から再開できる。秘密画面の cont は再開時に必ず
+         受け渡し画面をはさむ。 */
+      var SAVE_KEY = "bgc_save_ku";
+      var currentCont = null;
+      function clone(x) { return JSON.parse(JSON.stringify(x)); }
+      function checkpoint(cont) { currentCont = cont ? clone(cont) : null; saveGame(); }
+      function saveGame() {
+        if (!G || !currentCont) return;
+        try {
+          localStorage.setItem(SAVE_KEY, JSON.stringify({
+            v: 1, savedAt: Date.now(), G: G, cont: currentCont,
+            scores: scores, pendingAction: pendingAction
+          }));
+        } catch (e) { /* 保存できない環境ではそのまま遊べる */ }
+      }
+      function clearSave() {
+        currentCont = null;
+        try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+      }
+      function loadSave() {
+        try {
+          var raw = localStorage.getItem(SAVE_KEY);
+          if (!raw) return null;
+          var d = JSON.parse(raw);
+          if (!validSave(d)) {
+            try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+            return null;
+          }
+          return d;
+        } catch (e) { return null; }
+      }
+      function validIdx(i, n) { return Number.isInteger(i) && i >= 0 && i < n; }
+      function validCont(c, n, depth) {
+        if (!c || typeof c !== "object" || depth > 12) return false;
+        var vc = function (x) { return validCont(x, n, depth + 1); };
+        var orderOk = function (o, pos) {
+          return Array.isArray(o) && o.length <= n && o.every(function (i) { return validIdx(i, n); }) &&
+            Number.isInteger(pos) && pos >= 0 && pos <= o.length;
+        };
+        switch (c.t) {
+          case "turn": case "turnScreen": case "endTurn":
+          case "aidThrough": case "aidBlocked": case "dukeThrough":
+            return true;
+          case "pickTarget":
+            return ["coup", "assassinate", "steal"].indexOf(c.type) >= 0;
+          case "announce":
+            return typeof c.html === "string" && c.html.length <= 4000 &&
+              typeof c.btn === "string" && vc(c.next);
+          case "lose": case "loseChoose":
+            return validIdx(c.idx, n) && vc(c.next);
+          case "loseDone":
+            return vc(c.next);
+          case "challenge":
+            return validIdx(c.claimer, n) && ROLE_KEYS.indexOf(c.role) >= 0 &&
+              typeof c.text === "string" && c.text.length <= 500 &&
+              orderOk(c.order, c.pos) && vc(c.onThrough) && vc(c.onFail);
+          case "resolveChallenge": case "resolveSwap":
+            return validIdx(c.claimer, n) && validIdx(c.challenger, n) &&
+              ROLE_KEYS.indexOf(c.role) >= 0 && vc(c.onThrough) && vc(c.onFail);
+          case "afterChallengeLose":
+            return validIdx(c.claimer, n) && vc(c.onThrough) && vc(c.onFail);
+          case "blockAid":
+            return validIdx(c.actor, n) && orderOk(c.order, c.pos);
+          case "assassinBlock": case "assassinHit": case "assassinBlocked":
+          case "stealBlock": case "stealThrough":
+            return validIdx(c.target, n);
+          case "stealBlocked":
+            return validIdx(c.target, n) && ROLE_KEYS.indexOf(c.role) >= 0;
+          case "exchangeStart":
+            return validIdx(c.idx, n);
+          case "exchange":
+            return validIdx(c.idx, n) && Array.isArray(c.pool) &&
+              c.pool.length >= 2 && c.pool.length <= 4 &&
+              c.pool.every(function (r) { return ROLE_KEYS.indexOf(r) >= 0; }) &&
+              Array.isArray(c.picked) &&
+              c.picked.every(function (i) { return validIdx(i, c.pool.length); }) &&
+              new Set(c.picked).size === c.picked.length;
+          default:
+            return false;
+        }
+      }
+      function validSave(d) {
+        if (!d || d.v !== 1 || !d.G || typeof d.savedAt !== "number") return false;
+        var g = d.G;
+        if (!Array.isArray(g.players) || g.players.length < 2 || g.players.length > 6) return false;
+        var n = g.players.length;
+        if (!validIdx(g.turn, n)) return false;
+        if (!Array.isArray(g.deck) || g.deck.length > 15) return false;
+        if (!g.deck.every(function (r) { return ROLE_KEYS.indexOf(r) >= 0; })) return false;
+        if (!Array.isArray(g.log) || g.log.length > 30) return false;
+        if (!g.log.every(function (m) { return typeof m === "string" && m.length <= 300; })) return false;
+        var aliveCount = 0;
+        for (var i = 0; i < n; i++) {
+          var p = g.players[i];
+          if (!p || typeof p.name !== "string" || !p.name || p.name.length > 30) return false;
+          if (!Number.isInteger(p.coins) || p.coins < 0 || p.coins > 99) return false;
+          if (!Array.isArray(p.hand) || p.hand.length !== 2) return false;
+          for (var j = 0; j < 2; j++) {
+            var c = p.hand[j];
+            if (!c || ROLE_KEYS.indexOf(c.role) < 0 || typeof c.dead !== "boolean") return false;
+          }
+          if (p.hand.some(function (c) { return !c.dead; })) aliveCount++;
+        }
+        if (aliveCount < 1) return false;
+        if (!validCont(d.cont, n, 0)) return false;
+        /* 手番画面から再開する保存は、対戦相手が残っているはず */
+        if (["turn", "turnScreen", "pickTarget", "exchange", "exchangeStart"].indexOf(d.cont.t) >= 0 && aliveCount < 2) return false;
+        if (d.scores !== undefined && (typeof d.scores !== "object" || d.scores === null)) return false;
+        return true;
+      }
+      function resumeGame() {
+        var d = loadSave();
+        if (!d) { renderSetup(); return; }
+        try {
+          G = d.G;
+          scores = d.scores || {};
+          pendingAction = d.pendingAction || null;
+          setupCount = G.players.length;
+          exch = null;
+          runCont(d.cont);
+        } catch (e) {
+          clearSave();
+          G = null;
+          renderSetup();
+        }
+      }
+      /* cont（次にやること）を実行する。秘密画面は受け渡しから始める */
+      function runCont(c) {
+        switch (c.t) {
+          case "turn": beginTurn(c.first); break;
+          case "turnScreen":
+            handoff(G.turn, "あなたの手番です。自分のカードを確認して、行動を選んでください。",
+              "他の人には見せないでください", null, renderTurn, c);
+            break;
+          case "pickTarget":
+            handoff(G.turn, "対象を選ぶ画面に戻ります。", "他の人には見せないでください", null,
+              function () { pickTarget(c.type); }, c);
+            break;
+          case "announce": announce(c.html, c.btn, c.next); break;
+          case "lose": loseInfluence(c.idx, c.next); break;
+          case "loseChoose": loseChooseScreen(c); break;
+          case "loseDone": if (!checkWin()) runCont(c.next); break;
+          case "challenge": challengeStep(c); break;
+          case "resolveChallenge": resolveChallengeScreen(c); break;
+          case "resolveSwap": doResolveSwap(c); break;
+          case "afterChallengeLose":
+            runCont(alive(G.players[c.claimer]) ? c.onThrough : c.onFail);
+            break;
+          case "blockAid": blockAidStep(c); break;
+          case "aidThrough": {
+            var actor = G.players[G.turn];
+            actor.coins += 2;
+            log(actor.name + " が海外援助でコイン2枚を得た。");
+            announce('<p style="font-size:1.15rem">' + esc(actor.name) + ' さんは <b>海外援助</b> でコイン2枚を得ました。</p>', "次へ", { t: "endTurn" });
+            break;
+          }
+          case "aidBlocked":
+            announce('<p style="font-size:1.12rem">' + esc(G.players[G.turn].name) + ' さんの海外援助は<br><b>止められました</b>。</p>', "次へ", { t: "endTurn" });
+            break;
+          case "assassinBlock": assassinBlockStep(c); break;
+          case "assassinHit":
+            if (alive(G.players[c.target])) loseInfluence(c.target, { t: "endTurn" });
+            else endTurn();
+            break;
+          case "assassinBlocked":
+            announce('<p style="font-size:1.12rem">暗殺は <b>伯爵夫人</b> に止められました。</p><p class="note">支払ったコイン3枚は戻りません。</p>', "次へ", { t: "endTurn" });
+            break;
+          case "stealBlock": stealBlockStep(c); break;
+          case "stealThrough": {
+            var t = G.players[c.target], a = G.players[G.turn];
+            if (alive(t)) {
+              var amt = Math.min(2, t.coins);
+              t.coins -= amt; a.coins += amt;
+              log(a.name + " が " + t.name + " からコイン" + amt + "枚を奪った。");
+              announce('<p style="font-size:1.15rem">' + esc(a.name) + ' さんが ' + esc(t.name) + ' さんから<br>コイン <b>' + amt + '枚</b> を奪いました。</p>', "次へ", { t: "endTurn" });
+            } else endTurn();
+            break;
+          }
+          case "stealBlocked":
+            announce('<p style="font-size:1.12rem">強奪は <b>' + ROLES[c.role].name + '</b> に止められました。</p>', "次へ", { t: "endTurn" });
+            break;
+          case "dukeThrough": {
+            var d = G.players[G.turn];
+            d.coins += 3;
+            log(d.name + " が税金でコイン3枚を得た。");
+            announce('<p style="font-size:1.15rem">' + esc(d.name) + ' さんは <b>税金</b> でコイン3枚を得ました。</p>', "次へ", { t: "endTurn" });
+            break;
+          }
+          case "exchangeStart": exchangePhase(c.idx); break;
+          case "exchange":
+            exch = { idx: c.idx, pool: c.pool.slice(), picked: c.picked.slice() };
+            handoff(c.idx, "手札の交換の続きです。残すカードを選んでください。",
+              "他の人には見せないでください", null, renderExchange, c);
+            break;
+          case "endTurn": endTurn(); break;
+        }
+      }
+      try {
+        window.addEventListener("pagehide", saveGame);
+        document.addEventListener("visibilitychange", function () {
+          if (document.visibilityState === "hidden") saveGame();
+        });
+      } catch (e) {}
 
       function el(id) { return document.getElementById(id); }
       function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -375,7 +582,8 @@
       function setScreen(html) { el("screen").innerHTML = html; window.scrollTo(0, 0); }
 
       /* 受け渡し画面：相手に端末を渡してから次へ */
-      function handoff(playerIdx, title, sub, btnLabel, fn) {
+      function handoff(playerIdx, title, sub, btnLabel, fn, cont) {
+        if (cont) checkpoint(cont);
         nextFn = fn;
         var p = G.players[playerIdx];
         setScreen(
@@ -391,9 +599,10 @@
       }
       function runNext() { var f = nextFn; nextFn = null; if (f) f(); }
 
-      /* お知らせ画面（全員が見てよい公開情報） */
-      function announce(html, btnLabel, fn) {
-        nextFn = fn;
+      /* お知らせ画面（全員が見てよい公開情報）。next は cont（データ） */
+      function announce(html, btnLabel, nextCont) {
+        checkpoint({ t: "announce", html: html, btn: btnLabel || "次へ", next: nextCont });
+        nextFn = function () { runCont(nextCont); };
         setScreen(playersHTML() + '<div class="panel center">' + html +
           '<button class="btn primary block" style="margin-top:14px" onclick="runNext()">' + esc(btnLabel || "次へ") + '</button></div>' + logHTML());
       }
@@ -402,6 +611,22 @@
       var setupCount = 4;
       function renderSetup() {
         G = null;
+        currentCont = null;
+        var sv = loadSave();
+        var contHTML = "";
+        if (sv) {
+          var dt = new Date(sv.savedAt);
+          var when = (dt.getMonth() + 1) + "/" + dt.getDate() + " " +
+            ("0" + dt.getHours()).slice(-2) + ":" + ("0" + dt.getMinutes()).slice(-2);
+          var memberNames = sv.G.players.map(function (p) { return esc(p.name); }).join("・");
+          contHTML =
+            '<div class="panel" style="border-color:var(--gold-bright);margin-bottom:14px">' +
+            '<h3 style="margin-bottom:6px">前回の対局が残っています</h3>' +
+            '<p class="note" style="margin:0 0 12px">' + sv.G.players.length + '人対戦（' + memberNames + '）／' +
+            esc(sv.G.players[sv.G.turn].name) + ' さんの手番付近／' + when + ' 保存<br>' +
+            '新しくゲームを始めると、この保存は上書きされます。</p>' +
+            '<button class="btn gold block" style="font-size:1.08rem;padding:14px 16px" onclick="resumeGame()">つづきから再開する</button></div>';
+        }
         var counts = [2, 3, 4, 5, 6].map(function (n) {
           return '<button type="button" class="btn count-btn' + (n === setupCount ? ' sel' : '') + '" onclick="setCount(' + n + ')">' + n + '</button>';
         }).join("");
@@ -413,12 +638,13 @@
           '<div class="hero"><div class="title">クー</div><div class="sub">COUP ― ハッタリとダウトの宮廷ゲーム</div>' +
           '<p class="desc">役職カード2枚とコインを手に、ハッタリと見破りで相手を出し抜く対戦ゲーム。' +
           '最後まで影響力を残した1人の勝ちです。スマホ1台を回して遊べます。</p></div>' +
+          contHTML +
           '<div class="panel"><h3 style="margin-bottom:10px">プレイヤー人数</h3><div class="count-row">' + counts + '</div>' +
           '<h3 style="margin:18px 0 10px">名前（空欄でもOK）</h3><div class="name-grid">' + names + '</div>' +
           '<div class="hr"></div>' +
           '<button class="btn primary block" onclick="startGame()">ゲームをはじめる</button>' +
           '<button class="btn block" style="margin-top:10px" onclick="openRules()">ルールを確認する</button>' +
-          '<p class="note" style="margin-top:12px">はじめての人は、先にルールを読んでから始めるのがおすすめです。ルールはゲーム中もいつでも開けます。</p></div>'
+          '<p class="note" style="margin-top:12px">はじめての人は、先にルールを読んでから始めるのがおすすめです。ルールはゲーム中もいつでも開けます。対局中は自動で保存されるので、途中で閉じても次に「つづきから」再開できます。</p></div>'
         );
       }
       function setCount(n) {
@@ -438,19 +664,21 @@
         ROLE_KEYS.forEach(function (r) { for (var k = 0; k < 3; k++) deck.push(r); });
         shuffle(deck);
         G = {
-          players: names.map(function (nm, idx) { return { name: nm, coins: (names.length === 2 && idx === 0) ? 1 : 2, hand: [{ role: deck.pop(), dead: false }, { role: deck.pop(), dead: false }] }; }),
+          players: names.map(function (nm) { return { name: nm, coins: 2, hand: [{ role: deck.pop(), dead: false }, { role: deck.pop(), dead: false }] }; }),
           deck: deck, turn: 0, log: []
         };
-        log(names.length === 2 ? "ゲーム開始。2人戦のため先手はコイン1枚、後手はコイン2枚とカード2枚でスタート。" : "ゲーム開始。全員コイン2枚とカード2枚でスタート。");
+        pendingAction = null; exch = null;
+        log("ゲーム開始。全員コイン2枚とカード2枚でスタート。");
         beginTurn(true);
       }
       /* ================= 手番 ================= */
       function beginTurn(first) {
         var p = G.players[G.turn];
         handoff(G.turn, first ? "ゲーム開始です。自分のカードを確認して、手番を進めてください。" : "あなたの手番です。自分のカードを確認して、行動を選んでください。",
-          "他の人には見せないでください", null, renderTurn);
+          "他の人には見せないでください", null, renderTurn, { t: "turn", first: !!first });
       }
       function renderTurn() {
+        checkpoint({ t: "turnScreen" });
         var i = G.turn, p = G.players[i];
         var mustCoup = p.coins >= 10;
         var hand = p.hand.map(function (c) { return cardHTML(c.role, c.dead); }).join("");
@@ -485,6 +713,7 @@
       /* 対象えらび */
       var pendingAction = null; // {type, target}
       function pickTarget(type) {
+        checkpoint({ t: "pickTarget", type: type });
         var i = G.turn;
         var targets = G.players.map(function (p, j) {
           if (j === i || !alive(p)) return "";
@@ -503,40 +732,18 @@
           actor.coins -= 7;
           log(actor.name + " が " + G.players[targetIdx].name + " にクーを宣言（コイン7枚支払い）。");
           announce('<p style="font-size:1.15rem">' + esc(actor.name) + ' さんが<br>' + esc(G.players[targetIdx].name) + ' さんに <b>クー</b> を宣言しました。</p><p class="note">クーは止めることもダウトすることもできません。</p>',
-            "次へ", function () { loseInfluence(targetIdx, endTurn); });
+            "次へ", { t: "lose", idx: targetIdx, next: { t: "endTurn" } });
         } else if (type === 'assassinate') {
           actor.coins -= 3;
           pendingAction = { type: 'assassinate', target: targetIdx };
           log(actor.name + " が " + G.players[targetIdx].name + " への暗殺を宣言（コイン3枚支払い）。");
           challengePhase(G.turn, 'assassin', actor.name + " さんは「暗殺者」を名乗り、" + G.players[targetIdx].name + " さんへの暗殺を宣言しました。",
-            function () { // 主張が通った
-              blockPhaseAssassin(function (blocked) {
-                if (blocked) { endTurn(); return; }
-                if (alive(G.players[targetIdx])) loseInfluence(targetIdx, endTurn); else endTurn();
-              });
-            },
-            function () { // ダウトで崩れた → 支払った3枚を返金（ブロック時だけ没収）
-              actor.coins += 3;
-              log(actor.name + " の暗殺はダウトで失敗したため、支払ったコイン3枚が返金された。");
-              announce('<p style="font-size:1.12rem">暗殺はダウトで失敗しました。</p><p class="note">支払ったコイン3枚は返金されます（没収されるのは「伯爵夫人」に止められたときだけです）。</p>', "次へ", endTurn);
-            });
+            { t: "assassinBlock", target: targetIdx }, { t: "endTurn" });
         } else if (type === 'steal') {
           pendingAction = { type: 'steal', target: targetIdx };
           log(actor.name + " が " + G.players[targetIdx].name + " への強奪を宣言。");
           challengePhase(G.turn, 'captain', actor.name + " さんは「船長」を名乗り、" + G.players[targetIdx].name + " さんからコインを奪おうとしています。",
-            function () {
-              blockPhaseSteal(function (blocked) {
-                if (blocked) { endTurn(); return; }
-                var t = G.players[targetIdx];
-                if (alive(t)) {
-                  var amt = Math.min(2, t.coins);
-                  t.coins -= amt; actor.coins += amt;
-                  log(actor.name + " が " + t.name + " からコイン" + amt + "枚を奪った。");
-                  announce('<p style="font-size:1.15rem">' + esc(actor.name) + ' さんが ' + esc(t.name) + ' さんから<br>コイン <b>' + amt + '枚</b> を奪いました。</p>', "次へ", endTurn);
-                } else endTurn();
-              });
-            },
-            endTurn);
+            { t: "stealBlock", target: targetIdx }, { t: "endTurn" });
         }
       }
 
@@ -546,7 +753,7 @@
         if (kind === 'income') {
           p.coins += 1;
           log(p.name + " が収入でコイン1枚を得た。");
-          announce('<p style="font-size:1.15rem">' + esc(p.name) + ' さんは <b>収入</b> でコイン1枚を得ました。</p>', "次へ", endTurn);
+          announce('<p style="font-size:1.15rem">' + esc(p.name) + ' さんは <b>収入</b> でコイン1枚を得ました。</p>', "次へ", { t: "endTurn" });
         }
       }
 
@@ -554,12 +761,7 @@
       function doAid() {
         var actor = G.players[G.turn];
         log(actor.name + " が海外援助を宣言。");
-        blockPhaseAid(function (blocked) {
-          if (blocked) { endTurn(); return; }
-          actor.coins += 2;
-          log(actor.name + " が海外援助でコイン2枚を得た。");
-          announce('<p style="font-size:1.15rem">' + esc(actor.name) + ' さんは <b>海外援助</b> でコイン2枚を得ました。</p>', "次へ", endTurn);
-        });
+        blockPhaseAid();
       }
 
       /* 役職の主張（税金・交換） */
@@ -569,15 +771,9 @@
           ? actor.name + " さんは「公爵」を名乗り、税金でコイン3枚を得ようとしています。"
           : actor.name + " さんは「大使」を名乗り、手札の交換をしようとしています。";
         log(actor.name + " が「" + ROLES[role].name + "」を名乗った。");
-        challengePhase(G.turn, role, text, function () {
-          if (role === 'duke') {
-            actor.coins += 3;
-            log(actor.name + " が税金でコイン3枚を得た。");
-            announce('<p style="font-size:1.15rem">' + esc(actor.name) + ' さんは <b>税金</b> でコイン3枚を得ました。</p>', "次へ", endTurn);
-          } else {
-            exchangePhase(G.turn);
-          }
-        }, endTurn);
+        challengePhase(G.turn, role, text,
+          role === 'duke' ? { t: "dukeThrough" } : { t: "exchangeStart", idx: G.turn },
+          { t: "endTurn" });
       }
 
       /* ============ ダウト（チャレンジ）フェイズ ============
@@ -590,18 +786,23 @@
           var idx = (claimer + k) % G.players.length;
           if (alive(G.players[idx])) order.push(idx);
         }
-        var pos = 0;
-        function step() {
-          if (pos >= order.length) { onThrough(); return; }
-          var idx = order[pos++];
-          handoff(idx, claimText, "本当にその役職を持っていると思いますか？ 自分のカードも確認できます。", null, function () {
-            askChallenge(idx, claimer, role, claimText, function (yes) {
-              if (!yes) { step(); return; }
-              resolveChallenge(claimer, idx, role, onThrough, onFail);
-            });
+        runCont({ t: "challenge", claimer: claimer, role: role, text: claimText,
+          order: order, pos: 0, onThrough: onThrough, onFail: onFail });
+      }
+      function challengeStep(c) {
+        if (c.pos >= c.order.length) { runCont(c.onThrough); return; }
+        var idx = c.order[c.pos];
+        handoff(idx, c.text, "本当にその役職を持っていると思いますか？ 自分のカードも確認できます。", null, function () {
+          askChallenge(idx, c.claimer, c.role, c.text, function (yes) {
+            if (!yes) {
+              var next = clone(c); next.pos++;
+              runCont(next);
+              return;
+            }
+            runCont({ t: "resolveChallenge", claimer: c.claimer, challenger: idx,
+              role: c.role, onThrough: c.onThrough, onFail: c.onFail });
           });
-        }
-        step();
+        }, c);
       }
       function askChallenge(idx, claimer, role, claimText, cb) {
         var p = G.players[idx];
@@ -617,7 +818,8 @@
         el("chYes").onclick = function () { cb(true); };
         el("chNo").onclick = function () { cb(false); };
       }
-      function resolveChallenge(claimer, challenger, role, onThrough, onFail) {
+      function resolveChallengeScreen(c) {
+        var claimer = c.claimer, challenger = c.challenger, role = c.role;
         var cp = G.players[claimer], xp = G.players[challenger];
         if (hasRole(cp, role)) {
           log(challenger === claimer ? "" : xp.name + " が " + cp.name + " にダウト → " + cp.name + " は本当に「" + ROLES[role].name + "」を持っていた。");
@@ -625,90 +827,80 @@
             '<p style="font-size:1.12rem">' + esc(cp.name) + ' さんは本当に<br><b>「' + ROLES[role].name + '」</b> を持っていました。</p>' +
             '<div class="hand">' + cardHTML(role, false) + '</div>' +
             '<p class="note">ダウトした ' + esc(xp.name) + ' さんが影響力を1つ失います。<br>' + esc(cp.name) + ' さんは公開したカードを山札に戻して、新しいカードを1枚引きます。</p>',
-            "次へ", function () {
-              // 公開したカードを交換
-              for (var i = 0; i < cp.hand.length; i++) {
-                if (!cp.hand[i].dead && cp.hand[i].role === role) { G.deck.push(cp.hand[i].role); cp.hand[i] = { role: null, dead: false }; break; }
-              }
-              shuffle(G.deck);
-              for (var j = 0; j < cp.hand.length; j++) { if (cp.hand[j].role === null) cp.hand[j].role = G.deck.pop(); }
-              loseInfluence(challenger, function () {
-                if (checkWin()) return;
-                if (alive(cp)) onThrough(); else onFail();
-              });
-            });
+            "次へ", { t: "resolveSwap", claimer: claimer, challenger: challenger,
+              role: role, onThrough: c.onThrough, onFail: c.onFail });
         } else {
           log(xp.name + " が " + cp.name + " にダウト → " + cp.name + " は「" + ROLES[role].name + "」を持っていなかった。");
           announce('<p class="note" style="font-weight:900;letter-spacing:.1em">ダウトの結果</p>' +
             '<p style="font-size:1.12rem">' + esc(cp.name) + ' さんは<br><b>「' + ROLES[role].name + '」</b> を持っていませんでした。</p>' +
             '<p class="note">主張した ' + esc(cp.name) + ' さんが影響力を1つ失い、行動は失敗します。</p>',
-            "次へ", function () {
-              loseInfluence(claimer, function () {
-                if (checkWin()) return;
-                onFail();
-              });
-            });
+            "次へ", { t: "lose", idx: claimer, next: c.onFail });
         }
+      }
+      function doResolveSwap(c) {
+        var cp = G.players[c.claimer];
+        // 公開したカードを山札に戻して引き直す
+        for (var i = 0; i < cp.hand.length; i++) {
+          if (!cp.hand[i].dead && cp.hand[i].role === c.role) { G.deck.push(cp.hand[i].role); cp.hand[i] = { role: null, dead: false }; break; }
+        }
+        shuffle(G.deck);
+        for (var j = 0; j < cp.hand.length; j++) { if (cp.hand[j].role === null) cp.hand[j].role = G.deck.pop(); }
+        loseInfluence(c.challenger, { t: "afterChallengeLose", claimer: c.claimer,
+          onThrough: c.onThrough, onFail: c.onFail });
       }
 
       /* ============ ブロックフェイズ ============ */
       /* 海外援助：他の全員が「公爵」で止められる */
-      function blockPhaseAid(done) {
+      function blockPhaseAid() {
         var actor = G.turn;
         var order = [];
         for (var k = 1; k < G.players.length; k++) {
           var idx = (actor + k) % G.players.length;
           if (alive(G.players[idx])) order.push(idx);
         }
-        var pos = 0;
-        function step() {
-          if (pos >= order.length) { done(false); return; }
-          var idx = order[pos++];
-          handoff(idx, G.players[actor].name + " さんが海外援助でコイン2枚を得ようとしています。", "「公爵」を名乗れば止められます（持っていなくても名乗れます）。", null, function () {
-            askBlock(idx, "海外援助を「公爵」で止めますか？", ['duke'], function (role) {
-              if (!role) { step(); return; }
-              log(G.players[idx].name + " が「公爵」を名乗って海外援助を止めた。");
-              challengePhase(idx, 'duke', G.players[idx].name + " さんは「公爵」を名乗り、" + G.players[actor].name + " さんの海外援助を止めました。",
-                function () { // ブロックが通った
-                  announce('<p style="font-size:1.12rem">' + esc(G.players[actor].name) + ' さんの海外援助は<br><b>止められました</b>。</p>', "次へ", function () { done(true); });
-                },
-                function () { done(false); }); // ブロッカーがダウトで崩れた → 援助は通る
-            });
+        runCont({ t: "blockAid", actor: actor, order: order, pos: 0 });
+      }
+      function blockAidStep(c) {
+        if (c.pos >= c.order.length) { runCont({ t: "aidThrough" }); return; }
+        var idx = c.order[c.pos];
+        handoff(idx, G.players[c.actor].name + " さんが海外援助でコイン2枚を得ようとしています。", "「公爵」を名乗れば止められます（持っていなくても名乗れます）。", null, function () {
+          askBlock(idx, "海外援助を「公爵」で止めますか？", ['duke'], function (role) {
+            if (!role) {
+              var next = clone(c); next.pos++;
+              runCont(next);
+              return;
+            }
+            log(G.players[idx].name + " が「公爵」を名乗って海外援助を止めた。");
+            challengePhase(idx, 'duke', G.players[idx].name + " さんは「公爵」を名乗り、" + G.players[c.actor].name + " さんの海外援助を止めました。",
+              { t: "aidBlocked" }, { t: "aidThrough" });
           });
-        }
-        step();
+        }, c);
       }
       /* 暗殺：対象だけが「伯爵夫人」で止められる */
-      function blockPhaseAssassin(done) {
-        var target = pendingAction.target, actor = G.turn;
-        if (!alive(G.players[target])) { done(false); return; }
+      function assassinBlockStep(c) {
+        var target = c.target, actor = G.turn;
+        if (!alive(G.players[target])) { runCont({ t: "assassinHit", target: target }); return; }
         handoff(target, G.players[actor].name + " さんがあなたを暗殺しようとしています。", "「伯爵夫人」を名乗れば止められます（持っていなくても名乗れます）。", null, function () {
           askBlock(target, "暗殺を「伯爵夫人」で止めますか？", ['contessa'], function (role) {
-            if (!role) { done(false); return; }
+            if (!role) { runCont({ t: "assassinHit", target: target }); return; }
             log(G.players[target].name + " が「伯爵夫人」を名乗って暗殺を止めた。");
             challengePhase(target, 'contessa', G.players[target].name + " さんは「伯爵夫人」を名乗り、暗殺を止めました。",
-              function () {
-                announce('<p style="font-size:1.12rem">暗殺は <b>伯爵夫人</b> に止められました。</p><p class="note">支払ったコイン3枚は戻りません。</p>', "次へ", function () { done(true); });
-              },
-              function () { done(false); });
+              { t: "assassinBlocked", target: target }, { t: "assassinHit", target: target });
           });
-        });
+        }, c);
       }
       /* 強奪：対象だけが「船長」か「大使」で止められる */
-      function blockPhaseSteal(done) {
-        var target = pendingAction.target, actor = G.turn;
-        if (!alive(G.players[target])) { done(false); return; }
+      function stealBlockStep(c) {
+        var target = c.target, actor = G.turn;
+        if (!alive(G.players[target])) { runCont({ t: "stealThrough", target: target }); return; }
         handoff(target, G.players[actor].name + " さんがあなたからコインを奪おうとしています。", "「船長」か「大使」を名乗れば止められます（持っていなくても名乗れます）。", null, function () {
           askBlock(target, "強奪を止めますか？", ['captain', 'ambassador'], function (role) {
-            if (!role) { done(false); return; }
+            if (!role) { runCont({ t: "stealThrough", target: target }); return; }
             log(G.players[target].name + " が「" + ROLES[role].name + "」を名乗って強奪を止めた。");
             challengePhase(target, role, G.players[target].name + " さんは「" + ROLES[role].name + "」を名乗り、強奪を止めました。",
-              function () {
-                announce('<p style="font-size:1.12rem">強奪は <b>' + ROLES[role].name + '</b> に止められました。</p>', "次へ", function () { done(true); });
-              },
-              function () { done(false); });
+              { t: "stealBlocked", target: target, role: role }, { t: "stealThrough", target: target });
           });
-        });
+        }, c);
       }
       function askBlock(idx, question, roles, cb) {
         var p = G.players[idx];
@@ -730,18 +922,22 @@
       }
 
       /* ============ 影響力を失う ============ */
-      function loseInfluence(idx, cb) {
+      function loseInfluence(idx, nextCont) {
         var p = G.players[idx];
         var live = liveCards(p);
-        if (!live.length) { cb(); return; }
+        if (!live.length) { runCont(nextCont); return; }
         if (live.length === 1) {
           live[0].dead = true;
           log(p.name + " が「" + ROLES[live[0].role].name + "」を失った。" + (!alive(p) ? " " + p.name + " は脱落。" : ""));
           announce('<p style="font-size:1.12rem">' + esc(p.name) + ' さんは<br><b>「' + ROLES[live[0].role].name + '」</b> を失いました。</p>' +
             (!alive(p) ? '<p class="note" style="color:var(--bad);font-weight:900">' + esc(p.name) + ' さんは影響力をすべて失い、脱落しました。</p>' : ''),
-            "次へ", function () { if (!checkWin()) cb(); });
+            "次へ", { t: "loseDone", next: nextCont });
           return;
         }
+        runCont({ t: "loseChoose", idx: idx, next: nextCont });
+      }
+      function loseChooseScreen(c) {
+        var idx = c.idx, p = G.players[idx];
         handoff(idx, "影響力を1つ失います。失うカードを自分で選んでください。", "選んだカードは全員に公開されます。", null, function () {
           var btns = p.hand.map(function (c, ci) {
             if (c.dead) return cardHTML(c.role, true);
@@ -759,11 +955,11 @@
                 log(p.name + " が「" + ROLES[card.role].name + "」を失った。" + (!alive(p) ? " " + p.name + " は脱落。" : ""));
                 announce('<p style="font-size:1.12rem">' + esc(p.name) + ' さんは<br><b>「' + ROLES[card.role].name + '」</b> を失いました。</p>' +
                   (!alive(p) ? '<p class="note" style="color:var(--bad);font-weight:900">' + esc(p.name) + ' さんは影響力をすべて失い、脱落しました。</p>' : ''),
-                  "次へ", function () { if (!checkWin()) cb(); });
+                  "次へ", { t: "loseDone", next: c.next });
               };
             })(parseInt(nodes[i].getAttribute("data-ci"), 10));
           }
-        });
+        }, c);
       }
 
       /* ============ 大使の交換 ============ */
@@ -776,6 +972,7 @@
         renderExchange();
       }
       function renderExchange() {
+        checkpoint({ t: "exchange", idx: exch.idx, pool: exch.pool.slice(), picked: exch.picked.slice() });
         var p = G.players[exch.idx];
         var keep = liveCards(p).length;
         var cards = exch.pool.map(function (role, i) {
@@ -805,7 +1002,7 @@
         back.forEach(function (r) { G.deck.push(r); });
         shuffle(G.deck);
         exch = null;
-        announce('<p style="font-size:1.12rem">' + esc(p.name) + ' さんは手札を交換しました。</p><p class="note">中身は本人だけが知っています。</p>', "次へ", endTurn);
+        announce('<p style="font-size:1.12rem">' + esc(p.name) + ' さんは手札を交換しました。</p><p class="note">中身は本人だけが知っています。</p>', "次へ", { t: "endTurn" });
       }
 
       /* ============ 手番終了・勝敗 ============ */
@@ -820,6 +1017,7 @@
         beginTurn(false);
       }
       function renderResult(winner) {
+        clearSave();
         scores[winner.name] = (scores[winner.name] || 0) + 1;
         var rows = G.players.map(function (p) {
           var s = scores[p.name] || 0;
@@ -844,10 +1042,11 @@
         ROLE_KEYS.forEach(function (r) { for (var k = 0; k < 3; k++) deck.push(r); });
         shuffle(deck);
         G = {
-          players: names.map(function (nm, idx) { return { name: nm, coins: (names.length === 2 && idx === 0) ? 1 : 2, hand: [{ role: deck.pop(), dead: false }, { role: deck.pop(), dead: false }] }; }),
+          players: names.map(function (nm) { return { name: nm, coins: 2, hand: [{ role: deck.pop(), dead: false }, { role: deck.pop(), dead: false }] }; }),
           deck: deck, turn: 0, log: []
         };
-        log(names.length === 2 ? "再戦開始。2人戦のため先手はコイン1枚、後手はコイン2枚とカード2枚でスタート。" : "再戦開始。全員コイン2枚とカード2枚でスタート。");
+        pendingAction = null; exch = null;
+        log("再戦開始。全員コイン2枚とカード2枚でスタート。");
         beginTurn(true);
       }
 </script>
@@ -861,7 +1060,7 @@
             '<span><span class="rt">' + r.name + '（' + r.en + '）</span><br><span class="rd">' + r.desc + '</span></span></div>';
         }).join("");
         return '<div class="closebar"><button class="btn small" onclick="closeRules()">× 閉じる</button></div><h2>クーのルール</h2>' +
-          '<p>舞台は陰謀うずまく宮廷。全員が役職カード2枚（＝影響力）とコイン2枚を持って始める（<b>2人戦では先手だけコイン1枚</b>で始める）、ハッタリと見破りのゲームです。カードの中身は本人だけが知っています。</p>' +
+          '<p>舞台は陰謀うずまく宮廷。全員が役職カード2枚（＝影響力）とコイン2枚を持って始める、ハッタリと見破りのゲームです。カードの中身は本人だけが知っています。</p>' +
           '<h3>勝ち負け</h3>' +
           '<p>カードを2枚とも失った（＝影響力をすべて失った）プレイヤーは脱落します。<b>最後まで残った1人の勝ち</b>です。</p>' +
           '<h3>ゲームの進め方</h3>' +
@@ -883,7 +1082,7 @@
           '<ul>' +
           '<li>海外援助は「公爵」、暗殺は「伯爵夫人」、強奪は「船長」か「大使」を名乗ると止められます。持っていなくても名乗れます。</li>' +
           '<li>ブロックの主張もダウトできます。ブロックした人が本当に持っていれば行動は止まったまま、持っていなければブロックは崩れて行動が実行されます。</li>' +
-          '<li>暗殺で支払ったコイン3枚は、「伯爵夫人」に止められた場合は戻りませんが、<b>ダウトで崩れた場合は返金されます</b>。</li>' +
+          '<li>暗殺で支払ったコイン3枚は、止められてもダウトで崩れても戻りません。</li>' +
           '</ul>' +
           '<h3>行動の一覧</h3>' +
           '<table class="rules"><tr><th>行動</th><th>内容</th></tr>' +
@@ -911,7 +1110,7 @@
 
       renderSetup();
     </script>
-  <script>window.__PAGE_KEY__="ku";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -928,5 +1127,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="ku";window.__PAGE_VER__="20261210-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
