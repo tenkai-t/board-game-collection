@@ -118,6 +118,17 @@
       @media (prefers-color-scheme: dark){ .seg button.on{ background:#3d5a76; } }
       .setup-actions{ margin-top:16px; display:flex; flex-direction:column; gap:10px; align-items:stretch; }
       .setup-actions .rules-link{ align-self:center; }
+      .continue-box{
+        background:var(--panel); border:2.5px solid var(--gold); border-radius:14px;
+        box-shadow:var(--shadow); padding:16px; margin-top:14px; text-align:center;
+      }
+      .continue-box .cont-title{ font-size:1.15rem; font-weight:900; margin:0 0 2px; }
+      .continue-box .cont-detail{ font-size:.88rem; color:var(--ink-soft); margin:0 0 12px; }
+      .continue-box .btn-big{ min-height:56px; }
+      .continue-box .cont-del{
+        margin-top:8px; color:var(--ink-soft); font-size:.85rem;
+        text-decoration:underline; text-underline-offset:3px; padding:.4em .6em;
+      }
 
       /* ---------- ゲーム画面 ---------- */
       .game-top{
@@ -307,6 +318,13 @@
           <div class="dice-row" id="setup-dice" aria-hidden="true"></div>
           <h1 class="setup-title">YAHTZEE</h1>
           <p class="setup-sub">5つのダイスで役を作る、クラシックなダイスゲーム</p>
+        </div>
+
+        <div class="continue-box hidden" id="continue-box">
+          <p class="cont-title">途中の対局があります</p>
+          <p class="cont-detail" id="continue-detail"></p>
+          <button type="button" class="btn btn-red btn-big" id="btn-continue">つづきから再開する</button>
+          <button type="button" class="cont-del" id="btn-delete-save">保存を消す</button>
         </div>
 
         <div class="card">
@@ -575,6 +593,179 @@
     function randDie(){ return 1 + Math.floor(Math.random()*6); }
     function emptyScores(){ var s={}; for (var i=0;i<CATS.length;i++) s[CATS[i]]=null; return s; }
 
+    // ---------- 自動保存 / つづきから再開 ----------
+    var SAVE_KEY = 'bgc_save_yatutui';
+    function saveState(){
+      if (!game) return;
+      try{
+        var data = {
+          v: 1,
+          savedAt: Date.now(),
+          game: { players: game.players, current: game.current },
+          turn: turn ? {
+            dice: turn.dice.slice(),
+            held: turn.held.slice(),
+            rollsLeft: turn.rollsLeft,
+            rolled: turn.rolled,
+            selected: turn.selected
+          } : null,
+          pendingAdvance: !turn
+        };
+        localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+      }catch(e){ /* 保存できない環境でもゲームは続行できる */ }
+    }
+    function clearSave(){
+      try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
+      refreshContinue();
+    }
+    function isIntIn(x, lo, hi){ return typeof x === 'number' && isFinite(x) && Math.floor(x) === x && x >= lo && x <= hi; }
+    // 保存データを検証して返す。壊れている／古い形式なら null（通常起動）。
+    function loadSave(){
+      var raw = null;
+      try{ raw = localStorage.getItem(SAVE_KEY); }catch(e){ return null; }
+      if (!raw) return null;
+      var d;
+      try{ d = JSON.parse(raw); }catch(e){ return null; }
+      try{
+        if (!d || d.v !== 1 || !d.game) return null;
+        var players = d.game.players;
+        if (!Array.isArray(players) || players.length < 1 || players.length > 4) return null;
+        if (!isIntIn(d.game.current, 0, players.length - 1)) return null;
+        var filled = [];
+        for (var i = 0; i < players.length; i++){
+          var pl = players[i];
+          if (!pl || typeof pl.name !== 'string' || !pl.name.trim()) return null;
+          if (typeof pl.cpu !== 'boolean') return null;
+          if (!pl.scores || typeof pl.scores !== 'object') return null;
+          if (!isIntIn(pl.yzBonus, 0, 13)) return null;
+          var n = 0;
+          for (var j = 0; j < CATS.length; j++){
+            var val = pl.scores[CATS[j]];
+            if (val === null) continue;
+            if (!isIntIn(val, 0, 50)) return null;
+            n++;
+          }
+          if (pl.yzBonus > 0 && pl.scores.yahtzee !== 50) return null;
+          filled.push(n);
+        }
+        var cur = d.game.current;
+        var pending = d.pendingAdvance === true;
+        if (pending){
+          if (d.turn !== null) return null;
+          // 記入直後: 手番だった人までは記入済み、それ以降は1つ少ない
+          for (var a = 0; a < players.length; a++){
+            var expectP = (a <= cur) ? filled[cur] : filled[cur] - 1;
+            if (filled[a] !== expectP) return null;
+          }
+        } else {
+          var t = d.turn;
+          if (!t || typeof t !== 'object') return null;
+          if (filled[cur] >= 13) return null;
+          // 手番の途中: 手番より前の人は1つ多く記入済み、それ以降は同じ
+          for (var b = 0; b < players.length; b++){
+            var expectT = (b < cur) ? filled[cur] + 1 : filled[cur];
+            if (filled[b] !== expectT) return null;
+          }
+          if (!Array.isArray(t.dice) || t.dice.length !== 5) return null;
+          for (var k = 0; k < 5; k++) if (!isIntIn(t.dice[k], 1, 6)) return null;
+          if (!Array.isArray(t.held) || t.held.length !== 5) return null;
+          for (var m = 0; m < 5; m++) if (typeof t.held[m] !== 'boolean') return null;
+          if (!isIntIn(t.rollsLeft, 0, 3)) return null;
+          if (typeof t.rolled !== 'boolean') return null;
+          if (!t.rolled && (t.rollsLeft !== 3 || t.selected !== null)) return null;
+          if (t.rolled && t.rollsLeft > 2) return null;
+          if (t.selected !== null){
+            if (CATS.indexOf(t.selected) < 0 || !t.rolled) return null;
+            var info = computeOptions(players[cur].scores, t.dice);
+            if (!Object.prototype.hasOwnProperty.call(info.options, t.selected)) return null;
+          }
+        }
+        return d;
+      }catch(e){ return null; }
+    }
+    function refreshContinue(){
+      var box = $('continue-box');
+      if (!box) return;
+      var d = loadSave();
+      if (!d){ box.classList.add('hidden'); return; }
+      var players = d.game.players;
+      var minFilled = 13;
+      players.forEach(function(pl){
+        var n = 0;
+        CATS.forEach(function(c){ if (pl.scores[c] !== null) n++; });
+        minFilled = Math.min(minFilled, n);
+      });
+      var round = Math.min(13, minFilled + 1);
+      var when = '';
+      if (typeof d.savedAt === 'number' && isFinite(d.savedAt)){
+        var dt = new Date(d.savedAt);
+        when = '／ ' + (dt.getMonth() + 1) + '月' + dt.getDate() + '日 ' +
+          dt.getHours() + ':' + ('0' + dt.getMinutes()).slice(-2) + ' 保存';
+      }
+      var phase = d.pendingAdvance
+        ? '次のプレイヤーの番の前'
+        : players[d.game.current].name + ' の番の途中';
+      $('continue-detail').textContent =
+        players.length + '人 ・ 第' + round + 'ラウンド ・ ' + phase + when +
+        '（' + players.map(function(pl){ return pl.name; }).join('、') + '）';
+      box.classList.remove('hidden');
+    }
+    function resumeGame(){
+      var d = loadSave();
+      if (!d){ refreshContinue(); return; }
+      clearTimers();
+      game = {
+        players: d.game.players.map(function(pl){
+          var scores = emptyScores();
+          CATS.forEach(function(c){ scores[c] = pl.scores[c]; });
+          return { name: pl.name, cpu: pl.cpu, scores: scores, yzBonus: pl.yzBonus };
+        }),
+        current: d.game.current
+      };
+      // 設定画面に戻ったときも同じメンバーになるよう同期する
+      setupCount = game.players.length;
+      game.players.forEach(function(pl, idx){
+        setupRows[idx] = { name: pl.name, cpu: pl.cpu };
+      });
+      renderSetup();
+      showScreen('screen-game');
+      if (d.pendingAdvance){
+        // 記入直後に閉じた場合: 次のプレイヤー（または結果）へ進める
+        turn = null;
+        busy = true;
+        $('bonus-flash').innerHTML = '';
+        renderGame();
+        later(endTurn, 450);
+        return;
+      }
+      turn = {
+        dice: d.turn.dice.slice(),
+        held: d.turn.rolled ? d.turn.held.slice() : [false,false,false,false,false],
+        rollsLeft: d.turn.rollsLeft,
+        rolled: d.turn.rolled,
+        options: null,
+        selected: d.turn.selected
+      };
+      if (turn.rolled){
+        turn.options = computeOptions(game.players[game.current].scores, turn.dice);
+      }
+      $('bonus-flash').innerHTML = (turn.options && turn.options.bonus)
+        ? '<div class="bonus-flash">ヤッツィーボーナス +100点！</div>' : '';
+      var p = game.players[game.current];
+      if (p.cpu){
+        busy = true;
+        renderGame();
+        if (turn.selected){
+          later(function(){ if (game && turn) applySelected(); }, 700);
+        } else {
+          later(cpuStep, 750);
+        }
+      } else {
+        busy = false;
+        renderGame();
+      }
+    }
+
     // ---------- ダイス描画 ----------
     var PIP_MAP = { 1:[4], 2:[0,8], 3:[0,4,8], 4:[0,2,6,8], 5:[0,2,4,6,8], 6:[0,2,3,5,6,8] };
     function dieHTML(value){
@@ -648,6 +839,7 @@
       ['screen-setup','screen-game','screen-result'].forEach(function(s){
         $(s).classList.toggle('hidden', s !== id);
       });
+      if (id === 'screen-setup') refreshContinue();
       window.scrollTo(0,0);
     }
 
@@ -664,6 +856,8 @@
       startTurn();
     }
     $('btn-start').addEventListener('click', startGame);
+    $('btn-continue').addEventListener('click', resumeGame);
+    $('btn-delete-save').addEventListener('click', function(){ clearSave(); });
     $('btn-again').addEventListener('click', function(){
       for (var i=0;i<game.players.length;i++){
         game.players[i].scores = emptyScores();
@@ -694,6 +888,8 @@
       var p = game.players[game.current];
       turn = { dice:[1,2,3,4,5], held:[false,false,false,false,false], rollsLeft:3, rolled:false, options:null, selected:null };
       busy = false;
+      $('bonus-flash').innerHTML = '';
+      saveState();
       renderGame();
       if (p.cpu){
         busy = true;
@@ -725,6 +921,7 @@
       } else {
         $('bonus-flash').innerHTML = '';
       }
+      saveState();
     }
     function animateRoll(){
       var dice = $('dice-tray').querySelectorAll('.die');
@@ -743,6 +940,7 @@
       p.scores[cat] = pts;
       if (turn.options.bonus) p.yzBonus++;
       turn = null;
+      saveState();
       renderGame();
       later(endTurn, 450);
     }
@@ -797,6 +995,7 @@
             el.setAttribute('aria-label', 'ダイス'+(idx+1)+'（'+turn.dice[idx]+'）をキープ切替');
             el.addEventListener('click', function(){
               turn.held[idx] = !turn.held[idx];
+              saveState();
               renderDice(); renderControls();
             });
           } else {
@@ -926,6 +1125,7 @@
             cell.setAttribute('aria-label', info.name + ' に ' + turn.options.options[cat] + '点で記入');
             var choose = function(){
               turn.selected = cat;
+              saveState();
               renderGame();
             };
             cell.addEventListener('click', choose);
@@ -1064,6 +1264,7 @@
             (pickNow === 'yahtzee' && topPts === 50);
           if (!stopNow){
             turn.held = cpuChooseHolds(turn.dice, p.scores);
+            saveState();
             renderGame();
             later(cpuStep, 800);
             return;
@@ -1073,6 +1274,7 @@
         var info2 = turn.options;
         var cat = cpuPick(p.scores, info2, turn.dice);
         turn.selected = cat;
+        saveState();
         renderGame();
         later(function(){
           if (!game || !turn) return;
@@ -1085,6 +1287,7 @@
     // ---------- 結果 ----------
     function showResult(){
       clearTimers();
+      clearSave();
       var totalsList = game.players.map(function(pl){ return computeTotals(pl.scores, pl.yzBonus); });
       var totalVals = totalsList.map(function(t){ return t.total; });
       var ranks = computeRanks(totalVals);
@@ -1142,8 +1345,9 @@
     });
 
     renderSetup();
+    refreshContinue();
     </script>
-  <script>window.__PAGE_KEY__="yatutui";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -1160,5 +1364,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="yatutui";window.__PAGE_VER__="20261210-13";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

@@ -58,6 +58,12 @@
       .maze-mark{ display:flex; justify-content:center; margin:6px 0 2px; }
       .sec-title{ font-size:16px; margin:18px 0 8px; display:flex; align-items:center; gap:8px; }
       .sec-title::after{ content:""; flex:1; border-top:1px solid var(--line); }
+      .continue-box{
+        margin:16px 0 4px; padding:14px; border-radius:12px; text-align:center;
+        background:var(--panel); border:2px solid var(--gold);
+      }
+      .continue-box .btn{ width:100%; font-size:17px; padding:13px 16px; }
+      .continue-box .csum{ color:var(--muted); font-size:13px; margin:9px 0 0; line-height:1.6; }
       .count-row{ display:flex; gap:8px; }
       .count-row .btn{ flex:1; }
       .count-row .btn.sel{ background:var(--gold); color:#241c05; border-color:var(--gold2); }
@@ -225,6 +231,11 @@
           <p class="sub">魔法の迷路の冒険</p>
           <h1>ラビリンス</h1>
           <p class="desc">迷路のタイルを1枚押し込んで通路をずらし、自分のコマを進めて宝物を集めるボードゲームです。スマホを順番に回して、2〜4人で遊べます（CPUとの対戦もできます）。</p>
+        </div>
+
+        <div class="continue-box hidden" id="continue-box">
+          <button type="button" class="btn primary" id="btn-continue">つづきから再開する</button>
+          <p class="csum" id="continue-summary"></p>
         </div>
 
         <h3 class="sec-title">プレイヤーの人数</h3>
@@ -691,6 +702,145 @@
       return findTreasure(G.board, t.id);
     }
 
+    /* ================= Autosave (localStorage) ================= */
+    var SAVE_KEY = "bgc_save_rabirinsu";
+    var SAVE_PHASES = ["handover", "insert", "move", "cpu", "cpu-move"];
+    function storageGet(key) { try { return window.localStorage.getItem(key); } catch (e) { return null; } }
+    function storageSet(key, val) { try { window.localStorage.setItem(key, val); return true; } catch (e) { return false; } }
+    function storageRemove(key) { try { window.localStorage.removeItem(key); } catch (e) {} }
+    function serializeState(state, phase, currentOverride, turnOverride) {
+      return {
+        v: 1, phase: phase, savedAt: Date.now(),
+        board: state.board, spare: state.spare,
+        players: state.players.map(function (pl) {
+          return { name: pl.name, isCPU: !!pl.isCPU, start: pl.start, pos: pl.pos, cards: pl.cards, collected: pl.collected };
+        }),
+        current: (currentOverride !== undefined ? currentOverride : state.current),
+        turn: (turnOverride !== undefined ? turnOverride : state.turn),
+        lastInsertId: state.lastInsertId || null
+      };
+    }
+    function saveGame(phase, currentOverride, turnOverride) {
+      if (!G || SAVE_PHASES.indexOf(phase) < 0) return;
+      storageSet(SAVE_KEY, JSON.stringify(serializeState(G, phase, currentOverride, turnOverride)));
+    }
+    function clearSave(key) { storageRemove(key || SAVE_KEY); }
+    function validTile(t) {
+      return t && typeof t === "object" && OPEN[t.type] && Number.isInteger(t.rot) && t.rot >= 0 && t.rot <= 3 &&
+        (t.treasure === null || t.treasure === undefined || TREASURES.some(function (x) { return x.id === t.treasure; })) &&
+        (t.start === null || t.start === undefined || (Number.isInteger(t.start) && t.start >= 0 && t.start <= 3));
+    }
+    function cleanTile(t) {
+      return { type: t.type, rot: t.rot, treasure: t.treasure || null, fixed: !!t.fixed, start: (t.start === undefined ? null : t.start) };
+    }
+    function validPos(p) { return p && Number.isInteger(p.r) && Number.isInteger(p.c) && p.r >= 0 && p.r <= 6 && p.c >= 0 && p.c <= 6; }
+    // Returns {state, phase} or null when missing/corrupt/old format.
+    function parseSavedData(data) {
+      try {
+        if (!data || data.v !== 1 || SAVE_PHASES.indexOf(data.phase) < 0) return null;
+        if (!Array.isArray(data.board) || data.board.length !== 7) return null;
+        var board = [], seenTreasure = {};
+        for (var r = 0; r < 7; r++) {
+          if (!Array.isArray(data.board[r]) || data.board[r].length !== 7) return null;
+          board.push([]);
+          for (var c = 0; c < 7; c++) {
+            var t = data.board[r][c];
+            if (!validTile(t)) return null;
+            if (t.treasure) { if (seenTreasure[t.treasure]) return null; seenTreasure[t.treasure] = 1; }
+            board[r].push(cleanTile(t));
+          }
+        }
+        if (!validTile(data.spare)) return null;
+        if (data.spare.treasure && seenTreasure[data.spare.treasure]) return null;
+        if (!Array.isArray(data.players) || data.players.length < 2 || data.players.length > 4) return null;
+        var seenCard = {}, players = [];
+        for (var i = 0; i < data.players.length; i++) {
+          var pl = data.players[i];
+          if (!pl || typeof pl.name !== "string" || !validPos(pl.pos) || !validPos(pl.start)) return null;
+          if (!Array.isArray(pl.cards) || !pl.cards.length) return null;
+          if (!Number.isInteger(pl.collected) || pl.collected < 0 || pl.collected > pl.cards.length) return null;
+          for (var k = 0; k < pl.cards.length; k++) {
+            var cid = pl.cards[k];
+            if (!TREASURES.some(function (x) { return x.id === cid; }) || seenCard[cid]) return null;
+            seenCard[cid] = 1;
+          }
+          players.push({
+            idx: i, name: pl.name.slice(0, 8) || PLAYER_DEFS[i].defName, isCPU: !!pl.isCPU,
+            color: PLAYER_DEFS[i].color,
+            start: { r: pl.start.r, c: pl.start.c }, pos: { r: pl.pos.r, c: pl.pos.c },
+            cards: pl.cards.slice(), collected: pl.collected
+          });
+        }
+        if (!Number.isInteger(data.current) || data.current < 0 || data.current >= players.length) return null;
+        if (data.lastInsertId !== null && data.lastInsertId !== undefined && !pointById(data.lastInsertId)) return null;
+        return {
+          phase: data.phase,
+          state: {
+            board: board, spare: cleanTile(data.spare), players: players,
+            current: data.current,
+            turn: (Number.isInteger(data.turn) && data.turn > 0) ? data.turn : 1,
+            lastInsertId: data.lastInsertId || null, pendingLog: null
+          }
+        };
+      } catch (e) { return null; }
+    }
+    function loadSaved() {
+      var raw = storageGet(SAVE_KEY);
+      if (!raw) return null;
+      var parsed = null;
+      try { parsed = parseSavedData(JSON.parse(raw)); } catch (e) { parsed = null; }
+      if (!parsed) clearSave(); // corrupt/old data: drop it and start normally
+      return parsed;
+    }
+    function refreshContinueButton() {
+      var saved = loadSaved();
+      var box = $("continue-box");
+      if (!saved) { box.classList.add("hidden"); return; }
+      var st = saved.state, cur = st.players[st.current];
+      $("continue-summary").textContent = "途中の対局があります：" +
+        st.players.map(function (pl) { return pl.name + (pl.isCPU ? "（CPU）" : "") + " 宝物" + pl.collected + "/" + pl.cards.length; }).join("・") +
+        "（" + cur.name + " さんの番）";
+      box.classList.remove("hidden");
+    }
+    var handoverNextPhase = "insert";
+    function resumeSaved() {
+      var saved = loadSaved();
+      if (!saved) { refreshContinueButton(); return; }
+      clearTimers();
+      G = saved.state;
+      setupCount = G.players.length;
+      G.players.forEach(function (pl, i) { setupTypes[i] = pl.isCPU; });
+      var p = currentPlayer();
+      if (p.isCPU) {
+        if (saved.phase === "cpu-move") {
+          // tile already inserted before closing: resume at the CPU move step
+          showScreen("game"); uiPhase = "cpu-move";
+          renderGame(p.name + "（CPU）がコマを進めています…");
+          later(cpuMoveDecision, 800);
+        } else {
+          beginTurn();
+        }
+        return;
+      }
+      // Human: resume via the handover screen without showing the secret target.
+      handoverNextPhase = (saved.phase === "move") ? "move" : "insert";
+      showScreen("handover");
+      uiPhase = "handover";
+      $("ho-dot").style.background = p.color;
+      $("ho-title").textContent = p.name + " さんの番のつづきです";
+      $("ho-note").textContent = "スマホを " + p.name + " さんに渡してください。準備ができたら、下のボタンで再開してください。";
+      $("ho-target").classList.add("hidden");
+      $("btn-ho-ok").textContent = "つづきを再開する";
+    }
+    function persistCurrent() {
+      if (!G) return;
+      if (uiPhase === "handover" && handoverNextPhase === "move") saveGame("move");
+      else if (SAVE_PHASES.indexOf(uiPhase) >= 0) saveGame(uiPhase);
+      // "resolving"/"over": finishMove already saved the next turn or cleared the save.
+    }
+    document.addEventListener("visibilitychange", function () { if (document.hidden) persistCurrent(); });
+    window.addEventListener("pagehide", persistCurrent);
+
     /* ================= Setup UI ================= */
     function renderSetupRows() {
       var kept = [];
@@ -746,13 +896,19 @@
       if (p.isCPU) {
         showScreen("game");
         uiPhase = "cpu";
+        saveGame("cpu");
         renderGame("CPUが考えています…");
         later(runCpuTurn, 850);
       } else {
         showScreen("handover");
         uiPhase = "handover";
+        handoverNextPhase = "insert";
+        saveGame("handover");
         $("ho-dot").style.background = p.color;
         $("ho-title").textContent = p.name + " さんの番です";
+        $("ho-note").textContent = "スマホを渡してください。準備ができたら、下のボタンで自分の宝物を確認してください。";
+        $("ho-target").classList.remove("hidden");
+        $("btn-ho-ok").textContent = "迷路へ進む";
         var t = targetOf(p);
         if (t.kind === "treasure") {
           $("ho-target").innerHTML = '<div class="target-icon">' + iconSVG(t.id) + '</div><div><div class="tname">ねらう宝物：' + esc(treasureName(t.id)) + '</div><div class="tsub">集めた宝物 ' + p.collected + " / " + p.cards.length + " 個。迷路の中からこの宝物を探してください。</div></div>";
@@ -763,7 +919,8 @@
     }
     $("btn-ho-ok").addEventListener("click", function () {
       showScreen("game");
-      uiPhase = "insert";
+      uiPhase = handoverNextPhase;
+      saveGame(uiPhase);
       renderGame();
     });
 
@@ -780,6 +937,7 @@
       var p = currentPlayer();
       setLogLater(p.name + " さんがタイルを押し込みました。");
       uiPhase = "move";
+      saveGame("move");
       renderGame();
     }
     function setLogLater(msg) { G.pendingLog = msg; }
@@ -798,7 +956,10 @@
       }
       if (targetOf(p).kind === "home" && p.pos.r === p.start.r && p.pos.c === p.start.c && p.collected >= p.cards.length) won = true;
       renderGame();
-      if (won) { later(showResult, 500); uiPhase = "over"; return; }
+      if (won) { clearSave(); later(showResult, 500); uiPhase = "over"; return; }
+      var nc = (G.current + 1) % G.players.length;
+      var nt = G.turn + (nc === 0 ? 1 : 0);
+      saveGame(G.players[nc].isCPU ? "cpu" : "handover", nc, nt);
       if (got) {
         var nt = targetOf(p);
         toast(p.name + " さんが「" + treasureName(t.id) + "」を手に入れました！" + (nt.kind === "treasure" ? " 次は「" + treasureName(nt.id) + "」です。" : " あとはスタート地点へ戻るだけです。"), 2600);
@@ -869,8 +1030,14 @@
       var p = currentPlayer();
       G.pendingLog = p.name + "（CPU）がタイルを押し込みました。";
       uiPhase = "cpu-move";
+      saveGame("cpu-move");
       renderGame(p.name + "（CPU）がコマを進めています…");
-      later(function () {
+      later(cpuMoveDecision, 800);
+    }
+    function cpuMoveDecision() {
+      if (!G || uiPhase !== "cpu-move") return;
+      var p = currentPlayer();
+      (function () {
         var tp = targetPos(p);
         var reach = reachable(G.board, p.pos);
         var dest = { r: p.pos.r, c: p.pos.c };
@@ -888,7 +1055,7 @@
           });
         }
         finishMove(dest);
-      }, 800);
+      })();
     }
 
     /* ================= Rendering ================= */
@@ -986,6 +1153,7 @@
     function rotateSpare() {
       if (uiPhase !== "insert") return;
       G.spare.rot = (G.spare.rot + 1) % 4;
+      saveGame("insert");
       renderGame();
     }
     $("btn-rotate").addEventListener("click", rotateSpare);
@@ -999,6 +1167,8 @@
     /* ================= Result ================= */
     function showResult() {
       uiPhase = "over";
+      clearSave();
+      refreshContinueButton();
       var winner = currentPlayer();
       showScreen("result");
       $("win-dot").style.background = winner.color;
@@ -1028,9 +1198,10 @@
       G = { board: built.board, spare: built.spare, players: players, current: 0, lastInsertId: null, turn: 1 };
       beginTurn();
     });
-    $("btn-back-setup").addEventListener("click", function () { G = null; uiPhase = "setup"; showScreen("setup"); });
-    $("btn-quit").addEventListener("click", function () { clearTimers(); G = null; uiPhase = "setup"; showScreen("setup"); });
+    $("btn-back-setup").addEventListener("click", function () { clearSave(); G = null; uiPhase = "setup"; showScreen("setup"); refreshContinueButton(); });
+    $("btn-quit").addEventListener("click", function () { clearTimers(); clearSave(); G = null; uiPhase = "setup"; showScreen("setup"); refreshContinueButton(); });
     $("btn-start").addEventListener("click", startGame);
+    $("btn-continue").addEventListener("click", resumeSaved);
 
     /* ================= Rules modal ================= */
     var lastFocusPhase = null;
@@ -1047,11 +1218,56 @@
       $("zukan").innerHTML = html;
     })();
 
+    /* ================= Save self tests ================= */
+    function runSaveSelfTests() {
+      var pass = 0, fail = 0, details = [];
+      function ok(cond, name) { if (cond) { pass++; } else { fail++; details.push("FAIL: " + name); } }
+      var seed = 777; var rnd = function () { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+      var built = buildBoard(rnd);
+      var ids = shuffle(TREASURES.map(function (t) { return t.id; }), rnd);
+      var state = {
+        board: built.board, spare: built.spare, current: 1, turn: 3, lastInsertId: "L3",
+        players: [0, 1].map(function (i) {
+          return { idx: i, name: "P" + i, isCPU: i === 1, color: PLAYER_DEFS[i].color,
+            start: { r: START_POS[i].r, c: START_POS[i].c }, pos: { r: 2 + i, c: 3 },
+            cards: ids.slice(i * 12, (i + 1) * 12), collected: i + 1 };
+        })
+      };
+      // roundtrip through JSON like a real reload
+      var restored = parseSavedData(JSON.parse(JSON.stringify(serializeState(state, "move"))));
+      ok(!!restored && restored.phase === "move", "save roundtrip keeps phase");
+      ok(restored && restored.state.current === 1 && restored.state.turn === 3 && restored.state.lastInsertId === "L3", "save roundtrip keeps turn/current/lastInsert");
+      ok(restored && JSON.stringify(restored.state.board) === JSON.stringify(state.board), "save roundtrip keeps board exactly");
+      ok(restored && JSON.stringify(restored.state.spare) === JSON.stringify(state.spare), "save roundtrip keeps spare tile");
+      ok(restored && restored.state.players[1].collected === 2 &&
+        JSON.stringify(restored.state.players[0].cards) === JSON.stringify(state.players[0].cards) &&
+        restored.state.players[1].pos.r === 3 && restored.state.players[1].pos.c === 3, "save roundtrip keeps players/cards/positions");
+      // corrupt / old-format data is rejected, not thrown
+      ok(parseSavedData(null) === null && parseSavedData({ v: 0 }) === null &&
+        parseSavedData({ v: 1, phase: "move", board: [], spare: null, players: [] }) === null, "corrupt save data rejected");
+      // localStorage write -> read -> clear (game-end behaviour), on a test key
+      var testKey = SAVE_KEY + "_test";
+      var wrote = storageSet(testKey, JSON.stringify(serializeState(state, "handover")));
+      if (wrote) {
+        var raw = storageGet(testKey);
+        ok(!!raw && !!parseSavedData(JSON.parse(raw)), "saved data readable from localStorage");
+        clearSave(testKey);
+        ok(storageGet(testKey) === null, "save cleared after game end (clearSave)");
+      } else {
+        ok(true, "localStorage unavailable: save skipped without error");
+      }
+      var base = window.__LAB_TESTS__ || { passed: 0, failed: 0, details: [] };
+      window.__LAB_TESTS__ = { passed: base.passed + pass, failed: base.failed + fail, details: base.details.concat(details) };
+      if (window.console) console.log("[Labyrinth save self-test] passed=" + pass + " failed=" + fail, details);
+    }
+
     /* ================= Init ================= */
     renderSetupRows();
+    refreshContinueButton();
     runSelfTests();
+    runSaveSelfTests();
     </script>
-  <script>window.__PAGE_KEY__="rabirinsu";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -1068,5 +1284,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="rabirinsu";window.__PAGE_VER__="20261210-13";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

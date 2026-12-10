@@ -139,6 +139,10 @@
       }
       .typeseg button.on { background: var(--ink); color: var(--panel); border-color: var(--ink); }
       .setup-actions { display: flex; gap: 10px; margin-top: 16px; }
+      .continue-card { border: 2px solid var(--accent); }
+      .continue-card p { margin: 0 0 12px; color: var(--muted); font-weight: 700; font-size: 0.92rem; }
+      .continue-actions { display: flex; gap: 10px; }
+      .continue-actions .btn.primary { flex: 1; }
       .setup-actions .btn { flex: 1; }
 
       /* ---------- ゲーム画面 ---------- */
@@ -331,6 +335,15 @@
           <p>サイコロ4個で山を登る、止めるか続けるかの駆け引きゲーム</p>
         </div>
 
+        <div class="card continue-card" id="continue-card" hidden>
+          <h2>途中の対局があります</h2>
+          <p id="continue-desc"></p>
+          <div class="continue-actions">
+            <button type="button" class="btn primary" id="btn-continue">つづきから再開</button>
+            <button type="button" class="btn" id="btn-delete-save">保存を消す</button>
+          </div>
+        </div>
+
         <div class="card">
           <h2>プレイヤー人数</h2>
           <div class="seg" id="count-seg">
@@ -416,7 +429,7 @@
 
         <h3>2. ダイスのペア分け</h3>
         <p>4個のサイコロは2個ずつ2組に分けます。分け方は3通りあり、その中から1つを選びます。各組の合計が「進める列の番号」になります。</p>
-        <p>例：出た目が 2・3・5・6 の場合 → 「2+3=5 と 5+6=11」「2+5=7 と 3+6=9」「2+6=8 と 3+5=8」の3通りから選びます。選んだ分け方のうち、使える組は原則<strong>両方とも1マスずつ進みます</strong>。ただし登り手が残り1つで、両方の合計がどちらも新しい列のときは、登り手を置けるのは1列だけなので、<strong>どちらの列に置くか選べます</strong>（もう一方は進みません）。</p>
+        <p>例：出た目が 2・3・5・6 の場合 → 「2+3=5 と 5+6=11」「2+5=7 と 3+6=9」「2+6=8 と 3+5=8」の3通りから選びます。選んだ分け方のうち、使える組は<strong>両方とも1マスずつ進みます</strong>（片方だけ使うことはできません）。</p>
 
         <h3>3. 進める列は3つまで</h3>
         <p>自分の番の間だけ使う仮の登り手（自分の色の丸いコマ）は、<strong>同時に3つまで</strong>しか置けません。</p>
@@ -500,26 +513,10 @@
       });
     }
     function pairingOptions(S, dice) {
-      var opts = [], seen = {};
-      pairingsOf(dice).forEach(function (pg, i) {
+      return pairingsOf(dice).map(function (pg, i) {
         var usable = [canUseSum(S, pg[0].sum), canUseSum(S, pg[1].sum)];
-        /* 登り手が残り1つで両合計とも新規列なら、置く列を選べる（本家ルール）。
-           同じ分け方の重複（ゾロ目など）は1つにまとめる。 */
-        var bothNew = usable[0] && usable[1] && pg[0].sum !== pg[1].sum &&
-          runnerCount(S.runners) === 2 &&
-          S.runners[pg[0].sum] === undefined && S.runners[pg[1].sum] === undefined;
-        var variants = bothNew
-          ? [{ usable: [true, false], onlyIndex: 0 }, { usable: [false, true], onlyIndex: 1 }]
-          : [{ usable: usable, onlyIndex: null }];
-        variants.forEach(function (v) {
-          var key = pg[0].sum + ',' + pg[1].sum + ':' + v.usable.join('');
-          if (seen[key]) return;
-          seen[key] = true;
-          opts.push({ index: i, pairs: pg, usable: v.usable, onlyIndex: v.onlyIndex,
-                      any: v.usable[0] || v.usable[1] });
-        });
+        return { index: i, pairs: pg, usable: usable, any: usable[0] || usable[1] };
       });
-      return opts;
     }
     function isBust(S, dice) {
       return !pairingOptions(S, dice).some(function (o) { return o.any; });
@@ -724,19 +721,6 @@
       applyPairing(S, opts[0]);
       eq('登り手は確定位置の次から登る', S.runners[7], 6);
 
-      /* --- 登り手残り1つ・両方新規列なら置く列を選べる --- */
-      S = fresh();
-      S.runners = { 6: 1, 7: 1 }; /* 残り1つ */
-      opts = pairingOptions(S, [1, 2, 3, 4]); /* (3,7)(4,6)(5,5) 3と7は7が既存、4と6は6が既存、5,5は同一列 */
-      ok('既存列を含む分け方は両方進める', opts.some(function (o) { return o.usable[0] && o.usable[1]; }));
-      opts = pairingOptions(S, [1, 3, 2, 6]); /* (4,8)(3,7)(7,5) → 4と8は両方新規 */
-      var choiceOpts = opts.filter(function (o) { return o.onlyIndex !== null && o.onlyIndex !== undefined; });
-      eq('両方新規の分け方は2択に分かれる', choiceOpts.length, 2);
-      var rChoice = applyPairing(S, choiceOpts[1]); /* 8の列を選ぶ */
-      eq('選んだ列だけが進む', rChoice.advanced.join(','), '8');
-      eq('選ばなかった列に登り手はない', S.runners[4], undefined);
-      eq('登り手は3つになる', runnerCount(S.runners), 3);
-
       /* --- バスト判定 --- */
       S = fresh();
       S.runners = { 2: 1, 3: 1, 4: 1 };
@@ -908,6 +892,177 @@
     var curOptions = null;
     var gameSeq = 0;         /* 非同期処理の世代管理 */
     var rand = Math.random;
+    var pendingSave = null;  /* anim中に保存する保留アクション {kind:'bust'|'stop', ...} */
+
+    /* ---------- 自動保存（localStorage） ---------- */
+    var SAVE_KEY = 'bgc_save_kiyantosutotupu';
+    function isIntIn(v, lo, hi) { return typeof v === 'number' && isFinite(v) && Math.floor(v) === v && v >= lo && v <= hi; }
+    function isValidSave(d) {
+      try {
+        if (!d || d.v !== 1 || !d.G || typeof d.G !== 'object') return false;
+        var g = d.G;
+        if (!Array.isArray(g.players) || g.players.length < 2 || g.players.length > 4) return false;
+        for (var i = 0; i < g.players.length; i++) {
+          var pl = g.players[i];
+          if (!pl || typeof pl.name !== 'string' || !pl.name) return false;
+          if (pl.type !== 'human' && pl.type !== 'cpu') return false;
+          if (typeof pl.color !== 'string' || !pl.progress || typeof pl.progress !== 'object' || Array.isArray(pl.progress)) return false;
+          if (!Array.isArray(pl.claimed)) return false;
+          for (var j = 0; j < pl.claimed.length; j++) if (!isIntIn(pl.claimed[j], 2, 12)) return false;
+          for (var key in pl.progress) {
+            if (!isIntIn(+key, 2, 12) || !isIntIn(pl.progress[key], 0, LENGTHS[key])) return false;
+          }
+        }
+        if (!g.closed || typeof g.closed !== 'object' || Array.isArray(g.closed)) return false;
+        for (var k = 0; k < COLS.length; k++) {
+          var cv = g.closed[COLS[k]];
+          if (cv !== null && cv !== undefined && !isIntIn(cv, 0, g.players.length - 1)) return false;
+        }
+        if (!isIntIn(g.current, 0, g.players.length - 1)) return false;
+        if (!g.runners || typeof g.runners !== 'object' || Array.isArray(g.runners)) return false;
+        for (var rk in g.runners) {
+          if (!isIntIn(+rk, 2, 12) || !isIntIn(g.runners[rk], 1, LENGTHS[rk])) return false;
+          if (g.closed[rk] !== null && g.closed[rk] !== undefined) return false;
+        }
+        if (typeof g.stepsThisTurn !== 'number' || !(g.stepsThisTurn >= 0)) return false;
+        if (typeof g.over !== 'boolean') return false;
+        if (['roll', 'choose', 'decide', 'bust', 'stop'].indexOf(d.phase) < 0) return false;
+        if (g.over && d.phase !== 'stop') return false;
+        if (d.curDice !== null && d.curDice !== undefined) {
+          if (!Array.isArray(d.curDice) || d.curDice.length !== 4) return false;
+          for (var m = 0; m < 4; m++) if (!isIntIn(d.curDice[m], 1, 6)) return false;
+        }
+        if ((d.phase === 'choose' || d.phase === 'bust') && !d.curDice) return false;
+        if (d.phase === 'bust' && (!d.pending || d.pending.kind !== 'bust')) return false;
+        if (d.phase === 'stop' && (!d.pending || d.pending.kind !== 'stop')) return false;
+        return true;
+      } catch (e) { return false; }
+    }
+    function saveGame(key) {
+      if (!G) return;
+      var ph = phase, pend = pendingSave;
+      if (ph === 'anim') {
+        if (!pend) return; /* サイコロ回転中は直前の安定した保存を残す */
+        ph = pend.kind;
+      }
+      if (ph === 'over') return;
+      try {
+        localStorage.setItem(key || SAVE_KEY, JSON.stringify({
+          v: 1, savedAt: Date.now(), G: G, phase: ph,
+          curDice: curDice, pending: pend || null
+        }));
+      } catch (e) { /* 保存できない環境でもゲームは続行 */ }
+    }
+    function loadSave(key) {
+      try {
+        var raw = localStorage.getItem(key || SAVE_KEY);
+        if (!raw) return null;
+        var d = JSON.parse(raw);
+        if (!isValidSave(d)) { try { localStorage.removeItem(key || SAVE_KEY); } catch (e2) {} return null; }
+        return d;
+      } catch (e) { return null; }
+    }
+    function clearSave(key) {
+      try { localStorage.removeItem(key || SAVE_KEY); } catch (e) {}
+    }
+    function refreshContinue() {
+      var d = loadSave();
+      var card = $('continue-card');
+      card.hidden = !d;
+      if (d) {
+        var names = d.G.players.map(function (pl) { return pl.name; }).join('・');
+        var when = d.savedAt ? new Date(d.savedAt).toLocaleString('ja-JP') : '';
+        $('continue-desc').textContent = names + ' の対局（' + d.G.players[d.G.current].name + ' の番）'
+          + (when ? '／ ' + when + ' に保存' : '');
+      }
+    }
+    function scheduleCpuResume() {
+      if (!isCPU()) return;
+      var seq = gameSeq;
+      if (phase === 'roll') setTimeout(function () { if (seq === gameSeq && phase === 'roll') cpuRoll(); }, 900);
+      else if (phase === 'choose') setTimeout(function () { if (seq === gameSeq && phase === 'choose') cpuChooseStep(); }, 850);
+      else if (phase === 'decide') setTimeout(function () { if (seq === gameSeq && phase === 'decide') cpuDecideStep(); }, 900);
+    }
+    function resumeGame() {
+      var d = loadSave();
+      if (!d) { refreshContinue(); return; }
+      G = d.G;
+      curDice = d.curDice || null;
+      playerCount = G.players.length;
+      G.players.forEach(function (pl, i) { playerDefs[i] = { name: pl.name, type: pl.type }; });
+      gameSeq++;
+      if (d.phase === 'bust' || d.phase === 'stop') {
+        phase = 'anim';
+        pendingSave = d.pending;
+        curOptions = null;
+      } else {
+        phase = d.phase;
+        pendingSave = null;
+        curOptions = phase === 'choose' ? pairingOptions(G, curDice) : null;
+      }
+      showScreen('game');
+      renderAll();
+      var seq = gameSeq;
+      if (d.phase === 'bust') {
+        setMsg('<span class="warn">バスト！ どの分け方でも進めません。この番の進みは全部無くなります。</span>');
+        setTimeout(function () { if (seq === gameSeq) { doBust(G); endTurn(); } }, 1800);
+      } else if (d.phase === 'stop') {
+        var pend = d.pending;
+        setMsg(pend.name + ' はここで止めて進みを確定しました。');
+        setTimeout(function () {
+          if (seq !== gameSeq) return;
+          if (pend.winner !== null && pend.winner !== undefined) showResult();
+          else endTurn();
+        }, 1400);
+      } else if (phase === 'choose') {
+        setMsg('つづきから再開しました。進める分け方を選んでください（使える組は両方進みます）');
+        scheduleCpuResume();
+      } else if (phase === 'decide') {
+        setMsg('つづきから再開しました。もう一度振るか、ここで止めるか選んでください。');
+        scheduleCpuResume();
+      } else {
+        setMsg('つづきから再開しました。' + currentPlayer().name + ' の番です');
+        scheduleCpuResume();
+      }
+    }
+
+    /* 保存まわりの自己テスト（専用キーを使い、本物の保存には触れない） */
+    function runSaveTests() {
+      var results = [];
+      function ok(name, cond) { results.push({ name: name, pass: !!cond }); }
+      var testKey = SAVE_KEY + '_test';
+      var bakG = G, bakPhase = phase, bakDice = curDice, bakPend = pendingSave;
+      try {
+        clearSave(testKey);
+        G = newGameState([
+          { name: 'テスト1', type: 'human', color: PCOLORS[0] },
+          { name: 'テスト2', type: 'cpu', color: PCOLORS[1] }
+        ]);
+        curDice = [1, 2, 3, 4];
+        applyPairing(G, pairingOptions(G, curDice)[0]); /* 列3・列7へ1マスずつ */
+        phase = 'decide'; pendingSave = null;
+        saveGame(testKey);
+        var loaded = loadSave(testKey);
+        ok('保存→読み直しできる', !!loaded);
+        ok('再開場面が同じ（判断フェーズ）', loaded && loaded.phase === 'decide');
+        ok('登り手が復元される', loaded && loaded.G.runners[3] === 1 && loaded.G.runners[7] === 1);
+        ok('手番と名前が復元される', loaded && loaded.G.current === 0 && loaded.G.players[1].name === 'テスト2');
+        ok('サイコロが復元される', loaded && JSON.stringify(loaded.curDice) === '[1,2,3,4]');
+        try { localStorage.setItem(testKey, '{壊れたデータ'); } catch (e) {}
+        ok('壊れた保存は無視される', loadSave(testKey) === null);
+        saveGame(testKey);
+        clearSave(testKey); /* 対局終了（showResult）で呼ばれる削除 */
+        ok('対局終了後は保存が消える', loadSave(testKey) === null);
+      } catch (e) {
+        ok('保存テスト実行', false);
+      }
+      G = bakG; phase = bakPhase; curDice = bakDice; pendingSave = bakPend;
+      clearSave(testKey);
+      var passed = results.filter(function (x) { return x.pass; }).length;
+      window.__CS_SAVE_TESTS__ = { total: results.length, passed: passed, failed: results.length - passed, results: results };
+      if (passed !== results.length) console.error('[キャントストップ保存テスト] 失敗', results.filter(function (x) { return !x.pass; }));
+      else console.log('[キャントストップ保存テスト] 全 ' + results.length + ' 項目合格');
+    }
 
     function currentPlayer() { return G.players[G.current]; }
     function isCPU() { return currentPlayer().type === 'cpu'; }
@@ -919,6 +1074,7 @@
         defs.push({ name: nm, type: playerDefs[i].type, color: PCOLORS[i] });
       }
       G = newGameState(defs);
+      pendingSave = null;
       gameSeq++;
       curDice = null; curOptions = null;
       showScreen('game');
@@ -927,7 +1083,9 @@
 
     function startTurn(announce) {
       phase = 'roll';
+      pendingSave = null;
       curDice = null; curOptions = null;
+      saveGame();
       renderAll();
       if (announce) setMsg(announce);
       if (isCPU()) {
@@ -982,6 +1140,8 @@
       if (!curOptions.some(function (o) { return o.any; })) {
         /* バスト */
         phase = 'anim';
+        pendingSave = { kind: 'bust' };
+        saveGame();
         renderAll();
         setMsg('<span class="warn">バスト！ どの分け方でも進めません。この番の進みは全部無くなります。</span>');
         toast('バスト… ' + currentPlayer().name + ' の進みは全没収', 2400);
@@ -994,8 +1154,10 @@
         return;
       }
       phase = 'choose';
+      pendingSave = null;
+      saveGame();
       renderAll();
-      setMsg('進める分け方を選んでください（使える組は両方進みます。登り手が残り1つで両方とも新しい列のときは、置く列を選べます）');
+      setMsg('進める分け方を選んでください（使える組は両方進みます）');
       if (isCPU()) {
         var seq2 = gameSeq;
         setTimeout(function () { if (seq2 === gameSeq && phase === 'choose') cpuChooseStep(); }, 850);
@@ -1006,6 +1168,8 @@
       if (phase !== 'choose' || !opt.any) return;
       var res = applyPairing(G, opt);
       phase = 'decide';
+      pendingSave = null;
+      saveGame();
       renderAll();
       var txt = res.advanced.map(function (s) { return '列' + s; }).join(' と ') + ' を進みました。';
       if (res.summits.length) {
@@ -1023,6 +1187,8 @@
       var name = currentPlayer().name;
       var res = doBank(G);
       phase = 'anim';
+      pendingSave = { kind: 'stop', name: name, claimedNow: res.claimedNow, winner: res.winner };
+      saveGame();
       renderAll();
       if (res.winner !== null) {
         toast(name + ' が3列制覇で優勝！', 2600);
@@ -1213,8 +1379,7 @@
             if (!opt.usable[k]) {
               var note = document.createElement('span');
               note.className = 'pair-note';
-              note.textContent = (opt.onlyIndex !== null && opt.onlyIndex !== undefined)
-                ? '登り手が残り1つなので進みません' : '使えません';
+              note.textContent = '使えません';
               grp.appendChild(note);
             }
             card.appendChild(grp);
@@ -1263,6 +1428,8 @@
     /* ---------- 結果画面 ---------- */
     function showResult() {
       phase = 'over';
+      pendingSave = null;
+      clearSave();
       gameSeq++;
       var w = G.players[G.winner];
       $('win-name').textContent = w.name + ' の優勝！';
@@ -1303,13 +1470,17 @@
     /* ---------- 画面遷移ボタン ---------- */
     $('btn-start').addEventListener('click', startGame);
     $('btn-rematch').addEventListener('click', startGame);
-    $('btn-to-setup').addEventListener('click', function () { gameSeq++; showScreen('setup'); });
-    $('btn-quit').addEventListener('click', function () { gameSeq++; showScreen('setup'); });
+    $('btn-to-setup').addEventListener('click', function () { gameSeq++; renderSetup(); refreshContinue(); showScreen('setup'); });
+    $('btn-quit').addEventListener('click', function () { gameSeq++; renderSetup(); refreshContinue(); showScreen('setup'); });
+    $('btn-continue').addEventListener('click', resumeGame);
+    $('btn-delete-save').addEventListener('click', function () { clearSave(); refreshContinue(); });
 
+    runSaveTests();
     renderSetup();
+    refreshContinue();
     renderDice(null);
     </script>
-  <script>window.__PAGE_KEY__="kiyantosutotupu";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -1326,5 +1497,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="kiyantosutotupu";window.__PAGE_VER__="20261210-13";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
