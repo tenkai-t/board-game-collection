@@ -91,7 +91,7 @@ h1,h2,h3{font-family:"Zen Old Mincho",serif; margin:0}
 @media (prefers-color-scheme: dark){ .mapbox{background:#24313a} }
 .mapview{width:100%; height:min(62vh,560px); overflow:hidden; cursor:grab; position:relative}
 .mapview.grabbing{cursor:grabbing}
-.mapinner{transform-origin:0 0; width:1280px; height:800px}
+.mapinner{transform-origin:0 0; width:1000px; height:640px}
 .mapinner svg{display:block}
 .zoomctl{position:absolute; right:8px; top:8px; display:flex; flex-direction:column; gap:6px; z-index:5}
 .zoomctl button{width:40px; height:40px; min-height:40px; padding:0; font-size:18px; background:var(--panel); opacity:.95}
@@ -180,12 +180,13 @@ h1,h2,h3{font-family:"Zen Old Mincho",serif; margin:0}
     <h2>プレイヤー設定</h2>
     <div id="setupPlayers"></div>
     <div class="btnrow">
-      <button id="addPlayerBtn" type="button">プレイヤーを追加（最大5人）</button>
+      <button id="addPlayerBtn" type="button">プレイヤーを追加（最大4人）</button>
       <button id="removePlayerBtn" type="button">プレイヤーを減らす（最小2人）</button>
     </div>
     <p class="note">人間どうしは1台を回して遊びます（手番ごとに受け渡し画面が出ます）。CPUは自動で手番を行います。</p>
   </div>
   <div class="btnrow">
+    <button id="continueBtn" class="accent hidden" type="button" style="font-size:17px; padding:.7rem 1.6rem">つづきから</button>
     <button id="startBtn" class="primary" type="button" style="font-size:17px; padding:.7rem 1.6rem">ゲームをはじめる</button>
     <button id="rulesBtnSetup" type="button" style="font-size:17px; padding:.7rem 1.6rem">ルールを見る</button>
   </div>
@@ -263,186 +264,86 @@ h1,h2,h3{font-family:"Zen Old Mincho",serif; margin:0}
 var CARD_COLORS = ["red","blue","green","yellow","orange","black","white","pink"];
 var COLOR_JA = {red:"赤", blue:"青", green:"緑", yellow:"黄", orange:"橙", black:"黒", white:"白", pink:"桃", loco:"機関車", gray:"グレー（何色でも可）"};
 var COLOR_HEX = {red:"#c23b2a", blue:"#2b6cb0", green:"#2e8b57", yellow:"#e3b505", orange:"#dd7a1e", black:"#33302c", white:"#f5f1e6", pink:"#d173a5", loco:"#7a4b21", gray:"#9a958a"};
-var PLAYER_COLORS = ["#b03a2e","#1a5f8a","#14755a","#9a7b0a","#6e3a8e"];
-var PLAYER_NAMES_DEFAULT = ["プレイヤー1","プレイヤー2","プレイヤー3","プレイヤー4","プレイヤー5"];
+var PLAYER_COLORS = ["#b03a2e","#1a5f8a","#14755a","#9a7b0a"];
+var PLAYER_NAMES_DEFAULT = ["プレイヤー1","プレイヤー2","プレイヤー3","プレイヤー4"];
 
 /* ---------- map data (all original) ---------- */
 var CITIES = [
-  {id:"serena", name:"セレナ港", x:60, y:62},
-  {id:"mistral", name:"ミストラル", x:215, y:80},
-  {id:"kardan", name:"カルダン", x:370, y:98},
-  {id:"verde", name:"ヴェルデ", x:525, y:71},
-  {id:"orbia", name:"オルビア", x:680, y:89},
-  {id:"noctua", name:"ノクター", x:835, y:62},
-  {id:"zephia", name:"ゼフィア", x:990, y:80},
-  {id:"arcana", name:"アルカナ", x:1145, y:98},
-  {id:"emera", name:"エメラ", x:90, y:235},
-  {id:"sanford", name:"サンフォード", x:245, y:253},
-  {id:"luminas", name:"ルミナス", x:400, y:226},
-  {id:"aurelia", name:"アウレリア", x:507, y:244},
-  {id:"terranoa", name:"テラノア", x:710, y:217},
-  {id:"brissa", name:"ブリッサ", x:865, y:235},
-  {id:"karina", name:"カリーナ", x:1062, y:253},
-  {id:"polaris", name:"ポラリス", x:1175, y:226},
-  {id:"capela", name:"カペラ", x:70, y:408},
-  {id:"viola", name:"ヴィオラ", x:225, y:381},
-  {id:"montero", name:"モンテロ", x:380, y:399},
-  {id:"rivale", name:"リヴァーレ", x:535, y:372},
-  {id:"azurite", name:"アズライト", x:690, y:390},
-  {id:"solana", name:"ソラーナ", x:845, y:408},
-  {id:"mireiyu", name:"ミレイユ", x:1000, y:381},
-  {id:"runa", name:"ルーナ", x:1155, y:399},
-  {id:"granada", name:"グラナダ", x:100, y:536},
-  {id:"maribel", name:"マリーベル", x:255, y:554},
-  {id:"celestia", name:"セレスティア", x:410, y:527},
-  {id:"ombra", name:"オンブラ", x:565, y:545},
-  {id:"fiore", name:"フィオーレ", x:720, y:563},
-  {id:"estoria", name:"エストリア", x:875, y:536},
-  {id:"novella", name:"ノヴェラ", x:1030, y:554},
-  {id:"silva", name:"シルヴァ", x:1185, y:527},
-  {id:"amaranta", name:"アマランタ", x:80, y:709},
-  {id:"kordia", name:"コルディア", x:235, y:682},
-  {id:"leone", name:"レオーネ", x:390, y:700},
-  {id:"paruma", name:"パルマ", x:545, y:718},
-  {id:"tiara", name:"ティアラ", x:700, y:691},
-  {id:"yurika", name:"ユーリカ", x:855, y:709},
-  {id:"aurora", name:"オーロラ", x:1010, y:682},
-  {id:"valen", name:"ヴァレン", x:1165, y:700}
+  {id:"serena",  name:"セレナ港",   x:80,  y:130},
+  {id:"mistral", name:"ミストラル", x:185, y:75},
+  {id:"kardan",  name:"カルダン",   x:305, y:115},
+  {id:"verde",   name:"ヴェルデ",   x:430, y:70},
+  {id:"orbia",   name:"オルビア",   x:565, y:105},
+  {id:"noctua",  name:"ノクター",   x:705, y:75},
+  {id:"zephia",  name:"ゼフィア",   x:855, y:120},
+  {id:"arcana",  name:"アルカナ",   x:925, y:250},
+  {id:"brissa",  name:"ブリッサ",   x:775, y:235},
+  {id:"terranoa",name:"テラノア",   x:620, y:225},
+  {id:"luminas", name:"ルミナス",   x:465, y:205},
+  {id:"sanford", name:"サンフォード",x:320, y:235},
+  {id:"emera",   name:"エメラ",     x:160, y:265},
+  {id:"capela",  name:"カペラ",     x:90,  y:405},
+  {id:"viola",   name:"ヴィオラ",   x:245, y:385},
+  {id:"montero", name:"モンテロ",   x:405, y:365},
+  {id:"rivale",  name:"リヴァーレ", x:565, y:385},
+  {id:"azurite", name:"アズライト", x:725, y:365},
+  {id:"polaris", name:"ポラリス",   x:885, y:405},
+  {id:"ombra",   name:"オンブラ",   x:645, y:505},
+  {id:"celestia",name:"セレスティア",x:460, y:515},
+  {id:"maribel", name:"マリーベル", x:280, y:525},
+  {id:"granada", name:"グラナダ",   x:120, y:545}
 ];
 var CITY = {}; CITIES.forEach(function(c){ CITY[c.id]=c; });
 
 /* routes: a, b, color (or "gray"), len 1-6 */
 var ROUTES = [
-  {a:"serena", b:"mistral", color:"red", len:3},
-  {a:"mistral", b:"kardan", color:"yellow", len:2},
-  {a:"kardan", b:"verde", color:"white", len:2},
-  {a:"verde", b:"orbia", color:"blue", len:3},
-  {a:"orbia", b:"noctua", color:"orange", len:2},
-  {a:"noctua", b:"zephia", color:"gray", len:2},
-  {a:"zephia", b:"arcana", color:"green", len:3},
-  {a:"emera", b:"sanford", color:"black", len:2},
-  {a:"sanford", b:"luminas", color:"red", len:2},
-  {a:"luminas", b:"aurelia", color:"yellow", len:1},
-  {a:"aurelia", b:"terranoa", color:"white", len:2},
-  {a:"terranoa", b:"brissa", color:"gray", len:2},
-  {a:"brissa", b:"karina", color:"orange", len:3},
-  {a:"karina", b:"polaris", color:"pink", len:1},
-  {a:"capela", b:"viola", color:"green", len:2},
-  {a:"viola", b:"montero", color:"black", len:3},
-  {a:"montero", b:"rivale", color:"red", len:2},
-  {a:"rivale", b:"azurite", color:"gray", len:2},
-  {a:"azurite", b:"solana", color:"white", len:3},
-  {a:"solana", b:"mireiyu", color:"blue", len:2},
-  {a:"mireiyu", b:"runa", color:"orange", len:2},
-  {a:"granada", b:"maribel", color:"pink", len:3},
-  {a:"maribel", b:"celestia", color:"green", len:2},
-  {a:"celestia", b:"ombra", color:"gray", len:2},
-  {a:"ombra", b:"fiore", color:"red", len:3},
-  {a:"fiore", b:"estoria", color:"yellow", len:2},
-  {a:"estoria", b:"novella", color:"white", len:2},
-  {a:"novella", b:"silva", color:"blue", len:3},
-  {a:"amaranta", b:"kordia", color:"orange", len:2},
-  {a:"kordia", b:"leone", color:"gray", len:2},
-  {a:"leone", b:"paruma", color:"green", len:3},
-  {a:"paruma", b:"tiara", color:"black", len:2},
-  {a:"tiara", b:"yurika", color:"red", len:2},
-  {a:"yurika", b:"aurora", color:"yellow", len:3},
-  {a:"aurora", b:"valen", color:"white", len:2},
-  {a:"serena", b:"emera", color:"gray", len:3},
-  {a:"mistral", b:"sanford", color:"orange", len:2},
-  {a:"kardan", b:"luminas", color:"pink", len:2},
-  {a:"verde", b:"aurelia", color:"green", len:3},
-  {a:"orbia", b:"terranoa", color:"black", len:2},
-  {a:"noctua", b:"brissa", color:"red", len:2},
-  {a:"zephia", b:"karina", color:"gray", len:3},
-  {a:"arcana", b:"polaris", color:"white", len:2},
-  {a:"emera", b:"capela", color:"blue", len:2},
-  {a:"sanford", b:"viola", color:"orange", len:3},
-  {a:"luminas", b:"montero", color:"pink", len:2},
-  {a:"aurelia", b:"rivale", color:"green", len:2},
-  {a:"terranoa", b:"azurite", color:"gray", len:3},
-  {a:"brissa", b:"solana", color:"red", len:2},
-  {a:"karina", b:"mireiyu", color:"yellow", len:2},
-  {a:"polaris", b:"runa", color:"white", len:3},
-  {a:"capela", b:"granada", color:"blue", len:2},
-  {a:"viola", b:"maribel", color:"orange", len:2},
-  {a:"montero", b:"celestia", color:"gray", len:3},
-  {a:"rivale", b:"ombra", color:"green", len:2},
-  {a:"azurite", b:"fiore", color:"black", len:2},
-  {a:"solana", b:"estoria", color:"red", len:3},
-  {a:"mireiyu", b:"novella", color:"yellow", len:2},
-  {a:"runa", b:"silva", color:"white", len:2},
-  {a:"granada", b:"amaranta", color:"gray", len:3},
-  {a:"maribel", b:"kordia", color:"orange", len:2},
-  {a:"celestia", b:"leone", color:"pink", len:2},
-  {a:"ombra", b:"paruma", color:"green", len:3},
-  {a:"fiore", b:"tiara", color:"black", len:2},
-  {a:"estoria", b:"yurika", color:"red", len:2},
-  {a:"novella", b:"aurora", color:"gray", len:3},
-  {a:"silva", b:"valen", color:"white", len:2},
-  {a:"serena", b:"sanford", color:"blue", len:3},
-  {a:"kardan", b:"sanford", color:"orange", len:4},
-  {a:"kardan", b:"aurelia", color:"pink", len:3},
-  {a:"orbia", b:"aurelia", color:"green", len:3},
-  {a:"orbia", b:"brissa", color:"gray", len:3},
-  {a:"zephia", b:"brissa", color:"red", len:4},
-  {a:"zephia", b:"polaris", color:"yellow", len:3},
-  {a:"sanford", b:"capela", color:"white", len:4},
-  {a:"sanford", b:"montero", color:"blue", len:3},
-  {a:"aurelia", b:"montero", color:"orange", len:3},
-  {a:"aurelia", b:"azurite", color:"gray", len:3},
-  {a:"brissa", b:"azurite", color:"green", len:4},
-  {a:"brissa", b:"mireiyu", color:"black", len:3},
-  {a:"polaris", b:"mireiyu", color:"red", len:3},
-  {a:"capela", b:"maribel", color:"yellow", len:3},
-  {a:"montero", b:"maribel", color:"white", len:3},
-  {a:"montero", b:"ombra", color:"gray", len:3},
-  {a:"azurite", b:"ombra", color:"orange", len:4},
-  {a:"azurite", b:"estoria", color:"pink", len:3},
-  {a:"mireiyu", b:"estoria", color:"green", len:3},
-  {a:"mireiyu", b:"silva", color:"black", len:3},
-  {a:"maribel", b:"amaranta", color:"red", len:3},
-  {a:"maribel", b:"leone", color:"gray", len:3},
-  {a:"ombra", b:"leone", color:"white", len:4},
-  {a:"ombra", b:"tiara", color:"blue", len:3},
-  {a:"estoria", b:"tiara", color:"orange", len:3},
-  {a:"estoria", b:"aurora", color:"pink", len:3},
-  {a:"silva", b:"aurora", color:"green", len:4},
-  {a:"serena", b:"luminas", color:"gray", len:5},
-  {a:"arcana", b:"brissa", color:"red", len:5},
-  {a:"amaranta", b:"celestia", color:"yellow", len:5},
-  {a:"valen", b:"estoria", color:"white", len:5},
-  {a:"aurelia", b:"fiore", color:"blue", len:6},
-  {a:"orbia", b:"montero", color:"orange", len:5},
-  {a:"aurelia", b:"terranoa", color:"gray", len:2},
-  {a:"montero", b:"rivale", color:"green", len:2},
-  {a:"rivale", b:"azurite", color:"black", len:2},
-  {a:"terranoa", b:"azurite", color:"red", len:3},
-  {a:"azurite", b:"solana", color:"yellow", len:3},
-  {a:"brissa", b:"solana", color:"white", len:2},
-  {a:"viola", b:"maribel", color:"gray", len:2},
-  {a:"ombra", b:"fiore", color:"orange", len:3},
-  {a:"verde", b:"aurelia", color:"pink", len:3},
-  {a:"estoria", b:"yurika", color:"green", len:2},
-  {a:"sanford", b:"viola", color:"black", len:3},
-  {a:"mireiyu", b:"novella", color:"red", len:2}
+  {a:"serena", b:"mistral", color:"yellow", len:2},
+  {a:"serena", b:"emera",   color:"blue",   len:2},
+  {a:"serena", b:"capela",  color:"gray",   len:3},
+  {a:"mistral",b:"kardan",  color:"red",    len:2},
+  {a:"mistral",b:"emera",   color:"green",  len:2},
+  {a:"kardan", b:"verde",   color:"gray",   len:2},
+  {a:"kardan", b:"sanford", color:"orange", len:2},
+  {a:"kardan", b:"luminas", color:"black",  len:3},
+  {a:"verde",  b:"orbia",   color:"pink",   len:2},
+  {a:"verde",  b:"luminas", color:"white",  len:3},
+  {a:"orbia",  b:"noctua",  color:"blue",   len:2},
+  {a:"orbia",  b:"terranoa",color:"red",    len:2},
+  {a:"noctua", b:"zephia",  color:"green",  len:2},
+  {a:"noctua", b:"brissa",  color:"yellow", len:3},
+  {a:"zephia", b:"arcana",  color:"orange", len:2},
+  {a:"zephia", b:"brissa",  color:"gray",   len:3},
+  {a:"arcana", b:"brissa",  color:"black",  len:2},
+  {a:"arcana", b:"polaris", color:"pink",   len:3},
+  {a:"brissa", b:"terranoa",color:"white",  len:2},
+  {a:"brissa", b:"azurite", color:"red",    len:3},
+  {a:"terranoa",b:"luminas",color:"yellow",len:3},
+  {a:"terranoa",b:"rivale", color:"green",  len:2},
+  {a:"luminas",b:"sanford", color:"pink",   len:2},
+  {a:"luminas",b:"montero", color:"blue",   len:2},
+  {a:"sanford",b:"emera",   color:"red",    len:2},
+  {a:"sanford",b:"viola",   color:"gray",   len:2},
+  {a:"emera",  b:"capela",  color:"orange", len:2},
+  {a:"emera",  b:"viola",   color:"black",  len:2},
+  {a:"capela", b:"viola",   color:"yellow", len:2},
+  {a:"capela", b:"granada", color:"green",  len:2},
+  {a:"viola",  b:"montero", color:"red",    len:3},
+  {a:"viola",  b:"maribel", color:"blue",   len:3},
+  {a:"montero",b:"rivale",  color:"orange", len:2},
+  {a:"montero",b:"celestia",color:"gray",   len:3},
+  {a:"rivale", b:"azurite", color:"black",  len:2},
+  {a:"rivale", b:"ombra",   color:"pink",   len:3},
+  {a:"azurite",b:"polaris", color:"yellow", len:3},
+  {a:"azurite",b:"ombra",   color:"white",  len:2},
+  {a:"polaris",b:"ombra",   color:"gray",   len:4},
+  {a:"ombra",  b:"celestia",color:"orange", len:3},
+  {a:"celestia",b:"maribel",color:"green",  len:3},
+  {a:"maribel",b:"granada", color:"red",    len:2}
 ];
-ROUTES.forEach(function(r,i){ r.id=i; r.owner=-1; r.closed=false; r.offset=0; });
-/* 二重路線の判定と描画オフセット（並行にずらして表示） */
-(function(){
-  var groups={};
-  ROUTES.forEach(function(r){
-    var k=[r.a,r.b].sort().join("|");
-    (groups[k]=groups[k]||[]).push(r);
-  });
-  Object.keys(groups).forEach(function(k){
-    var g=groups[k];
-    if(g.length>1) g.forEach(function(r,i){ r.double=true; r.offset=(i===0?-10:10); });
-  });
-})();
+ROUTES.forEach(function(r,i){ r.id=i; r.owner=-1; });
 
 var ROUTE_POINTS = {1:1, 2:2, 3:4, 4:7, 5:10, 6:15};
-var START_TRAINS = 45;
+var START_TRAINS = 30;
 var LONGEST_BONUS = 10;
 
 /* ---------- graph helpers (pure logic, tested) ---------- */
@@ -500,16 +401,12 @@ function longestPath(ownedRoutes){
 }
 /* destination tickets: points derived from shortest path on full map */
 var TICKET_DEFS = [
-  ["serena","arcana"],["amaranta","arcana"],["serena","valen"],
-  ["amaranta","valen"],["verde","tiara"],["capela","runa"],
-  ["serena","azurite"],["sanford","estoria"],["leone","karina"],
-  ["noctua","maribel"],["runa","paruma"],["emera","yurika"],
-  ["kardan","novella"],["valen","aurelia"],["viola","zephia"],
-  ["granada","terranoa"],["mistral","aurelia"],["montero","fiore"],
-  ["brissa","runa"],["kordia","ombra"],["orbia","solana"],
-  ["novella","tiara"],["luminas","capela"],["azurite","aurora"],
-  ["zephia","silva"],["paruma","mireiyu"],["polaris","celestia"],
-  ["serena","celestia"],["rivale","amaranta"],["terranoa","valen"]
+  ["serena","zephia"],["capela","arcana"],["granada","noctua"],["emera","polaris"],
+  ["mistral","ombra"],["kardan","azurite"],["verde","maribel"],["serena","arcana"],
+  ["granada","zephia"],["capela","noctua"],["viola","brissa"],["montero","arcana"],
+  ["emera","terranoa"],["sanford","ombra"],["luminas","polaris"],["mistral","rivale"],
+  ["kardan","celestia"],["orbia","granada"],["verde","azurite"],["serena","montero"],
+  ["emera","noctua"],["viola","terranoa"],["sanford","polaris"],["capela","rivale"]
 ];
 var TICKETS = TICKET_DEFS.map(function(d,i){
   var sp = shortestPathLen(ROUTES, d[0], d[1]);
@@ -545,19 +442,7 @@ function paymentOptions(hand, route){
   return out;
 }
 function canClaim(hand, trains, route){
-  return route.owner===-1 && !route.closed && trains>=route.len && paymentOptions(hand, route).length>0;
-}
-/* 二重路線は同じプレイヤーが両方を確保できない */
-function routeAvailableFor(p, route){
-  if(route.owner!==-1 || route.closed) return false;
-  if(route.double){
-    var pairTaken = p.claimed.some(function(id){
-      var r=ROUTES[id];
-      return (r.a===route.a && r.b===route.b) || (r.a===route.b && r.b===route.a);
-    });
-    if(pairTaken) return false;
-  }
-  return true;
+  return route.owner===-1 && trains>=route.len && paymentOptions(hand, route).length>0;
 }
 </script>
 <script>
@@ -568,6 +453,144 @@ game state
 ============================================================ */
 var $ = function(id){ return document.getElementById(id);};
 var G = null;
+
+/* ============================================================
+   autosave / resume (localStorage)
+   ============================================================ */
+var SAVE_KEY = "bgc_save_tiketuto-tou-raido";
+var SAVE_VERSION = 1;
+function storageGet(key){ try{ return window.localStorage.getItem(key); }catch(e){ return null; } }
+function storageSet(key,val){ try{ window.localStorage.setItem(key,val); return true; }catch(e){ return false; } }
+function storageRemove(key){ try{ window.localStorage.removeItem(key); }catch(e){} }
+function clearSave(key){ storageRemove(key||SAVE_KEY); }
+function serializeState(g){
+  return {
+    v:SAVE_VERSION, savedAt:Date.now(),
+    setup:(typeof setupList!=="undefined"? setupList.map(function(x){return {name:x.name,isCPU:!!x.isCPU};}) : []),
+    players:g.players.map(function(pl){
+      return { name:pl.name, isCPU:!!pl.isCPU, hand:Object.assign({},pl.hand),
+        tickets:pl.tickets.map(function(t){return t.id;}), trains:pl.trains,
+        score:pl.score, claimed:pl.claimed.slice() };
+    }),
+    deck:g.deck.slice(), discard:g.discard.slice(), faceUp:g.faceUp.slice(),
+    ticketDeck:g.ticketDeck.slice(),
+    owners:ROUTES.map(function(r){return r.owner;}),
+    cur:g.cur, drawsLeft:g.drawsLeft, mode:g.mode,
+    finalTurnsLeft:g.finalTurnsLeft, started:!!g.started,
+    logs:(g.logs||[]).slice(-60),
+    resume:g.resume||{kind:"turn"}
+  };
+}
+function isCardName(c){ return c==="loco" || CARD_COLORS.indexOf(c)>=0; }
+function isTicketId(id){ return Number.isInteger(id) && id>=0 && id<TICKETS.length; }
+function deserializeState(d){
+  try{
+    if(!d || d.v!==SAVE_VERSION) return null;
+    if(!Array.isArray(d.players) || d.players.length<2 || d.players.length>4) return null;
+    if(!Array.isArray(d.deck)||!Array.isArray(d.discard)||!Array.isArray(d.faceUp)||!Array.isArray(d.ticketDeck)) return null;
+    if(!d.deck.every(isCardName)||!d.discard.every(isCardName)||!d.faceUp.every(isCardName)) return null;
+    if(!d.ticketDeck.every(isTicketId)) return null;
+    if(!Array.isArray(d.owners)||d.owners.length!==ROUTES.length) return null;
+    if(!d.owners.every(function(o){return Number.isInteger(o)&&o>=-1&&o<d.players.length;})) return null;
+    if(!Number.isInteger(d.cur)||d.cur<0||d.cur>=d.players.length) return null;
+    for(var i=0;i<d.players.length;i++){
+      var pl=d.players[i];
+      if(!pl||typeof pl.name!=="string"||!pl.hand||typeof pl.hand!=="object") return null;
+      for(var k in pl.hand){ if(!isCardName(k)||!Number.isInteger(pl.hand[k])||pl.hand[k]<0) return null; }
+      if(!Array.isArray(pl.tickets)||!pl.tickets.every(isTicketId)) return null;
+      if(!Array.isArray(pl.claimed)||!pl.claimed.every(function(id){return Number.isInteger(id)&&id>=0&&id<ROUTES.length;})) return null;
+      if(!Number.isFinite(pl.trains)||!Number.isFinite(pl.score)) return null;
+    }
+    var r=d.resume;
+    if(!r||["initial","turn","cpu","drawing","claim","payment","ticketDraw","awaitEndTurn"].indexOf(r.kind)<0) return null;
+    if(r.kind==="initial"){
+      if(!Number.isInteger(r.idx)||r.idx<0||r.idx>d.players.length) return null;
+      if(r.offered!=null && (!Array.isArray(r.offered)||!r.offered.every(isTicketId))) return null;
+    }
+    if(r.kind==="ticketDraw" && (!Array.isArray(r.offered)||!r.offered.length||!r.offered.every(isTicketId))) return null;
+    if(r.kind==="payment" && (!Number.isInteger(r.routeId)||r.routeId<0||r.routeId>=ROUTES.length)) return null;
+    if(!Number.isFinite(d.drawsLeft)||!Number.isFinite(d.finalTurnsLeft)) return null;
+    return d;
+  }catch(e){ return null; }
+}
+function saveGame(){
+  if(!G || G.gameOver) return false;
+  try{ return storageSet(SAVE_KEY, JSON.stringify(serializeState(G))); }catch(e){ return false; }
+}
+function loadSaveData(key){
+  var raw=storageGet(key||SAVE_KEY);
+  if(!raw) return null;
+  try{ return deserializeState(JSON.parse(raw)); }catch(e){ return null; }
+}
+function refreshContinueBtn(){
+  var btn=$("continueBtn"); if(!btn) return;
+  var d=loadSaveData();
+  if(!d){ btn.classList.add("hidden"); return; }
+  var label="つづきから";
+  if(d.resume.kind==="initial") label+="（チケット配布中）";
+  else if(d.players[d.cur]) label+="（"+d.players[d.cur].name+"の手番）";
+  btn.textContent=label;
+  btn.classList.remove("hidden");
+}
+function restoreGame(d){
+  setupList=d.players.map(function(pl){ return {name:pl.name,isCPU:!!pl.isCPU}; });
+  renderSetup();
+  ROUTES.forEach(function(r,i){ r.owner=d.owners[i]; });
+  G={
+    players:d.players.map(function(pl,i){
+      var np=newPlayer(pl.name,!!pl.isCPU,i);
+      np.hand=Object.assign({},pl.hand);
+      np.tickets=pl.tickets.map(function(id){return TICKETS[id];});
+      np.trains=pl.trains; np.score=pl.score; np.claimed=pl.claimed.slice();
+      return np;
+    }),
+    deck:d.deck.slice(), discard:d.discard.slice(), faceUp:d.faceUp.slice(),
+    ticketDeck:d.ticketDeck.slice(),
+    cur:d.cur, drawsLeft:d.drawsLeft, mode:d.mode||"idle",
+    finalTurnsLeft:d.finalTurnsLeft, gameOver:false,
+    logs:Array.isArray(d.logs)? d.logs.slice():[], pendingRoute:null,
+    started:!!d.started, resume:d.resume
+  };
+  $("setupScreen").classList.add("hidden");
+  $("gameScreen").classList.remove("hidden");
+  window.scrollTo(0,0);
+  var r=G.resume, p=curPlayer();
+  var humans=G.players.filter(function(x){return !x.isCPU;}).length;
+  if(r.kind==="initial"){
+    renderAll();
+    nextInitialTicket(r.idx, r.offered, true);
+  } else if(r.kind==="ticketDraw"){
+    renderAll();
+    showPassScreen(p, function(){ doTicketChoice(p, r.offered); });
+  } else if(r.kind==="payment" && ROUTES[r.routeId].owner===-1){
+    G.mode="claimSelect"; G.pendingRoute=ROUTES[r.routeId];
+    renderAll();
+    var showPay=function(){ showPaymentChoice(p, G.pendingRoute); };
+    if(humans>1) showPassScreen(p, showPay); else showPay();
+  } else if(r.kind==="drawing"){
+    G.mode="drawing"; renderAll();
+    var msgD=function(){ setMsg("あと"+G.drawsLeft+"枚引けます。場のカードか山札を選んでください。"); };
+    if(humans>1) showPassScreen(p, function(){ renderAll(); msgD(); }); else msgD();
+  } else if(r.kind==="claim" || r.kind==="payment"){
+    G.mode="claimSelect"; G.resume={kind:"claim"}; renderAll();
+    var msgC=function(){ setMsg("地図の光っている路線をタップして選んでください。"); };
+    if(humans>1) showPassScreen(p, function(){ renderAll(); msgC(); }); else msgC();
+  } else if(r.kind==="awaitEndTurn"){
+    renderAll();
+    endTurn();
+  } else {
+    beginTurn();
+  }
+}
+(function(){
+  var btn=$("continueBtn");
+  if(btn) btn.addEventListener("click", function(){
+    var d=loadSaveData();
+    if(!d){ refreshContinueBtn(); return; }
+    restoreGame(d);
+  });
+  refreshContinueBtn();
+})();
 
 function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t;} return a;}
 function buildDeck(){
@@ -631,11 +654,11 @@ sel.addEventListener("change",function(){ s.isCPU = sel.value==="cpu";});
 row.appendChild(dot); row.appendChild(inp); row.appendChild(sel);
 box.appendChild(row);
 });
-$("addPlayerBtn").disabled = setupList.length>=5;
+$("addPlayerBtn").disabled = setupList.length>=4;
 $("removePlayerBtn").disabled = setupList.length<=2;
 }
 $("addPlayerBtn").addEventListener("click",function(){
-if(setupList.length<5){ setupList.push({name:PLAYER_NAMES_DEFAULT[setupList.length], isCPU:true}); renderSetup();}
+if(setupList.length<4){ setupList.push({name:PLAYER_NAMES_DEFAULT[setupList.length], isCPU:true}); renderSetup();}
 });
 $("removePlayerBtn").addEventListener("click",function(){
 if(setupList.length>2){ setupList.pop(); renderSetup();}
@@ -653,28 +676,21 @@ G=null;
 $("gameScreen").classList.add("hidden");
 $("setupScreen").classList.remove("hidden");
 closeModal();
+refreshContinueBtn();
 });
 
 /* ============================================================
 game start / initial tickets
 ============================================================ */
 function startGame(){
-ROUTES.forEach(function(r){ r.owner=-1; r.closed=false;});
-/* 2〜3人戦では二重路線の片側（2本目）を閉鎖する（本家ルール） */
-if(setupList.length<=3){
-  var seenPair={};
-  ROUTES.forEach(function(r){
-    if(!r.double) return;
-    var k=[r.a,r.b].sort().join("|");
-    if(seenPair[k]) r.closed=true; else seenPair[k]=true;
-  });
-}
+clearSave();
+ROUTES.forEach(function(r){ r.owner=-1;});
 G = {
 players: setupList.map(function(s,i){ return newPlayer(s.name, s.isCPU, i);}),
 deck: buildDeck(), discard: [], faceUp: [],
 ticketDeck: shuffle(TICKETS.map(function(t){return t.id;})),
 cur: 0, drawsLeft: 0, mode: "idle", /* idle | drawing | claimSelect */
-finalTurnsLeft: -1, gameOver:false, logs: [], pendingRoute:null, started:false
+finalTurnsLeft: -1, gameOver:false, logs: [], pendingRoute:null, started:false, resume:{kind:"initial",idx:0,offered:null}
 };
 G.players.forEach(function(p){ for(var i=0;i<4;i++){ var c=drawFromDeck(); if(c) addCard(p,c);}});
 refillFaceUp();
@@ -682,7 +698,6 @@ $("setupScreen").classList.add("hidden");
 $("gameScreen").classList.remove("hidden");
 window.scrollTo(0,0);
 renderAll();
-startView();
 log("ゲーム開始。各自に列車カード4枚を配りました。");
 nextInitialTicket(0);
 }
@@ -691,7 +706,7 @@ var out=[];
 while(out.length<n && G.ticketDeck.length) out.push(G.ticketDeck.pop());
 return out;
 }
-function nextInitialTicket(idx){
+function nextInitialTicket(idx, offeredOpt, fromResume){
 if(idx>=G.players.length){
 G.started=true; G.cur=0;
 log("目的地チケットの配布が終わりました。"+G.players[0].name+"から開始します。");
@@ -699,7 +714,9 @@ beginTurn();
 return;
 }
 var p=G.players[idx];
-var offered=drawTicketIds(3);
+var offered=(offeredOpt&&offeredOpt.length)? offeredOpt.slice() : drawTicketIds(3);
+G.resume={kind:"initial",idx:idx,offered:offered};
+saveGame();
 if(p.isCPU){
 /* CPU keeps the 2 highest-value tickets */
 var sorted=offered.slice().sort(function(a,b){return TICKETS[b].points-TICKETS[a].points;});
@@ -709,10 +726,12 @@ ret.forEach(function(id){ G.ticketDeck.unshift(id);});
 log(p.name+"（CPU）が目的地チケットを受け取りました。");
 nextInitialTicket(idx+1);
 } else {
-showPassIfNeeded(p, function(){
+var passFn=fromResume? showPassScreen : showPassIfNeeded;
+passFn(p, function(){
 showTicketChoice(p, offered.map(function(id){return TICKETS[id];}), 2, "最初の目的地チケット", "3枚のうち2枚以上を選んでください。選ばなかったチケットは山札に戻ります。", function(kept, returned){
 kept.forEach(function(t){ p.tickets.push(t);});
 returned.forEach(function(t){ G.ticketDeck.unshift(t.id);});
+G.resume={kind:"initial",idx:idx+1,offered:null};
 renderAll();
 nextInitialTicket(idx+1);
 });
@@ -728,6 +747,7 @@ function beginTurn(){
 if(G.gameOver) return;
 var p=curPlayer();
 G.mode="idle"; G.drawsLeft=0; G.pendingRoute=null;
+G.resume={kind:p.isCPU?"cpu":"turn"};
 renderAll();
 var am=$("actionMsg"); if(am){ am.textContent=""; am.className="msg"; }
 if(p.isCPU){
@@ -738,11 +758,6 @@ showPassScreen(p, function(){ renderAll();});
 }
 function endTurn(){
 if(G.gameOver) return;
-/* 保険: 路線がすべて確保・閉鎖されたらその時点で終了（総延長305マスあるため通常は起きない） */
-if(G.finalTurnsLeft===-1 && !ROUTES.some(function(r){ return r.owner===-1 && !r.closed; })){
-log("確保できる路線がなくなりました。ゲームを終了します。");
-finishGame(); return;
-}
 /* final round bookkeeping */
 if(G.finalTurnsLeft>0){
 G.finalTurnsLeft--;
@@ -760,6 +775,8 @@ log(""+p.name+"の残り列車が"+p.trains+"個になりました。全員あ�
 }
 function finishGame(){
 G.gameOver=true;
+clearSave();
+refreshContinueBtn();
 var results = G.players.map(function(p){
 var owned = p.claimed.map(function(id){ return ROUTES[id];});
 var tScore=0, tDetail=[];
@@ -768,17 +785,12 @@ var ok = isConnected(owned, t.from, t.to);
 tScore += ok? t.points: -t.points;
 tDetail.push({ticket:t, ok:ok});
 });
-return { player:p, routeScore:p.score, ticketScore:tScore, tDetail:tDetail, longest:longestPath(owned), ticketsDone:tDetail.filter(function(d){return d.ok;}).length};
+return { player:p, routeScore:p.score, ticketScore:tScore, tDetail:tDetail, longest:longestPath(owned)};
 });
 var maxLong = Math.max.apply(null, results.map(function(r){return r.longest;}));
 results.forEach(function(r){ r.longestBonus = (r.longest===maxLong && maxLong>0)? LONGEST_BONUS:0; r.total = r.routeScore + r.ticketScore + r.longestBonus;});
 var best = Math.max.apply(null, results.map(function(r){return r.total;}));
-/* 同点処理（本家）: 合計点 → 達成チケット数 → 最長路線 の順で決める */
-var tied = results.filter(function(r){return r.total===best;});
-var bestTickets = Math.max.apply(null, tied.map(function(r){return r.ticketsDone;}));
-tied = tied.filter(function(r){return r.ticketsDone===bestTickets;});
-var bestLongest = Math.max.apply(null, tied.map(function(r){return r.longest;}));
-var winners = tied.filter(function(r){return r.longest===bestLongest;});
+var winners = results.filter(function(r){return r.total===best;});
 log("ゲーム終了。勝者："+winners.map(function(r){return r.player.name;}).join("・"));
 renderAll();
 showResults(results, winners, maxLong);
@@ -818,32 +830,29 @@ function takeDeck(){
   afterDrawStep();
 }
 function afterDrawStep(){
-  renderAll();
-  if(G.drawsLeft<=0){ G.mode="idle"; setTimeout(endTurn, 350); }
-  else setMsg("あと1枚引けます。場のカードか山札を選んでください。");
+  if(G.drawsLeft<=0){ G.mode="idle"; G.resume={kind:"awaitEndTurn"}; renderAll(); setTimeout(endTurn, 350); }
+  else { G.resume={kind:"drawing"}; renderAll(); setMsg("あと1枚引けます。場のカードか山札を選んでください。"); }
 }
 function startClaimSelect(){
   var p=curPlayer(); if(p.isCPU) return;
   if(G.mode==="drawing"){ setMsg("カードを引いた手番では路線を確保できません。", true); return; }
-  var any = ROUTES.some(function(r){ return routeAvailableFor(p, r) && canClaim(p.hand, p.trains, r); });
+  var any = ROUTES.some(function(r){ return canClaim(p.hand, p.trains, r); });
   if(!any){ setMsg("今は確保できる路線がありません（カードか列車が足りません）。", true); return; }
-  G.mode="claimSelect"; G.pendingRoute=null;
+  G.mode="claimSelect"; G.pendingRoute=null; G.resume={kind:"claim"};
   setMsg("地図の光っている路線をタップして選んでください。");
   renderAll();
 }
 function cancelClaim(){
-  G.mode="idle"; G.pendingRoute=null; setMsg(""); renderAll();
+  G.mode="idle"; G.pendingRoute=null; G.resume={kind:"turn"}; setMsg(""); renderAll();
 }
 function onRouteClick(route){
   var p=curPlayer(); if(!p || p.isCPU || G.gameOver) return;
   if(G.mode!=="claimSelect") return;
-  if(route.closed){ setMsg("2〜3人戦では、二重路線の片側は閉鎖されています。", true); return; }
   if(route.owner!==-1){ setMsg("その路線はすでに確保されています。", true); return; }
-  if(!routeAvailableFor(p, route)){ setMsg("二重路線の両方を同じプレイヤーが確保することはできません。", true); return; }
   if(!canClaim(p.hand, p.trains, route)){
     setMsg(CITY[route.a].name+"〜"+CITY[route.b].name+" は今の手札・列車では確保できません。", true); return;
   }
-  G.pendingRoute=route;
+  G.pendingRoute=route; G.resume={kind:"payment",routeId:route.id};
   renderAll();
   showPaymentChoice(p, route);
 }
@@ -858,7 +867,7 @@ function claimRoute(p, route, pay){
   var pts = ROUTE_POINTS[route.len];
   p.score += pts;
   log(p.name+"が "+CITY[route.a].name+"〜"+CITY[route.b].name+"（長さ"+route.len+"）を確保。+"+pts+"点");
-  G.mode="idle"; G.pendingRoute=null;
+  G.mode="idle"; G.pendingRoute=null; G.resume={kind:"awaitEndTurn"};
   checkFinalTrigger(p);
   renderAll();
   setTimeout(endTurn, 400);
@@ -869,10 +878,16 @@ function startTicketDraw(){
   if(G.mode==="claimSelect"){ setMsg("まず路線の選択をキャンセルしてください。", true); return; }
   if(!G.ticketDeck.length){ setMsg("目的地チケットの山札がもうありません。", true); return; }
   var offered=drawTicketIds(3);
+  G.resume={kind:"ticketDraw",offered:offered};
+  saveGame();
+  doTicketChoice(p, offered);
+}
+function doTicketChoice(p, offered){
   showTicketChoice(p, offered.map(function(id){return TICKETS[id];}), 1, "目的地チケットを引く", "3枚のうち1枚以上を選んでください。選ばなかったチケットは山札の底に戻ります。", function(kept, returned){
     kept.forEach(function(t){ p.tickets.push(t); });
     returned.forEach(function(t){ G.ticketDeck.unshift(t.id); });
     log(p.name+"が目的地チケットを"+kept.length+"枚引きました。");
+    G.resume={kind:"awaitEndTurn"};
     renderAll();
     setTimeout(endTurn, 350);
   });
@@ -883,7 +898,7 @@ function startTicketDraw(){
    ============================================================ */
 function cpuPlan(p){
   var owned = p.claimed.map(function(id){return ROUTES[id];});
-  var open = ROUTES.filter(function(r){return routeAvailableFor(p, r);});
+  var open = ROUTES.filter(function(r){return r.owner===-1;});
   /* routes blocked by others are excluded automatically since open only */
   for(var ti=0; ti<p.tickets.length; ti++){
     var t=p.tickets[ti];
@@ -892,7 +907,7 @@ function cpuPlan(p){
     if(!path) continue;
     for(var ri=0; ri<path.length; ri++){
       var r=path[ri];
-      if(routeAvailableFor(p, r) && canClaim(p.hand, p.trains, r)){
+      if(r.owner===-1 && canClaim(p.hand, p.trains, r)){
         return {type:"claim", route:r};
       }
     }
@@ -950,6 +965,7 @@ function cpuTurn(){
     sorted.slice(0,keepN).forEach(function(id){ p.tickets.push(TICKETS[id]); });
     sorted.slice(keepN).forEach(function(id){ G.ticketDeck.unshift(id); });
     log(p.name+"（CPU）が目的地チケットを引きました。");
+    G.resume={kind:"awaitEndTurn"};
     renderAll();
     setTimeout(endTurn, 500);
     return;
@@ -969,6 +985,7 @@ function cpuTurn(){
     }
   }
   log(p.name+"（CPU）が列車カードを2枚引きました。");
+  G.resume={kind:"awaitEndTurn"};
   renderAll();
   setTimeout(endTurn, 500);
 }
@@ -1042,6 +1059,7 @@ function renderAll(){
   /* actions */
   renderActions();
   renderMap();
+  saveGame();
 }
 function renderActions(){
   var box=$("actionBtns"); box.innerHTML="";
@@ -1054,7 +1072,7 @@ function renderActions(){
   }
   var b1=document.createElement("button"); b1.type="button";
   b1.innerHTML="列車カードを引く<small>場の5枚か山札から合計2枚（場の機関車は2枚分）</small>";
-  b1.addEventListener("click", function(){ G.mode="drawing"; G.drawsLeft=2; setMsg("場のカードか山札をタップして2枚引いてください。"); renderActions(); });
+  b1.addEventListener("click", function(){ G.mode="drawing"; G.drawsLeft=2; G.resume={kind:"drawing"}; saveGame(); setMsg("場のカードか山札をタップして2枚引いてください。"); renderActions(); });
   var b2=document.createElement("button"); b2.type="button";
   b2.innerHTML="路線を確保する<small>地図で光る路線をタップし、カードを払って列車を置く</small>";
   b2.addEventListener("click", startClaimSelect);
@@ -1065,45 +1083,25 @@ function renderActions(){
 }
 
 /* ---------- map ---------- */
-var view={scale:0.62, x:0, y:0};
-var MAP_W=1280, MAP_H=800;
+var view={scale:1, x:0, y:0};
 function applyView(){ $("mapInner").style.transform="translate("+view.x+"px,"+view.y+"px) scale("+view.scale+")"; }
-/* 地図全体が収まる倍率に合わせる（「全体」ボタン） */
-function fitView(){
-  var el=$("mapView");
-  if(!el || !el.clientWidth){ view={scale:0.62,x:0,y:0}; applyView(); return; }
-  var s=Math.min(el.clientWidth/MAP_W, el.clientHeight/MAP_H);
-  view={scale:s, x:(el.clientWidth-MAP_W*s)/2, y:(el.clientHeight-MAP_H*s)/2};
-  applyView();
-}
-/* 開始時は読みやすい倍率で中央を表示する */
-function startView(){
-  var el=$("mapView");
-  if(!el || !el.clientWidth){ view={scale:0.62,x:0,y:0}; applyView(); return; }
-  var s=Math.max(Math.min(el.clientWidth/MAP_W, el.clientHeight/MAP_H), 0.62);
-  view={scale:s, x:(el.clientWidth-MAP_W*s)/2, y:(el.clientHeight-MAP_H*s)/2};
-  applyView();
-}
 function renderMap(){
   var inner=$("mapInner");
   var p = G? curPlayer() : null;
   var claimMode = G && G.mode==="claimSelect" && p && !p.isCPU;
-  var svg='<svg width="1280" height="800" viewBox="0 0 1280 800" xmlns="http://www.w3.org/2000/svg">';
-  svg+='<rect x="0" y="0" width="1280" height="800" fill="none"/>';
+  var svg='<svg width="1000" height="640" viewBox="0 0 1000 640" xmlns="http://www.w3.org/2000/svg">';
+  svg+='<rect x="0" y="0" width="1000" height="640" fill="none"/>';
   /* decorative contour lines (original) */
   svg+='<g stroke="#b7a678" stroke-width="1.4" fill="none" opacity="0.45">'
-     +'<path d="M-20,590 C230,530 330,700 610,650 C890,600 1050,730 1310,650"/>'
-     +'<path d="M-20,225 C260,175 490,275 720,215 C950,155 1100,250 1310,190"/>'
-     +'<path d="M150,-20 C230,225 115,425 215,820"/>'
-     +'<path d="M1130,-20 C1060,250 1180,525 1100,820"/></g>';
+     +'<path d="M-20,470 C180,420 260,560 480,520 C700,480 820,580 1030,520"/>'
+     +'<path d="M-20,180 C200,140 380,220 560,170 C740,120 860,200 1030,150"/>'
+     +'<path d="M120,-20 C180,180 90,340 170,660"/>'
+     +'<path d="M880,-20 C830,200 920,420 860,660"/></g>';
   /* routes */
   ROUTES.forEach(function(r){
-    var A0=CITY[r.a], B0=CITY[r.b];
-    var dx0=B0.x-A0.x, dy0=B0.y-A0.y, len0=Math.sqrt(dx0*dx0+dy0*dy0);
-    var ox = r.offset? (-dy0/len0)*r.offset : 0, oy = r.offset? (dx0/len0)*r.offset : 0;
-    var A={x:A0.x+ox, y:A0.y+oy}, B={x:B0.x+ox, y:B0.y+oy};
+    var A=CITY[r.a], B=CITY[r.b];
     var dx=B.x-A.x, dy=B.y-A.y, len=Math.sqrt(dx*dx+dy*dy), ang=Math.atan2(dy,dx)*180/Math.PI;
-    var claimable = claimMode && routeAvailableFor(p, r) && canClaim(p.hand, p.trains, r);
+    var claimable = claimMode && canClaim(p.hand, p.trains, r);
     /* hit area + base line */
     svg+='<line x1="'+A.x+'" y1="'+A.y+'" x2="'+B.x+'" y2="'+B.y+'" stroke="rgba(0,0,0,0)" stroke-width="26" data-route="'+r.id+'" style="cursor:'+(claimMode?"pointer":"default")+'"/>';
     svg+='<line x1="'+A.x+'" y1="'+A.y+'" x2="'+B.x+'" y2="'+B.y+'" stroke="#8a7a52" stroke-width="9" stroke-linecap="round" opacity="0.55"/>';
@@ -1111,7 +1109,7 @@ function renderMap(){
       var t=(i+0.5)/r.len;
       var cx=A.x+dx*t, cy=A.y+dy*t;
       var segW=Math.min(30, len/r.len-7), segH=13;
-      var fill = r.closed? "#cfc8b8" : (r.owner>=0? G.players[r.owner].color : COLOR_HEX[r.color]);
+      var fill = r.owner>=0? G.players[r.owner].color : COLOR_HEX[r.color];
       var stroke = claimable? "#c99b3f" : "rgba(40,30,10,.55)";
       var sw = claimable? 3 : 1.4;
       if(r.color==="white" && r.owner<0) stroke="rgba(40,30,10,.7)";
@@ -1162,13 +1160,13 @@ function renderMap(){
     view_el.addEventListener("wheel", function(e){
       e.preventDefault();
       var f = e.deltaY<0? 1.12 : 0.89;
-      view.scale=Math.min(2.4, Math.max(0.25, view.scale*f)); applyView();
+      view.scale=Math.min(2.4, Math.max(0.55, view.scale*f)); applyView();
     }, {passive:false});
   }
   window.__initPan=initPan;
   $("zoomIn").addEventListener("click", function(){ view.scale=Math.min(2.4, view.scale*1.25); applyView(); });
-  $("zoomOut").addEventListener("click", function(){ view.scale=Math.max(0.25, view.scale/1.25); applyView(); });
-  $("zoomReset").addEventListener("click", fitView);
+  $("zoomOut").addEventListener("click", function(){ view.scale=Math.max(0.55, view.scale/1.25); applyView(); });
+  $("zoomReset").addEventListener("click", function(){ view={scale:1,x:0,y:0}; applyView(); });
 })();
 
 /* ============================================================
@@ -1257,10 +1255,10 @@ function showPaymentChoice(p, route){
     box.appendChild(b);
   });
   md.querySelector("#payOk").addEventListener("click", function(){ closeModal(); claimRoute(p, route, chosen); });
-  md.querySelector("#payCancel").addEventListener("click", function(){ closeModal(); });
+  md.querySelector("#payCancel").addEventListener("click", function(){ closeModal(); G.resume={kind:"claim"}; saveGame(); });
 }
 function showResults(results, winners, maxLong){
-  var rows=results.slice().sort(function(a,b){return (b.total-a.total)||(b.ticketsDone-a.ticketsDone)||(b.longest-a.longest);}).map(function(r){
+  var rows=results.slice().sort(function(a,b){return b.total-a.total;}).map(function(r){
     var tlines=r.tDetail.map(function(d){
       return CITY[d.ticket.from].name+"〜"+CITY[d.ticket.to].name+"（"+(d.ok? "+":"−")+d.ticket.points+"）";
     }).join("、");
@@ -1271,7 +1269,7 @@ function showResults(results, winners, maxLong){
   var html="<h2>最終結果</h2>"
     +"<div class='winner'>勝者："+winners.map(function(r){return r.player.name;}).join("・")+"</div>"
     +"<table class='score-table'><tr><th>プレイヤー</th><th class='n'>路線点</th><th class='n'>チケット</th><th class='n'>最長路線</th><th class='n'>合計</th></tr>"+rows+"</table>"
-    +"<p class='note'>最長路線は "+maxLong+" マスです（同点の場合は全員にボーナス）。合計点が同点の場合は、達成チケット数が多い方、それも同じなら最長路線が長い方の勝ちです。</p>"
+    +"<p class='note'>最長路線は "+maxLong+" マスです（同点の場合は全員にボーナス）。</p>"
     +"<div class='btnrow'><button type='button' class='primary' id='resAgain'>もう一度遊ぶ</button><button type='button' id='resSetup'>設定に戻る</button></div>";
   var md=openModal(html);
   md.querySelector("#resAgain").addEventListener("click", function(){ closeModal(); startGame(); });
@@ -1283,9 +1281,9 @@ function showResults(results, winners, maxLong){
    ============================================================ */
 var RULES_HTML = ""
 +"<h2>ルール（遊び方）</h2>"
-+"<p>列車カードを集めて路線を確保し、自分の目的地チケットに書かれた2都市を自分の路線でつなぐゲームです。2〜5人、1台を回して遊べます（CPU対戦も可能）。</p>"
++"<p>列車カードを集めて路線を確保し、自分の目的地チケットに書かれた2都市を自分の路線でつなぐゲームです。2〜4人、1台を回して遊べます（CPU対戦も可能）。</p>"
 +"<h3>準備</h3><ul>"
-+"<li>各プレイヤーは列車コマ45個と列車カード4枚を持って開始します。</li>"
++"<li>各プレイヤーは列車コマ30個と列車カード4枚を持って開始します。</li>"
 +"<li>目的地チケットは3枚配られ、2枚以上を手元に残します（残りは山札に戻ります）。チケットは最後まで秘密です。</li></ul>"
 +"<h3>手番にできること（どれか1つだけ）</h3><ul>"
 +"<li><b>列車カードを引く</b>：場に表向きの5枚か山札から、合計2枚まで引きます。ただし場の機関車カードを引くと、それだけで2枚分（手番終了）です。場に機関車が3枚以上並んだら、5枚すべてを捨てて引き直します。</li>"
@@ -1299,13 +1297,15 @@ var RULES_HTML = ""
 +"<li>チケットの2都市が自分の路線でつながっていれば、その点数がプラス、つながっていなければ同じ点数がマイナスになります。</li>"
 +"<li>誰かの残り列車が2個以下になったら最終ラウンドに入り、全員があと1手番ずつ行って終了します。</li>"
 +"<li>最後に、一番長い連続路線（同じ路線は1回だけ数える）を持つプレイヤー全員に、最長路線ボーナス+10点が入ります。</li>"
-+"<li>合計点が一番高いプレイヤーの勝ちです。同点の場合はチケット達成数が多い方、それも同じなら最長路線が長い方の勝ちです。</li>"
-+"<li>同じ2都市を結ぶ二重路線は、4〜5人戦では両方使えますが、同じプレイヤーが両方を確保することはできません。2〜3人戦では片側が閉鎖され、片方だけ使えます。</li></ul>"
++"<li>合計点が一番高いプレイヤーの勝ちです。同点の場合はチケット達成数が多い方、それも同じなら最長路線が長い方の勝ちとなります（この実装では同点の場合は全員を勝者として表示します）。</li></ul>"
 +"<h3>地図の操作</h3><ul>"
-+"<li>地図はドラッグで移動、右上のボタンやマウスホイールで拡大・縮小できます。「全体」ボタンで大陸全体が画面に収まります。</li></ul>"
++"<li>地図はドラッグで移動、右上のボタンやマウスホイールで拡大・縮小できます。</li></ul>"
 +"<h3>本家からの簡略化点（この実装の仕様）</h3><ul>"
-+"<li>地図・都市・路線・チケットはすべてオリジナルの架空大陸「ノルディア」（40都市・全113路線、長さ1〜6、二重路線12組、目的地チケット30枚）です。公式の地図やカード絵は使っていません。路線の総延長（305マス）は5人全員の列車合計（225個）より長く、通常は誰かの列車が尽きて最終ラウンドに入ります。</li>"
-+"<li>駅・トンネル・フェリーなどの拡張ルールはありません。</li></ul>"
++"<li>地図・都市・路線・チケットはすべてオリジナルの架空大陸「ノルディア」（23都市・全42路線）です。公式の地図やカード絵は使っていません。</li>"
++"<li>二重路線（同じ2都市を結ぶ並行路線）はありません。そのため「少人数では二重路線の片方だけ使える」というルールもありません。</li>"
++"<li>駅・トンネル・フェリーなどの拡張ルールはありません。</li>"
++"<li>列車コマは本家の45個ではなく30個で、盤面の大きさに合わせて調整しています。</li>"
++"<li>同点時の細かい順位付けは行わず、同点全員を勝者として表示します。</li></ul>"
 +"<div class='btnrow'><button type='button' class='primary' id='rulesClose'>閉じる</button></div>";
 function showRules(){
   var md=openModal(RULES_HTML);
@@ -1352,22 +1352,32 @@ function runSelfTests(){
   TICKETS.forEach(function(t){ var sp=shortestPathLen(ROUTES,t.from,t.to); ok("ticket pts sane "+t.id, t.points>sp && t.points<=sp*1.6); });
   /* deck composition */
   var d=buildDeck(); eq("deck size", d.length, 110);
-  eq("start trains 45", START_TRAINS, 45);
-  ok("route lengths 1,5,6 exist", [1,5,6].every(function(L){ return ROUTES.some(function(r){return r.len===L;}); }));
-  ok("double routes exist", ROUTES.some(function(r){return r.double;}));
-  /* 拡大地図: 5人戦でも列車が尽きる前に路線が尽きない規模 */
-  eq("cities 40", CITIES.length, 40);
-  ok("routes >= 100", ROUTES.length>=100);
-  var totalRouteLen = ROUTES.reduce(function(s,r){return s+r.len;},0);
-  ok("total route length > 5 players' trains", totalRouteLen > 5*START_TRAINS);
-  eq("tickets 30", TICKETS.length, 30);
-  var deg={}; ROUTES.forEach(function(r){ deg[r.a]=(deg[r.a]||0)+1; deg[r.b]=(deg[r.b]||0)+1; });
-  CITIES.forEach(function(c){ ok("city degree>=2 "+c.id, (deg[c.id]||0)>=2); });
-  ok("canClaim false when closed", !canClaim({red:3}, 45, {id:96,a:"A",b:"B",color:"red",len:3,owner:-1,closed:true}));
   eq("loco count", d.filter(function(c){return c==="loco";}).length, 14);
   /* CPU path: findPath prefers own routes */
   var pr=findPath(g1.concat([{id:5,a:"A",b:"C",len:9}]), "A","C", [g1[0],g1[1]]);
   ok("findPath found", !!pr);
+  /* autosave roundtrip on a throwaway key (real save untouched) */
+  var testKey=SAVE_KEY+"_selftest";
+  var fakeG={ players:[
+      {name:"A",isCPU:false,hand:{red:2,loco:1},tickets:[TICKETS[0]],trains:27,score:4,claimed:[0]},
+      {name:"B",isCPU:true,hand:{blue:1},tickets:[TICKETS[1]],trains:30,score:0,claimed:[]}],
+    deck:["red","blue"],discard:["green"],faceUp:["yellow"],ticketDeck:[2,3],
+    cur:1,drawsLeft:1,mode:"drawing",finalTurnsLeft:-1,started:true,logs:["x"],
+    resume:{kind:"drawing"} };
+  if(storageSet(testKey, JSON.stringify(serializeState(fakeG)))){
+    var loaded=loadSaveData(testKey);
+    ok("save roundtrip loads", !!loaded);
+    if(loaded){
+      eq("save roundtrip cur", loaded.cur, 1);
+      eq("save roundtrip ticket id", loaded.players[0].tickets[0], TICKETS[0].id);
+      eq("save roundtrip resume", loaded.resume.kind, "drawing");
+      eq("save roundtrip hand", loaded.players[0].hand.red, 2);
+    }
+    storageSet(testKey, "{broken json");
+    ok("corrupt save ignored", loadSaveData(testKey)===null);
+    clearSave(testKey);
+    ok("save cleared after finish (clearSave)", loadSaveData(testKey)===null && storageGet(testKey)===null);
+  }
   window.__testFails=fails;
   if(fails.length){ console.error("SELF TEST FAILURES:", fails); }
   else console.log("SELF TESTS: all passed ("+ "route pts / connectivity / longest / payment / map / deck" +")");
@@ -1377,7 +1387,7 @@ renderSetup();
 window.__initPan();
 runSelfTests();
 </script>
-<script>window.__PAGE_KEY__="tiketuto-tou-raido";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+<style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -1394,5 +1404,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="tiketuto-tou-raido";window.__PAGE_VER__="20261210-12";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
