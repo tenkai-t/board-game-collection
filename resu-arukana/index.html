@@ -301,6 +301,8 @@
       .divider { height: 1px; background: var(--line); margin: 14px 0; }
       .log-line { font-size: 13px; line-height: 1.7; padding: 5px 0; border-bottom: 1px dashed var(--line); }
       .log-line:last-child { border-bottom: none; }
+      .continue-panel { border: 2px solid var(--gold); background: linear-gradient(180deg, var(--panel), var(--panel-2)); }
+      .continue-panel .btn.primary { font-size: 17px; padding: 13px 16px; }
     </style>
   <style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
   <body>
@@ -1172,7 +1174,110 @@
     var modalRoot = document.getElementById("modal-root");
     var toastRoot = document.getElementById("toast-root");
     var S = null;
-    var ui = { screen: "title", mode: "pass", numPlayers: 2, cpuCount: 1, lastHuman: -1, draftPos: 0 };
+    var ui = { screen: "title", mode: "pass", numPlayers: 2, cpuCount: 1, lastHuman: -1, draftPos: 0,
+               stage: "mage", collectSummary: null, cpuLogs: null };
+
+    /* ---------- 自動保存＋つづきから再開 ----------
+       対局の状態が変わるたびに localStorage へ保存し、次回起動時に
+       タイトル画面の「つづきから」で中断した場面から再開できる。
+       受け渡しが必要な場面は、再開時も受け渡し画面から始める
+       （lastHuman を保存せず、再開時は必ず -1 に戻すため）。
+       保存できない環境・壊れた保存データでも通常通り遊べる。 */
+    var SAVE_KEY = "bgc_save_resu-arukana";
+    var SAVE_VERSION = 1;
+    function clearSave() {
+      try { window.localStorage.removeItem(SAVE_KEY); } catch (e) { /* 保存できない環境では何もしない */ }
+    }
+    function saveGame() {
+      if (!S) return;
+      if (S.over) { clearSave(); return; }
+      try {
+        var payload = {
+          v: SAVE_VERSION, savedAt: Date.now(), S: S,
+          ui: { mode: ui.mode, numPlayers: ui.numPlayers, cpuCount: ui.cpuCount,
+                draftPos: ui.draftPos, stage: ui.stage,
+                collectSummary: ui.collectSummary, cpuLogs: ui.cpuLogs }
+        };
+        window.localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+      } catch (e) { /* 容量不足・プライベートモード等でもゲームは続行 */ }
+    }
+    function isNum(x) { return typeof x === "number" && isFinite(x); }
+    function validEssObj(o) {
+      if (!o || typeof o !== "object") return false;
+      return ESS_ORDER.every(function (e) { return isNum(o[e]) && o[e] >= 0; });
+    }
+    function validInst(inst, defFn, nullable) {
+      if (inst === null || inst === undefined) return !!nullable;
+      return typeof inst === "object" && !!defFn(inst.id) && validEssObj(inst.stored);
+    }
+    function validIdList(list, defFn) {
+      return Array.isArray(list) && list.every(function (id) { return !!defFn(id); });
+    }
+    /* 保存データの形式チェック。壊れている・古い形式なら null（通常起動） */
+    function validateSave(payload) {
+      try {
+        if (!payload || payload.v !== SAVE_VERSION) return null;
+        var st = payload.S, u = payload.ui;
+        if (!st || !u || st.over) return null;
+        if (!Array.isArray(st.players) || st.players.length < 2 || st.players.length > 4) return null;
+        var n = st.players.length;
+        if (!isNum(st.round) || st.round < 1) return null;
+        if ([st.first, st.turn, st.token].some(function (i) { return !isNum(i) || i < 0 || i >= n; })) return null;
+        if (!isNum(st.firstPasser) || st.firstPasser < -1 || st.firstPasser >= n) return null;
+        if (!validIdList(st.places, placeDef) || !validIdList(st.monDeck, monDef) ||
+            !validIdList(st.monUp, monDef) || !validIdList(st.items, itemDef)) return null;
+        for (var i = 0; i < n; i++) {
+          var pl = st.players[i];
+          if (!pl || typeof pl.name !== "string" || !validEssObj(pl.ess)) return null;
+          if (!validIdList(pl.deck, artDef) || !validIdList(pl.hand, artDef) ||
+              !validIdList(pl.discard, artDef) || !validIdList(pl.mageChoices, mageDef)) return null;
+          if (!Array.isArray(pl.tableau) || !pl.tableau.every(function (t) { return validInst(t, artDef, false); })) return null;
+          if (!Array.isArray(pl.monuments) || !pl.monuments.every(function (t) { return validInst(t, monDef, false); })) return null;
+          if (!validInst(pl.mage, mageDef, true) || !validInst(pl.place, placeDef, true) ||
+              !validInst(pl.item, itemDef, true)) return null;
+        }
+        if (u.mode !== "pass" && u.mode !== "cpu") return null;
+        if (["mage", "draft", "collect", "cpu", "roundEnd", "play"].indexOf(u.stage) < 0) return null;
+        if (!isNum(u.draftPos) || u.draftPos < 0 || u.draftPos > n) return null;
+        if (u.stage === "collect" && !Array.isArray(u.collectSummary)) u.stage = "play";
+        if (u.stage === "cpu" && !Array.isArray(u.cpuLogs)) u.cpuLogs = [];
+        return payload;
+      } catch (e) { return null; }
+    }
+    function loadSave() {
+      try {
+        var raw = window.localStorage.getItem(SAVE_KEY);
+        if (!raw) return null;
+        return validateSave(JSON.parse(raw));
+      } catch (e) { return null; }
+    }
+    /* 中断した場面から再開する。秘密情報のある場面は受け渡し画面から */
+    function resumeGame() {
+      var payload = loadSave();
+      if (!payload) { toast("保存データが見つかりませんでした"); renderTitle(); return; }
+      S = payload.S;
+      ui.mode = payload.ui.mode;
+      ui.numPlayers = payload.ui.numPlayers || 2;
+      ui.cpuCount = payload.ui.cpuCount || 1;
+      ui.draftPos = payload.ui.draftPos || 0;
+      ui.stage = payload.ui.stage;
+      ui.collectSummary = payload.ui.collectSummary || null;
+      ui.cpuLogs = payload.ui.cpuLogs || null;
+      ui.lastHuman = -1; /* 再開時は必ず受け渡し画面をはさむ */
+      closeModal();
+      var mageMissing = S.players.some(function (pl) { return !pl.mage; });
+      if (mageMissing) { ui.stage = "mage"; setupStep(); }
+      else if (ui.stage === "draft") draftStep();
+      else if (ui.stage === "collect") showCollectModal(ui.collectSummary);
+      else if (ui.stage === "cpu") showCpuModal(ui.cpuLogs || []);
+      else if (ui.stage === "roundEnd" || allPassed(S)) endRound();
+      else advance();
+    }
+    /* 画面を閉じる・切り替える直前にも念のため保存する */
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "hidden") saveGame();
+    });
+    window.addEventListener("pagehide", saveGame);
 
     function esc(s) {
       return String(s).replace(/[&<>"']/g, function (c) {
@@ -1240,13 +1345,29 @@
       } else {
         namesHTML = '<div class="name-row"><label>あなた</label><input id="pname-0" type="text" maxlength="10" value="プレイヤー1" /></div>';
       }
+      var saved = loadSave();
+      var continueHTML = "";
+      if (saved) {
+        var sv = saved.S;
+        var when = "";
+        try { when = new Date(saved.savedAt).toLocaleString("ja-JP"); } catch (e) { when = ""; }
+        continueHTML =
+          '<div class="panel continue-panel"><h2>途中の対局があります</h2>' +
+          '<p class="note">ラウンド ' + sv.round + "／" +
+            esc(sv.players.map(function (pl) { return pl.name; }).join("・")) +
+            "（" + (saved.ui.mode === "cpu" ? "CPUと対戦" : "みんなで遊ぶ") + "）" +
+            (when ? "<br>保存：" + esc(when) : "") + "</p>" +
+          '<div class="btn-row"><button class="btn primary" id="btn-continue">つづきから再開する</button></div>' +
+          '<div class="btn-row"><button class="btn ghost small" id="btn-delete-save">保存データを消す</button></div>' +
+          "</div>";
+      }
       app.innerHTML =
         '<div class="title-hero">' +
           '<div class="title-rune">' + ESS_ORDER.map(function (e) { return essToken(e); }).join("") + "</div>" +
           '<h1 class="game-title">レス・アルカナ</h1>' +
           '<p class="game-sub">RES ARCANA</p>' +
           '<p class="title-lead">エッセンスを集めて変換し、アーティファクトを生み出し、力ある場所とモニュメントを手に入れる錬金術の対決。10点を目指す、2〜4人用のボードゲーム再現版です。</p>' +
-        "</div>" +
+        "</div>" + continueHTML +
         '<div class="panel"><h2>対戦設定</h2>' +
           '<p class="seg-label">遊び方</p>' +
           '<div class="seg" id="modeseg">' +
@@ -1279,6 +1400,14 @@
           });
         })(segBtns[k]);
       }
+      var contBtn = document.getElementById("btn-continue");
+      if (contBtn) contBtn.addEventListener("click", resumeGame);
+      var delBtn = document.getElementById("btn-delete-save");
+      if (delBtn) delBtn.addEventListener("click", function () {
+        clearSave();
+        toast("保存データを消しました");
+        renderTitle();
+      });
       document.getElementById("btn-start").addEventListener("click", startGame);
       document.getElementById("btn-rules").addEventListener("click", function () { openRules(); });
     }
@@ -1299,6 +1428,8 @@
       }
       S = newGame(names.length, names, cpuFlags);
       ui.lastHuman = -1;
+      ui.stage = "mage"; ui.collectSummary = null; ui.cpuLogs = null;
+      saveGame(); /* 新しい対局で保存は上書きされる */
       setupStep();
     }
 
@@ -1307,6 +1438,7 @@
       for (var i = 0; i < S.players.length; i++) {
         if (!S.players[i].mage) {
           if (S.players[i].isCPU) { coreChooseMage(S, i, cpuChooseMage(S, i)); setupStep(); return; }
+          ui.stage = "mage"; saveGame();
           renderMageChoice(i);
           return;
         }
@@ -1324,6 +1456,7 @@
         draftStep();
         return;
       }
+      ui.stage = "draft"; saveGame();
       renderItemDraft(pi);
     }
     function handoffWrap(pi, title, bodyHTML, btnLabel, onOpen) {
@@ -1400,6 +1533,12 @@
     /* ---------- ラウンド開始（収集→手番へ） ---------- */
     function beginRound(isFirst) {
       var summary = coreCollect(S);
+      ui.stage = "collect"; ui.collectSummary = summary;
+      saveGame();
+      showCollectModal(summary);
+      void isFirst;
+    }
+    function showCollectModal(summary) {
       renderGameShell();
       var rows = summary.map(function (r) {
         var gains = ESS_ORDER.filter(function (e) { return r.gained[e] > 0; })
@@ -1418,6 +1557,8 @@
       var btn = modalBtn("確認して手番へ", function () {
         closeModal();
         S.turn = S.first;
+        ui.stage = "play"; ui.collectSummary = null;
+        saveGame();
         advance();
       }, "primary");
       modalRoot.querySelector(".close-row").appendChild(btn);
@@ -1427,6 +1568,7 @@
     function advance() {
       if (!S || S.over) return;
       if (allPassed(S)) { endRound(); return; }
+      ui.stage = "play"; saveGame();
       var pi = S.turn;
       if (S.players[pi].isCPU) { runCpuSequence(); return; }
       if (ui.mode === "pass" && ui.lastHuman !== pi) { showHandoff(pi); return; }
@@ -1984,9 +2126,11 @@
       if (chk.over) {
         S.over = true;
         S.winners = chk.winners;
+        clearSave(); /* 対局が終わったら保存は消す */
         renderResult(chk);
         return;
       }
+      ui.stage = "roundEnd"; saveGame();
       var rows = S.players.map(function (p, i) {
         return '<div class="player-sum"><div class="ps-head"><span class="ps-name">' + esc(p.name) +
           '</span><span class="ps-vp">' + chk.totals[i] + "点</span></div>" +
@@ -2009,6 +2153,7 @@
 
     function renderResult(chk) {
       ui.screen = "result";
+      clearSave();
       var winNames = chk.winners.map(function (i) { return S.players[i].name; });
       var rows = S.players.map(function (p, i) {
         var vp = calcVP(S, p);
@@ -2032,6 +2177,8 @@
         var flags = S.players.map(function (p) { return p.isCPU; });
         S = newGame(names.length, names, flags);
         ui.lastHuman = -1;
+        ui.stage = "mage"; ui.collectSummary = null; ui.cpuLogs = null;
+        saveGame();
         setupStep();
       });
       document.getElementById("btn-title").addEventListener("click", function () { S = null; renderTitle(); });
@@ -2262,6 +2409,11 @@
         if (nxt < 0) break;
         S.turn = nxt;
       }
+      ui.stage = "cpu"; ui.cpuLogs = logs;
+      saveGame();
+      showCpuModal(logs);
+    }
+    function showCpuModal(logs) {
       renderGameShell();
       var done = allPassed(S);
       openModal(
@@ -2271,8 +2423,9 @@
       );
       var btn = modalBtn(done ? "勝利判定へ" : "次へ進む", function () {
         closeModal();
+        ui.cpuLogs = null;
         if (done) endRound();
-        else advance();
+        else { ui.stage = "play"; saveGame(); advance(); }
       }, "primary");
       modalRoot.querySelector(".close-row").appendChild(btn);
     }
@@ -2495,6 +2648,51 @@
         var chk2 = coreEndCheck(st2);
         assert(chk2.over && chk2.winners.length === 1 && chk2.winners[0] === 0, "tie broken by essence count with gold x2");
       })();
+      /* --- 自動保存：途中保存→読み直しで同じ状態／終了で消える／壊れた保存は無視 --- */
+      (function () {
+        var canStore = false, backupRaw = null;
+        try {
+          backupRaw = window.localStorage.getItem(SAVE_KEY);
+          window.localStorage.setItem(SAVE_KEY + "__probe", "1");
+          window.localStorage.removeItem(SAVE_KEY + "__probe");
+          canStore = true;
+        } catch (e) { canStore = false; }
+        if (!canStore) { logs.push("ok: localStorage unavailable, save test skipped"); return; }
+        var keepS = S, keepStage = ui.stage, keepMode = ui.mode;
+        try {
+          var st = newGame(3, ["A", "B", "CPU1"], [false, false, true]);
+          st.players.forEach(function (pl, pi) { coreChooseMage(st, pi, pl.mageChoices[0]); });
+          draftOrder(st).forEach(function (pi) { coreTakeItem(st, pi, st.items[0]); });
+          coreCollect(st);
+          st.turn = st.first;
+          coreDiscard(st, st.turn, 0, "gold", null); /* 対局の途中まで進める */
+          S = st; ui.stage = "play"; ui.mode = "pass";
+          saveGame();
+          var payload = loadSave();
+          assert(!!payload, "save: mid-game state is saved");
+          assert(JSON.stringify(payload.S) === JSON.stringify(st), "save: reloaded state matches saved state exactly");
+          assert(payload.ui.stage === "play" && payload.S.turn === st.turn && payload.S.round === st.round,
+            "save: resume point (stage/turn/round) is preserved");
+          /* 壊れた保存・古い形式は無視して通常起動できる */
+          window.localStorage.setItem(SAVE_KEY, "{broken json");
+          assert(loadSave() === null, "save: corrupted data is ignored");
+          window.localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 0, S: st, ui: { mode: "pass", stage: "play", draftPos: 0 } }));
+          assert(loadSave() === null, "save: old-format data is ignored");
+          /* 対局終了（over）で保存が消える */
+          S = st; ui.stage = "play"; saveGame();
+          assert(loadSave() !== null, "save: saved again before game end");
+          st.over = true;
+          saveGame();
+          assert(loadSave() === null && window.localStorage.getItem(SAVE_KEY) === null,
+            "save: cleared when the game is over");
+        } finally {
+          S = keepS; ui.stage = keepStage; ui.mode = keepMode;
+          try {
+            if (backupRaw === null) window.localStorage.removeItem(SAVE_KEY);
+            else window.localStorage.setItem(SAVE_KEY, backupRaw);
+          } catch (e) { /* 復元できなくてもテスト結果には影響させない */ }
+        }
+      })();
       /* --- ランダム対戦 & CPU対戦シミュレーション --- */
       var g1 = 0;
       for (var a = 0; a < 24; a++) { simulateGame(2 + (a % 3), false); g1++; }
@@ -2526,5 +2724,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="resu-arukana";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="resu-arukana";window.__PAGE_VER__="20261211-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

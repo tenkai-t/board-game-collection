@@ -132,6 +132,8 @@ table.pay td:first-child,table.pay th:first-child{text-align:left}
 .progress-dots .pd{width:11px;height:11px;border-radius:50%;border:2px solid var(--line);background:transparent}
 .progress-dots .pd.done{background:var(--good);border-color:var(--good)}
 .progress-dots .pd.now{background:var(--accent);border-color:var(--accent)}
+.resume-box{display:flex;gap:10px;flex-wrap:wrap;align-items:center;border:2px solid var(--accent);background:var(--panel2);border-radius:10px;padding:10px 12px;margin-top:12px}
+.resume-box .rb-title{font-weight:700;font-size:1.02rem}
 footer.foot{max-width:1060px;margin:0 auto;padding:0 12px 20px;color:var(--ink2);font-size:.78rem}
 </style>
 <style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
@@ -160,6 +162,12 @@ footer.foot{max-width:1060px;margin:0 auto;padding:0 12px 20px;color:var(--ink2)
     </div>
     <div id="prows" class="setup-grid" style="margin-top:10px"></div>
     <p class="note" style="margin-top:10px">「人間」にしたプレイヤーは、このスマホを受け渡して遊びます。手札や競りの入札は、受け渡し画面をはさんで本人だけが見られます。「CPU」は自動で操作します。</p>
+    <div id="resume-box" class="resume-box hidden">
+      <div><div class="rb-title">途中の対局があります</div><div id="resume-info" class="note"></div></div>
+      <div class="spacer"></div>
+      <button id="btn-resume" class="primary" type="button" style="font-size:1.05rem;padding:.6rem 1.6rem">つづきから再開</button>
+      <button id="btn-delete-save" class="ghost small" type="button">保存を消す</button>
+    </div>
     <div class="row" style="margin-top:8px">
       <button id="btn-start" class="primary" type="button" style="font-size:1.05rem;padding:.6rem 1.6rem">レース開催（競りから開始）</button>
     </div>
@@ -168,10 +176,10 @@ footer.foot{max-width:1060px;margin:0 auto;padding:0 12px 20px;color:var(--ink2)
   <section class="panel">
     <h2 style="font-size:1.2rem">遊びの流れ</h2>
     <ol style="margin:6px 0;padding-left:1.3rem">
-      <li><b>競り</b>：6台の車を、色別のSpeed-8カードとパワーカードの組で1台ずつ競り落とす。初期所持金はなく、落札額は最終精算で差し引かれる。</li>
+      <li><b>競り</b>：6台の車とドライバーを1台ずつ競り落とす。落札額は所持金から支払う。</li>
       <li><b>レース</b>：手番にスピードカードを1枚出すと、書かれた色の車がすべて進む。自分の車でなくても動く。</li>
       <li><b>賭け</b>：先頭の車が賭けラインを越えるたび、全員が勝ちそうな車に1台賭ける（全3回）。</li>
-      <li><b>精算</b>：所有車の順位配当＋賭け配当から落札額の合計を差し引き、残りが一番多い人の勝ち。</li>
+      <li><b>精算</b>：所有車の順位配当＋賭け配当を受け取り、最終所持金が一番多い人の勝ち。</li>
     </ol>
   </section>
 </main>
@@ -231,65 +239,67 @@ footer.foot{max-width:1060px;margin:0 auto;padding:0 12px 20px;color:var(--ink2)
   <div class="row" style="margin-top:12px"><div class="spacer"></div><button id="btn-bet-ok" class="primary" type="button" disabled>この車に賭ける</button></div>
 </div></div>
 
-<!-- ============ CHOICE (wild / power / power selection) ============ -->
-<div id="wildmodal" class="overlay hidden"><div class="box" id="wild-box"></div></div>
+<!-- ============ WILD ============ -->
+<div id="wildmodal" class="overlay hidden"><div class="box">
+  <div class="modal-h">ワイルドカード（SPEED 8）</div>
+  <p style="margin:4px 0 10px">動かしたい車の色を1つ選んでください。その車が8マス進みます。</p>
+  <div class="betgrid" id="wild-grid"></div>
+</div></div>
 
 <!-- ============ RULES ============ -->
 <div id="rulesmodal" class="overlay hidden"><div class="box wide rules">
   <div class="row"><div class="modal-h">ルール ― ダウンフォースの遊び方</div><div class="spacer"></div><button id="btn-rules-close" class="small" type="button">閉じる</button></div>
   <h4>目的と勝敗</h4>
-  <p>車を競りで落札し、レースで自分の車を上位に走らせ、勝ちそうな車に賭けて稼ぐゲームです。<b>初期所持金はありません</b>。レース終了時に「所有車の配当＋賭けの配当−落札額の合計」が一番多いプレイヤーの勝ちです。同額なら、所有車のうち最も上位でゴールした車を持つ人が上位になります。</p>
-  <h4>準備（手札の配布）</h4>
+  <p>車を競りで落札し、レースで自分の車を上位に走らせ、勝ちそうな車に賭けてお金を稼ぐゲームです。全員が所持金 <b>$20M</b>（2000万）からスタート。レース終了時に<b>所持金が一番多いプレイヤーの勝ち</b>です（同点なら同順位）。</p>
+  <h4>1. 車とドライバーの競り</h4>
   <ul>
-    <li>通常スピードカードは<b>42枚</b>です。均等に配ります（2人21枚、3人14枚、4人10枚で2枚余り、5人8枚で2枚余り、6人7枚）。余ったカードは使いません。</li>
-    <li>色別の<b>Speed-8カード6枚</b>と<b>パワーカード6枚</b>は最初は配らず、それぞれシャッフルして競りの組にします。</li>
-    <li>2人戦だけ特別です。競りのあと、Speed-8カードは手札に入れず表向きに置き、通常カードをシャッフルして山札にし、7枚を手札にします。手番には手札1枚か、未使用のSpeed-8カード1枚を出し、手札を出したら山札から1枚補充します。</li>
-  </ul>
-  <h4>1. 車・Speed-8・パワーの競り</h4>
-  <ul>
-    <li>Speed-8カードの色の車と、パワーカード1枚が組になって競りに出ます。全員、手札のスピードカードを1枚選んで秘密に入札します。<b>入札額＝そのカードに書かれた「競りに出ている車の色」の数字</b>（$M）です。その色が書かれていないカードはパスとして扱われます（この版ではパスボタンでもパスできます）。</li>
-    <li><b>ワイルド行で入札できるのは、手札に対象色のカードが1枚もない場合だけ</b>です。その場合はワイルド行のあるカードで入札でき、入札額はワイルド行の数字です。対象色もワイルド行も手札にない場合は、任意のカードで入札でき、入札額はそのカードで一番小さい数字になります。</li>
-    <li>一番高い入札をした人が落札します。落札額はその場では支払わず、<b>最終精算で差し引く「支払い予定」</b>として記録されます。所持金による入札上限はありません。</li>
-    <li>同額の場合は、<b>カードに載っている車の行数が多い方</b>、それでも同じなら<b>ワイルド記号の少ない方</b>が落札します。なお本家ルールブックの同額判定はここまでで、完全同条件の最終決定は明記されていないため、この版ではその車をいったん脇に置いて競り直し、それでも決まらなければ競りの開始側に近い人を落札者とします。</li>
-    <li><b>入札に使ったカードは落札者を含め全員手札に戻ります</b>。同じカードで次の競りにも入札できます。落札者はその色のSpeed-8カードを手札に加え（2人戦では表向きに置きます）、パワーカードを受け取ります。</li>
-    <li>全員が最低1台所有できるよう、<b>残りの車の台数が車を持っていない人数以下になったら、車を持っていない人だけが入札できます</b>（既に持っている人はパス強制）。最後の1台で車を持っていない人が1人だけの場合は、その人が対象色の数字が一番小さいカードを公開してその額で落札します。</li>
-    <li>誰も入札しなかった車は脇に置かれます。競りの最後に車を持っていない人がいれば、その人たちだけで脇に置いた車を競り直します。全員が既に車を持っている場合は、本家ルールどおり脇に置いた車は無所属のままレースに出ます（賭けの対象にはなりますが、所有配当は誰にも入りません）。</li>
-    <li>競りが全部終わったあと、パワーカードを複数枚持っている人は<b>1枚だけ選んで残し</b>、他は捨てます。残したパワーは自分の全ての車に適用されます。</li>
+    <li>6台の車が1台ずつ競りに出ます。各車にはドライバーの特殊能力が1つ付いています。</li>
+    <li>全員、手札のスピードカードを1枚選んで秘密に入札します。<b>入札額＝そのカードに書かれた「競りに出ている車の色」の数字</b>です。その色が書かれていないカードでは入札できません。ワイルドカードは8で入札できます。</li>
+    <li>一番高い入札をした人が落札し、入札額を所持金から支払います。同額なら、競りの開始プレイヤーから時計回りに近い人が優先です。</li>
+    <li><b>落札した人のカードだけが捨て札</b>になり、他の人のカードは手札に戻ります。パスもできます。</li>
+    <li>全員がパスした車は無所属のままレースに出ます（配当は誰にも入りません）。所持金より高い入札はできません。</li>
+    <li>落札した車があなたの所有車になります。1人で何台でも落札できます。</li>
   </ul>
   <h4>2. スピードカードの出し方（複数色の車が一度に動く仕組み）</h4>
   <ul>
-    <li>スタート位置の一番前の車（ポールポジション）の所有者から始め、手番に手札からスピードカードを1枚出します。パスはできません。</li>
-    <li>カードには1・2・3・4・6行の「色と数字」が書かれています。<b>上から順に</b>、その色の車が数字の数だけマスを進みます。自分の車でなくても、書かれた色の車はすべて動きます。</li>
-    <li><b>ワイルド行</b>（白い車）は、カードに書かれていない色の車を1台選んで、その数字だけ進めます。ワイルド行が2つある場合は別々の色を選びます（パワー「予測不能」なら書かれている色も選べます）。ゴール済みの車や進めない車を選んで無駄にすることもできます。</li>
-    <li><b>Speed-8カード</b>は、その色の車だけを8マス進めるカードです。落札した車の所有者だけが持っています。</li>
-    <li>進む先のマスがいっぱいのときは、その手前で止まります（通常マスは2台まで、狭いカーブマスは1台まで）。<b>カーブマスに入っても移動は止まりません</b>（カーブで停止するルールはありません）。</li>
-    <li>ゴール（最終マス）を越えた車からゴール確定です。自分の車が全てゴールしたプレイヤーは残りの手札を捨て、以後カードを出しません。全車ゴールするか、全員のカードが尽きたらレース終了です。ゴールできなかった車は所有配当を受け取れません。</li>
+    <li>手番が来たら、手札からスピードカードを1枚選んで出します。</li>
+    <li>カードには1〜3色の「色と数字」が書かれています。<b>上から順に</b>、その色の車が数字の数だけマスを進みます。自分の車でなくても、書かれた色の車はすべて動きます。だから他人の車を進めてしまうこともあります。</li>
+    <li>ワイルドカード（SPEED 8）は、好きな色の車を1台だけ8マス進められます。</li>
+    <li>進む先のマスがいっぱいのときは、その手前で止まります（通常マスは2台まで、カーブマスは1台まで）。</li>
+    <li>ゴール（最終マス）を越えた車からゴール確定です。手札が尽きたプレイヤーは以後パスになり、全員の手札が尽きるか全車ゴールでレース終了です。</li>
   </ul>
-  <h4>3. レース中の賭け（全3回）</h4>
+  <h4>3. カーブで止まる仕組み</h4>
   <ul>
-    <li>先頭の車が<b>賭けライン1・2・3</b>を初めて越えた瞬間、そのカードの移動を終えてから賭けタイムになります。</li>
-    <li>全員、ゴール時に1位になりそうな車を1台秘密に選んで賭けます（自分の車でなくても構いません）。賭け自体にお金はかかりません。同じ車に複数回賭けても構いません。</li>
+    <li>コースには黄色く示した<b>カーブマス</b>があります。車はカーブマスに<b>入った時点で、その移動ではそこで止まります</b>（残りの移動力は消えます）。</li>
+    <li>カーブマスから移動を始めるときは、通常どおり進めます。カーブマスには1台しか入れません。</li>
+  </ul>
+  <h4>4. レース中の賭け（全3回）</h4>
+  <ul>
+    <li>先頭の車が<b>賭けライン1・2・3</b>を初めて越えた瞬間、レースが一時中断して賭けタイムになります。</li>
+    <li>全員、ゴール時に1位になりそうな車を1台秘密に選んで賭けます（自分の車でなくても構いません）。賭け自体にお金はかかりません。</li>
     <li>早く賭けるほど配当が高くなります。賭けた内容は結果発表まで秘密です。</li>
   </ul>
-  <h4>4. 配当と精算（レース終了時）</h4>
-  <p><b>所有車の順位配当</b>（ゴールした車の所有者に支払われます）</p>
+  <h4>5. 配当（レース終了時）</h4>
+  <p><b>所有車の順位配当</b>（所有者に支払われます）</p>
   <table class="pay"><tr><th>順位</th><th>1位</th><th>2位</th><th>3位</th><th>4位</th><th>5位</th><th>6位</th></tr>
   <tr><td>配当</td><td>$12M</td><td>$9M</td><td>$6M</td><td>$4M</td><td>$2M</td><td>$0M</td></tr></table>
-  <p><b>賭けの配当</b>（賭けた車がゴールしてその順位だった場合に支払われます）</p>
-  <table class="pay"><tr><th>賭けた時期</th><th>1位</th><th>2位</th><th>3位</th><th>4位以下・未ゴール</th></tr>
+  <p><b>賭けの配当</b>（賭けた車の最終順位で支払われます）</p>
+  <table class="pay"><tr><th>賭けた時期</th><th>1位</th><th>2位</th><th>3位</th><th>4位以下</th></tr>
   <tr><td>賭けライン1（序盤）</td><td>$9M</td><td>$6M</td><td>$3M</td><td>$0M</td></tr>
-  <tr><td>賭けライン2（中盤）</td><td>$6M</td><td>$4M</td><td>$2M</td><td>$0M</td></tr>
-  <tr><td>賭けライン3（終盤）</td><td>$3M</td><td>$2M</td><td>$1M</td><td>$0M</td></tr></table>
+  <tr><td>賭けライン2（中盤）</td><td>$7M</td><td>$4M</td><td>$2M</td><td>$0M</td></tr>
+  <tr><td>賭けライン3（終盤）</td><td>$5M</td><td>$3M</td><td>$1M</td><td>$0M</td></tr></table>
   <ul>
-    <li>最終得点は「所有配当＋賭け配当−落札額の合計」です。マイナスになることもあります。</li>
+    <li>ゴールできなかった車は、ゴールのマスに近い順に順位が付きます。</li>
+    <li>最終順位は「残り所持金＋所有配当＋賭け配当」の合計で決まります。</li>
   </ul>
-  <h4>5. パワーカード（落札に付随し、保持は1枚だけ）</h4>
-  <ul id="rules-powers"></ul>
-  <h4>このスマホ版での簡略化・アレンジ</h4>
+  <h4>6. ドライバーの能力（車ごとに1つ）</h4>
+  <ul id="rules-drivers"></ul>
+  <h4>このスマホ版での簡略化</h4>
   <ul>
-    <li>コースはスマホ画面に収まる全44マスのオリジナルコースです（本家のコースではありません）。賭けラインは3か所、狭いカーブマスは定員1台です。車とコースの絵はすべてオリジナルです。</li>
-    <li>通常スピードカード42枚は、本家ルールブックの例と実物写真で確認できた7種のカード（「5」単色／「5ワイルド・2」／「3ワイルド・2ワイルド」／「6・4・2」／「6・4・2・1」／「6・4・2ワイルド・1」／「6・5・4・3・2・1」）を各6枚ずつ用意しています。ただし種類ごとの枚数と色の組み合わせの正確な一覧は、確認できた出典（本家ルールブック・BGAヘルプ・実物写真）には載っていなかったため、各色の合計移動量が均等になる再構成です。枚数・配布・Speed-8の扱いは本家どおりです。</li>
-    <li>進路の選択がない1列のコースのため、パワー「狡猾」はこの版では実質効果がありません。「決意」は、カーブマス（狭いマス）に入らなかった移動に適用する形に置き換えています。</li>
+    <li>コースはスマホ画面に収まる全44マスのオリジナルコースです。賭けラインは3か所です。</li>
+    <li>競りの入札で捨て札になるのは落札者のカードだけです。賭けは無料で、配当表は上のとおりです。</li>
+    <li>対局は自動保存されます。途中で閉じても、次に開いたときに「つづきから再開」で続きを遊べます（秘密の選択の途中では受け渡し画面から再開します）。</li>
+    <li>パワーカード等の追加要素は入れていません。車とコースの絵はすべてオリジナルです。</li>
   </ul>
   <div id="testline-rules" class="testline"></div>
 </div></div>
@@ -307,124 +317,67 @@ var COLORS=[
  {id:"orange",name:"オレンジ", hex:"#ef7d1a", sub:"#a5520d"},
  {id:"black", name:"ブラック", hex:"#2b2e33", sub:"#101215"}
 ];
-/* パワーカード6種（本家: Aggressive / Cunning / Determined / Strategic / Tricky / Unpredictable）。
-   競りの組に付随し、複数台落札しても保持は1枚だけ。自分の全車に適用される。 */
-var POWERS=[
- {id:"aggressive",   name:"攻撃的（Aggressive）",   desc:"自分がカードを出し、その一番上の行が自分の車（ワイルド行ではない）のとき、その車は数字に+1して進む。ワイルド行が一番上のときと単色（1行）カードでは効かない。"},
- {id:"cunning",      name:"狡猾（Cunning）",        desc:"他人の手番でも自分の車の進み方を自分で決められる。ただしこの版の1列コースには進路の選択がないため、実質効果はない。"},
- {id:"determined",   name:"決意（Determined）",     desc:"自分の車が、狭いカーブマスに入らずに移動を終えたとき、さらに2マス進める（この版では本家の「長方形のマスだけ」をカーブマス以外に置き換え）。"},
- {id:"strategic",    name:"戦略的（Strategic）",    desc:"自分が6行すべてのカードを出すとき、好きな1行を無視してよい。"},
- {id:"tricky",       name:"技巧的（Tricky）",       desc:"自分がカードを出すとき、行を下から上へ逆の順番で処理してよい。"},
- {id:"unpredictable",name:"予測不能（Unpredictable）",desc:"自分がワイルド行のあるカードを出すとき、ワイルド行でカードに書かれている色の車も選べる（ワイルド行が2つなら別々の色）。"}
+var DRIVERS=[
+ {id:"turbo",  name:"ターボ・ドライバー", desc:"この車はスピードカードで動くとき、数字に+1して進む。"},
+ {id:"curve",  name:"カーブマスター",     desc:"この車はカーブマスに入っても止まらずに進める。"},
+ {id:"slip",   name:"スリップ使い",       desc:"この車は移動を終えたとき、すぐ前のマスに別の車がいれば、空いている場合に限りさらに1マス進む。"},
+ {id:"dash",   name:"ロケットスタート",   desc:"この車はスタート位置より3マス前からレースを始める。"},
+ {id:"sponsor",name:"スポンサー契約",     desc:"この車の順位配当（所有者への支払い）が+3される。"},
+ {id:"lucky",  name:"人気者",             desc:"この車に賭けて配当が出るとき、配当が+3される。"}
 ];
 var GOAL=44;                 /* pos が GOAL に達したらゴール */
-var TRACK_SPACES=44;         /* マス 0..43（オリジナルコース） */
-var CURVES=[11,19,28,35];    /* 狭いマス（定員1台）。入っても移動は止まらない */
+var TRACK_SPACES=44;         /* マス 0..43 */
+var CURVES=[11,19,28,35];
 var BET_LINES=[15,24,33];
 var OWNER_PAY=[12,9,6,4,2,0];
-var BET_PAY=[[9,6,3,0,0,0],[6,4,2,0,0,0],[3,2,1,0,0,0]];
-/* 通常カード42枚の均等配布（余りは使わない）。2人は21枚で競り、競り後に山札＋手札7枚。 */
-var HAND_SIZE={2:21,3:14,4:10,5:8,6:7};
+var BET_PAY=[[9,6,3,0,0,0],[7,4,2,0,0,0],[5,3,1,0,0,0]];
+var START_MONEY=20;
+var HAND_SIZE={2:14,3:11,4:9,5:8,6:7};
 
 /* ================= UTIL ================= */
 function ri(a,b){return a+Math.floor(Math.random()*(b-a+1));}
 function shuffle(arr){var a=arr.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}return a;}
 function colorById(id){for(var i=0;i<COLORS.length;i++)if(COLORS[i].id===id)return COLORS[i];return null;}
-function powerById(id){for(var i=0;i<POWERS.length;i++)if(POWERS[i].id===id)return POWERS[i];return null;}
+function driverById(id){for(var i=0;i<DRIVERS.length;i++)if(DRIVERS[i].id===id)return DRIVERS[i];return null;}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 
-/* ================= DECK =================
-   通常スピードカード42枚＋色別Speed-8カード6枚。
-   カードの種類は本家ルールブックの例（6・4・2・1／6・4・2ワイルド・1）と
-   実物写真で確認できた下記7種を用いる。
-   種類ごとの枚数と色の組み合わせの正確な一覧は、確認できた出典
-   （本家ルールブック・BGAヘルプ・実物写真）に記載がなかったため、
-   各種6枚×色ローテーション6通り＝42枚とし、各色の合計移動量が
-   均等（色行の合計64）になる再構成である。Speed-8は通常デッキに入れない。 */
-var DECK_TEMPLATES=[
- /* slots: 色オフセット（-1=ワイルド行）, values: 各行の数字 */
- {slots:[0],          values:[5]},            /* 1行・単色5 */
- {slots:[-1,0],       values:[5,2]},          /* 2行・5ワイルド＋2 */
- {slots:[-1,-1],      values:[3,2]},          /* 2行・3ワイルド＋2ワイルド */
- {slots:[0,1,3],      values:[6,4,2]},        /* 3行 */
- {slots:[0,2,4,5],    values:[6,4,2,1]},      /* 4行 */
- {slots:[0,2,-1,5],   values:[6,4,2,1]},      /* 4行・2がワイルド */
- {slots:[0,1,2,3,4,5],values:[6,5,4,3,2,1]}   /* 6行・全色 */
-];
+/* ================= DECK ================= */
 var _cid=0;
 function buildDeck(){
   var cards=[];_cid=0;
+  function add(entries){cards.push({id:++_cid,wild:false,entries:entries});}
   var ids=COLORS.map(function(c){return c.id;});
-  DECK_TEMPLATES.forEach(function(t){
-    for(var r=0;r<6;r++){
-      var entries=t.slots.map(function(off,k){
-        return {color:(off<0?"wild":ids[(r+off)%6]), value:t.values[k]};
-      });
-      cards.push({id:++_cid,speed8:false,entries:entries});
-    }
-  });
+  var i,j,cols,vals;
+  for(i=0;i<24;i++){ /* 3色カード */
+    cols=shuffle(ids).slice(0,3);
+    vals=shuffle([ri(1,2),ri(2,4),ri(4,6)]);
+    add(cols.map(function(c,k){return{color:c,value:vals[k]};}));
+  }
+  for(i=0;i<12;i++){ /* 2色カード */
+    cols=shuffle(ids).slice(0,2);
+    vals=shuffle([ri(2,4),ri(3,5)]);
+    add(cols.map(function(c,k){return{color:c,value:vals[k]};}));
+  }
+  for(j=0;j<ids.length;j++) add([{color:ids[j],value:6}]); /* 1色カード */
+  for(i=0;i<6;i++) cards.push({id:++_cid,wild:true,entries:[],value:8});
   return shuffle(cards);
 }
-function buildSpeed8Cards(){
-  return COLORS.map(function(c,i){
-    return {id:101+i,speed8:true,color:c.id,entries:[{color:c.id,value:8}]};
-  });
+function cardBidValue(card,colorId){
+  if(card.wild) return 8;
+  for(var i=0;i<card.entries.length;i++) if(card.entries[i].color===colorId) return card.entries[i].value;
+  return 0;
 }
-function cardWildCount(card){ return card.entries.filter(function(e){return e.color==="wild";}).length; }
-function handHasColor(hand,colorId){
-  return hand.some(function(c){ return c.entries.some(function(e){return e.color===colorId;}); });
-}
-function handHasWild(hand){
-  return hand.some(function(c){ return cardWildCount(c)>0; });
-}
-/* 入札額。本家: 対象色の数字。手札に対象色が1枚もない場合のみワイルド行の数字で入札可。
-   対象色もワイルド行も手札にない場合のみ、任意のカードの最小の数字で入札可。該当しなければ0（入札不可）。 */
-function cardBidValue(card,colorId,hand){
-  var i;
-  for(i=0;i<card.entries.length;i++) if(card.entries[i].color===colorId) return card.entries[i].value;
-  hand=hand||[card];
-  if(handHasColor(hand,colorId)) return 0;
-  var wildVals=card.entries.filter(function(e){return e.color==="wild";}).map(function(e){return e.value;});
-  if(wildVals.length) return Math.max.apply(null,wildVals);
-  if(handHasWild(hand)) return 0;
-  return Math.min.apply(null,card.entries.map(function(e){return e.value;}));
-}
-function cardMoveSum(card){ var s=0; card.entries.forEach(function(e){s+=e.value;}); return s; }
-/* 最後の1台を車なしの人が落札するとき: 対象色の数字が一番小さいカード（なければワイルド／最小数字の代替） */
-function lowestBidCard(hand,colorId){
-  var best=null,bestVal=Infinity;
-  hand.forEach(function(c){
-    var v=cardBidValue(c,colorId,hand);
-    if(v>0 && v<bestVal){ bestVal=v; best=c; }
-  });
-  return best?{card:best,value:bestVal}:null;
-}
-/* ワイルド行で選べる色。原則カードに書かれていない色。予測不能なら書かれている色も可。
-   既に別のワイルド行で選んだ色は選べない。 */
-function wildChoices(card,chosen,powerId){
-  var onCard=card.entries.filter(function(e){return e.color!=="wild";}).map(function(e){return e.color;});
-  return COLORS.map(function(c){return c.id;}).filter(function(id){
-    if(chosen.indexOf(id)>=0) return false;
-    if(powerId!=="unpredictable" && onCard.indexOf(id)>=0) return false;
-    return true;
-  });
-}
+function cardMoveSum(card){ if(card.wild) return 8; var s=0; card.entries.forEach(function(e){s+=e.value;}); return s; }
 
 /* ================= RACE CORE (pure, testable) ================= */
 function spaceCap(i){ return CURVES.indexOf(i)>=0 ? 1 : 2; }
-function makeCar(colorId){
-  return {color:colorId,owner:null,pos:0,finished:false,finishOrder:0,arriveSeq:0};
+function makeCar(colorId,driverId){
+  return {color:colorId,driver:driverId,owner:null,pos:0,finished:false,finishOrder:0,arriveSeq:0};
 }
 function makeRaceState(carDefs){
-  var st={cars:{},carList:[],seq:0,finishCount:0,betDone:[false,false,false],powers:[]};
-  carDefs.forEach(function(d){var c=makeCar(d.color);st.cars[d.color]=c;st.carList.push(c);});
+  var st={cars:{},carList:[],seq:0,finishCount:0,betDone:[false,false,false]};
+  carDefs.forEach(function(d){var c=makeCar(d.color,d.driver);st.cars[d.color]=c;st.carList.push(c);});
   return st;
-}
-function cloneRaceState(st){
-  var sim=makeRaceState(st.carList.map(function(c){return{color:c.color};}));
-  st.carList.forEach(function(c){ var sc=sim.cars[c.color]; sc.pos=c.pos; sc.finished=c.finished; sc.finishOrder=c.finishOrder; sc.arriveSeq=c.arriveSeq; sc.owner=c.owner; });
-  sim.seq=st.seq; sim.finishCount=st.finishCount; sim.betDone=st.betDone.slice(); sim.powers=(st.powers||[]).slice();
-  return sim;
 }
 function occupants(st,pos){
   return st.carList.filter(function(c){return !c.finished && c.pos===pos;})
@@ -436,48 +389,34 @@ function tryStep(st,car){
   if(occupants(st,next).length>=spaceCap(next)) return "blocked";
   car.pos=next; car.arriveSeq=++st.seq; return "moved";
 }
-/* amount マス進む。カーブマスに入っても止まらない（定員制限とブロックのみ）。
-   戻り値 {moved, enteredCurve} */
 function moveCar(st,car,amount){
-  var moved=0, enteredCurve=false, i, r;
+  var moved=0, i, r;
+  var ignoreCurve=(car.driver==="curve");
   for(i=0;i<amount;i++){
     r=tryStep(st,car);
-    if(r==="blocked") break;
+    if(r!=="moved") break;
     moved++;
     if(car.finished) break;
-    if(CURVES.indexOf(car.pos)>=0) enteredCurve=true;
+    if(!ignoreCurve && CURVES.indexOf(car.pos)>=0) break; /* カーブで止まる */
   }
-  return {moved:moved,enteredCurve:enteredCurve};
-}
-/* opts: {player, wildColors:[色,...](ワイルド行の出現順), reverse:技巧的, ignoreIndex:戦略的で無視する行} */
-function applySpeedCard(st,card,opts){
-  opts=opts||{};
-  var wildColors=opts.wildColors||[];
-  var wi=0;
-  var entries=card.entries.map(function(e,idx){
-    return {index:idx,rawColor:e.color,color:(e.color==="wild"?(wildColors[wi++]||null):e.color),value:e.value};
-  });
-  if(typeof opts.ignoreIndex==="number" && opts.ignoreIndex>=0){
-    entries=entries.filter(function(e){return e.index!==opts.ignoreIndex;});
-  }
-  var order=opts.reverse?entries.slice().reverse():entries;
-  var events=[];
-  order.forEach(function(e){
-    if(!e.color) return;
-    var car=st.cars[e.color]; if(!car||car.finished) return;
-    var amt=e.value;
-    /* 攻撃的: カードを出した人のパワーで、一番上の行（ワイルドでない）が自分の車なら+1。
-       ワイルド行が一番上の場合と単色（1行）カードでは効かない（本家のパワーカード表記）。 */
-    if(st.powers && st.powers[opts.player]==="aggressive" && e.index===0 && e.rawColor!=="wild" && card.entries.length>1 && car.owner===opts.player) amt+=1;
-    var before=car.pos;
-    var res=moveCar(st,car,amt);
-    var moved=res.moved;
-    /* 決意: 車の所有者のパワーで、カーブマスに入らずに移動を終えたら+2 */
-    if(!car.finished && moved>0 && !res.enteredCurve && car.owner!==null && st.powers && st.powers[car.owner]==="determined"){
-      var extra=moveCar(st,car,2);
-      moved+=extra.moved;
+  if(!car.finished && car.driver==="slip"){
+    if(car.pos+1<GOAL && occupants(st,car.pos+1).length>0){
+      var before=car.pos;
+      var r2=tryStep(st,car);
+      if(r2==="moved") moved+=1; else car.pos=before;
     }
-    events.push({color:e.color,amount:amt,moved:moved,from:before,to:car.pos,finished:car.finished,wild:(e.rawColor==="wild")});
+  }
+  return moved;
+}
+function applySpeedCard(st,card,wildColor){
+  var events=[];
+  var entries = card.wild ? [{color:wildColor,value:8}] : card.entries;
+  entries.forEach(function(e){
+    var car=st.cars[e.color]; if(!car||car.finished) return;
+    var amt=e.value + (car.driver==="turbo"?1:0);
+    var before=car.pos;
+    var moved=moveCar(st,car,amt);
+    events.push({color:e.color,amount:amt,moved:moved,from:before,to:car.pos,finished:car.finished});
   });
   var triggered=[];
   BET_LINES.forEach(function(line,i){
@@ -491,7 +430,10 @@ function placeGrid(st){
   var grid=[7,6,5,4,3,2];
   var order=shuffle(st.carList);
   order.forEach(function(car,i){
-    car.pos=grid[i]; car.arriveSeq=++st.seq;
+    var p=grid[i];
+    if(car.driver==="dash") p+=3;
+    while(p>0 && occupants(st,p).length>=spaceCap(p)) p--;
+    car.pos=p; car.arriveSeq=++st.seq;
   });
 }
 function finalRanks(st){
@@ -502,54 +444,36 @@ function finalRanks(st){
   });
   return fin.concat(un).map(function(c){return c.color;});
 }
-/* 競りの判定。bids: [{player,value,lines,wilds}] value 0 = パス。
-   最高額→行数が多い→ワイルド記号が少ない。完全同条件は winner:null, tie:true。 */
-function resolveAuction(bids){
-  var valid=bids.filter(function(b){return b.value>0;});
-  if(!valid.length) return {winner:null,price:0,tie:false,tied:[]};
-  var sorted=valid.slice().sort(function(a,b){
-    if(b.value!==a.value) return b.value-a.value;
-    if(b.lines!==a.lines) return b.lines-a.lines;
-    return a.wilds-b.wilds;
-  });
-  var top=sorted[0];
-  var tied=sorted.filter(function(b){return b.value===top.value && b.lines===top.lines && b.wilds===top.wilds;});
-  if(tied.length>1) return {winner:null,price:top.value,tie:true,tied:tied.map(function(b){return b.player;})};
-  return {winner:top.player,price:top.value,tie:false,tied:[top.player]};
-}
-/* 全員最低1台の保証: 残り台数（脇に置いた車を含む）が車なし人数以下なら、車なしの人だけ入札可 */
-function auctionEligible(ownedCounts,remainingCars){
-  var without=[];
-  ownedCounts.forEach(function(n,i){ if(n===0) without.push(i); });
-  if(without.length>0 && remainingCars<=without.length) return without;
-  return ownedCounts.map(function(_,i){return i;});
-}
-/* 2人戦: 競り後に通常カードをシャッフルして山札にし、手札7枚を引く */
-function setupTwoPlayerDraw(hand){
-  var pile=shuffle(hand);
-  return {hand:pile.slice(0,7),drawPile:pile.slice(7)};
+function resolveAuction(bids,startIdx,nPlayers){
+  /* bids: [{player, value}] value 0 = pass */
+  var best=-1,bestPlayer=null,i,p,v;
+  for(i=0;i<nPlayers;i++){
+    p=(startIdx+i)%nPlayers;
+    v=0;
+    bids.forEach(function(b){ if(b.player===p) v=b.value; });
+    if(v>best){ best=v; bestPlayer=p; }
+  }
+  if(best<=0) return {winner:null,price:0};
+  return {winner:bestPlayer,price:best};
 }
 function computeResults(st,players){
   var ranks=finalRanks(st);
   var rankOf={}; ranks.forEach(function(cid,i){rankOf[cid]=i;});
   var out=players.map(function(pl,pi){
-    var ownerPay=0,betPay=0,carDetail=[],betDetail=[],bestRank=99;
+    var ownerPay=0,betPay=0,carDetail=[],betDetail=[];
     st.carList.forEach(function(car){
       if(car.owner===pi){
-        /* ゴールできなかった車は配当なし */
-        var pay=car.finished?OWNER_PAY[rankOf[car.color]]:0;
-        if(car.finished && rankOf[car.color]<bestRank) bestRank=rankOf[car.color];
-        ownerPay+=pay; carDetail.push({color:car.color,rank:rankOf[car.color]+1,pay:pay,finished:car.finished});
+        var pay=OWNER_PAY[rankOf[car.color]] + (car.driver==="sponsor"?3:0);
+        ownerPay+=pay; carDetail.push({color:car.color,rank:rankOf[car.color]+1,pay:pay});
       }
     });
     pl.bets.forEach(function(bc,bi){
       if(!bc) return;
-      var pay=st.cars[bc].finished?BET_PAY[bi][rankOf[bc]]:0;
-      betPay+=pay; betDetail.push({round:bi+1,color:bc,rank:rankOf[bc]+1,pay:pay,finished:st.cars[bc].finished});
+      var pay=BET_PAY[bi][rankOf[bc]];
+      if(pay>0 && st.cars[bc].driver==="lucky") pay+=3;
+      betPay+=pay; betDetail.push({round:bi+1,color:bc,rank:rankOf[bc]+1,pay:pay});
     });
-    var bidTotal=pl.bidTotal||0;
-    return {player:pi,ownerPay:ownerPay,betPay:betPay,bidTotal:bidTotal,
-            final:ownerPay+betPay-bidTotal,bestRank:bestRank,carDetail:carDetail,betDetail:betDetail};
+    return {player:pi,ownerPay:ownerPay,betPay:betPay,final:pl.money+ownerPay+betPay,carDetail:carDetail,betDetail:betDetail};
   });
   return {ranks:ranks,rankOf:rankOf,players:out};
 }
@@ -559,173 +483,104 @@ function runSelfTests(){
   var T=[]; function ok(name,cond){T.push({name:name,pass:!!cond});}
   /* deck */
   var deck=buildDeck();
-  ok("通常カードは42枚", deck.length===42);
-  ok("通常デッキにSpeed-8は入っていない", deck.every(function(c){return !c.speed8 && c.entries.every(function(e){return e.value>=1&&e.value<=6;});}));
-  var s8=buildSpeed8Cards();
-  ok("Speed-8は色別6枚で各8", s8.length===6 && s8.every(function(c){return c.speed8&&c.entries.length===1&&c.entries[0].value===8&&c.entries[0].color===c.color;}));
-  ok("行数は1・2・3・4・6行（5行はない）",
-     [1,2,3,4,6].every(function(n){return deck.some(function(c){return c.entries.length===n;});}) &&
-     deck.every(function(c){return c.entries.length!==5;}));
-  ok("ワイルド行とワイルド2行のカードがある", deck.some(function(c){return cardWildCount(c)===1;}) && deck.some(function(c){return cardWildCount(c)===2;}));
+  ok("デッキは48枚", deck.length===48);
+  ok("ワイルドは6枚", deck.filter(function(c){return c.wild;}).length===6);
+  ok("全カードに色エントリがある", deck.every(function(c){return c.wild||c.entries.length>=1;}));
+  ok("入札額の判定（色なし=0）", cardBidValue({wild:false,entries:[{color:"red",value:4}]},"blue")===0);
+  ok("入札額の判定（ワイルド=8）", cardBidValue({wild:true,entries:[]},"blue")===8);
+  /* blocking */
   (function(){
-    function sig(d){return d.map(function(c){return c.entries.map(function(e){return e.color+":"+e.value;}).join(",");}).sort().join("|");}
-    ok("42枚は固定構成（生成のたび同じ内訳）", sig(buildDeck())===sig(buildDeck()));
-    var counts={},sums={};
-    deck.forEach(function(c){c.entries.forEach(function(e){if(e.color!=="wild"){counts[e.color]=(counts[e.color]||0)+1;sums[e.color]=(sums[e.color]||0)+e.value;}});});
-    ok("各色の行数が均等", COLORS.every(function(c){return counts[c.id]===counts[COLORS[0].id];}));
-    ok("各色の合計移動量が均等（64）", COLORS.every(function(c){return sums[c.id]===64;}));
-    function typeCount(vals,wildVals){
-      return deck.filter(function(c){
-        return JSON.stringify(c.entries.map(function(e){return e.value;}))===JSON.stringify(vals) &&
-               JSON.stringify(c.entries.filter(function(e){return e.color==="wild";}).map(function(e){return e.value;}))===JSON.stringify(wildVals);
-      }).length;
-    }
-    ok("7種のカードが各6枚（5／5W・2／3W・2W／6・4・2／6・4・2・1／6・4・2W・1／6・5・4・3・2・1）",
-       typeCount([5],[])===6 && typeCount([5,2],[5])===6 && typeCount([3,2],[3,2])===6 &&
-       typeCount([6,4,2],[])===6 && typeCount([6,4,2,1],[])===6 &&
-       typeCount([6,4,2,1],[2])===6 && typeCount([6,5,4,3,2,1],[])===6);
-  })();
-  ok("手札配布は42枚均等（2人21/3人14/4人10/5人8/6人7）",
-     HAND_SIZE[2]===21&&HAND_SIZE[3]===14&&HAND_SIZE[4]===10&&HAND_SIZE[5]===8&&HAND_SIZE[6]===7);
-  /* bid values */
-  (function(){
-    var redCard={entries:[{color:"red",value:4},{color:"blue",value:2}]};
-    var wildCard={entries:[{color:"green",value:6},{color:"wild",value:3}]};
-    var plainCard={entries:[{color:"green",value:5},{color:"black",value:1}]};
-    ok("入札額は対象色の数字", cardBidValue(redCard,"red",[redCard,wildCard])===4);
-    ok("手札に対象色があるとワイルド入札不可", cardBidValue(wildCard,"red",[redCard,wildCard])===0);
-    ok("手札に対象色がなければワイルド行の数字で入札可", cardBidValue(wildCard,"red",[wildCard,plainCard])===3);
-    ok("ワイルド行のある手札では無関係カードで入札不可", cardBidValue(plainCard,"red",[wildCard,plainCard])===0);
-    ok("対象色もワイルドもなければ最小の数字で入札可", cardBidValue(plainCard,"red",[plainCard])===1);
-    var low=lowestBidCard([{entries:[{color:"red",value:6}]},{entries:[{color:"red",value:2},{color:"blue",value:5}]}],"red");
-    ok("最後の1台は対象色の最小数字で落札", low && low.value===2);
-  })();
-  /* wild choices */
-  (function(){
-    var card={entries:[{color:"red",value:6},{color:"wild",value:2},{color:"wild",value:1}]};
-    var ch=wildChoices(card,[],null);
-    ok("ワイルドはカードにない色だけ選べる", ch.indexOf("red")<0 && ch.length===5);
-    ok("ワイルド2行は別々の色", wildChoices(card,["blue"],null).indexOf("blue")<0);
-    ok("予測不能はカードにある色も選べる", wildChoices(card,[],"unpredictable").indexOf("red")>=0);
-  })();
-  /* blocking / curve */
-  (function(){
-    var st=makeRaceState([{color:"red"},{color:"blue"},{color:"green"}]);
-    st.cars.red.pos=5; st.cars.blue.pos=5;
+    var st=makeRaceState([{color:"red",driver:null},{color:"blue",driver:null},{color:"green",driver:null}]);
+    st.cars.red.pos=5; st.cars.blue.pos=5; /* cap 2 full at 5 */
     st.cars.green.pos=3;
-    var r=moveCar(st,st.cars.green,5);
-    ok("満員のマスでは手前で止まる", st.cars.green.pos===4 && r.moved===1);
+    var moved=moveCar(st,st.cars.green,5);
+    ok("満員のマスでは手前で止まる", st.cars.green.pos===4 && moved===1);
   })();
+  /* curve stop */
   (function(){
-    var st=makeRaceState([{color:"red"}]);
+    var st=makeRaceState([{color:"red",driver:null}]);
     st.cars.red.pos=CURVES[0]-2;
-    var r=moveCar(st,st.cars.red,6);
-    ok("カーブマスに入っても止まらず通過する", st.cars.red.pos===CURVES[0]+4 && r.enteredCurve);
+    moveCar(st,st.cars.red,6);
+    ok("カーブマスに入ると止まる", st.cars.red.pos===CURVES[0]);
+    moveCar(st,st.cars.red,3);
+    ok("カーブから出発するときは進める", st.cars.red.pos===CURVES[0]+3);
   })();
+  /* curve master */
   (function(){
-    var st=makeRaceState([{color:"red"},{color:"blue"}]);
+    var st=makeRaceState([{color:"red",driver:"curve"}]);
+    st.cars.red.pos=CURVES[0]-2;
+    moveCar(st,st.cars.red,5);
+    ok("カーブマスターはカーブを通過できる", st.cars.red.pos===CURVES[0]+3);
+  })();
+  /* curve capacity 1 */
+  (function(){
+    var st=makeRaceState([{color:"red",driver:null},{color:"blue",driver:null}]);
     st.cars.red.pos=CURVES[0]; st.cars.blue.pos=CURVES[0]-2;
     moveCar(st,st.cars.blue,4);
     ok("カーブマスは1台まで（手前で停止）", st.cars.blue.pos===CURVES[0]-1);
   })();
-  /* powers */
+  /* turbo via card */
   (function(){
-    var st=makeRaceState([{color:"red"},{color:"blue"}]);
-    st.cars.red.owner=0; st.powers=["aggressive",null];
-    st.cars.red.pos=0; st.cars.blue.pos=0;
-    applySpeedCard(st,{entries:[{color:"red",value:3},{color:"blue",value:2}]},{player:0});
-    ok("攻撃的は一番上の自分の車に+1", st.cars.red.pos===4 && st.cars.blue.pos===2);
-    var st2=makeRaceState([{color:"red"}]);
-    st2.cars.red.owner=0; st2.powers=["aggressive"];
-    applySpeedCard(st2,{entries:[{color:"wild",value:3}]},{player:0,wildColors:["red"]});
-    ok("攻撃的はワイルド行が一番上なら効かない", st2.cars.red.pos===3);
-    var st3=makeRaceState([{color:"red"}]);
-    st3.cars.red.owner=0; st3.powers=["aggressive"];
-    applySpeedCard(st3,{entries:[{color:"red",value:5}]},{player:0});
-    ok("攻撃的は単色（1行）カードでは効かない", st3.cars.red.pos===5);
-  })();
-  (function(){
-    var st=makeRaceState([{color:"red"}]);
-    st.cars.red.owner=0; st.powers=["determined"];
+    var st=makeRaceState([{color:"red",driver:"turbo"}]);
     st.cars.red.pos=0;
-    applySpeedCard(st,{entries:[{color:"red",value:3}]},{player:1});
-    ok("決意はカーブに入らなければ+2", st.cars.red.pos===5);
-    var st2=makeRaceState([{color:"red"}]);
-    st2.cars.red.owner=0; st2.powers=["determined"];
-    st2.cars.red.pos=CURVES[0]-1;
-    applySpeedCard(st2,{entries:[{color:"red",value:2}]},{player:1});
-    ok("決意はカーブに入ったら効かない", st2.cars.red.pos===CURVES[0]+1);
+    var r=applySpeedCard(st,{wild:false,entries:[{color:"red",value:3}]},null);
+    ok("ターボは+1進む", st.cars.red.pos===4 && r.events[0].amount===4);
   })();
+  /* slip */
   (function(){
-    var st=makeRaceState(COLORS.map(function(c){return{color:c.id};}));
-    st.carList.forEach(function(c){c.pos=0;});
-    var card={entries:COLORS.map(function(c){return{color:c.id,value:1};})};
-    var r=applySpeedCard(st,card,{player:0,ignoreIndex:0});
-    ok("戦略的は6行カードの1行を無視できる", r.events.length===5 && st.cars.red.pos===0);
-    var st2=makeRaceState([{color:"red"},{color:"blue"}]);
-    st2.cars.red.pos=5; st2.cars.blue.pos=5; /* 同じマスに2台 */
-    /* 通常順: 赤が先に進んで青の進路が空く / 逆順でも結果は同じになる配置を避け、順序そのものをイベントで確認 */
-    var r2=applySpeedCard(st2,{entries:[{color:"red",value:2},{color:"blue",value:2}]},{player:0,reverse:true});
-    ok("技巧的は逆順に処理する", r2.events[0].color==="blue" && r2.events[1].color==="red");
+    var st=makeRaceState([{color:"red",driver:"slip"},{color:"blue",driver:null}]);
+    st.cars.blue.pos=10; st.cars.red.pos=6;
+    moveCar(st,st.cars.red,3); /* stops at 9, front car at 10 -> +1 if free... 10 occupied cap2 so can enter */
+    ok("スリップで前の車に続いて+1", st.cars.red.pos===10);
   })();
-  /* finish / bet line */
+  /* finish */
   (function(){
-    var st=makeRaceState([{color:"red"}]);
+    var st=makeRaceState([{color:"red",driver:null}]);
     st.cars.red.pos=GOAL-2;
     moveCar(st,st.cars.red,5);
     ok("ゴール到達で finished", st.cars.red.finished && st.cars.red.finishOrder===1);
   })();
+  /* bet line trigger */
   (function(){
-    var st=makeRaceState([{color:"red"}]);
+    var st=makeRaceState([{color:"red",driver:null}]);
     st.cars.red.pos=BET_LINES[0]-1;
-    var r=applySpeedCard(st,{entries:[{color:"red",value:2}]},{player:0});
+    var r=applySpeedCard(st,{wild:false,entries:[{color:"red",value:2}]},null);
     ok("賭けライン通過で賭けが発動", r.triggered.length===1 && r.triggered[0]===0);
-    var r2=applySpeedCard(st,{entries:[{color:"red",value:1}]},{player:0});
+    var r2=applySpeedCard(st,{wild:false,entries:[{color:"red",value:1}]},null);
     ok("同じ賭けラインは2度発動しない", r2.triggered.length===0);
   })();
   /* auction */
   (function(){
-    var r=resolveAuction([{player:0,value:5,lines:2,wilds:0},{player:1,value:5,lines:4,wilds:0},{player:2,value:3,lines:6,wilds:0}]);
-    ok("競り同額は行数が多い方が落札", r.winner===1 && r.price===5);
-    var r2=resolveAuction([{player:0,value:5,lines:4,wilds:1},{player:1,value:5,lines:4,wilds:0}]);
-    ok("行数も同じならワイルドなしが落札", r2.winner===1);
-    var r3=resolveAuction([{player:0,value:5,lines:4,wilds:0},{player:1,value:5,lines:4,wilds:0}]);
-    ok("完全同条件は同点として競り直し対象", r3.winner===null && r3.tie && r3.tied.length===2);
-    var r4=resolveAuction([{player:0,value:0,lines:2,wilds:0},{player:1,value:0,lines:2,wilds:0}]);
-    ok("全員パスで落札者なし", r4.winner===null && !r4.tie);
-    ok("残り台数＝車なし人数なら車なしだけ入札可",
-       JSON.stringify(auctionEligible([1,0,0],2))==="[1,2]" && JSON.stringify(auctionEligible([1,0,0],3))==="[0,1,2]");
-    ok("脇置きで残りが車なし人数を下回っても車なしだけ入札可",
-       JSON.stringify(auctionEligible([2,0,0,0],2))==="[1,2,3]");
-  })();
-  /* 2 player draw */
-  (function(){
-    var hand=[]; for(var i=0;i<21;i++) hand.push({id:i,entries:[{color:"red",value:1}]});
-    var d=setupTwoPlayerDraw(hand);
-    ok("2人戦は競り後に手札7枚＋山札14枚", d.hand.length===7 && d.drawPile.length===14);
+    var r=resolveAuction([{player:0,value:5},{player:1,value:5},{player:2,value:3}],0,3);
+    ok("競り同額は開始側が優先", r.winner===0 && r.price===5);
+    var r2=resolveAuction([{player:0,value:0},{player:1,value:0}],0,2);
+    ok("全員パスで落札者なし", r2.winner===null);
+    var r3=resolveAuction([{player:0,value:2},{player:1,value:7},{player:2,value:4}],1,3);
+    ok("競りは最高額が落札", r3.winner===1 && r3.price===7);
   })();
   /* payouts */
   (function(){
-    ok("賭け配当は 9/6/3・6/4/2・3/2/1",
-       JSON.stringify(BET_PAY)==="[[9,6,3,0,0,0],[6,4,2,0,0,0],[3,2,1,0,0,0]]");
-    var st=makeRaceState(COLORS.map(function(c){return{color:c.id};}));
+    var st=makeRaceState(COLORS.map(function(c,i){return{color:c.id,driver:i===0?"sponsor":(i===1?"lucky":null)};}));
     st.carList.forEach(function(car,i){ car.finished=true; car.finishOrder=i+1; car.owner=(i===0?0:(i===2?0:null)); });
-    var players=[{bidTotal:11,bets:["blue","blue","blue"]},{bidTotal:0,bets:[null,null,null]}];
+    var players=[{money:14,bets:["blue",null,null]},{money:20,bets:[null,null,null]}];
     var res=computeResults(st,players);
-    ok("所有配当1位=12・3位=6", res.players[0].ownerPay===18);
-    ok("賭け配当は2位で6+4+2", res.players[0].betPay===12);
-    ok("最終得点は配当合計から落札額を差し引く", res.players[0].final===18+12-11);
+    ok("所有配当1位=12+スポンサー3", res.players[0].carDetail[0].pay===15);
+    ok("賭け配当ライン1の2位=6+人気者3", res.players[0].betPay===9);
+    ok("最終所持金の合算", res.players[0].final===14+(15+OWNER_PAY[2])+9);
     ok("順位表が6台そろう", res.ranks.length===6);
-    var st2=makeRaceState([{color:"red"},{color:"blue"}]);
-    st2.cars.red.pos=30; st2.cars.red.owner=0; st2.cars.blue.pos=25;
-    var res2=computeResults(st2,[{bidTotal:4,bets:["red",null,null]}]);
-    ok("未ゴール車は所有配当も賭け配当もなし", res2.players[0].ownerPay===0 && res2.players[0].betPay===0 && res2.players[0].final===-4);
   })();
+  /* unfinished ranking */
   (function(){
-    var st=makeRaceState([{color:"red"},{color:"blue"}]);
+    var st=makeRaceState([{color:"red",driver:null},{color:"blue",driver:null}]);
     st.cars.red.pos=30; st.cars.blue.pos=25;
     var rk=finalRanks(st);
-    ok("未ゴール車は位置の大きい順に並ぶ", rk[0]==="red" && rk[1]==="blue");
+    ok("未ゴール車は位置の大きい順", rk[0]==="red" && rk[1]==="blue");
+  })();
+  /* dash grid */
+  (function(){
+    var st=makeRaceState([{color:"red",driver:"dash"},{color:"blue",driver:null}]);
+    placeGrid(st);
+    ok("ロケットスタートは他より前", st.cars.red.pos>st.cars.blue.pos && st.cars.red.pos>=9);
   })();
   var passed=T.filter(function(t){return t.pass;}).length;
   return {total:T.length,passed:passed,items:T};
@@ -740,6 +595,161 @@ window.__dfTests=TEST_RESULT;
 function $(id){return document.getElementById(id);}
 var G=null;
 var UI={selCard:null,selBet:null,handoffCb:null,setupTypes:[true,false,false,false,false,false]};
+/* ---------- autosave / resume ---------- */
+var SAVE_KEY="bgc_save_daunhuosu", SAVE_VERSION=1;
+var RUN=0; /* stale timer guard: bumped on start / resume / quit */
+function later(fn,ms){ var r=RUN; setTimeout(function(){ if(r===RUN && G) fn(); },ms); }
+var saveBackend=null; /* test override: {get,set,remove} */
+function saveStorageGet(){ if(saveBackend) return saveBackend.get(); try{ return localStorage.getItem(SAVE_KEY); }catch(e){ return null; } }
+function saveStorageSet(v){ if(saveBackend){ saveBackend.set(v); return true; } try{ localStorage.setItem(SAVE_KEY,v); return true; }catch(e){ return false; } }
+function saveStorageRemove(){ if(saveBackend){ saveBackend.remove(); return; } try{ localStorage.removeItem(SAVE_KEY); }catch(e){} }
+function makeSaveData(state,stage){
+  return {v:SAVE_VERSION,savedAt:Date.now(),stage:stage,phase:state.phase,
+    players:state.players,
+    race:{carList:state.race.carList,seq:state.race.seq,finishCount:state.race.finishCount,betDone:state.race.betDone},
+    log:state.log,turn:state.turn,auction:state.auction,bet:state.bet,
+    betQueue:state.betQueue||[],auctionResult:state.auctionResult||null};
+}
+function isFinNum(x){ return typeof x==="number" && isFinite(x); }
+function isIntIn(x,lo,hi){ return typeof x==="number" && Math.floor(x)===x && x>=lo && x<=hi; }
+function validColorId(id){ return COLORS.some(function(c){return c.id===id;}); }
+function validCard(c){
+  return !!c && typeof c==="object" && isFinNum(c.id) && typeof c.wild==="boolean" && Array.isArray(c.entries)
+    && c.entries.every(function(e){ return !!e && validColorId(e.color) && isFinNum(e.value); });
+}
+function parseSaveData(raw){
+  if(!raw) return null;
+  var d; try{ d=(typeof raw==="string")?JSON.parse(raw):raw; }catch(e){ return null; }
+  if(!d || d.v!==SAVE_VERSION) return null;
+  if(["auction-bid","auction-reveal","race-turn","bet","bet-pending"].indexOf(d.stage)<0) return null;
+  if(!Array.isArray(d.players) || d.players.length<2 || d.players.length>6) return null;
+  var n=d.players.length, i;
+  for(i=0;i<n;i++){ var pl=d.players[i];
+    if(!pl || typeof pl.name!=="string" || !pl.name || typeof pl.human!=="boolean" || !isFinNum(pl.money)) return null;
+    if(!Array.isArray(pl.hand) || !pl.hand.every(validCard)) return null;
+    if(!Array.isArray(pl.bets) || pl.bets.length!==3) return null;
+    for(var b=0;b<3;b++) if(pl.bets[b]!==null && !validColorId(pl.bets[b])) return null;
+  }
+  if(!d.race || !Array.isArray(d.race.carList) || d.race.carList.length!==6) return null;
+  var seen={};
+  for(i=0;i<6;i++){ var car=d.race.carList[i];
+    if(!car || !validColorId(car.color) || seen[car.color]) return null; seen[car.color]=true;
+    if(car.driver!==null && !DRIVERS.some(function(dr){return dr.id===car.driver;})) return null;
+    if(car.owner!==null && !isIntIn(car.owner,0,n-1)) return null;
+    if(!isFinNum(car.pos) || car.pos<0 || car.pos>GOAL || typeof car.finished!=="boolean") return null;
+    if(!isFinNum(car.finishOrder) || !isFinNum(car.arriveSeq)) return null;
+  }
+  if(!isFinNum(d.race.seq) || !isFinNum(d.race.finishCount)) return null;
+  if(!Array.isArray(d.race.betDone) || d.race.betDone.length!==3 || !d.race.betDone.every(function(x){return typeof x==="boolean";})) return null;
+  if(!Array.isArray(d.log) || !d.log.every(function(m){return typeof m==="string";})) return null;
+  if(!isIntIn(d.turn,0,n-1)) return null;
+  var A=d.auction;
+  if(!A || !Array.isArray(A.order) || A.order.length!==6) return null;
+  var seen2={};
+  for(i=0;i<6;i++){ if(!validColorId(A.order[i]) || seen2[A.order[i]]) return null; seen2[A.order[i]]=true; }
+  if(!isIntIn(A.idx,0,5) || !isIntIn(A.start,0,n-1) || !isIntIn(A.bidder,0,n)) return null;
+  if(!Array.isArray(A.bids) || !A.bids.every(function(x){ return !!x && isIntIn(x.player,0,n-1) && isFinNum(x.value) && (x.cardId===null || isFinNum(x.cardId)); })) return null;
+  if(!d.bet || !isIntIn(d.bet.round,0,2) || !isIntIn(d.bet.idx,0,n)) return null;
+  if(!Array.isArray(d.betQueue) || !d.betQueue.every(function(x){return isIntIn(x,0,2);})) return null;
+  if(d.auctionResult!==null && d.auctionResult!==undefined){
+    var ar=d.auctionResult;
+    if(!ar || (ar.winner!==null && !isIntIn(ar.winner,0,n-1)) || !isFinNum(ar.price)) return null;
+  }
+  return d;
+}
+function loadSaveData(){
+  var raw=saveStorageGet();
+  var d=parseSaveData(raw);
+  if(!d && raw) saveStorageRemove(); /* corrupted / old format: ignore */
+  return d;
+}
+function stateFromSave(d){
+  var race={cars:{},carList:d.race.carList,seq:d.race.seq,finishCount:d.race.finishCount,betDone:d.race.betDone};
+  race.carList.forEach(function(c){ race.cars[c.color]=c; });
+  return {phase:d.phase,players:d.players,race:race,log:d.log,turn:d.turn,lastHuman:-1,
+    auction:d.auction,bet:d.bet,betQueue:d.betQueue||[],pendingBetRound:-1,
+    selCard:null,wildFor:null,finished:false,auctionResult:d.auctionResult||null};
+}
+function saveGame(stage){
+  if(!G || G.finished || G.phase==="result") return false;
+  try{ return saveStorageSet(JSON.stringify(makeSaveData(G,stage))); }catch(e){ return false; }
+}
+function clearSave(){ saveStorageRemove(); }
+function resumeInfoText(d){
+  var where;
+  if(d.stage==="auction-bid"||d.stage==="auction-reveal") where="競り "+(d.auction.idx+1)+" / 6 台目";
+  else if(d.stage==="bet") where="賭けタイム "+(d.bet.round+1)+" 回目";
+  else if(d.stage==="bet-pending") where="賭けタイム直前";
+  else where="レース中";
+  var names=d.players.map(function(p){return p.name;}).join("・");
+  var when="";
+  if(isFinNum(d.savedAt)){ var dt=new Date(d.savedAt); when="／"+(dt.getMonth()+1)+"/"+dt.getDate()+" "+("0"+dt.getHours()).slice(-2)+":"+("0"+dt.getMinutes()).slice(-2)+" 保存"; }
+  return where+"（"+names+"）"+when;
+}
+function refreshContinueUI(){
+  var box=$("resume-box"); if(!box) return;
+  var d=loadSaveData();
+  if(!d){ box.classList.add("hidden"); return; }
+  $("resume-info").textContent=resumeInfoText(d);
+  box.classList.remove("hidden");
+}
+function resumeGame(){
+  var d=loadSaveData();
+  if(!d){ refreshContinueUI(); return; }
+  RUN++;
+  G=stateFromSave(d); /* lastHuman=-1: secret scenes restart from the handoff screen */
+  UI.selBet=null;
+  ["handoff","betmodal","wildmodal"].forEach(function(id){ $(id).classList.add("hidden"); });
+  $("hand").innerHTML=""; $("hand-panel").classList.add("hidden");
+  $("turn-tag").classList.add("hidden");
+  showView("view-game");
+  if(d.stage==="auction-bid" || d.stage==="auction-reveal"){
+    G.phase="auction";
+    buildAuctionPanel();
+    if(d.stage==="auction-reveal"){ renderAuctionReveal(); }
+    else { renderBidStatus(false); nextBidder(); }
+  } else {
+    $("auction-panel").classList.add("hidden");
+    if(d.stage==="bet"){ G.phase="bet"; renderAll(-1); nextBettor(); }
+    else if(d.stage==="bet-pending"){
+      G.phase="race"; renderAll(G.turn);
+      if(G.betQueue.length>0) startBetting(G.betQueue.shift()); else nextTurn();
+    } else { G.phase="race"; renderAll(G.turn); nextTurn(); }
+  }
+}
+/* save self-test: round-trip through a fake backend, never touches the real save */
+function runSaveSelfTest(){
+  var T=[]; function ok(name,cond){ T.push({name:name,pass:!!cond}); }
+  var prevG=G, prevBackend=saveBackend, store={};
+  saveBackend={get:function(){return store.v||null;},set:function(v){store.v=v;},remove:function(){delete store.v;}};
+  try{
+    var race=makeRaceState(COLORS.map(function(c,i){return{color:c.id,driver:DRIVERS[i].id};}));
+    race.cars.red.pos=17; race.cars.red.owner=0; race.betDone[0]=true;
+    G={phase:"race",finished:false,turn:1,lastHuman:0,selCard:null,wildFor:null,pendingBetRound:-1,
+      players:[{name:"A",human:true,money:13,hand:[{id:1,wild:false,entries:[{color:"red",value:4}]}],bets:["red",null,null]},
+               {name:"B",human:false,money:20,hand:[],bets:[null,null,null]}],
+      race:race,log:["テスト"],betQueue:[],auctionResult:null,
+      auction:{order:COLORS.map(function(c){return c.id;}),idx:5,start:1,bids:[],bidder:2},
+      bet:{round:0,idx:0}};
+    ok("途中状態を保存できる", saveGame("race-turn")===true);
+    var d=loadSaveData();
+    ok("保存を読み直せる", !!d && d.stage==="race-turn");
+    var st=d?stateFromSave(d):null;
+    ok("同じ場面から再開できる（位置・所持金・手札・手番）",
+       !!st && st.race.cars.red.pos===17 && st.race.cars.red.owner===0 && st.players[0].money===13
+       && st.players[0].hand[0].id===1 && st.turn===1 && st.race.betDone[0]===true);
+    ok("車オブジェクトの参照が一致する", !!st && st.race.cars.red===st.race.carList.filter(function(c){return c.color==="red";})[0]);
+    ok("壊れた保存は無視する", parseSaveData("{broken")===null && parseSaveData(JSON.stringify({v:999}))===null);
+    clearSave();
+    ok("対局終了で保存が消える", loadSaveData()===null);
+  }catch(e){ ok("保存テストが例外なく終わる", false); }
+  G=prevG; saveBackend=prevBackend;
+  return {total:T.length,passed:T.filter(function(t){return t.pass;}).length,items:T};
+}
+var SAVE_TEST=runSaveSelfTest();
+try{ console.log("Downforce save-tests: "+SAVE_TEST.passed+"/"+SAVE_TEST.total+" passed"); SAVE_TEST.items.forEach(function(t){ if(!t.pass) console.log("FAIL: "+t.name); }); }catch(e){}
+window.__dfSaveTests=SAVE_TEST;
+
 
 function logMsg(msg){
   if(!G) return; G.log.unshift(msg); if(G.log.length>60) G.log.pop();
@@ -769,9 +779,9 @@ $("btn-rules-setup").addEventListener("click",openRules);
 $("btn-rules-game").addEventListener("click",openRules);
 $("btn-rules-close").addEventListener("click",closeRules);
 $("rulesmodal").addEventListener("click",function(e){ if(e.target===$("rulesmodal")) closeRules(); });
-$("rules-powers").innerHTML=POWERS.map(function(d){return "<li><b>"+esc(d.name)+"</b>："+esc(d.desc)+"</li>";}).join("");
+$("rules-drivers").innerHTML=DRIVERS.map(function(d){return "<li><b>"+esc(d.name)+"</b>："+esc(d.desc)+"</li>";}).join("");
 (function(){
-  var line="内蔵自己テスト： "+TEST_RESULT.passed+" / "+TEST_RESULT.total+" 項目合格（42枚構成・競りの同額判定・ワイルド入札・パワー・精算の分岐を含む）";
+  var line="内蔵自己テスト： "+TEST_RESULT.passed+" / "+TEST_RESULT.total+" 項目合格（競り・移動・カーブ・賭け配当の分岐を含む）／自動保存テスト： "+SAVE_TEST.passed+" / "+SAVE_TEST.total+" 項目合格（保存→再開・終了時の削除を含む）";
   $("testline-setup").textContent=line; $("testline-rules").textContent=line;
 })();
 
@@ -797,34 +807,34 @@ function renderSetupRows(){
 function defaultName(i){ return ["プレイヤー1","プレイヤー2","プレイヤー3","プレイヤー4","プレイヤー5","プレイヤー6"][i]; }
 $("pcount").addEventListener("change",renderSetupRows);
 renderSetupRows();
+refreshContinueUI();
+$("btn-resume").addEventListener("click",resumeGame);
+$("btn-delete-save").addEventListener("click",function(){ clearSave(); refreshContinueUI(); });
 
 $("btn-start").addEventListener("click",function(){
+  RUN++;
   var n=parseInt($("pcount").value,10);
   var players=[];
   for(var i=0;i<n;i++){
     var nm=($("pname-"+i).value||"").trim()||defaultName(i);
-    players.push({name:nm,human:UI.setupTypes[i],bidTotal:0,hand:[],drawPile:[],speed8Cards:[],
-                  powersWon:[],power:null,bets:[null,null,null]});
+    players.push({name:nm,human:UI.setupTypes[i],money:START_MONEY,hand:[],bets:[null,null,null]});
   }
   if(!players.some(function(p){return p.human;})){ players[0].human=true; }
-  var deck=buildDeck(); /* 通常42枚。Speed-8はデッキに入れない */
+  var deck=buildDeck();
   var hs=HAND_SIZE[n];
   players.forEach(function(p){ p.hand=deck.splice(0,hs); });
-  /* 余ったカード（4・5人戦で2枚）は使わない */
-  var st=makeRaceState(COLORS.map(function(c){return{color:c.id};}));
-  var speed8=shuffle(buildSpeed8Cards());
-  var powers=shuffle(POWERS.map(function(d){return d.id;}));
-  var items=speed8.map(function(card,i){ return {color:card.color,power:powers[i],speed8Card:card,round:1}; });
+  var drivers=shuffle(DRIVERS.map(function(d){return d.id;}));
+  var st=makeRaceState(COLORS.map(function(c,i){return{color:c.id,driver:drivers[i]};}));
   G={phase:"auction",players:players,race:st,log:[],turn:0,lastHuman:-1,
-     auction:{queue:items,setAside:[],current:null,start:0,bids:[],bidder:0,eligible:[],mustBid:false,forcedPlayer:null,tieRebid:0,avoidCardId:{}},
-     bet:{round:0,idx:0},betQueue:[],selCard:null,finished:false,powerSelIdx:0};
+     auction:{order:shuffle(COLORS.map(function(c){return c.id;})),idx:0,start:0,bids:[],bidder:0},
+     bet:{round:0,idx:0},pendingBetRound:-1,selCard:null,wildFor:null,finished:false};
   showView("view-game");
-  logMsg("競りを開始します。初期所持金はなく、落札額は最終精算で差し引かれます。手札は1人 "+hs+" 枚です。");
+  logMsg("競りを開始します。所持金は全員 $"+START_MONEY+"M です。");
   renderAll();
   startAuctionItem();
 });
-$("btn-quit").addEventListener("click",function(){ G=null; showView("view-setup"); });
-$("btn-again").addEventListener("click",function(){ G=null; showView("view-setup"); });
+$("btn-quit").addEventListener("click",function(){ RUN++; G=null; ["handoff","betmodal","wildmodal"].forEach(function(id){$(id).classList.add("hidden");}); showView("view-setup"); refreshContinueUI(); });
+$("btn-again").addEventListener("click",function(){ RUN++; G=null; showView("view-setup"); refreshContinueUI(); });
 
 /* ---------- track geometry ---------- */
 var TRACK_PTS=[[30,282],[118,282],[182,246],[140,206],[56,196],[40,140],[80,96],[158,80],[214,110],[288,80],[324,128],[276,174],[314,224],[262,262],[332,286]];
@@ -883,7 +893,7 @@ function renderTrack(){
   /* curve labels */
   CURVES.forEach(function(ci){
     var p=TPOS[ci];
-    s+='<text x="'+p[0]+'" y="'+(p[1]-13)+'" font-size="7" font-weight="700" text-anchor="middle" fill="var(--curve)">カーブ(1台)</text>';
+    s+='<text x="'+p[0]+'" y="'+(p[1]-13)+'" font-size="7" font-weight="700" text-anchor="middle" fill="var(--curve)">カーブ</text>';
   });
   /* cars */
   var byPos={};
@@ -905,7 +915,7 @@ function renderTrack(){
   s+='</svg>';
   $("track").innerHTML=s;
   $("car-legend").innerHTML=st.carList.map(function(car){
-    var col=colorById(car.color);
+    var col=colorById(car.color), drv=driverById(car.driver);
     var own=car.owner===null?"無所属":esc(G.players[car.owner].name);
     var posTxt=car.finished?("ゴール "+car.finishOrder+"着"):("マス "+car.pos);
     return '<span class="li"><span class="dot" style="background:'+col.hex+'"></span>'+col.name+"（"+own+"／"+posTxt+"）</span>";
@@ -916,65 +926,48 @@ function renderPlayers(activeIdx){
     var owned=G.race.carList.filter(function(c){return c.owner===pi;});
     var chips=owned.map(function(c){var col=colorById(c.color);return '<span class="chip"><span class="dot" style="background:'+col.hex+'"></span>'+col.name+'</span>';}).join("");
     var betChips=p.bets.map(function(b,i){ return b?'<span class="chip">賭け'+(i+1)+" 済み</span>":""; }).join("");
-    var powerTxt=p.power?("パワー："+esc(powerById(p.power).name))
-      :(p.powersWon.length?("パワー候補 "+p.powersWon.length+"枚（競り後に1枚選択）"):"パワーなし");
-    var handTxt="手札 "+p.hand.length+"枚"+(p.drawPile.length?("／山札 "+p.drawPile.length+"枚"):"")
-      +(p.speed8Cards.length?("／Speed-8 "+p.speed8Cards.length+"枚"):"");
     return '<div class="pcard'+(pi===activeIdx?" turn":"")+'"><span class="nm">'+esc(p.name)+(p.human?"":"（CPU）")+'</span>'
-      +' <span class="meta">落札精算予定 −$'+p.bidTotal+'M／'+handTxt+'</span>'
-      +'<div class="meta">'+powerTxt+'</div>'
+      +' <span class="meta">所持金 $'+p.money+'M／手札 '+p.hand.length+'枚</span>'
       +'<div class="chips">'+(chips||'<span class="note">所有車なし</span>')+betChips+'</div></div>';
   }).join("");
 }
 function cardHTML(card,opts){
   opts=opts||{};
-  var bid=(opts.bidColor!=null)?cardBidValue(card,opts.bidColor,opts.hand||[card]):null;
-  var cls="scard"+(card.speed8?" wildc":"")+(opts.sel?" sel":"")+((bid!==null&&bid<=0)||opts.disabled?" dim":"");
-  var inner='<div class="hd"><span>'+(card.speed8?"SPEED 8":"SPEED CARD")+'</span><span>No.'+card.id+'</span></div>';
-  inner+=card.entries.map(function(e){
-    if(e.color==="wild") return '<div class="erow"><span class="dot" style="background:#f4f4f4"></span><span class="cn">ワイルド</span><span class="v">'+e.value+'</span></div>';
-    var c=colorById(e.color);
-    return '<div class="erow"><span class="dot" style="background:'+c.hex+'"></span><span class="cn">'+c.name+'</span><span class="v">'+e.value+'</span></div>';
-  }).join("");
-  if(card.speed8) inner+='<div class="wild-sub">この色だけ8進める</div>';
+  var bid=(opts.bidColor!=null)?cardBidValue(card,opts.bidColor):null;
+  var cls="scard"+(card.wild?" wildc":"")+(opts.sel?" sel":"")+((bid!==null&&bid<=0)||opts.disabled?" dim":"");
+  var inner='<div class="hd"><span>SPEED CARD</span><span>No.'+card.id+'</span></div>';
+  if(card.wild){
+    inner+='<div class="wild-big">8</div><div class="wild-sub">ワイルド<br>好きな色を8進める</div>';
+  } else {
+    inner+=card.entries.map(function(e){var c=colorById(e.color);return '<div class="erow"><span class="dot" style="background:'+c.hex+'"></span><span class="cn">'+c.name+'</span><span class="v">'+e.value+'</span></div>';}).join("");
+  }
   if(bid!==null&&bid>0) inner+='<span class="bidv">入札 $'+bid+'M</span>';
   return '<button type="button" class="'+cls+'" data-cid="'+card.id+'">'+inner+'</button>';
-}
-function findCard(p,cid){
-  var all=p.hand.concat(p.speed8Cards||[]);
-  for(var i=0;i<all.length;i++) if(all[i].id===cid) return all[i];
-  return null;
 }
 function renderHandFor(playerIdx,mode){
   var p=G.players[playerIdx];
   $("hand-panel").classList.remove("hidden");
-  var totalCards=p.hand.length+(p.speed8Cards?p.speed8Cards.length:0);
-  $("hand-title").textContent=p.name+" の手札（"+totalCards+"枚"+(p.drawPile.length?"／山札 "+p.drawPile.length+"枚":"")+"）";
+  $("hand-title").textContent=p.name+" の手札（"+p.hand.length+"枚）";
   if(mode==="bid"){
-    var item=G.auction.current;
-    var must=G.auction.mustBid;
-    $("hand-hint").textContent=must
-      ? "車を持っていないため、必ず入札してください。バッジが入札額（最終精算で差し引き）です。入札カードは手札に戻ります。"
-      : "入札するカードを1枚選んでください。バッジが入札額（最終精算で差し引き）です。入札カードは落札者を含め全員手札に戻ります。ワイルド行で入札できるのは手札に対象色がない場合だけです。";
-    $("hand-actions").innerHTML=(must?"":'<button type="button" id="btn-pass">パスする</button> ')
-      +'<button type="button" id="btn-bid" class="primary" disabled>この内容で入札</button>';
-    $("hand").innerHTML=p.hand.map(function(c){ return cardHTML(c,{bidColor:item.color,hand:p.hand,sel:G.selCard===c.id}); }).join("");
+    var car=G.race.cars[G.auction.order[G.auction.idx]];
+    $("hand-hint").textContent="入札するカードを1枚選んでください。バッジが入札額です。色のないカードでは入札できません。";
+    $("hand-actions").innerHTML='<button type="button" id="btn-pass">パスする</button> <button type="button" id="btn-bid" class="primary" disabled>この内容で入札</button>';
+    $("hand").innerHTML=p.hand.map(function(c){ return cardHTML(c,{bidColor:car.color,sel:G.selCard===c.id}); }).join("");
     bindHandClicks(function(cid){
-      var card=findCard(p,cid);
-      if(!card||cardBidValue(card,item.color,p.hand)<=0) return;
+      var card=p.hand.filter(function(c){return c.id===cid;})[0];
+      if(!card||cardBidValue(card,car.color)<=0) return;
+      if(cardBidValue(card,car.color)>p.money) { logMsg("所持金が足りないカードは選べません。"); return; }
       G.selCard=cid; renderHandFor(playerIdx,"bid");
     });
-    if($("btn-pass")) $("btn-pass").addEventListener("click",function(){ submitBid(playerIdx,null); });
-    $("btn-bid").addEventListener("click",function(){ var card=findCard(p,G.selCard); submitBid(playerIdx,card); });
+    $("btn-pass").addEventListener("click",function(){ submitBid(playerIdx,null); });
+    $("btn-bid").addEventListener("click",function(){ var card=p.hand.filter(function(c){return c.id===G.selCard;})[0]; submitBid(playerIdx,card); });
   } else if(mode==="race"){
-    $("hand-hint").textContent="出すカードを1枚選んでください。書かれた色の車が上から順に進みます。ワイルド行は出すときに色を選びます。"
-      +(G.players.length===2?" 手札を出したら山札から1枚補充します。Speed-8は表向きのカードからも出せます。":"");
+    $("hand-hint").textContent="出すカードを1枚選んでください。書かれた色の車が上から順に進みます。";
     $("hand-actions").innerHTML='<button type="button" id="btn-play" class="primary" disabled>このカードを出す</button>';
-    var cards=p.hand.concat(p.speed8Cards||[]);
-    $("hand").innerHTML=cards.map(function(c){ return cardHTML(c,{sel:G.selCard===c.id}); }).join("");
+    $("hand").innerHTML=p.hand.map(function(c){ return cardHTML(c,{sel:G.selCard===c.id}); }).join("");
     bindHandClicks(function(cid){ G.selCard=cid; renderHandFor(playerIdx,"race"); });
     $("btn-play").addEventListener("click",function(){
-      var card=findCard(p,G.selCard);
+      var card=p.hand.filter(function(c){return c.id===G.selCard;})[0];
       if(card) confirmPlayCard(playerIdx,card);
     });
   } else {
@@ -993,7 +986,7 @@ function bindHandClicks(fn){
 }
 function renderAll(activeIdx){
   renderTrack(); renderPlayers(typeof activeIdx==="number"?activeIdx:-1);
-  var phaseName={auction:"競りフェイズ",power:"パワー選択",race:"レース",bet:"賭けタイム",result:"結果"}[G.phase]||"";
+  var phaseName={auction:"競りフェイズ",race:"レース",bet:"賭けタイム",result:"結果"}[G.phase]||"";
   $("phase-tag").textContent=phaseName;
   var done=G.race.betDone.filter(Boolean).length;
   $("bet-progress").innerHTML='賭けライン <span class="progress-dots">'
@@ -1003,64 +996,26 @@ function renderAll(activeIdx){
 }
 
 /* ---------- auction ---------- */
-function ownedCounts(){
-  return G.players.map(function(_,pi){ return G.race.carList.filter(function(c){return c.owner===pi;}).length; });
-}
-function auctionRemaining(){
-  var A=G.auction;
-  return A.queue.length + A.setAside.length + (A.current?1:0);
-}
 function startAuctionItem(){
   var A=G.auction;
-  if(A.queue.length===0){
-    if(A.setAside.length>0){
-      var without=ownedCounts().map(function(n,i){return n===0?i:-1;}).filter(function(i){return i>=0;});
-      if(without.length>0){
-        /* 脇に置いた車を、車なしの人だけで競り直す（全員最低1台の保証のため必ず入札） */
-        A.queue=A.setAside.map(function(it){ it.round=2; return it; });
-        A.setAside=[];
-        logMsg("脇に置かれていた車を、車を持っていないプレイヤーだけで競り直します。");
-      } else {
-        A.setAside.forEach(function(it){
-          logMsg(colorById(it.color).name+"号は脇に置かれたまま決まらなかったため、無所属のままレースに出ます。");
-        });
-        A.setAside=[];
-        finishAuction();
-        return;
-      }
-    } else { finishAuction(); return; }
-  }
-  A.current=A.queue.shift();
-  A.bids=[]; A.bidder=0; A.tieRebid=0; A.avoidCardId={};
-  G.selCard=null; G.auctionResult=null;
-  var counts=ownedCounts();
-  var remaining=auctionRemaining();
-  A.eligible=auctionEligible(counts,remaining);
-  var withoutNow=counts.map(function(n,i){return n===0?i:-1;}).filter(function(i){return i>=0;});
-  if(A.current.round===2 && withoutNow.length>0) A.eligible=withoutNow.slice();
-  A.mustBid=(A.current.round===2 && withoutNow.length>0);
-  A.forcedPlayer=null;
-  if(remaining===1 && withoutNow.length===1){
-    /* 最後の1台で車なしが1人: 対象色の最小数字のカードを公開して落札 */
-    A.forcedPlayer=withoutNow[0];
-    A.eligible=[A.forcedPlayer];
-    A.mustBid=true;
-  }
-  var col=colorById(A.current.color), pow=powerById(A.current.power);
-  var restricted=A.eligible.length<G.players.length;
-  $("auction-panel").classList.remove("hidden");
-  $("auction-panel").innerHTML='<div class="row"><h3 style="font-size:1.25rem">競り：'+col.name+'号'+(A.current.round===2?"（競り直し）":"")+'</h3>'
-    +'<span class="note">残り '+remaining+' 台／開始プレイヤー：'+esc(G.players[A.start].name)+'</span></div>'
-    +(restricted?'<p class="note" style="margin-top:4px">全員が最低1台所有できるよう、この競りは車を持っていないプレイヤーだけが入札できます（既に持っている人はパス強制）。</p>':"")
-    +'<div class="auction-hero" style="margin-top:8px"><div class="car-big" style="background:linear-gradient(135deg,'+col.hex+','+col.sub+')">'
-    +'<div style="max-width:190px"><svg viewBox="-16 -16 32 32" width="120" height="120">'+carSVG(col.hex,col.sub)+'</svg></div>'
-    +'<h3>'+col.name+'号</h3><div class="drv"><b>組のパワー：'+esc(pow.name)+'</b><br>'+esc(pow.desc)
-    +'<br>落札者は '+col.name+' のSpeed-8カードも受け取ります。パワーは競り終了後に1枚だけ残せます。</div></div>'
-    +'<div style="flex:1 1 220px"><div class="bidlist" id="bid-status"></div>'
-    +'<p class="note" style="margin-top:8px">全員が秘密に入札します。入札額は「'+col.name+'の数字」がそのまま金額（$M）で、<b>最終精算で差し引かれます</b>。入札カードは落札者を含め全員手札に戻ります。同額なら行数が多いカード、次にワイルド記号の少ないカードが落札します。</p></div></div>';
-  renderBidStatus(false);
-  renderAll(-1);
+  if(A.idx>=A.order.length){ startRace(); return; }
+  A.bids=[]; A.bidder=0; G.selCard=null;
+  buildAuctionPanel();
+  renderBidStatus();
   nextBidder();
+}
+function buildAuctionPanel(){
+  var A=G.auction;
+  var colorId=A.order[A.idx];
+  var car=G.race.cars[colorId];
+  var col=colorById(colorId), drv=driverById(car.driver);
+  $("auction-panel").classList.remove("hidden");
+  $("auction-panel").innerHTML='<div class="row"><h3 style="font-size:1.25rem">競り '+(A.idx+1)+' / 6 台目</h3><span class="note">開始プレイヤー：'+esc(G.players[A.start].name)+'</span></div>'
+    +'<div class="auction-hero" style="margin-top:8px"><div class="car-big" style="background:linear-gradient(135deg,'+col.hex+','+col.sub+')">'
+    +'<div style="max-width:190px"><svg viewBox="-16 -16 32 32" width="120" height="120">'+carSVG("#ffffff22","#00000033")+'<g transform="scale(1.0)">'+carSVG(col.hex,col.sub)+'</g></svg></div>'
+    +'<h3>'+col.name+'号</h3><div class="drv"><b>ドライバー：'+esc(drv.name)+'</b><br>'+esc(drv.desc)+'</div></div>'
+    +'<div style="flex:1 1 220px"><div class="bidlist" id="bid-status"></div>'
+    +'<p class="note" style="margin-top:8px">全員が秘密に入札します。入札額は「'+col.name+'の数字」がそのまま金額（$M）になります。落札者のカードだけが捨て札になります。</p></div></div>';
 }
 function renderBidStatus(reveal){
   var A=G.auction;
@@ -1068,9 +1023,7 @@ function renderBidStatus(reveal){
   for(var i=0;i<G.players.length;i++){
     var p=(A.start+i)%G.players.length;
     var b=A.bids.filter(function(x){return x.player===p;})[0];
-    var eligible=A.eligible.indexOf(p)>=0;
-    var txt = b ? (reveal?(b.value>0?("入札 $"+b.value+"M"):"パス"):"入札済み")
-                : (eligible?"入札待ち":"パス強制（所有済み）");
+    var txt = b ? (reveal?(b.value>0?("入札 $"+b.value+"M"):"パス"):"入札済み") : "入札待ち";
     var win = reveal && G.auctionResult && G.auctionResult.winner===p;
     html+='<div class="bidrow'+(win?" win":"")+'"><span class="nm" style="font-weight:700">'+esc(G.players[p].name)+'</span><span class="spacer"></span><span>'+txt+(win?" ― 落札":"")+'</span></div>';
   }
@@ -1078,262 +1031,115 @@ function renderBidStatus(reveal){
 }
 function nextBidder(){
   var A=G.auction;
-  /* 入札順は開始プレイヤーから。入札対象外の人は自動パス */
-  while(A.bidder<G.players.length){
-    var pi=(A.start+A.bidder)%G.players.length;
-    if(A.eligible.indexOf(pi)>=0) break;
-    A.bids.push({player:pi,value:0,lines:0,wilds:0,cardId:null,forcedPass:true});
-    A.bidder++;
-  }
   if(A.bidder>=G.players.length){ revealAuction(); return; }
-  var pi2=(A.start+A.bidder)%G.players.length;
-  var p=G.players[pi2];
-  renderPlayers(pi2);
-  renderBidStatus(false);
-  if(A.forcedPlayer===pi2){
-    var low=lowestBidCard(p.hand,A.current.color);
-    logMsg(esc(p.name)+" は最後の1台を、対象色の最小数字 $"+(low?low.value:0)+"M で落札します。");
-    setTimeout(function(){ submitBid(pi2,low?low.card:null,true); },650);
-    $("hand-panel").classList.add("hidden");
-    $("turn-tag").classList.remove("hidden"); $("turn-tag").textContent="自動落札："+p.name;
-    return;
-  }
+  var pi=(A.start+A.bidder)%G.players.length;
+  var p=G.players[pi];
+  saveGame("auction-bid");
+  renderPlayers(pi);
   if(!p.human){
-    setTimeout(function(){
-      if(!G||G.phase!=="auction") return;
-      var card=cpuChooseBid(pi2,A.current);
-      submitBid(pi2,card,true);
+    later(function(){
+      var card=cpuChooseBid(p,G.race.cars[A.order[A.idx]].color);
+      submitBid(pi,card,true);
     },650);
     $("hand-panel").classList.add("hidden");
     $("turn-tag").classList.remove("hidden"); $("turn-tag").textContent="CPU入札中："+p.name;
     return;
   }
-  maybeHandoff(pi2,function(){
+  maybeHandoff(pi,function(){
     $("turn-tag").classList.remove("hidden"); $("turn-tag").textContent="入札："+p.name;
     G.selCard=null;
-    renderHandFor(pi2,"bid");
+    renderHandFor(pi,"bid");
   });
 }
 function submitBid(playerIdx,card,silent){
   var A=G.auction;
-  var p=G.players[playerIdx];
-  var value=card?cardBidValue(card,A.current.color,p.hand):0;
-  if(card && value<=0) card=null;
-  A.bids.push({player:playerIdx,value:value,
-               lines:card?card.entries.length:0,
-               wilds:card?cardWildCount(card):0,
-               cardId:card?card.id:null});
-  /* 入札カードは手札から出さない（落札者含め全員手札に戻る＝そのまま保持） */
+  var value=card?cardBidValue(card,G.race.cars[A.order[A.idx]].color):0;
+  if(card && value>G.players[playerIdx].money) value=0, card=null;
+  A.bids.push({player:playerIdx,value:value,cardId:card?card.id:null});
   A.bidder++;
   renderBidStatus(false);
   nextBidder();
 }
-function cpuChooseBid(pi,item){
-  var A=G.auction, p=G.players[pi];
-  var usable=p.hand.filter(function(c){return cardBidValue(c,item.color,p.hand)>0;});
+function cpuChooseBid(p,colorId){
+  var usable=p.hand.filter(function(c){return cardBidValue(c,colorId)>0 && cardBidValue(c,colorId)<=p.money;});
   if(!usable.length) return null;
-  var avoid=A.avoidCardId[pi];
-  var pool=usable.filter(function(c){return c.id!==avoid;});
-  if(pool.length) usable=pool;
-  usable.sort(function(a,b){return cardBidValue(a,item.color,p.hand)-cardBidValue(b,item.color,p.hand);});
-  var owned=ownedCounts()[pi];
-  /* 落札額は精算で引かれるので、払いすぎない範囲で入札する */
-  var cap=3+Math.floor(Math.random()*3); /* 3〜5 */
-  if(owned===0) cap+=1;
-  if(owned>=2) cap-=2;
-  if(item.power==="cunning") cap-=1;
-  if(item.power==="unpredictable"||item.power==="aggressive") cap+=1;
-  if(A.mustBid) cap=Math.max(cap,4);
-  var within=usable.filter(function(c){return cardBidValue(c,item.color,p.hand)<=cap;});
-  if(within.length){
-    /* たまに安く済ませる */
-    if(!A.mustBid && Math.random()<0.2) return within[0];
-    return within[within.length-1];
+  usable.sort(function(a,b){return cardBidValue(b,colorId)-cardBidValue(a,colorId);});
+  var top=usable[0], v=cardBidValue(top,colorId);
+  var owned=G.race.carList.filter(function(c){return c.owner===G.players.indexOf(p);}).length;
+  var want = v>=5 ? 0.85 : v===4 ? 0.65 : v===3 ? 0.45 : 0.25;
+  if(owned>=2) want*=0.5;
+  if(Math.random()>want) {
+    var low=usable.filter(function(c){return cardBidValue(c,colorId)<=3;});
+    return low.length?low[0]:null;
   }
-  if(A.mustBid) return usable[0];
-  return null; /* 一番安い入札でも高すぎるのでパス */
+  return top;
 }
 function revealAuction(){
   var A=G.auction;
-  var item=A.current;
-  var col=colorById(item.color);
-  var res=resolveAuction(A.bids);
-  if(res.tie && item.round===1 && A.forcedPlayer===null){
-    /* 完全同条件: いったん脇に置いて後で競り直す（競り直しでも同条件なら開始側優先） */
-    item.round=2;
-    A.setAside.push(item);
-    G.auctionResult=null;
-    renderBidStatus(true);
-    logMsg("競り："+col.name+"号は同額・同条件で決まらなかったため、脇に置いて後で競り直します。");
-    showAuctionResult("同条件のため競り直しになります。");
-    return;
-  }
-  if(res.tie){
-    /* 競り直しでも完全同条件: 開始プレイヤーから近い人を落札者とする（この版の最終決定） */
-    var tied=res.tied.slice().sort(function(a,b){
-      return ((a-A.start+G.players.length)%G.players.length)-((b-A.start+G.players.length)%G.players.length);
-    });
-    res={winner:tied[0],price:res.price,tie:true,tied:res.tied};
-    logMsg("競り："+col.name+"号は競り直しでも同条件のため、開始側に近いプレイヤーが落札します。");
-  }
+  var colorId=A.order[A.idx];
+  var car=G.race.cars[colorId];
+  var col=colorById(colorId);
+  var res=resolveAuction(A.bids,A.start,G.players.length);
   G.auctionResult=res;
-  renderBidStatus(true);
   if(res.winner!==null){
     var w=G.players[res.winner];
-    w.bidTotal+=res.price; /* その場では支払わず最終精算で差し引く */
-    G.race.cars[item.color].owner=res.winner;
-    if(G.players.length===2){
-      w.speed8Cards.push(item.speed8Card); /* 2人戦は手札に入れず表向き */
-    } else {
-      w.hand.push(item.speed8Card);
-    }
-    w.powersWon.push(item.power);
-    logMsg("競り："+col.name+"号を "+esc(w.name)+" が $"+res.price+"M で落札（精算で差し引き）。Speed-8とパワー「"+esc(powerById(item.power).name)+"」を受け取りました。入札カードは全員手札に戻ります。");
+    w.money-=res.price;
+    car.owner=res.winner;
+    var bi=A.bids.filter(function(b){return b.player===res.winner;})[0];
+    if(bi&&bi.cardId){ w.hand=w.hand.filter(function(c){return c.id!==bi.cardId;}); }
+    logMsg("競り："+col.name+"号を "+esc(w.name)+" が $"+res.price+"M で落札。");
   } else {
-    item.round=2;
-    A.setAside.push(item);
-    logMsg("競り："+col.name+"号は誰も入札しなかったため、脇に置かれました。");
+    logMsg("競り："+col.name+"号は全員パスで無所属になりました。");
   }
-  showAuctionResult(null);
+  saveGame("auction-reveal");
+  renderAuctionReveal();
 }
-function showAuctionResult(note){
-  var A=G.auction;
-  renderAll(G.auctionResult&&G.auctionResult.winner!==null?G.auctionResult.winner:-1);
+function renderAuctionReveal(){
+  var A=G.auction, res=G.auctionResult||{winner:null,price:0};
   renderBidStatus(true);
+  renderAll(res.winner===null?-1:res.winner);
   $("hand-panel").classList.remove("hidden");
   $("hand-title").textContent="競り結果";
-  $("hand-hint").textContent=note||"";
-  var isLast=(A.queue.length===0 && (A.setAside.length===0 || ownedCounts().every(function(n){return n>0;})));
-  $("hand-actions").innerHTML='<button type="button" id="btn-next-auction" class="primary">'+(isLast?"競り終了・パワー選択へ":"次の競りへ")+'</button>';
+  $("hand-hint").textContent="";
+  $("hand-actions").innerHTML='<button type="button" id="btn-next-auction" class="primary">'+(A.idx>=5?"競り終了・レースへ":"次の競りへ")+'</button>';
   $("hand").innerHTML=A.bids.slice().sort(function(a,b){return b.value-a.value;}).map(function(b){
-    var label=b.forcedPass?"パス強制":(b.value>0?("$"+b.value+"M"):"パス");
-    return '<span class="chip" style="font-size:.9rem;padding:5px 12px">'+esc(G.players[b.player].name)+"： "+label+"</span>";
+    return '<span class="chip" style="font-size:.9rem;padding:5px 12px">'+esc(G.players[b.player].name)+"： "+(b.value>0?("$"+b.value+"M"):"パス")+"</span>";
   }).join("");
-  $("turn-tag").classList.remove("hidden");
   $("turn-tag").textContent="競り結果";
   $("btn-next-auction").addEventListener("click",function(){
-    G.auction.current=null;
-    G.auction.start=(G.auction.start+1)%G.players.length;
-    G.auctionResult=null;
+    G.auction.idx++; G.auction.start=(G.auction.start+1)%G.players.length; G.auctionResult=null;
     startAuctionItem();
   });
-}
-/* 競り終了後: パワーを複数持つ人は1枚だけ選ぶ */
-function finishAuction(){
-  G.phase="power";
-  $("auction-panel").classList.add("hidden");
-  G.powerSelIdx=0;
-  logMsg("競りが終了しました。パワーカードを複数持っている人は1枚だけ選びます。");
-  renderAll(-1);
-  nextPowerSelection();
-}
-function cpuChoosePower(p){
-  var pref=["unpredictable","aggressive","strategic","tricky","determined","cunning"];
-  var sorted=p.powersWon.slice().sort(function(a,b){return pref.indexOf(a)-pref.indexOf(b);});
-  return sorted[0]||null;
-}
-function nextPowerSelection(){
-  while(G.powerSelIdx<G.players.length){
-    var p=G.players[G.powerSelIdx];
-    if(p.powersWon.length<=1){ p.power=p.powersWon[0]||null; G.powerSelIdx++; continue; }
-    break;
-  }
-  if(G.powerSelIdx>=G.players.length){ startRace(); return; }
-  var pi=G.powerSelIdx, pl=G.players[pi];
-  if(!pl.human){
-    pl.power=cpuChoosePower(pl);
-    logMsg(esc(pl.name)+" はパワー「"+esc(powerById(pl.power).name)+"」を残しました。");
-    G.powerSelIdx++;
-    renderAll(-1);
-    setTimeout(nextPowerSelection,450);
-    return;
-  }
-  maybeHandoff(pi,function(){
-    showChoiceModal("パワーカードを選ぶ ― "+pl.name+" さん",
-      "落札で受け取ったパワーは1枚だけ残せます。残したパワーは自分の全ての車に適用されます。",
-      pl.powersWon.map(function(id){
-        var pow=powerById(id);
-        return {value:id,label:"<b>"+esc(pow.name)+"</b><br><span class=\"note\">"+esc(pow.desc)+"</span>"};
-      }),
-      function(id){
-        pl.power=id;
-        logMsg(esc(pl.name)+" はパワー「"+esc(powerById(id).name)+"」を残しました。");
-        G.powerSelIdx++;
-        renderAll(-1);
-        nextPowerSelection();
-      });
-  });
-}
-function showChoiceModal(title,desc,options,cb){
-  var box=$("wild-box");
-  box.innerHTML='<div class="modal-h">'+esc(title)+'</div>'
-    +(desc?'<p style="margin:4px 0 10px">'+esc(desc)+'</p>':"")
-    +'<div class="betgrid" id="choice-grid">'
-    +options.map(function(o,i){return '<button type="button" class="betopt" data-choice="'+i+'"'+(o.disabled?" disabled":"")+'>'+o.label+'</button>';}).join("")
-    +'</div>';
-  Array.prototype.forEach.call(box.querySelectorAll("[data-choice]"),function(b){
-    b.addEventListener("click",function(){
-      var o=options[parseInt(b.getAttribute("data-choice"),10)];
-      $("wildmodal").classList.add("hidden");
-      cb(o.value);
-    });
-  });
-  $("wildmodal").classList.remove("hidden");
 }
 
 /* ---------- race ---------- */
 function startRace(){
   G.phase="race";
   $("auction-panel").classList.add("hidden");
-  G.race.powers=G.players.map(function(p){return p.power;});
-  if(G.players.length===2){
-    /* 2人戦: 通常カードをシャッフルして山札にし、手札7枚。Speed-8は表向きのまま */
-    G.players.forEach(function(p){
-      var d=setupTwoPlayerDraw(p.hand);
-      p.hand=d.hand; p.drawPile=d.drawPile;
-    });
-    logMsg("2人戦のため、通常カードを山札にして手札7枚から始めます。Speed-8は表向きのカードから出せます。");
-  }
   placeGrid(G.race);
   logMsg("レース開始。グリッドに車が並びました。");
-  /* ポールポジション（一番前）の車の所有者が先手。無所属なら所有車のある一番前の車、それもなければランダム */
-  var byPos=G.race.carList.slice().sort(function(a,b){return b.pos-a.pos;});
-  var starter=null;
-  for(var i=0;i<byPos.length;i++){ if(byPos[i].owner!==null){ starter=byPos[i].owner; break; } }
-  G.turn=(starter===null)?ri(0,G.players.length-1):starter;
-  logMsg("先手は "+esc(G.players[G.turn].name)+" です。");
-  G.lastHuman=-1;
+  G.race.carList.forEach(function(car){
+    var col=colorById(car.color);
+    if(car.driver==="dash") logMsg(col.name+"号はロケットスタートで前に出ています。");
+  });
+  G.turn=0; G.lastHuman=-1;
   renderAll(G.turn);
   nextTurn();
 }
-function playableCount(p){ return p.hand.length+(p.speed8Cards?p.speed8Cards.length:0); }
-function playersWithCards(){ return G.players.map(function(p,i){return playableCount(p)>0?i:-1;}).filter(function(i){return i>=0;}); }
+function playersWithCards(){ return G.players.map(function(p,i){return p.hand.length>0?i:-1;}).filter(function(i){return i>=0;}); }
 function allFinished(){ return G.race.carList.every(function(c){return c.finished;}); }
-function ownCarsAllFinished(pi){
-  var own=G.race.carList.filter(function(c){return c.owner===pi;});
-  return own.length>0 && own.every(function(c){return c.finished;});
-}
 function nextTurn(){
-  if(!G||G.finished) return;
+  if(G.finished) return;
   if(allFinished() || playersWithCards().length===0){ finishRace(); return; }
   var guard=0;
-  while(guard++<24){
-    var p0=G.players[G.turn];
-    if(ownCarsAllFinished(G.turn) && playableCount(p0)>0){
-      /* 自分の車が全てゴールしたら残りの手札を捨て、以後出さない */
-      p0.hand=[]; p0.drawPile=[]; p0.speed8Cards=[];
-      logMsg(esc(p0.name)+" の車は全てゴールしたため、残りの手札を捨てました。");
-    }
-    if(playableCount(p0)>0) break;
-    G.turn=(G.turn+1)%G.players.length;
-    if(playersWithCards().length===0){ finishRace(); return; }
-  }
+  while(G.players[G.turn].hand.length===0 && guard++<12){ G.turn=(G.turn+1)%G.players.length; }
   var pi=G.turn, p=G.players[pi];
+  saveGame("race-turn");
   renderAll(pi);
   if(!p.human){
     $("hand-panel").classList.add("hidden");
     $("turn-tag").classList.remove("hidden"); $("turn-tag").textContent="CPU走行中："+p.name;
-    setTimeout(function(){ if(!G||G.finished) return; var pick=cpuChooseCard(pi); if(pick) doPlayCard(pi,pick.card,pick.opts); else { G.turn=(G.turn+1)%G.players.length; nextTurn(); } },800);
+    later(function(){ if(!G||G.finished) return; var pick=cpuChooseCard(pi); if(pick) doPlayCard(pi,pick.card,pick.wild); else { G.turn=(G.turn+1)%G.players.length; nextTurn(); } },800);
     return;
   }
   maybeHandoff(pi,function(){
@@ -1344,120 +1150,74 @@ function nextTurn(){
     renderPlayers(pi);
   });
 }
-function cpuCardOptions(pi,card){
-  /* ワイルドの色割り当て・技巧的の逆順・戦略的の無視行の候補を列挙 */
-  var power=G.players[pi].power;
-  var wildIdx=card.entries.map(function(e,i){return e.color==="wild"?i:-1;}).filter(function(i){return i>=0;});
-  var assignments=[[]];
-  wildIdx.forEach(function(){
-    var next=[];
-    assignments.forEach(function(chosen){
-      wildChoices(card,chosen,power).forEach(function(id){ next.push(chosen.concat([id])); });
-    });
-    assignments=next;
-  });
-  var reverses=(power==="tricky"&&card.entries.length>1)?[false,true]:[false];
-  var ignores=(power==="strategic"&&card.entries.length===6)?[-1,0,1,2,3,4,5]:[-1];
-  var optsList=[];
-  assignments.forEach(function(wc){
-    reverses.forEach(function(rev){
-      ignores.forEach(function(ig){
-        optsList.push({player:pi,wildColors:wc,reverse:rev,ignoreIndex:ig});
-      });
-    });
-  });
-  return optsList;
-}
 function cpuChooseCard(pi){
   var p=G.players[pi];
-  var cards=p.hand.concat(p.speed8Cards||[]);
   var best=null,bestScore=-1e9;
-  cards.forEach(function(card){
-    cpuCardOptions(pi,card).forEach(function(opts){
-      var sim=cloneRaceState(G.race);
-      var r=applySpeedCard(sim,card,opts);
+  p.hand.forEach(function(card){
+    var sim=JSON.parse(JSON.stringify({cars:G.race.cars,carList:G.race.carList,seq:G.race.seq,finishCount:G.race.finishCount,betDone:G.race.betDone}));
+    /* rebuild plain cars for sim */
+    var simSt=makeRaceState(G.race.carList.map(function(c){return{color:c.color,driver:c.driver};}));
+    G.race.carList.forEach(function(c){ var sc=simSt.cars[c.color]; sc.pos=c.pos; sc.finished=c.finished; sc.finishOrder=c.finishOrder; sc.arriveSeq=c.arriveSeq; sc.owner=c.owner; });
+    simSt.seq=G.race.seq; simSt.finishCount=G.race.finishCount;
+    var choices=card.wild?COLORS.map(function(c){return c.id;}):[null];
+    choices.forEach(function(wc){
+      var st2=JSON.parse(JSON.stringify(simSt));
+      st2.carList=Object.keys(st2.cars).map(function(k){return st2.cars[k];});
+      var r=applySpeedCard(st2,card,wc);
       var score=Math.random()*1.5;
       r.events.forEach(function(ev){
         var car=G.race.cars[ev.color];
         var mine=car.owner===pi;
-        score += ev.moved*(mine?2.2:-0.35);
+        score += ev.moved*(mine?2.2:0.25);
         if(ev.finished) score += mine?6:-2;
       });
-      if(score>bestScore){ bestScore=score; best={card:card,opts:opts}; }
+      if(score>bestScore){ bestScore=score; best={card:card,wild:wc}; }
     });
   });
   return best;
 }
 function confirmPlayCard(playerIdx,card){
-  var power=G.players[playerIdx].power;
-  var opts={player:playerIdx,wildColors:[],reverse:false,ignoreIndex:-1};
-  var steps=[];
-  if(power==="tricky" && card.entries.length>1){
-    steps.push(function(done){
-      showChoiceModal("技巧的（Tricky）","カードの行を処理する順番を選んでください。",
-        [{value:false,label:"<b>通常どおり上から</b>"},{value:true,label:"<b>下から上へ逆順</b>"}],
-        function(v){ opts.reverse=v; done(); });
+  if(card.wild){
+    G.wildFor={player:playerIdx,card:card};
+    $("wild-grid").innerHTML=COLORS.map(function(c){
+      var car=G.race.cars[c.id];
+      return '<button type="button" class="betopt" data-wc="'+c.id+'" '+(car.finished?"disabled":"")+'><span class="dot" style="background:'+c.hex+'"></span> <b>'+c.name+'号</b><br><span class="note">'+(car.finished?"ゴール済み":("現在マス "+car.pos))+'</span></button>';
+    }).join("");
+    Array.prototype.forEach.call(document.querySelectorAll("#wild-grid .betopt"),function(b){
+      b.addEventListener("click",function(){
+        $("wildmodal").classList.add("hidden");
+        doPlayCard(playerIdx,card,b.getAttribute("data-wc"));
+      });
     });
+    $("wildmodal").classList.remove("hidden");
+    return;
   }
-  if(power==="strategic" && card.entries.length===6){
-    steps.push(function(done){
-      var options=[{value:-1,label:"<b>無視しない</b>"}].concat(card.entries.map(function(e,i){
-        var nm=e.color==="wild"?"ワイルド":colorById(e.color).name;
-        return {value:i,label:"<b>"+nm+" "+e.value+"</b> の行を無視"};
-      }));
-      showChoiceModal("戦略的（Strategic）","6行カードのうち1行を無視できます。",options,
-        function(v){ opts.ignoreIndex=v; done(); });
-    });
-  }
-  card.entries.forEach(function(e,idx){
-    if(e.color!=="wild") return;
-    steps.push(function(done){
-      if(opts.ignoreIndex===idx){ opts.wildColors.push(null); done(); return; }
-      var choices=wildChoices(card,opts.wildColors.filter(Boolean),power);
-      showChoiceModal("ワイルド行（"+e.value+"マス）",
-        power==="unpredictable"
-          ? "進める車の色を選んでください（予測不能のため、カードに書かれた色も選べます。ワイルド行が2つある場合は別々の色）。"
-          : "進める車の色を選んでください（カードに書かれていない色だけ選べます。ワイルド行が2つある場合は別々の色）。",
-        choices.map(function(id){
-          var c=colorById(id), car=G.race.cars[id];
-          var own=car.owner===null?"無所属":esc(G.players[car.owner].name);
-          return {value:id,label:'<span class="dot" style="background:'+c.hex+'"></span> <b>'+c.name+'号</b><br><span class="note">'
-            +(car.finished?"ゴール済み":("現在マス "+car.pos))+"／"+own+"</span>"};
-        }),
-        function(v){ opts.wildColors.push(v); done(); });
-    });
-  });
-  (function runStep(i){
-    if(i>=steps.length){ doPlayCard(playerIdx,card,opts); return; }
-    steps[i](function(){ runStep(i+1); });
-  })(0);
+  doPlayCard(playerIdx,card,null);
 }
-function doPlayCard(playerIdx,card,opts){
+function doPlayCard(playerIdx,card,wildColor){
   var p=G.players[playerIdx];
-  var fromSpeed8=p.speed8Cards && p.speed8Cards.some(function(c){return c.id===card.id;});
-  if(fromSpeed8){
-    p.speed8Cards=p.speed8Cards.filter(function(c){return c.id!==card.id;});
+  p.hand=p.hand.filter(function(c){return c.id!==card.id;});
+  var res=applySpeedCard(G.race,card,wildColor);
+  var pname=esc(p.name);
+  if(card.wild){
+    var ev=res.events[0];
+    logMsg(pname+" がワイルドを使用："+colorById(wildColor).name+"号が "+(ev?ev.moved:0)+" マス進んだ。");
   } else {
-    p.hand=p.hand.filter(function(c){return c.id!==card.id;});
-    if(G.players.length===2 && p.drawPile.length>0){
-      p.hand.push(p.drawPile.shift()); /* 2人戦: 手札を出したら補充 */
-    }
+    var parts=res.events.map(function(ev){ return colorById(ev.color).name+"号 +"+ev.moved+(ev.finished?"（ゴール）":""); });
+    logMsg(pname+" のカード："+parts.join("、"));
   }
-  var res=applySpeedCard(G.race,card,opts||{player:playerIdx});
-  var parts=res.events.map(function(ev){
-    return colorById(ev.color).name+"号 +"+ev.moved+(ev.wild?"（ワイルド）":"")+(ev.finished?"（ゴール）":"");
-  });
-  logMsg(esc(p.name)+" のカード"+(card.speed8?"（Speed-8）":"")+"："+(parts.length?parts.join("、"):"動いた車なし"));
   res.events.forEach(function(ev){ if(ev.finished) logMsg(colorById(ev.color).name+"号が "+G.race.cars[ev.color].finishOrder+" 着でゴール。"); });
   G.selCard=null;
   renderAll(playerIdx);
   if(res.triggered.length>0){
     G.betQueue=res.triggered.slice();
-    setTimeout(function(){ startBetting(G.betQueue.shift()); },650);
+    saveGame("bet-pending");
+    later(function(){ startBetting(G.betQueue.shift()); },650);
     return;
   }
   G.turn=(G.turn+1)%G.players.length;
-  setTimeout(nextTurn,420);
+  saveGame("race-turn");
+  later(nextTurn,420);
 }
 
 /* ---------- betting ---------- */
@@ -1471,9 +1231,10 @@ function nextBettor(){
   var B=G.bet;
   if(B.idx>=G.players.length){ endBetting(); return; }
   var pi=B.idx, p=G.players[pi];
+  saveGame("bet");
   if(!p.human){
     p.bets[B.round]=cpuChooseBet(pi);
-    B.idx++; setTimeout(nextBettor,350); return;
+    B.idx++; later(nextBettor,350); return;
   }
   maybeHandoff(pi,function(){
     UI.selBet=null;
@@ -1518,28 +1279,23 @@ function endBetting(){
   logMsg("賭けが締め切られました。レース再開。");
   G.lastHuman=-1;
   G.turn=(G.turn+1)%G.players.length;
+  saveGame("race-turn");
   renderAll(G.turn);
-  setTimeout(nextTurn,400);
+  later(nextTurn,400);
 }
 
 /* ---------- finish ---------- */
 function finishRace(){
-  if(G.finished) return; G.finished=true; G.phase="result";
+  if(G.finished) return; G.finished=true; G.phase="result"; clearSave();
   var res=computeResults(G.race,G.players);
-  /* 同額なら所有車の最上位ゴール順位が高い方 */
-  var order=res.players.slice().sort(function(a,b){
-    if(b.final!==a.final) return b.final-a.final;
-    return a.bestRank-b.bestRank;
-  });
+  var order=res.players.slice().sort(function(a,b){return b.final-a.final;});
   var rankLabel=["1位","2位","3位","4位","5位","6位"];
-  var html='<h2 style="font-size:1.4rem">最終順位（所有配当＋賭け配当−落札額）</h2><div style="overflow-x:auto"><table class="pay standings"><tr><th>順位</th><th>プレイヤー</th><th>所有車配当</th><th>賭け配当</th><th>落札精算</th><th>合計</th></tr>';
+  var html='<h2 style="font-size:1.4rem">最終順位</h2><div style="overflow-x:auto"><table class="pay standings"><tr><th>順位</th><th>プレイヤー</th><th>残り所持金</th><th>所有車配当</th><th>賭け配当</th><th>合計</th></tr>';
   order.forEach(function(r,i){
     var p=G.players[r.player];
-    var dispRank=(i>0&&order[i-1].final===r.final&&order[i-1].bestRank===r.bestRank)?order[i-1]._disp:i;
+    var dispRank=i>0&&order[i-1].final===r.final?order[i-1]._disp:i;
     r._disp=dispRank;
-    html+='<tr class="'+(dispRank===0?"rank1":"")+'"><td>'+rankLabel[dispRank]+'</td><td style="text-align:left">'+esc(p.name)+(p.human?"":"（CPU）")
-      +(p.power?'<br><span class="note">'+esc(powerById(p.power).name)+'</span>':"")
-      +'</td><td>$'+r.ownerPay+'M</td><td>$'+r.betPay+'M</td><td>−$'+r.bidTotal+'M</td><td><b>$'+r.final+'M</b></td></tr>';
+    html+='<tr class="'+(dispRank===0?"rank1":"")+'"><td>'+rankLabel[dispRank]+'</td><td style="text-align:left">'+esc(p.name)+(p.human?"":"（CPU）")+'</td><td>$'+p.money+'M</td><td>$'+r.ownerPay+'M</td><td>$'+r.betPay+'M</td><td><b>$'+r.final+'M</b></td></tr>';
   });
   html+="</table></div>";
   var winner=order[0];
@@ -1548,15 +1304,15 @@ function finishRace(){
   var d='<h2 style="font-size:1.25rem">車の最終順位と配当の内訳</h2><div style="overflow-x:auto"><table class="pay"><tr><th>順位</th><th>車</th><th>所有者</th><th>所有配当</th></tr>';
   res.ranks.forEach(function(cid,i){
     var car=G.race.cars[cid], col=colorById(cid);
-    var pay=(car.owner===null||!car.finished)?0:OWNER_PAY[i];
-    d+='<tr><td>'+(i+1)+'位'+(car.finished?"":"（未ゴール）")+'</td><td style="text-align:left"><span class="dot" style="background:'+col.hex+';width:12px;height:12px"></span> '+col.name+'号</td><td>'+(car.owner===null?"無所属":esc(G.players[car.owner].name))+'</td><td>'+(car.owner===null?"―":("$"+pay+"M"))+'</td></tr>';
+    var pay=car.owner===null?0:OWNER_PAY[i]+(car.driver==="sponsor"?3:0);
+    d+='<tr><td>'+(i+1)+'位</td><td style="text-align:left"><span class="dot" style="background:'+col.hex+';width:12px;height:12px"></span> '+col.name+'号（'+esc(driverById(car.driver).name)+'）</td><td>'+(car.owner===null?"無所属":esc(G.players[car.owner].name))+'</td><td>'+(car.owner===null?"―":("$"+pay+"M"))+'</td></tr>';
   });
   d+="</table></div><h3 style='margin-top:10px'>賭けの結果（全員分を公開）</h3>";
   var anyBet=false;
   res.players.forEach(function(r,pi){
     r.betDetail.forEach(function(bd){
       anyBet=true;
-      d+='<p style="margin:3px 0">'+esc(G.players[pi].name)+"：賭け"+bd.round+" で "+colorById(bd.color).name+"号に賭け → 最終 "+bd.rank+"位"+(bd.finished?"":"（未ゴール）")+" ＝ <b>$"+bd.pay+"M</b></p>";
+      d+='<p style="margin:3px 0">'+esc(G.players[pi].name)+"：賭け"+bd.round+" で "+colorById(bd.color).name+"号に賭け → 最終 "+bd.rank+"位 ＝ <b>$"+bd.pay+"M</b></p>";
     });
   });
   if(!anyBet) d+='<p class="note">賭けは行われませんでした。</p>';
@@ -1564,7 +1320,7 @@ function finishRace(){
   showView("view-result");
 }
 </script>
-<script>window.__PAGE_KEY__="daunhuosu";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+<style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -1581,5 +1337,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="daunhuosu";window.__PAGE_VER__="20261211-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
