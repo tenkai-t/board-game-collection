@@ -20,7 +20,7 @@
         --good:#7fc97f; --bad:#e07856; --accent:#8fb7e8;
         --shadow:0 10px 30px rgba(0,0,0,.5);
       }
-      html,body{ margin:0; padding:0; }
+      html,body{ margin:0; padding:0; overflow-x:clip; }
       body{
         background:
           radial-gradient(1100px 500px at 85% -10%, rgba(240,185,90,.10), transparent 60%),
@@ -90,7 +90,7 @@
       .title-actions{ display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-top:22px; }
       .candle-glow{ position:absolute; width:340px; height:340px; border-radius:50%; pointer-events:none;
         background:radial-gradient(circle, rgba(240,185,90,.16), transparent 65%);
-        top:-90px; right:-70px; animation:flicker 3.4s ease-in-out infinite; }
+        top:-90px; right:0; max-width:80vw; animation:flicker 3.4s ease-in-out infinite; }
       @keyframes flicker{ 0%,100%{opacity:.85} 42%{opacity:1} 58%{opacity:.7} 74%{opacity:.95} }
       @media (prefers-reduced-motion: reduce){ .candle-glow{ animation:none; } *{ transition:none !important; } }
 
@@ -548,6 +548,76 @@
         log: [ riddleById("A").foundText ]
       };
     }
+    /* ================= auto-save ================= */
+    var SAVE_KEY = "bgc_save_exit-tuo-chu-za-gemu";
+    function saveGame(){
+      if (!state || state._done) return;
+      try {
+        var data = {
+          v: 1,
+          players: state.players,
+          unlocked: state.unlocked,
+          solved: state.solved,
+          hints: state.hints,
+          wrong: state.wrong,
+          elapsed: state.finished ? state.elapsed : currentElapsed(),
+          target: state.target,
+          wheels: state.wheels,
+          finished: !!state.finished,
+          log: state.log
+        };
+        localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+      } catch (e) { /* 保存できない環境ではそのまま遊べる */ }
+    }
+    function clearSave(){
+      try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+    }
+    function loadSave(){
+      var raw;
+      try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { return null; }
+      if (!raw) return null;
+      try {
+        var d = JSON.parse(raw);
+        if (!d || d.v !== 1) return null;
+        if ([1,2,3,4].indexOf(d.players) < 0) return null;
+        if (!d.unlocked || typeof d.unlocked !== "object") return null;
+        if (!d.solved || typeof d.solved !== "object") return null;
+        if (!d.hints || typeof d.hints !== "object") return null;
+        if (!Array.isArray(d.wheels) || d.wheels.length !== 3) return null;
+        for (var i=0;i<3;i++){ if (!(d.wheels[i] >= 0 && d.wheels[i] < SYMBOLS.length)) return null; }
+        if (!riddleById(d.target)) return null;
+        if (!(d.elapsed >= 0) || !(d.wrong >= 0)) return null;
+        if (!Array.isArray(d.log)) return null;
+        var unlocked = {}, solved = {}, hints = {};
+        RIDDLES.forEach(function(r){
+          if (d.unlocked[r.id]) unlocked[r.id] = true;
+          if (d.solved[r.id]) { solved[r.id] = true; unlocked[r.id] = true; }
+          if (d.hints[r.id]) {
+            hints[r.id] = {};
+            [1,2,3].forEach(function(n){ if (d.hints[r.id][n]) hints[r.id][n] = true; });
+          }
+        });
+        if (!Object.keys(unlocked).length) return null;
+        return {
+          players: d.players,
+          unlocked: unlocked,
+          solved: solved,
+          hints: hints,
+          wrong: Math.floor(d.wrong),
+          elapsed: Math.floor(d.elapsed),
+          target: d.target,
+          wheels: d.wheels.map(function(x){ return Math.floor(x); }),
+          startedAt: Date.now() - Math.floor(d.elapsed) * 1000,
+          pausedTotal: 0,
+          pauseStart: null,
+          finished: !!d.finished,
+          log: d.log.filter(function(t){ return typeof t === "string"; })
+        };
+      } catch (e) { return null; }
+    }
+    window.addEventListener("beforeunload", saveGame);
+    document.addEventListener("visibilitychange", function(){ if (document.hidden) saveGame(); });
+
     function hintsUsedCount(st){
       var n1=0, ns=0;
       Object.keys(st.hints).forEach(function(id){
@@ -610,6 +680,8 @@
     var selPlayers = 2;
     function renderTitle(){
       stopTimer();
+      var saved = loadSave();
+      var savedSolved = saved ? Object.keys(saved.solved).length : 0;
       app.innerHTML =
       '<div class="title-wrap"><div class="candle-glow"></div>'
       + '<div class="door-frame">'
@@ -628,9 +700,16 @@
       +   '<div class="players-row" id="players-row"></div>'
       +   '<p class="setup-note">全員で同じ画面を見ながら、相談して謎を解く協力ゲームです。人数は記録用で、ルールは変わりません。初めての方は、始める前に「遊び方・ルール」をご覧ください。</p>'
       + '</div>'
+      + (saved
+          ? '<div class="setup-box" style="border-color:var(--brass);">'
+            + '<h3>途中の脱出があります</h3>'
+            + '<p class="setup-note" style="margin:0 0 14px;">解決 '+savedSolved+' / 8・経過時間 '+fmtTime(saved.elapsed)+'・'+saved.players+'人でプレイ中。自動保存されたところから再開できます。</p>'
+            + '<button class="btn primary" id="btn-continue" style="width:100%;min-height:56px;font-size:18px;">つづきから再開</button>'
+            + '</div>'
+          : '')
       + '<div class="title-actions">'
       +   '<button class="btn ghost" id="btn-rules-title">遊び方・ルール</button>'
-      +   '<button class="btn primary" id="btn-start">脱出をはじめる</button>'
+      +   '<button class="btn '+(saved ? '' : 'primary')+'" id="btn-start">'+(saved ? '最初から始める' : '脱出をはじめる')+'</button>'
       + '</div></div>';
       var row = document.getElementById("players-row");
       [1,2,3,4].forEach(function(n){
@@ -641,8 +720,19 @@
         row.appendChild(b);
       });
       document.getElementById("btn-rules-title").addEventListener("click", function(){ openRules(); });
+      var contBtn = document.getElementById("btn-continue");
+      if (contBtn) contBtn.addEventListener("click", function(){
+        state = loadSave();
+        if (!state) { renderTitle(); return; }
+        selPlayers = state.players;
+        if (state.finished) { renderClear(); return; }
+        renderGame();
+        startTimer();
+        toast("保存されたところから再開しました");
+      });
       document.getElementById("btn-start").addEventListener("click", function(){
         state = freshState(selPlayers);
+        saveGame();
         renderGame();
         startTimer();
       });
@@ -684,6 +774,7 @@
       + '<ul>'
       + '<li>ルール画面を開いているあいだ、タイマーは止まります。謎カードや答えカードを見ているあいだも同様です。</li>'
       + '<li>タイマーは目安です。時間切れによるゲームオーバーはありません。あせらず楽しんでください。</li>'
+      + '<li>進行は自動で保存されます。途中で閉じても、次に開いたときタイトル画面の「つづきから再開」で続きから遊べます。</li>'
       + '</ul>'
       + '</div>'
       + '<div class="sheet-actions"><button class="btn primary" id="rules-ok">閉じる</button></div>';
@@ -699,14 +790,17 @@
     /* ================= game screen ================= */
     function startTimer(){
       stopTimer();
+      var ticks = 0;
       timerId = setInterval(function(){
         var el = document.getElementById("hud-time");
         if (el && state) el.textContent = fmtTime(currentElapsed());
+        if (++ticks % 10 === 0) saveGame();
       }, 500);
     }
     function stopTimer(){ if (timerId){ clearInterval(timerId); timerId = null; } }
 
     function renderGame(newCardId){
+      saveGame();
       var h = hintsUsedCount(state);
       var solvedCount = Object.keys(state.solved).length;
       var cardsHtml = "";
@@ -786,11 +880,11 @@
       document.getElementById("btn-rules-game").addEventListener("click", openRules);
       document.getElementById("btn-quit").addEventListener("click", function(){
         openOverlay('<div class="sheet-head"><h2>タイトルに戻りますか？</h2></div>'
-          + '<p style="line-height:1.9;color:var(--muted);">進行中の脱出は破棄され、最初からやり直しになります。</p>'
+          + '<p style="line-height:1.9;color:var(--muted);">進行は自動保存されています。タイトル画面の「つづきから再開」で、ここから続けられます。</p>'
           + '<div class="sheet-actions"><button class="btn ghost" id="quit-no">続ける</button>'
           + '<button class="btn primary" id="quit-yes">タイトルへ戻る</button></div>');
         document.getElementById("quit-no").addEventListener("click", closeOverlay);
-        document.getElementById("quit-yes").addEventListener("click", function(){ closeOverlay(); state = null; renderTitle(); });
+        document.getElementById("quit-yes").addEventListener("click", function(){ saveGame(); closeOverlay(); state = null; renderTitle(); });
       });
     }
 
@@ -850,6 +944,7 @@
       document.getElementById("hint-yes").addEventListener("click", function(){
         if (!state.hints[id]) state.hints[id] = {};
         state.hints[id][n] = true;
+        saveGame();
         closeOverlay();
         renderGame();
         openCard(id);
@@ -865,6 +960,7 @@
       var correct = chosen.join(",") === r.code.join(",");
       if (!correct){
         state.wrong++;
+        saveGame();
         // はずれの答えカードには、別の謎の印が描かれている（本家準拠の演出）
         var others = RIDDLES.filter(function(x){ return x.id !== r.id; });
         var other = others[num % others.length];
@@ -889,6 +985,7 @@
         state.finished = true;
         state.elapsed = currentElapsed();
       }
+      saveGame();
       var unlockTxt = "";
       if (newCards.length){
         unlockTxt = "\n\n新しい謎カード " + newCards.map(function(nc){ return nc.id+"「"+nc.title+"」"; }).join("、") + " を手に入れた！";
@@ -915,6 +1012,8 @@
     /* ================= clear ================= */
     function renderClear(){
       stopTimer();
+      state._done = true;
+      clearSave();
       var sc = calcScore(state);
       var starsHtml = "";
       for (var i=0;i<10;i++) starsHtml += starSvg(i < sc.stars ? "star-on" : "star-off");
@@ -950,7 +1049,7 @@
 
     renderTitle();
     </script>
-  <script>window.__PAGE_KEY__="exit-tuo-chu-za-gemu";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -967,5 +1066,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="exit-tuo-chu-za-gemu";window.__PAGE_VER__="20261210-8";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
