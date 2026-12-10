@@ -66,6 +66,12 @@
       .setup-actions{ display:flex; gap:10px; margin-top:1.4rem; }
       .setup-actions .primary{ flex:1; font-size:1.05rem; padding:.7rem; }
       .note{ font-size:.85rem; color:var(--ink-dim); line-height:1.6; }
+      .continue-box{
+        margin:0 0 1.2rem; padding:14px; border:1.5px solid var(--gold); border-radius:14px;
+        background:var(--panel2); text-align:center;
+      }
+      .continue-box button{ width:100%; font-size:1.1rem; padding:.8rem; }
+      .continue-box .note{ margin:.55rem 0 0; }
 
       /* ---------- game layout ---------- */
       .toolbar{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
@@ -224,6 +230,10 @@
         <div class="setup-card">
           <h1>ポーカー</h1>
           <p class="setup-sub">テキサスホールデム ／ 1台を回して遊ぶ対戦</p>
+          <div class="continue-box hidden" id="continue-box">
+            <button id="btn-continue" type="button" class="primary">つづきから再開する</button>
+            <p class="note" id="continue-info"></p>
+          </div>
           <div class="field">
             <label>プレイヤー人数（人間＋CPU）</label>
             <div class="seg" id="seg-total"></div>
@@ -884,6 +894,109 @@
   /* ---------- ゲーム進行 ---------- */
   var G = null, viewer = -1, cpuTimer = null, busy = false;
   var STREET_NAMES = ["プリフロップ","フロップ","ターン","リバー"];
+
+  /* ---------- 自動保存＋つづきから再開 ---------- */
+  var SAVE_KEY = "bgc_save_poka";
+  function validCard(c){
+    return !!c && Number.isInteger(c.r) && c.r >= 2 && c.r <= 14 &&
+           Number.isInteger(c.s) && c.s >= 0 && c.s <= 3;
+  }
+  function isNonNegInt(x){ return Number.isInteger(x) && x >= 0; }
+  function parseSaveData(raw){
+    try {
+      if (!raw) return null;
+      var d = JSON.parse(raw);
+      if (!d || d.v !== 1 || !d.G || !d.setup) return null;
+      var g = d.G, su = d.setup;
+      if (!Array.isArray(g.players) || g.players.length < 2 || g.players.length > 6) return null;
+      var n = g.players.length;
+      if (!Number.isInteger(g.dealer) || g.dealer < 0 || g.dealer >= n) return null;
+      if (!Number.isInteger(g.handNo) || g.handNo < 1) return null;
+      if (!Number.isInteger(g.street) || g.street < 0 || g.street > 3) return null;
+      if (!Number.isInteger(g.actor) || g.actor < -1 || g.actor >= n) return null;
+      if (!Number.isInteger(g.scanFrom) || g.scanFrom < 0 || g.scanFrom >= n) return null;
+      if (!isNonNegInt(g.currentBet) || !Number.isInteger(g.lastRaise) || g.lastRaise <= 0) return null;
+      if (!Array.isArray(g.deck) || g.deck.length > 52 || !g.deck.every(validCard)) return null;
+      if (!Array.isArray(g.board) || g.board.length > 5 || !g.board.every(validCard)) return null;
+      if (!Array.isArray(g.log) || !g.log.every(function(x){ return typeof x === "string"; })) return null;
+      if (!(g.startChips > 0) || !(g.totalChips > 0)) return null;
+      if (typeof g.handOver !== "boolean") return null;
+      if (g.handOver && (!g.result || !Array.isArray(g.result.pots))) return null;
+      var seen = {}, dup = false;
+      function mark(c){ var k = c.s + "-" + c.r; if (seen[k]) dup = true; seen[k] = true; }
+      g.deck.forEach(mark); g.board.forEach(mark);
+      var chipSum = 0, investedSum = 0, humans = 0;
+      for (var i = 0; i < n; i++){
+        var pl = g.players[i];
+        if (!pl || typeof pl.name !== "string" || !pl.name) return null;
+        if (!isNonNegInt(pl.chips) || !isNonNegInt(pl.bet) || !isNonNegInt(pl.invested)) return null;
+        if (!Array.isArray(pl.hole) || pl.hole.length > 2 || !pl.hole.every(validCard)) return null;
+        pl.hole.forEach(mark);
+        chipSum += pl.chips; investedSum += pl.invested;
+        if (pl.human) humans++;
+      }
+      if (dup || humans < 1) return null;
+      if (chipSum + (g.handOver ? 0 : investedSum) !== g.totalChips) return null;
+      if (!Number.isInteger(su.total) || su.total < 2 || su.total > 6) return null;
+      if (!Number.isInteger(su.humans) || su.humans < 1 || su.humans > su.total) return null;
+      if (!(su.chips > 0) || !Array.isArray(su.names)) return null;
+      g.log = g.log.slice(-200);
+      return d;
+    } catch (e) { return null; }
+  }
+  function writeSave(key, g, su){
+    try {
+      localStorage.setItem(key, JSON.stringify({ v:1, savedAt:Date.now(), setup:su, G:g }));
+      return true;
+    } catch (e) { return false; }
+  }
+  function readSave(key){
+    try { return parseSaveData(localStorage.getItem(key || SAVE_KEY)); }
+    catch (e) { return null; }
+  }
+  function clearSave(key){
+    try { localStorage.removeItem(key || SAVE_KEY); } catch (e) {}
+  }
+  function saveGame(){
+    if (!G || standingsShown) return false;
+    return writeSave(SAVE_KEY, G, setup);
+  }
+  function refreshContinue(){
+    var box = $("continue-box");
+    var d = readSave();
+    if (!d){ box.classList.add("hidden"); return; }
+    var when = d.savedAt ? new Date(d.savedAt).toLocaleString("ja-JP", { month:"numeric", day:"numeric", hour:"2-digit", minute:"2-digit" }) : "";
+    $("continue-info").textContent =
+      "前回の対戦のつづきがあります（ハンド " + d.G.handNo + (when ? " ・ " + when + " 保存" : "") + "）：" +
+      d.G.players.map(function(pl){ return pl.name + " " + pl.chips.toLocaleString(); }).join(" ／ ");
+    box.classList.remove("hidden");
+  }
+  function resumeMatch(d){
+    if (cpuTimer) clearTimeout(cpuTimer);
+    G = d.G;
+    setup = d.setup;
+    while (setup.names.length < 6) setup.names.push("プレイヤー" + (setup.names.length + 1));
+    standingsShown = false;
+    viewer = -1; busy = false;
+    $("ov-handoff").classList.add("hidden");
+    $("ov-result").classList.add("hidden");
+    $("screen-setup").classList.add("hidden");
+    $("screen-game").classList.remove("hidden");
+    render();
+    if (G.handOver) showResult();
+    else if (G.actor >= 0) presentTurn();
+    else drive();
+  }
+  $("btn-continue").addEventListener("click", function(){
+    var d = readSave();
+    if (!d){ refreshContinue(); return; }
+    resumeMatch(d);
+  });
+  document.addEventListener("visibilitychange", function(){
+    if (document.visibilityState === "hidden") saveGame();
+  });
+  window.addEventListener("pagehide", saveGame);
+
   function startMatch(){
     var defs = [];
     for (var i = 0; i < setup.humans; i++)
@@ -891,6 +1004,7 @@
     var ci = 0;
     for (var k = setup.humans; k < setup.total; k++) defs.push({ name: CPU_NAMES[ci++ % CPU_NAMES.length], human: false });
     G = createMatch(defs, setup.chips);
+    standingsShown = false;
     viewer = -1;
     $("screen-setup").classList.add("hidden");
     $("screen-game").classList.remove("hidden");
@@ -901,15 +1015,22 @@
   function drive(){
     if (!G) return;
     var st = advance(G);
+    saveGame();
     render();
     if (st === "over"){ setTimeout(showResult, 1000); return; }
+    presentTurn();
+  }
+  function presentTurn(){
+    if (!G || G.handOver || G.actor < 0) return;
     var p = G.players[G.actor];
     if (p.human){
+      /* 再開時も含め、手札は必ず受け渡し画面から（viewer は保存しない） */
       viewer = -1; render();
       $("handoff-name").textContent = p.name + " さんの番です";
       $("ov-handoff").classList.remove("hidden");
     } else {
       $("action-panel").innerHTML = '<div class="waiting">' + esc(p.name) + " の番です…</div>";
+      if (cpuTimer) clearTimeout(cpuTimer);
       cpuTimer = setTimeout(function(){
         if (!G || G.handOver) return;
         applyAction(G, G.actor, cpuDecide(G, G.actor));
@@ -997,7 +1118,8 @@
     var panel = $("action-panel");
     if (!G || G.handOver){ panel.innerHTML = '<div class="waiting">ハンド終了</div>'; return; }
     var p = G.players[G.actor];
-    if (!p.human || viewer !== G.actor) return; // CPU番・受け渡し前は drive 側で表示
+    if (!p.human){ panel.innerHTML = '<div class="waiting">' + esc(p.name) + " の番です…</div>"; return; }
+    if (viewer !== G.actor){ panel.innerHTML = '<div class="waiting">受け渡し画面で本人を確認してください</div>'; return; }
     var L = legalFor(G, G.actor);
     var html = "<h3>" + esc(p.name) + " の番です</h3>";
     html += '<div class="my-cards">' + p.hole.map(function(c){ return cardHTML(c); }).join("") + "</div>";
@@ -1053,7 +1175,8 @@
 
   /* ---------- 結果・順位 ---------- */
   function showResult(){
-    if (!G || !G.result) return;
+    if (!G || !G.result || standingsShown) return;
+    saveGame();
     render();
     var res = G.result;
     var html = "";
@@ -1084,6 +1207,8 @@
   var standingsShown = false;
   function showStandings(title){
     standingsShown = true;
+    clearSave();
+    refreshContinue();
     var sorted = G.players.slice().sort(function(a, b){ return b.chips - a.chips || (a.elimAt || 999) - (b.elimAt || 999); });
     var html = '<table class="standings"><tr><th>順位</th><th>プレイヤー</th><th style="text-align:right">チップ</th></tr>';
     sorted.forEach(function(p, i){
@@ -1110,6 +1235,8 @@
     $("ov-result").classList.add("hidden");
     $("screen-game").classList.add("hidden");
     $("screen-setup").classList.remove("hidden");
+    renderSetup();
+    refreshContinue();
   });
   $("btn-quit").addEventListener("click", function(){
     if (!G) return;
@@ -1175,8 +1302,70 @@
   $("btn-rules-close").addEventListener("click", function(){ $("ov-rules").classList.add("hidden"); });
 
   renderSetup();
+  refreshContinue();
+
+  /* ---------- 自動保存の自己テスト（専用キーで実保存を汚さない） ---------- */
+  (function(){
+    var T = window.__TESTS__ || (window.__TESTS__ = { total:0, fails:[] });
+    function ok(cond, msg){ T.total++; if (!cond) T.fails.push(msg); }
+    var probeKey = SAVE_KEY + "__probe";
+    try { localStorage.setItem(probeKey, "1"); localStorage.removeItem(probeKey); }
+    catch (e) { console.log("[ポーカー自動保存テスト] localStorage不可のためスキップ"); return; }
+    var testKey = SAVE_KEY + "__selftest";
+    try {
+      var tg = createMatch([
+        { name:"テスト1", human:true }, { name:"テスト2", human:true }, { name:"CPU", human:false }
+      ], 1000);
+      startHand(tg);
+      advance(tg);
+      var L = legalFor(tg, tg.actor);
+      applyAction(tg, tg.actor, L.canCheck ? { type:"check" } : { type:"call" });
+      advance(tg);
+      var before = {
+        actor: tg.actor, handNo: tg.handNo, street: tg.street, pot: potTotal(tg),
+        currentBet: tg.currentBet, scanFrom: tg.scanFrom,
+        chips: tg.players.map(function(pl){ return pl.chips; }).join(","),
+        holes: JSON.stringify(tg.players.map(function(pl){ return pl.hole; })),
+        board: JSON.stringify(tg.board)
+      };
+      ok(writeSave(testKey, tg, setup), "途中状態を保存できる");
+      var loaded = readSave(testKey);
+      ok(!!loaded, "保存を読み直せる");
+      if (loaded){
+        ok(loaded.G.actor === before.actor, "再開時の手番が同じ");
+        ok(loaded.G.handNo === before.handNo && loaded.G.street === before.street, "再開時のハンド・ストリートが同じ");
+        ok(potTotal(loaded.G) === before.pot && loaded.G.currentBet === before.currentBet, "再開時のポット・ベットが同じ");
+        ok(loaded.G.scanFrom === before.scanFrom, "再開時の進行位置が同じ");
+        ok(loaded.G.players.map(function(pl){ return pl.chips; }).join(",") === before.chips, "再開時のチップが同じ");
+        ok(JSON.stringify(loaded.G.players.map(function(pl){ return pl.hole; })) === before.holes, "再開時の手札が同じ");
+        ok(JSON.stringify(loaded.G.board) === before.board, "再開時の場札が同じ");
+        /* 再開した状態からそのまま進行できる */
+        var lg = loaded.G, steps = 0;
+        while (advance(lg) === "act" && steps++ < 100){
+          var LL = legalFor(lg, lg.actor);
+          applyAction(lg, lg.actor, LL.canCheck ? { type:"check" } : { type:"call" });
+        }
+        ok(lg.handOver, "再開した対局を最後まで進められる");
+        ok(lg.players.reduce(function(sum, pl){ return sum + pl.chips; }, 0) === lg.totalChips, "再開後もチップ総量が保存される");
+      }
+      /* 対局終了時（showStandings が呼ぶ clearSave）で保存が消える */
+      clearSave(testKey);
+      ok(readSave(testKey) === null, "対局終了後に保存が消える");
+      var raw = null;
+      try { raw = localStorage.getItem(testKey); } catch (e) {}
+      ok(raw === null, "保存キーが実際に削除されている");
+      ok(parseSaveData("{壊れたデータ") === null, "壊れた保存データは無視される");
+      ok(parseSaveData(JSON.stringify({ v:99, G:{}, setup:{} })) === null, "古い形式の保存データは無視される");
+      if (T.fails.length) console.warn("[ポーカー自己テスト（保存含む）] 失敗", T.fails);
+      else console.log("[ポーカー自己テスト（保存含む）] 全 " + T.total + " 件合格");
+    } catch (e) {
+      T.total++; T.fails.push("自動保存テストで例外: " + e.message);
+      console.warn("[ポーカー自動保存テスト] 例外", e);
+      clearSave(testKey);
+    }
+  })();
   </script>
-<script>window.__PAGE_KEY__="poka";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+<style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -1193,5 +1382,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="poka";window.__PAGE_VER__="20261211-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

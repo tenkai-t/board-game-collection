@@ -110,7 +110,8 @@
       .settings-note{ font-size:12.5px; color:var(--cream-dim); width:100%; margin:0; line-height:1.6; }
       .title-btns{ display:flex; flex-direction:column; gap:10px; align-items:stretch; }
       .title-btns .btn{ width:100%; }
-      .btn.primary.big{ font-size:18px; min-height:54px; }
+      .btn.big{ font-size:18px; min-height:54px; }
+      .btn .continue-detail{ display:block; font-size:12.5px; font-weight:700; margin-top:3px; opacity:.85; }
 
       /* ---------- ゲーム画面 ---------- */
       .gamebar{
@@ -328,6 +329,7 @@
             <p class="settings-note">対戦相手はCPU 3人です。ラウンドごとに3枚のカードを渡し合います（左→右→向かい→渡さない、の繰り返し）。目標は100点制です。</p>
           </div>
           <div class="title-btns">
+            <button class="btn primary big" id="btn-continue" type="button" hidden>つづきから</button>
             <button class="btn primary big" id="btn-start" type="button">ゲームスタート</button>
             <button class="btn" id="btn-rules-title" type="button">ルールを見る</button>
           </div>
@@ -430,7 +432,7 @@
     <div class="modal-backdrop" id="quit-modal" hidden>
       <div class="modal" role="dialog" aria-modal="true" aria-labelledby="quit-title">
         <h2 id="quit-title">ゲームをやめますか？</h2>
-        <p>対戦の途中です。タイトル画面に戻ると、このゲームは破棄されます。</p>
+        <p>対戦の途中です。タイトル画面に戻っても、自動保存された場面から「つづきから」で再開できます。新しいゲームを始めると保存は上書きされます。</p>
         <div class="modal-btns">
           <button class="btn" id="btn-quit-no" type="button">対戦に戻る</button>
           <button class="btn primary" id="btn-quit-yes" type="button">タイトルに戻る</button>
@@ -657,6 +659,147 @@ function toast(msg){
   ui.toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 2100);
 }
 
+/* ---------- 自動保存＋つづきから再開 ---------- */
+const SAVE_KEY = "bgc_save_hatu";
+function lsGet(){ try { return localStorage.getItem(SAVE_KEY); } catch (e) { return null; } }
+function lsSet(v){ try { localStorage.setItem(SAVE_KEY, v); } catch (e) { /* 保存できない環境でも遊べる */ } }
+function lsRemove(){ try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* 同上 */ } }
+function cardFromId(id){ return { s: Math.floor(id / 13), r: (id % 13) + 2 }; }
+function serializeState(g){
+  return {
+    v: 1, speed: ui.speed,
+    round: g.round, totals: g.totals.slice(), phase: g.phase,
+    hands: g.hands.map(function(h){ return h.map(cardId); }),
+    taken: g.taken.map(function(h){ return h.map(cardId); }),
+    trick: g.trick.map(function(t){ return { p: t.p, c: cardId(t.card) }; }),
+    heartsBroken: !!g.heartsBroken, trickNo: g.trickNo, turn: g.turn,
+    queenGone: !!g.queenGone,
+    passSel: g.passSel.map(cardId),
+    received: Array.from(g.received),
+    winSeat: g.winSeat, busy: !!g.busy, over: !!g.over,
+    lastRes: g.lastRes || null
+  };
+}
+function isIdArray(a){ return Array.isArray(a) && a.every(function(x){ return Number.isInteger(x) && x >= 0 && x <= 51; }); }
+function deserializeState(d){
+  try {
+    if (!d || d.v !== 1 || d.over) return null;
+    if (["pass", "play", "roundEnd"].indexOf(d.phase) === -1) return null;
+    if (!Number.isInteger(d.round) || d.round < 1) return null;
+    if (!Array.isArray(d.totals) || d.totals.length !== 4 ||
+        !d.totals.every(function(t){ return typeof t === "number" && isFinite(t) && t >= 0; })) return null;
+    if (!Array.isArray(d.hands) || d.hands.length !== 4 || !d.hands.every(isIdArray)) return null;
+    if (!Array.isArray(d.taken) || d.taken.length !== 4 || !d.taken.every(isIdArray)) return null;
+    if (!Array.isArray(d.trick) || d.trick.length > 4) return null;
+    const seenP = new Set();
+    for (const t of d.trick){
+      if (!t || !Number.isInteger(t.p) || t.p < 0 || t.p > 3 || seenP.has(t.p)) return null;
+      if (!Number.isInteger(t.c) || t.c < 0 || t.c > 51) return null;
+      seenP.add(t.p);
+    }
+    const all = [];
+    d.hands.forEach(function(h){ all.push.apply(all, h); });
+    d.taken.forEach(function(h){ all.push.apply(all, h); });
+    d.trick.forEach(function(t){ all.push(t.c); });
+    if (all.length !== 52 || new Set(all).size !== 52) return null;
+    if (!Number.isInteger(d.trickNo) || d.trickNo < 0 || d.trickNo > 13) return null;
+    if (!Number.isInteger(d.turn) || d.turn < 0 || d.turn > 3) return null;
+    if (!isIdArray(d.passSel) || !isIdArray(d.received)) return null;
+    if (!d.passSel.every(function(id){ return d.hands[0].indexOf(id) !== -1; })) return null;
+    if (!d.received.every(function(id){ return d.hands[0].indexOf(id) !== -1; })) return null;
+    if (d.phase === "pass"){
+      if (!d.hands.every(function(h){ return h.length === 13; })) return null;
+      if (d.trick.length !== 0 || d.taken.some(function(h){ return h.length; })) return null;
+    }
+    if (d.phase === "play" && d.trickNo >= 13) return null;
+    if (d.phase === "roundEnd"){
+      if (d.hands.some(function(h){ return h.length; }) || d.trick.length !== 0) return null;
+      const r = d.lastRes;
+      if (!r || !Array.isArray(r.points) || r.points.length !== 4 ||
+          !Array.isArray(r.applied) || r.applied.length !== 4 ||
+          !Number.isInteger(r.shooter) || r.shooter < -1 || r.shooter > 3) return null;
+    }
+    if (d.busy && (d.trick.length !== 4 || !Number.isInteger(d.winSeat) || d.winSeat < 0 || d.winSeat > 3)) return null;
+    const hands = d.hands.map(function(h){ return h.map(cardFromId); });
+    return {
+      round: d.round, totals: d.totals.slice(), phase: d.phase,
+      hands: hands,
+      taken: d.taken.map(function(h){ return h.map(cardFromId); }),
+      trick: d.trick.map(function(t){ return { p: t.p, card: cardFromId(t.c) }; }),
+      heartsBroken: !!d.heartsBroken, trickNo: d.trickNo, turn: d.turn,
+      queenGone: !!d.queenGone,
+      passSel: d.passSel.map(function(id){
+        return hands[0].find(function(c){ return cardId(c) === id; });
+      }),
+      received: new Set(d.received),
+      winSeat: Number.isInteger(d.winSeat) ? d.winSeat : -1,
+      over: false, busy: !!d.busy, lastRes: d.lastRes || null
+    };
+  } catch (e) { return null; }
+}
+function parseSave(raw){
+  if (!raw) return null;
+  try {
+    const d = JSON.parse(raw);
+    return deserializeState(d) ? d : null;
+  } catch (e) { return null; }
+}
+function saveGame(){
+  if (!G || G.phase === "idle") return;
+  if (G.over){ lsRemove(); return; }   /* 対局終了（最終結果）で保存を消す */
+  lsSet(JSON.stringify(serializeState(G)));
+}
+function continueDetail(d){
+  let scene;
+  if (d.phase === "pass") scene = "カード渡しの途中";
+  else if (d.phase === "roundEnd") scene = "ラウンド結果";
+  else scene = "トリック " + Math.min(d.trickNo + 1, 13) + " / 13";
+  return "ラウンド " + d.round + "・" + scene + "・あなた " + d.totals[0] + "点";
+}
+function refreshContinueBtn(){
+  const d = parseSave(lsGet());
+  const btn = $("#btn-continue");
+  const start = $("#btn-start");
+  if (d){
+    btn.hidden = false;
+    btn.innerHTML = "つづきから" + '<span class="continue-detail">' + continueDetail(d) + "</span>";
+    start.classList.remove("primary");
+    start.textContent = "はじめから";
+  } else {
+    btn.hidden = true;
+    start.classList.add("primary");
+    start.textContent = "ゲームスタート";
+  }
+}
+function resumeGame(){
+  const d = parseSave(lsGet());
+  if (!d){ refreshContinueBtn(); return; }
+  const g = deserializeState(d);
+  if (!g){ refreshContinueBtn(); return; }
+  ui.session++;
+  G = g;
+  if ([1.5, 1, 0.5].indexOf(d.speed) !== -1){
+    ui.speed = d.speed;
+    $("#opt-speed").value = String(d.speed);
+  }
+  $("#screen-title").hidden = true;
+  $("#screen-game").hidden = false;
+  $("#result-modal").hidden = true;
+  $("#quit-modal").hidden = true;
+  if (G.phase === "roundEnd"){
+    renderAll();
+    renderResult(G.lastRes);
+    $("#result-modal").hidden = false;
+  } else if (G.busy){
+    renderAll();
+    later(collectTrick, 900);
+  } else if (G.phase === "play"){
+    proceed();
+  } else {
+    renderAll();
+  }
+}
+
 /* ---------- ゲーム進行 ---------- */
 function newGame(){
   ui.session++;
@@ -665,7 +808,7 @@ function newGame(){
     hands: [[], [], [], []], taken: [[], [], [], []],
     trick: [], heartsBroken: false, trickNo: 0, turn: 0,
     queenGone: false, passSel: [], received: new Set(),
-    winSeat: -1, over: false, busy: false
+    winSeat: -1, over: false, busy: false, lastRes: null
   };
   $("#screen-title").hidden = true;
   $("#screen-game").hidden = false;
@@ -677,7 +820,7 @@ function startRound(){
   G.taken = [[], [], [], []];
   G.trick = []; G.heartsBroken = false; G.trickNo = 0;
   G.queenGone = false; G.passSel = []; G.received = new Set();
-  G.winSeat = -1; G.busy = false;
+  G.winSeat = -1; G.busy = false; G.lastRes = null;
   const deck = shuffle(makeDeck());
   G.hands = [0, 1, 2, 3].map(function(i){ return sortHand(deck.slice(i * 13, (i + 1) * 13)); });
   const off = passOffset(G.round);
@@ -789,6 +932,7 @@ function endRound(){
   const res = scoreRound(G.taken);
   for (let i = 0; i < 4; i++) G.totals[i] += res.applied[i];
   G.over = G.totals.some(function(t){ return t >= 100; });
+  G.lastRes = res;
   renderAll();
   renderResult(res);
   $("#result-modal").hidden = false;
@@ -816,6 +960,7 @@ function renderAll(){
   renderTrick();
   renderHand();
   renderMessage();
+  saveGame();
 }
 function renderScores(){
   const el = $("#scores");
@@ -920,6 +1065,7 @@ function togglePass(c){
   }
   renderHand();
   renderMessage();
+  saveGame();
 }
 function renderMessage(){
   const m = $("#message");
@@ -1011,6 +1157,7 @@ function backToTitle(){
   $("#quit-modal").hidden = true;
   $("#screen-game").hidden = true;
   $("#screen-title").hidden = false;
+  refreshContinueBtn();
 }
 
 /* ---------- イベント ---------- */
@@ -1019,7 +1166,11 @@ $("#title-suits").innerHTML = [0, 1, 2, 3].map(function(s){
 }).join("");
 $("#opt-speed").addEventListener("change", function(e){
   ui.speed = Number(e.target.value) || 1;
+  saveGame();
 });
+$("#btn-continue").addEventListener("click", resumeGame);
+window.addEventListener("pagehide", saveGame);
+refreshContinueBtn();
 $("#btn-start").addEventListener("click", function(){
   ui.speed = Number($("#opt-speed").value) || 1;
   newGame();
@@ -1112,13 +1263,73 @@ $("#btn-quit-yes").addEventListener("click", backToTitle);
       if (totals.some(function(t){ return t >= 100; })) simOk++;
     }
     ok(simOk === 40, "simGamesFinish");
+    /* 自動保存: 途中状態の保存→読み直しで同じ場面に戻る／対局終了で保存が消える */
+    const backup = lsGet();
+    try {
+      const ids = [];
+      for (let i = 0; i < 52; i++) ids.push(i);
+      const mkHands = function(sizes){
+        let at = 0;
+        return sizes.map(function(n){
+          const h = ids.slice(at, at + n).map(cardFromId); at += n; return h;
+        });
+      };
+      /* プレイ途中（トリックの途中・受け取ったカード・合計点つき） */
+      const playState = {
+        round: 2, totals: [30, 45, 12, 60], phase: "play",
+        hands: mkHands([12, 12, 12, 12]),
+        taken: [[cardFromId(48)], [cardFromId(49)], [], []],
+        trick: [{ p: 0, card: cardFromId(50) }, { p: 1, card: cardFromId(51) }],
+        heartsBroken: true, trickNo: 1, turn: 2, queenGone: false,
+        passSel: [], received: new Set([3, 5]),
+        winSeat: -1, over: false, busy: false, lastRes: null
+      };
+      G = playState;
+      saveGame();
+      const rawSaved = lsGet();
+      ok(!!rawSaved && !!parseSave(rawSaved), "saveWritten");
+      const restored = deserializeState(JSON.parse(rawSaved));
+      ok(restored && restored.round === 2 && restored.phase === "play" &&
+         restored.totals.join() === "30,45,12,60" && restored.turn === 2 &&
+         restored.trickNo === 1 && restored.heartsBroken === true, "saveRestoreMeta");
+      ok(restored && restored.hands.map(function(h){ return h.map(cardId).join(); }).join("|") ===
+         playState.hands.map(function(h){ return h.map(cardId).join(); }).join("|"), "saveRestoreHands");
+      ok(restored && restored.trick.length === 2 && cardId(restored.trick[1].card) === 51 &&
+         restored.received.has(3) && restored.received.has(5), "saveRestoreTrick");
+      /* カード渡しの途中（選択中3枚の同一性も保つ） */
+      const passHands = mkHands([13, 13, 13, 13]);
+      const passState = {
+        round: 1, totals: [0, 0, 0, 0], phase: "pass",
+        hands: passHands, taken: [[], [], [], []], trick: [],
+        heartsBroken: false, trickNo: 0, turn: 0, queenGone: false,
+        passSel: [passHands[0][1], passHands[0][4]], received: new Set(),
+        winSeat: -1, over: false, busy: false, lastRes: null
+      };
+      G = passState;
+      saveGame();
+      const restoredPass = deserializeState(JSON.parse(lsGet()));
+      ok(restoredPass && restoredPass.phase === "pass" && restoredPass.passSel.length === 2 &&
+         restoredPass.passSel[0] === restoredPass.hands[0][1] &&
+         restoredPass.passSel[1] === restoredPass.hands[0][4], "saveRestorePassSel");
+      /* 対局終了（最終結果）で保存が消える */
+      G = Object.assign({}, playState, { phase: "roundEnd", over: true });
+      saveGame();
+      ok(lsGet() === null, "saveClearedOnGameOver");
+      /* 壊れた保存・古い形式は無視する */
+      ok(parseSave("{broken") === null && parseSave('{"v":0}') === null &&
+         parseSave(null) === null, "saveCorruptIgnored");
+    } finally {
+      G = null;
+      if (backup === null) lsRemove(); else lsSet(backup);
+      refreshContinueBtn();
+    }
     console.log("[hearts selftest] fails=" + fails + " simGames=" + simOk + "/40");
   } catch (e) {
     console.warn("[hearts selftest] exception:", e);
   }
 })();
 </script>
-  <script>window.__PAGE_KEY__="hatu";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -1135,5 +1346,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="hatu";window.__PAGE_VER__="20261211-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

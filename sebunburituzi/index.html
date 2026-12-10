@@ -80,6 +80,7 @@
         font-size: 1.15rem; font-weight: 700; padding: 12px 34px; cursor: pointer;
         box-shadow: 0 4px 10px rgba(0,0,0,.35);
       }
+      #btnContinue { font-size: 1.3rem; padding: 14px 48px; }
       .ghost-btn {
         background: rgba(0,0,0,.25); color: var(--text); border: 1px solid var(--gold-soft);
         border-radius: 10px; padding: 10px 22px; font-size: 1rem; cursor: pointer;
@@ -226,6 +227,10 @@
         <div class="setup-card">
           <h1>セブンブリッジ</h1>
           <p class="sub">7枚の手札で役を作る、日本のラミー系トランプゲーム</p>
+          <div id="continueArea" class="hidden" style="margin-bottom:20px;">
+            <button class="big-btn" id="btnContinue">つづきから</button>
+            <div class="setup-note" id="continueNote" style="margin-top:8px;"></div>
+          </div>
           <div class="setup-row">
             <div class="setup-group">
               <label>プレイヤー人数（あなた＋CPU）</label>
@@ -640,6 +645,105 @@ var CPU_NAMES = ["タロウ", "ハナコ", "ジロウ", "サクラ", "ゴロウ"
 var settings = { players: 4, rounds: 3 };
 var G = null; // game state
 
+/* ================= autosave / resume ================= */
+var SAVE_KEY = "bgc_save_sebunburituzi";
+function storageRead() { try { return window.localStorage.getItem(SAVE_KEY); } catch (e) { return null; } }
+function storageWrite(v) { try { window.localStorage.setItem(SAVE_KEY, v); } catch (e) {} }
+function storageRemove() { try { window.localStorage.removeItem(SAVE_KEY); } catch (e) {} }
+/* Checkpoint stages the flow can re-enter:
+   turnStart (player to draw), humanAct (human to meld/discard),
+   callResolve (a discard awaits call resolution), betweenRounds. */
+function saveGame(stage) {
+  if (!G) return;
+  var data = { v: 1, stage: stage, savedAt: Date.now(), numPlayers: G.numPlayers,
+    totalRounds: G.totalRounds, round: G.round, dealer: G.dealer,
+    totals: G.totals.slice(), state: stage === "betweenRounds" ? null : G.state };
+  try { storageWrite(JSON.stringify(data)); } catch (e) {}
+}
+function clearSave() { storageRemove(); }
+function validCard(c) {
+  return !!c && typeof c === "object" && Number.isInteger(c.id) && c.id >= 0 && c.id < 52 &&
+    SUITS.indexOf(c.suit) >= 0 && Number.isInteger(c.rank) && c.rank >= 1 && c.rank <= 13;
+}
+function validateSave(s) {
+  if (!s || typeof s !== "object" || s.v !== 1) return false;
+  if (["turnStart", "humanAct", "callResolve", "betweenRounds"].indexOf(s.stage) < 0) return false;
+  if (!Number.isInteger(s.numPlayers) || s.numPlayers < 2 || s.numPlayers > 6) return false;
+  if (!Number.isInteger(s.totalRounds) || s.totalRounds < 1) return false;
+  if (!Number.isInteger(s.round) || s.round < 0 || s.round >= s.totalRounds) return false;
+  if (!Number.isInteger(s.dealer) || s.dealer < 0 || s.dealer >= s.numPlayers) return false;
+  if (!Array.isArray(s.totals) || s.totals.length !== s.numPlayers) return false;
+  for (var i = 0; i < s.totals.length; i++)
+    if (typeof s.totals[i] !== "number" || !isFinite(s.totals[i]) || s.totals[i] < 0) return false;
+  if (s.stage === "betweenRounds") return s.round + 1 < s.totalRounds;
+  var st = s.state;
+  if (!st || typeof st !== "object" || st.phase === "over") return false;
+  if (!Array.isArray(st.players) || st.players.length !== s.numPlayers) return false;
+  if (!Array.isArray(st.stock) || !Array.isArray(st.discards)) return false;
+  if (!Number.isInteger(st.turn) || st.turn < 0 || st.turn >= s.numPlayers) return false;
+  if (typeof st.discardsCount !== "number" || st.discardsCount < 0) return false;
+  if (s.stage === "humanAct" && st.turn !== 0) return false;
+  if (s.stage === "callResolve" && st.discards.length < 1) return false;
+  var seen = {}, count = 0;
+  function checkCards(arr) {
+    for (var j = 0; j < arr.length; j++) {
+      if (!validCard(arr[j]) || seen[arr[j].id]) return false;
+      seen[arr[j].id] = 1; count++;
+    }
+    return true;
+  }
+  if (!checkCards(st.stock) || !checkCards(st.discards)) return false;
+  for (var pi = 0; pi < st.players.length; pi++) {
+    var pl = st.players[pi];
+    if (!pl || typeof pl.name !== "string" || !Array.isArray(pl.hand) || !Array.isArray(pl.melds)) return false;
+    if (pl.isHuman !== (pi === 0)) return false;
+    pl.hasMelded = !!pl.hasMelded; pl.meldedBeforeTurn = !!pl.meldedBeforeTurn;
+    if (!checkCards(pl.hand)) return false;
+    for (var m = 0; m < pl.melds.length; m++) {
+      var meld = pl.melds[m];
+      if (!meld || !Array.isArray(meld.cards) || !checkCards(meld.cards)) return false;
+      var rebuilt = classifyMeld(meld.cards);
+      if (!rebuilt) return false;
+      rebuilt.cards = meld.cards;
+      pl.melds[m] = rebuilt;
+    }
+  }
+  return count === 52;
+}
+function loadSave() {
+  var raw = storageRead();
+  if (!raw) return null;
+  var s;
+  try { s = JSON.parse(raw); } catch (e) { return null; }
+  return validateSave(s) ? s : null;
+}
+function refreshContinueButton() {
+  var s = loadSave(), area = $("continueArea");
+  if (!s) { area.classList.add("hidden"); return; }
+  area.classList.remove("hidden");
+  $("continueNote").textContent = s.stage === "betweenRounds"
+    ? "第" + (s.round + 1) + "ラウンドが終わったところです。次は第" + (s.round + 2) + "ラウンド（" + s.numPlayers + "人・全" + s.totalRounds + "ラウンド）"
+    : "第" + (s.round + 1) + "ラウンドの途中です（" + s.numPlayers + "人・全" + s.totalRounds + "ラウンド、あなたの合計 " + s.totals[0] + "点）";
+}
+function resumeGame(s) {
+  G = newGame(s.numPlayers, s.totalRounds);
+  G.round = s.round; G.dealer = s.dealer; G.totals = s.totals.slice();
+  resultShown = false; selected = []; busy = false; humanPhase = "idle";
+  $("setupScreen").classList.add("hidden");
+  $("gameScreen").classList.remove("hidden");
+  if (s.stage === "betweenRounds") {
+    G.round++; G.dealer = (G.dealer + 1) % G.numPlayers;
+    startRound();
+    return;
+  }
+  G.state = s.state;
+  render();
+  setLog(G.state.lastEvent || "");
+  if (s.stage === "humanAct") gameLoop("humanAct");
+  else if (s.stage === "callResolve") { setMessage("つづきから再開します。"); gameLoop("callResolve"); }
+  else { setMessage("つづきから再開します。"); gameLoop("turn"); }
+}
+
 function newGame(numPlayers, totalRounds) {
   return {
     numPlayers: numPlayers, totalRounds: totalRounds, round: 0,
@@ -927,6 +1031,7 @@ function humanLayoff(card, ownerIdx, meldRef) {
   var err = doLayoff(st, 0, card, ownerIdx, meldRef);
   if (err) { setMessage(err); return; }
   selected = [];
+  saveGame("humanAct");
   setLog("あなたの付け札：" + cardName(card));
   render();
 }
@@ -934,6 +1039,7 @@ function humanLayoff(card, ownerIdx, meldRef) {
 /* ---------- turn flow ---------- */
 async function startRound() {
   G.state = newRoundState(G);
+  saveGame("turnStart");
   selected = [];
   humanPhase = "idle"; busy = false;
   render();
@@ -942,11 +1048,25 @@ async function startRound() {
   await sleep(600);
   await runTurns();
 }
-async function runTurns() {
+async function gameLoop(entry) {
   var st = G.state;
+  if (entry === "humanAct") {
+    humanPhase = "act"; busy = false; selected = [];
+    render();
+    setMessage("つづきから再開しました。役を晒したり付け札をしたあと、手札から1枚選んで捨ててください。");
+    await new Promise(function (res) { discardResolver = res; });
+    humanPhase = "idle"; render();
+    if (st.phase === "over") { if (!resultShown) endRound(); return; }
+    var cont0 = await resolveCallsAfterDiscard();
+    if (!cont0 || st.phase === "over") { if (st.phase === "over" && !resultShown) endRound(); return; }
+  } else if (entry === "callResolve") {
+    var cont1 = await resolveCallsAfterDiscard();
+    if (!cont1 || st.phase === "over") { if (st.phase === "over" && !resultShown) endRound(); return; }
+  }
   while (st.phase !== "over") {
     var p = st.players[st.turn];
     p.meldedBeforeTurn = p.hasMelded;
+    saveGame("turnStart");
     if (st.stock.length === 0) { endRoundDraw(); return; }
     if (p.isHuman) await humanTurn(); else await cpuTurn(st.turn);
     if (st.phase === "over") break;
@@ -955,6 +1075,7 @@ async function runTurns() {
   }
   if (st.phase === "over" && !resultShown) endRound();
 }
+async function runTurns() { await gameLoop("turn"); }
 var resultShown = false;
 async function humanTurn() {
   var st = G.state;
@@ -963,6 +1084,7 @@ async function humanTurn() {
   setMessage("あなたの番です。山札をタップして1枚引いてください。");
   await new Promise(function (res) { stockResolver = res; });
   humanPhase = "act";
+  saveGame("humanAct");
   render();
   setMessage("役を晒したり付け札をしたあと、手札から1枚選んで捨ててください。");
   await new Promise(function (res) { discardResolver = res; });
@@ -985,6 +1107,7 @@ async function cpuTurn(pIdx) {
   await sleep(550);
   var card = forcedDiscard || cpuChooseDiscard(st, pIdx);
   doDiscard(st, pIdx, card);
+  if (st.phase !== "over") saveGame("callResolve");
   setLog(st.lastEvent);
   render();
   await sleep(450);
@@ -1015,6 +1138,7 @@ async function resolveCallsAfterDiscard() {
       }
       cp.meldedBeforeTurn = cp.hasMelded;
       applyCall(st, cand, pair);
+      if (cp.isHuman) saveGame("humanAct");
       setLog(st.lastEvent);
       render();
       await sleep(700);
@@ -1032,6 +1156,7 @@ async function resolveCallsAfterDiscard() {
         await sleep(550);
         var dc = fd || cpuChooseDiscard(st, cand.player);
         doDiscard(st, cand.player, dc);
+        if (st.phase !== "over") saveGame("callResolve");
         setLog(st.lastEvent);
         render();
         await sleep(450);
@@ -1049,6 +1174,7 @@ async function resolveCallsAfterDiscard() {
 }
 
 function askHumanCall(cand, card) {
+  saveGame("callResolve");
   return new Promise(function (resolve) {
     var area = $("callArea");
     var typeName = cand.type === "pon" ? "セイム" : "カット";
@@ -1081,6 +1207,7 @@ function endRound() {
   humanPhase = "idle"; busy = false;
   var scores = computeRoundScores(st, st.winner, st.closedWin);
   scores.forEach(function (s, i) { G.totals[i] += s.points; });
+  if (G.round + 1 >= G.totalRounds) clearSave(); else saveGame("betweenRounds");
   render();
   showResult(scores);
 }
@@ -1140,12 +1267,18 @@ $("btnStart").addEventListener("click", function () {
   $("gameScreen").classList.remove("hidden");
   startRound();
 });
+$("btnContinue").addEventListener("click", function () {
+  var s = loadSave();
+  if (!s) { refreshContinueButton(); return; }
+  resumeGame(s);
+});
 $("btnQuit").addEventListener("click", function () { location.reload(); });
 function drawFromStock() {
   if (humanPhase !== "draw" || busy || !stockResolver) return;
   var st = G.state, me = st.players[0];
   if (st.stock.length === 0) return;
   me.hand.push(st.stock.pop()); sortHand(me.hand);
+  saveGame("humanAct");
   var r = stockResolver; stockResolver = null;
   render();
   r();
@@ -1160,6 +1293,7 @@ $("btnMeld").addEventListener("click", function () {
   var err = doMeld(st, 0, selCards);
   if (err) { setMessage(err); return; }
   selected = [];
+  saveGame("humanAct");
   setLog("あなたが役を晒した");
   render();
 });
@@ -1168,6 +1302,7 @@ $("btnDiscard").addEventListener("click", function () {
   var selCards = me.hand.filter(function (c) { return selected.indexOf(c.id) >= 0; });
   if (selCards.length !== 1) return;
   doDiscard(st, 0, selCards[0]);
+  if (st.phase !== "over") saveGame("callResolve");
   selected = [];
   setLog(st.lastEvent);
   render();
@@ -1180,7 +1315,7 @@ $("btnRulesGame").addEventListener("click", openRules);
 $("btnCloseRules").addEventListener("click", function () { $("rulesOverlay").classList.remove("open"); });
 $("btnResultNext").addEventListener("click", function () {
   $("resultOverlay").classList.remove("open");
-  if (resultIsFinal) { location.reload(); return; }
+  if (resultIsFinal) { clearSave(); location.reload(); return; }
   G.round++;
   G.dealer = (G.dealer + 1) % G.numPlayers;
   resultShown = false;
@@ -1304,13 +1439,76 @@ function runSelfTests() {
     }
   } catch (e) { simOk = false; simMsg = "例外: " + e.message; }
   t("全CPUシミュレーション300戦（2〜6人）が正常終了・カード総数保存 " + simMsg, simOk);
+  // ---- autosave / resume (back up and restore any real save) ----
+  var saveBackup = storageRead();
+  try {
+    G = newGame(4, 3); G.round = 1; G.dealer = 1; G.totals = [10, 20, 0, 5];
+    G.state = newRoundState(G);
+    G.state.turn = 0;
+    G.state.discards.push(G.state.stock.pop());
+    G.state.discardsCount = 1;
+    var handIds = G.state.players[0].hand.map(function (c) { return c.id; }).join(",");
+    saveGame("humanAct");
+    if (storageRead() === null) {
+      t("自動保存（保存できない環境のためスキップ）", true);
+    } else {
+      var loaded = loadSave();
+      t("途中保存を読み直して同じ場面を復元できる", !!loaded && loaded.stage === "humanAct" && loaded.round === 1 &&
+        loaded.totals[0] === 10 && loaded.state.discards.length === 1 &&
+        loaded.state.players[0].hand.map(function (c) { return c.id; }).join(",") === handIds);
+      // human call (pon) checkpoint: turn moves to the caller, save must validate
+      G = newGame(3, 3); G.state = newRoundState(G);
+      var all = [];
+      G.state.players.forEach(function (pl) { all = all.concat(pl.hand); });
+      all = all.concat(G.state.stock);
+      var fours = all.filter(function (c) { return c.rank === 4; });
+      var restCards = all.filter(function (c) { return c.rank !== 4; });
+      G.state.players[0].hand = [fours[0], fours[1]].concat(restCards.splice(0, 5));
+      G.state.players[1].hand = restCards.splice(0, 7);
+      G.state.players[2].hand = restCards.splice(0, 7);
+      G.state.discards = [fours[2]];
+      G.state.stock = restCards.concat([fours[3]]);
+      G.state.discardsCount = 3; G.state.turn = 1;
+      var ponCand = callCandidates(G.state, 1, fours[2]).filter(function (c) { return c.player === 0; })[0];
+      applyCall(G.state, ponCand, ponCand.options[0]);
+      saveGame("humanAct");
+      var callLoaded = loadSave();
+      t("コール直後の保存も再開できる（手番がコールした人）", !!callLoaded && callLoaded.state.turn === 0 && callLoaded.state.players[0].melds.length === 1);
+      storageWrite("{broken json");
+      t("壊れた保存データは無視される", loadSave() === null);
+      storageWrite(JSON.stringify({ v: 99, stage: "humanAct" }));
+      t("古い形式の保存データは無視される", loadSave() === null);
+      // round end (not final): save remains for the next round
+      G = newGame(2, 3); G.state = newRoundState(G);
+      G.state.winner = 0; G.state.phase = "over"; G.state.players[0].hand = [];
+      resultShown = false;
+      endRound();
+      var between = loadSave();
+      t("ラウンド終了時は次のラウンドから再開できる保存が残る", !!between && between.stage === "betweenRounds");
+      $("resultOverlay").classList.remove("open");
+      // final round end: save is cleared
+      G = newGame(2, 1); G.state = newRoundState(G);
+      G.state.winner = 0; G.state.phase = "over"; G.state.players[0].hand = [];
+      resultShown = false;
+      saveGame("turnStart");
+      endRound();
+      t("対局終了（最終ラウンド結果）で保存が消える", storageRead() === null);
+      $("resultOverlay").classList.remove("open");
+    }
+  } catch (e) {
+    t("自動保存テストで例外: " + e.message, false);
+  } finally {
+    if (saveBackup === null) storageRemove(); else storageWrite(saveBackup);
+    G = null; resultShown = false;
+  }
   var passed = results.filter(function (r) { return r.ok; }).length;
   window.__SB_TESTS__ = { passed: passed, total: results.length, results: results };
   if (window.console) console.log("SevenBridge self-tests: " + passed + "/" + results.length, results.filter(function (r) { return !r.ok; }));
 }
 runSelfTests();
+refreshContinueButton();
     </script>
-  <script>window.__PAGE_KEY__="sebunburituzi";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -1327,5 +1525,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="sebunburituzi";window.__PAGE_VER__="20261211-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
