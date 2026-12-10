@@ -229,6 +229,17 @@
   .win-banner.r::after{content:"作戦成功"; color:var(--blue); border-color:var(--blue)}
   .win-banner.s::after{content:"作戦失敗"; color:var(--red); border-color:var(--red)}
   .pass-name{font-family:"Special Elite","Hiragino Kaku Gothic ProN",sans-serif; letter-spacing:.03em}
+  .continue-box{
+    border:2.5px solid var(--accent); background:var(--card); border-radius:10px;
+    padding:16px; margin:0 0 14px; box-shadow:var(--shadow); text-align:center;
+  }
+  .continue-box .cont-title{font-size:1.15rem; font-weight:900; margin:0 0 2px}
+  .continue-box .cont-detail{font-size:.88rem; color:var(--ink2); margin:0 0 12px}
+  .continue-box .btn{font-size:1.12rem; min-height:56px}
+  .continue-box .cont-del{
+    background:transparent; border:none; color:var(--ink2); font-size:.85rem;
+    text-decoration:underline; margin-top:6px; min-height:36px;
+  }
 </style>
 <style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
 <body>
@@ -252,6 +263,13 @@
     </div>
     <h1 class="center">レジスタンス</h1>
     <p class="subtitle">政府に潜入したスパイを見抜き、ミッションを成功させよ。<br>スマホ1台を回して遊ぶ正体隠匿ゲームです。</p>
+    </div>
+
+    <div class="continue-box hidden" id="continueBox">
+      <p class="cont-title">途中の対局があります</p>
+      <p class="cont-detail" id="continueDetail"></p>
+      <button class="btn accent" id="btnContinue">つづきから再開する</button>
+      <button class="cont-del" id="btnDeleteSave">保存を消して最初から</button>
     </div>
 
     <div class="card">
@@ -506,6 +524,89 @@ function freshState(){
 }
 S = freshState();
 
+/* ================= auto save / resume ================= */
+var SAVE_KEY = 'bgc_save_rezisutansu';
+var currentFlow = null;
+function saveState(flow){
+  currentFlow = flow;
+  try{
+    var data = {
+      v:1, savedAt:Date.now(), flow:flow,
+      timerSec:(typeof timerSec==='number' ? timerSec : 120),
+      S:{
+        count:S.count, names:S.names, roles:S.roles,
+        mission:S.mission, results:S.results, leader:S.leader,
+        rejects:S.rejects, team:S.team, history:S.history,
+        teamVotes:S.teamVotes, missionVotes:S.missionVotes, phase:S.phase
+      }
+    };
+    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+  }catch(e){ /* 保存できない環境でもゲームは続行できる */ }
+}
+function clearSave(){
+  currentFlow = null;
+  try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
+  refreshContinue();
+}
+function isIntIn(x,lo,hi){ return typeof x==='number' && isFinite(x) && Math.floor(x)===x && x>=lo && x<=hi; }
+function loadSave(){
+  var raw=null;
+  try{ raw=localStorage.getItem(SAVE_KEY); }catch(e){ return null; }
+  if(!raw) return null;
+  var d;
+  try{ d=JSON.parse(raw); }catch(e){ return null; }
+  try{
+    if(!d || d.v!==1 || !d.S || !d.flow) return null;
+    var g=d.S, f=d.flow;
+    if(!isIntIn(g.count,5,10)) return null;
+    if(!Array.isArray(g.names) || g.names.length!==g.count) return null;
+    if(g.names.some(function(n){ return typeof n!=='string'; })) return null;
+    if(!Array.isArray(g.roles) || g.roles.length!==g.count) return null;
+    if(g.roles.some(function(r){ return r!=='R' && r!=='S'; })) return null;
+    var spies=g.roles.filter(function(r){ return r==='S'; }).length;
+    if(spies!==COMP[g.count][1]) return null;
+    if(!isIntIn(g.mission,0,4)) return null;
+    if(!Array.isArray(g.results) || g.results.length!==5) return null;
+    if(g.results.some(function(r){ return r!==null && r!=='R' && r!=='S'; })) return null;
+    if(!isIntIn(g.leader,0,g.count-1)) return null;
+    if(!isIntIn(g.rejects,0,5)) return null;
+    if(!Array.isArray(g.team)) return null;
+    var seen={};
+    for(var ti=0;ti<g.team.length;ti++){
+      if(!isIntIn(g.team[ti],0,g.count-1) || seen[g.team[ti]]) return null;
+      seen[g.team[ti]]=true;
+    }
+    if(g.team.length>MISSIONS[g.count][g.mission]) return null;
+    if(!Array.isArray(g.history) || g.history.some(function(h){ return typeof h!=='string'; })) return null;
+    function boolArr(a,len){
+      return Array.isArray(a) && a.length===len && a.every(function(x){ return typeof x==='boolean'; });
+    }
+    var need=MISSIONS[g.count][g.mission];
+    switch(f.kind){
+      case 'role-pass': case 'role':
+        if(!isIntIn(f.i,0,g.count-1)) return null; break;
+      case 'leader': case 'proposal':
+        if(f.kind==='proposal' && g.team.length!==need) return null; break;
+      case 'teamvote-pass': case 'teamvote':
+        if(g.team.length!==need) return null;
+        if(!isIntIn(f.i,0,g.count-1) || !boolArr(f.acc,f.i)) return null; break;
+      case 'voteresult':
+        if(g.team.length!==need || !boolArr(f.acc,g.count)) return null; break;
+      case 'missionvote-pass': case 'missionvote':
+        if(g.team.length!==need) return null;
+        if(!isIntIn(f.k,0,g.team.length-1) || !boolArr(f.acc,f.k)) return null; break;
+      case 'missionresult':
+        if(g.team.length!==need || !boolArr(f.acc,g.team.length)) return null;
+        if(f.cards!==undefined && !boolArr(f.cards,g.team.length)) return null;
+        break;
+      default: return null;
+    }
+    if(typeof d.timerSec!=='number' || !isFinite(d.timerSec)) d.timerSec=120;
+    d.timerSec=Math.max(0,Math.min(120,Math.floor(d.timerSec)));
+    return d;
+  }catch(e){ return null; }
+}
+
 /* ================= dom helpers ================= */
 function $(id){ return document.getElementById(id); }
 function show(id){
@@ -602,7 +703,9 @@ function startRoles(){
 }
 function roleReveal(i){
   if(i>=S.count){ beginMission(); return; }
+  saveState({kind:'role-pass', i:i});
   passTo(i,'役職の確認です。スマホを渡してください',function(){
+    saveState({kind:'role', i:i});
     var isSpy=S.roles[i]==='S';
     var card=$('roleCard');
     card.className='role-card '+(isSpy?'s':'r');
@@ -668,16 +771,19 @@ function beginMission(){
   show('scr-game');
 }
 function startLeaderPhase(){
+  S.team=[];
+  stopTimer(); resetTimer();
+  renderLeaderPhase();
+}
+function renderLeaderPhase(){
   renderBoard($('board')); renderRejectTrack();
   $('gameTitle').textContent='ミッション'+(S.mission+1);
   var need=MISSIONS[S.count][S.mission];
   $('leaderName').textContent=name(S.leader);
   $('needCount').textContent=need+'人';
-  $('needInfo').textContent='（'+need+'人選んでください）';
-  S.team=[];
   renderPickList();
   showPhase('phase-leader'); show('scr-game');
-  stopTimer(); resetTimer();
+  saveState({kind:'leader'});
 }
 function renderPickList(){
   var need=MISSIONS[S.count][S.mission];
@@ -695,6 +801,7 @@ function renderPickList(){
           S.team.push(i);
         }
         renderPickList();
+        saveState({kind:'leader'});
       });
       box.appendChild(b);
     })(i);
@@ -702,7 +809,8 @@ function renderPickList(){
   $('btnPropose').disabled=(S.team.length!==need);
   $('needInfo').textContent='（'+need+'人中 '+S.team.length+'人 選択中）';
 }
-$('btnPropose').addEventListener('click',function(){
+$('btnPropose').addEventListener('click',function(){ showProposal(); });
+function showProposal(){
   stopTimer();
   $('propLeader').textContent=name(S.leader);
   var box=$('propTeam'); box.innerHTML='';
@@ -711,14 +819,17 @@ $('btnPropose').addEventListener('click',function(){
     d.innerHTML='<span>'+esc(name(i))+'</span>'+(i===S.leader?'<span class="tag yes">リーダー</span>':'');
     box.appendChild(d);
   });
-  showPhase('phase-proposal');
-});
+  showPhase('phase-proposal'); show('scr-game');
+  saveState({kind:'proposal'});
+}
 
 /* ---- team approval vote ---- */
 $('btnGoVote').addEventListener('click',function(){ teamVote(0,[]); });
 function teamVote(i,acc){
   if(i>=S.count){ showVoteResult(acc); return; }
+  saveState({kind:'teamvote-pass', i:i, acc:acc.slice()});
   passTo(i,'チーム承認の投票です。スマホを渡してください',function(){
+    saveState({kind:'teamvote', i:i, acc:acc.slice()});
     $('secretFor').textContent=name(i)+' さんの投票';
     $('secretTitle').textContent='このチームで進めますか？';
     $('secretDesc').textContent='ミッション'+(S.mission+1)+'／ リーダー：'+name(S.leader)+'／ メンバー：'+S.team.map(name).join('、');
@@ -744,6 +855,7 @@ function showVoteResult(acc){
   $('voteResultTitle').textContent=approved?'チーム承認':'チーム否決';
   $('voteCount').textContent='賛成 '+yes+' ／ 反対 '+no;
   showPhase('phase-voteresult'); show('scr-game');
+  saveState({kind:'voteresult', acc:acc.slice()});
   $('btnVoteNext').onclick=function(){
     S.history.push('ミッション'+(S.mission+1)+'：'+name(S.leader)+'の提案［'+S.team.map(name).join('、')+'］は 賛成'+yes+'・反対'+no+' で'+(approved?'承認':'否決'));
     if(approved){
@@ -763,7 +875,9 @@ function showVoteResult(acc){
 function missionVote(k,acc){
   if(k>=S.team.length){ showMissionResult(acc); return; }
   var idx=S.team[k];
+  saveState({kind:'missionvote-pass', k:k, acc:acc.slice()});
   passTo(idx,'ミッションの実行です。スマホを渡してください',function(){
+    saveState({kind:'missionvote', k:k, acc:acc.slice()});
     var isSpy=S.roles[idx]==='S';
     $('secretFor').textContent=name(idx)+' さんのミッションカード';
     $('secretTitle').textContent='ミッション'+(S.mission+1)+'を実行';
@@ -782,13 +896,16 @@ function missionVote(k,acc){
     show('scr-secret');
   });
 }
-function showMissionResult(acc){
+function showMissionResult(acc, savedCards){
   // acc: true = fail card
   var fails=acc.filter(Boolean).length;
   var need=failsNeeded(S.count,S.mission);
   var success=fails<need;
   S.results[S.mission]=success?'R':'S';
-  var cards=shuffle(acc.slice());
+  S.missionVotes=acc.slice();
+  var cards=(savedCards && savedCards.length===acc.length
+             && savedCards.filter(Boolean).length===fails)
+            ? savedCards.slice() : shuffle(acc.slice());
   var box=$('missionCards'); box.innerHTML='';
   cards.forEach(function(f){
     var d=document.createElement('div');
@@ -801,6 +918,7 @@ function showMissionResult(acc){
   $('missionResultSub').textContent='失敗カードは '+fails+' 枚でした（'+need+'枚以上で失敗）。誰が出したかは分かりません。';
   renderBoard($('board')); renderRejectTrack();
   showPhase('phase-missionresult'); show('scr-game');
+  saveState({kind:'missionresult', acc:acc.slice(), cards:cards.slice()});
   $('btnMissionNext').onclick=function(){
     S.history.push('ミッション'+(S.mission+1)+' 結果：'+(success?'成功':'失敗')+'（失敗カード'+fails+'枚／メンバー：'+S.team.map(name).join('、')+'）');
     var rWin=S.results.filter(function(r){return r==='R';}).length;
@@ -816,6 +934,7 @@ function showMissionResult(acc){
 
 /* ================= end ================= */
 function endGame(winner, reason){
+  clearSave();
   renderBoard($('boardEnd'));
   var b=$('winBanner');
   b.className='win-banner '+(winner==='R'?'r':'s');
@@ -835,7 +954,7 @@ function endGame(winner, reason){
   show('scr-end');
 }
 $('btnAgain').addEventListener('click',function(){ startRoles(); toast('役職をシャッフルしました'); });
-$('btnBackSetup').addEventListener('click',function(){ show('scr-setup'); });
+$('btnBackSetup').addEventListener('click',function(){ refreshContinue(); show('scr-setup'); });
 
 /* ================= timer ================= */
 var timerSec=120, timerInt=null;
@@ -848,10 +967,14 @@ $('btnTimerStart').addEventListener('click',function(){
   $('btnTimerStart').textContent='一時停止';
   timerInt=setInterval(function(){
     timerSec--; $('timerDisp').textContent=fmt(Math.max(0,timerSec));
+    if(currentFlow && currentFlow.kind==='leader') saveState(currentFlow);
     if(timerSec<=0){ stopTimer(); toast('話し合いの時間です'); }
   },1000);
 });
-$('btnTimerReset').addEventListener('click',function(){ stopTimer(); resetTimer(); });
+$('btnTimerReset').addEventListener('click',function(){
+  stopTimer(); resetTimer();
+  if(currentFlow && currentFlow.kind==='leader') saveState(currentFlow);
+});
 
 /* ================= rules overlay ================= */
 document.querySelectorAll('[data-rules]').forEach(function(b){
@@ -861,11 +984,66 @@ function closeRules(){ $('rulesOverlay').classList.add('hidden'); }
 $('btnRulesClose').addEventListener('click',closeRules);
 $('btnRulesClose2').addEventListener('click',closeRules);
 
+/* ================= continue / resume ================= */
+function refreshContinue(){
+  var box=$('continueBox'); if(!box) return;
+  var d=loadSave();
+  if(!d){ box.classList.add('hidden'); return; }
+  var when='';
+  if(typeof d.savedAt==='number' && isFinite(d.savedAt)){
+    var dt=new Date(d.savedAt);
+    when='／ '+(dt.getMonth()+1)+'月'+dt.getDate()+'日 '
+      +dt.getHours()+':'+('0'+dt.getMinutes()).slice(-2)+' 保存';
+  }
+  $('continueDetail').textContent=
+    d.S.count+'人 ・ ミッション'+(d.S.mission+1)+' の途中'+when
+    +'（'+d.S.names.join('、')+'）';
+  box.classList.remove('hidden');
+}
+function resumeGame(){
+  var d=loadSave();
+  if(!d){ refreshContinue(); toast('保存データが見つかりませんでした'); return; }
+  S=freshState();
+  S.count=d.S.count; S.names=d.S.names.slice(); S.roles=d.S.roles.slice();
+  S.mission=d.S.mission; S.results=d.S.results.slice(); S.leader=d.S.leader;
+  S.rejects=d.S.rejects; S.team=d.S.team.slice(); S.history=d.S.history.slice();
+  S.teamVotes=Array.isArray(d.S.teamVotes)?d.S.teamVotes.slice():[];
+  S.missionVotes=Array.isArray(d.S.missionVotes)?d.S.missionVotes.slice():[];
+  S.phase=d.S.phase||'';
+  selCount=S.count;
+  renderCountGrid(); renderNames(); renderMissionTable();
+  $('nameList').querySelectorAll('input').forEach(function(inp,i){ inp.value=S.names[i]||''; });
+  stopTimer(); timerSec=d.timerSec; $('timerDisp').textContent=fmt(timerSec);
+  var f=d.flow;
+  // 秘密画面（役職・投票）の途中だった場合は受け渡し画面から再開する
+  switch(f.kind){
+    case 'role-pass': case 'role': roleReveal(f.i); break;
+    case 'leader': renderLeaderPhase(); break;
+    case 'proposal':
+      renderBoard($('board')); renderRejectTrack();
+      $('gameTitle').textContent='ミッション'+(S.mission+1);
+      showProposal(); break;
+    case 'teamvote-pass': case 'teamvote': teamVote(f.i, f.acc.slice()); break;
+    case 'voteresult':
+      renderBoard($('board')); renderRejectTrack();
+      $('gameTitle').textContent='ミッション'+(S.mission+1);
+      showVoteResult(f.acc.slice()); break;
+    case 'missionvote-pass': case 'missionvote': missionVote(f.k, f.acc.slice()); break;
+    case 'missionresult': showMissionResult(f.acc.slice(), f.cards?f.cards.slice():null); break;
+    default: refreshContinue(); show('scr-setup');
+  }
+}
+$('btnContinue').addEventListener('click',resumeGame);
+$('btnDeleteSave').addEventListener('click',function(){
+  clearSave(); toast('保存を消しました');
+});
+
 /* ================= init ================= */
 renderCountGrid(); renderNames(); renderMissionTable();
+refreshContinue();
 })();
 </script>
-<script>window.__PAGE_KEY__="rezisutansu";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+<style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -882,5 +1060,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="rezisutansu";window.__PAGE_VER__="20261210-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

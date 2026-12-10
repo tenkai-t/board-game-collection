@@ -95,6 +95,12 @@ h3{font-size:1.05rem;margin:18px 0 8px}
   font-size:1.5rem;padding:16px;letter-spacing:.12em;
 }
 .minirow{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn.continuegame{
+  background:#a87b1f;border-color:#3d2b04;box-shadow:0 5px 0 #3d2b04;color:#fff;
+  font-size:1.35rem;padding:15px;letter-spacing:.08em;
+}
+.saveinfo{color:var(--gold);font-size:.9rem;text-align:center;margin:0}
+.btn.delsave{background:transparent;border-color:transparent;box-shadow:none;color:var(--muted);font-size:.85rem;min-height:36px;padding:4px}
 /* header bar */
 .topbar{display:flex;align-items:center;gap:10px;margin-bottom:12px}
 .topbar .ttl{font-size:1.2rem;flex:1;text-align:center}
@@ -273,12 +279,14 @@ svg.icn{width:1.25em;height:1.25em;vertical-align:-.25em}
     <div class="l3">ワンナイト人狼 ― 1台を回して遊ぶ</div>
   </div>
   <div class="titlebtns">
+    <button class="btn continuegame" id="continueBtn" style="display:none">つづきから再開</button>
+    <p class="saveinfo" id="saveInfo" style="display:none"></p>
     <button class="btn newgame" id="newGameBtn">NEW GAME</button>
     <button class="btn block" id="rulesBtn">ルール・遊び方</button>
-    <button class="btn block" id="continueBtn">Continue</button>
     <button class="btn block" id="settingBtn">Setting</button>
+    <button class="btn delsave" id="deleteSaveBtn" style="display:none">保存データを消す</button>
   </div>
-  <p class="foot">3〜10人・1台の端末を順番に回して遊ぶ、1夜完結の人狼ゲームです。</p>
+  <p class="foot">3〜10人・1台の端末を順番に回して遊ぶ、1夜完結の人狼ゲームです。<br>対局中は自動で保存されるので、途中で閉じても「つづきから再開」できます。</p>
 </section>
 
 <!-- ============ RULES ============ -->
@@ -297,14 +305,12 @@ svg.icn{width:1.25em;height:1.25em;vertical-align:-.25em}
     <h3>ゲームの流れ</h3>
     <ol class="log" style="color:var(--ink)">
       <li><b>準備</b>：人数を決め、役職カードを「人数＋2枚」になるよう選びます。余った2枚は「墓地」として中央に伏せられます。</li>
-      <li><b>夜</b>：端末を1人ずつ回し、他の人に見られないよう自分の役職を確認します。夜のアクションは占い師→人狼→怪盗の順に行われます（怪盗は必ず誰かとカードを交換しなければなりません）。役職によっては、仲間を見たり、カードを交換したりする「夜のアクション」があります。夜のあいだに自分の役職が他の人と入れ替わっていることがあるので、朝の自分の役職は夜に見たものと違うかもしれません。</li>
+      <li><b>夜</b>：端末を1人ずつ回し、他の人に見られないよう自分の役職を確認します。役職によっては、仲間を見たり、カードを交換したりする「夜のアクション」があります。夜のあいだに自分の役職が他の人と入れ替わっていることがあるので、朝の自分の役職は夜に見たものと違うかもしれません。</li>
       <li><b>朝のお知らせ</b>：パン屋のパンやモブおじさんの訪問など、夜に起きた出来事の知らせが届くことがあります。届いた人だけが端末を回して確認します。</li>
       <li><b>話し合い</b>：タイマー（初期設定は3分）を使って全員で話し合います。夜に見た情報や推理をもとに、誰が人狼かを話し合いましょう。うそをついてもかまいません。</li>
-      <li><b>処刑</b>：全員が端末を回して秘密投票します。「平和村（誰も処刑しない）」も投票先の1つです。最多票の人が処刑され、同票の場合は同点の人全員が処刑されます。全員の票がバラバラ（全員同票）の場合は誰も処刑されません。</li>
+      <li><b>処刑</b>：「投票」（全員が端末を回して秘密投票。同票の場合は同点の人全員が処刑されます）か、「指定」（話し合いで決めた1人をその場で選ぶ）のどちらかで処刑する人を決めます。誰も処刑しない「平和村」を選ぶこともできます。</li>
       <li><b>結果</b>：全員の最終的な役職と勝敗が発表されます。「夜に起きたこと」では、夜の行動の記録も確認できます。</li>
     </ol>
-    <h3>基本ルールと拡張について</h3>
-    <p>基本の役職は村人・占い師・怪盗・人狼です。狂人・大狼・魔女っ子など、それ以外の役職や「人狼が1人のときに墓地を1枚見られる」ルールは拡張・任意ルールとして入れています。基本ルールで遊ぶ場合は、役職設定で基本の4役職だけにしてください。</p>
     <h3>役職の能力</h3>
     <p class="sub">各役職の能力は下の一覧のほか、役職設定画面と、夜に自分の役職を確認する画面でも確認できます。</p>
     <div id="rulesRoleList"></div>
@@ -460,12 +466,26 @@ svg.icn{width:1.25em;height:1.25em;vertical-align:-.25em}
 <!-- ============ EXECUTION CHOICE ============ -->
 <section id="scr-choice" class="screen">
   <div class="panel">
-    <h2>投票</h2>
-    <p class="sub">話し合いが終わりました。全員で投票して処刑する人を決めます。「平和村（誰も処刑しない）」にも投票できます。</p>
+    <h2>処刑する人の決め方</h2>
+    <p class="sub">話し合いが終わりました。どちらの方法で処刑する人を決めますか？</p>
     <div class="stack">
-      <button class="btn blue block" id="choiceVoteBtn" style="min-height:60px">投票を始める</button>
+      <button class="btn blue block" id="choiceVoteBtn" style="min-height:60px">投票で処刑する人を決める</button>
+      <button class="btn block" id="choiceDesignateBtn" style="min-height:60px">処刑する人を指定する</button>
     </div>
-    <p class="sub" style="margin-top:10px">端末を回して全員が秘密投票します。最多票の人が処刑され、同票なら同点の人全員が処刑されます。全員同票なら誰も処刑されません。</p>
+    <p class="sub" style="margin-top:10px">投票：端末を回して全員が秘密投票します。指定：この画面で1人を選んで判決に進みます。</p>
+  </div>
+</section>
+
+<!-- ============ DESIGNATE ============ -->
+<section id="scr-designate" class="screen">
+  <div class="panel">
+    <h2>処刑する人を指定</h2>
+    <p class="sub">処刑する人を1人選んでください。誰も処刑しない場合は［平和村］を押してください。</p>
+    <div class="picklist" id="designateList"></div>
+  </div>
+  <div class="stack">
+    <button class="btn pink" id="judgeBtn" disabled>判決</button>
+    <button class="btn block" id="peaceBtn">平和村（誰も処刑しない）</button>
   </div>
 </section>
 
@@ -473,7 +493,7 @@ svg.icn{width:1.25em;height:1.25em;vertical-align:-.25em}
 <section id="scr-vote" class="screen">
   <div class="panel">
     <h2><span id="voteWho"></span> の投票</h2>
-    <p class="sub">処刑したい人を1人選んでください。自分には投票できません。「平和村（誰も処刑しない）」にも投票できます。この投票は秘密です。</p>
+    <p class="sub">処刑したい人を1人選んでください。自分には投票できません。この投票は秘密です。</p>
     <div class="picklist" id="voteList"></div>
   </div>
 </section>
@@ -532,24 +552,24 @@ svg.icn{width:1.25em;height:1.25em;vertical-align:-.25em}
 =================================================================== */
 var ROLES = [
   /* ---- Werewolf Team ---- */
-  {key:"werewolf", name:"人狼", team:"wolf", side:"WOLF SIDE", order:2, action:"wolves",
+  {key:"werewolf", name:"人狼", team:"wolf", side:"WOLF SIDE", order:1, action:"wolves",
    desc:"夜に仲間の人狼を確認します。1人だけのときは、墓地（中央）のカードを1枚見ることができます。処刑されなければ勝ちです。"},
-  {key:"minion", name:"狂人", team:"wolf", side:"WOLF SIDE", order:4, action:"minion",
+  {key:"minion", name:"狂人", team:"wolf", side:"WOLF SIDE", order:3, action:"minion",
    desc:"人狼チーム。夜に人狼が誰かを確認できます。自分が処刑されても人狼チームの勝敗には関係ありません。人狼がプレイヤーの中にいない村（平和村）では、狂人は村人チームになります。"},
-  {key:"bigwolf", max:1, name:"大狼", team:"wolf", side:"WOLF SIDE", order:2, action:"bigwolves",
+  {key:"bigwolf", max:1, name:"大狼", team:"wolf", side:"WOLF SIDE", order:1, action:"bigwolves",
    desc:"人狼と同様に夜に仲間の人狼を確認できます。さらに、墓地（中央）にあるカードをすべて確認できます。"},
   {key:"wolfrobber", max:1, name:"怪盗オオカミ", team:"wolf", side:"WOLF SIDE", order:11, action:"robber",
    desc:"人狼チーム側の怪盗です。怪盗と同じように、他のプレイヤー1人と自分の役職を交換できます。他の怪盗たちより後に行動します。"},
-  {key:"infector", name:"感染者", team:"wolf", side:"WOLF SIDE", order:3, action:"infect",
+  {key:"infector", name:"感染者", team:"wolf", side:"WOLF SIDE", order:2, action:"infect",
    desc:"人狼チーム。夜にプレイヤー1人を感染させ、その人を人狼チームにします。感染者（この役職）が処刑されると人狼チームの負けですが、感染させられた人が処刑されても人狼チームは負けません。"},
   /* ---- Villager Team ---- */
-  {key:"seer", name:"占い師", team:"village", side:"MAN SIDE", order:1, action:"seer",
+  {key:"seer", name:"占い師", team:"village", side:"MAN SIDE", order:6, action:"seer",
    desc:"他のプレイヤー1人のカードを見るか、墓地（中央）のカード2枚を見ることができます。"},
   {key:"robber", max:1, name:"怪盗", team:"village", side:"MAN SIDE", order:9, action:"robber",
-   desc:"他のプレイヤー1人と自分のカードを必ず交換し（交換しないことはできません）、交換後の自分のカードを確認できます。"},
+   desc:"他のプレイヤー1人と自分のカードを交換し、交換後の自分のカードを確認できます。交換しないこともできます。"},
   {key:"hunter", max:1, name:"狩人", team:"village", side:"MAN SIDE", order:99, action:"none",
    desc:"夜のアクションはありません。もし処刑されたら、自分が投票した相手も道連れに処刑されます。"},
-  {key:"cia", max:1, name:"CIA", team:"village", side:"MAN SIDE", order:5, action:"cia",
+  {key:"cia", max:1, name:"CIA", team:"village", side:"MAN SIDE", order:4, action:"cia",
    desc:"夜にすべての人狼を確認できます。ただし、自分がCIAであることは議論で明かしてはいけません。占い師や怪盗のふりをして、人狼の正体を伝えましょう。"},
   {key:"witch", max:1, name:"魔女っ子", team:"village", side:"MAN SIDE", order:7, action:"witch",
    desc:"夜に、墓地以外のプレイヤー1人の役職を確認できます。"},
@@ -557,7 +577,7 @@ var ROLES = [
    desc:"夜に、プレイヤー1人の役職を墓地（中央）のカード1枚と交換します（中身は見られません）。交換された役職の能力は発動しません。"},
   {key:"chief", max:1, name:"村長", team:"village", side:"MAN SIDE", order:99, action:"none",
    desc:"夜のアクションはありません。村のまとめ役として、投票のとき村長の1票は2票分として数えられます。"},
-  {key:"akazukin", max:1, name:"赤ずきん", team:"village", side:"MAN SIDE", order:6, action:"akazukin",
+  {key:"akazukin", max:1, name:"赤ずきん", team:"village", side:"MAN SIDE", order:5, action:"akazukin",
    desc:"夜にこっそり人狼を確認できます。ただし、赤ずきんが処刑されてしまうと村人チームは負けてしまいます。"},
   {key:"baker", max:1, name:"パン屋", team:"village", side:"MAN SIDE", order:13, action:"baker",
    desc:"夜のあいだに、ランダムなプレイヤー1人にパンが届けられます。パンをもらった人は、朝にパン屋が誰だったかを知ることができます。"},
@@ -714,8 +734,8 @@ var S = {
   nightQueue: [], nightIdx: 0,
   notices: [], noticeIdx: 0,
   votes: {}, voteIdx: 0,
-  mode: "vote",
-  result: null,
+  mode: "vote", designateSel: -1,
+  result: null, log: [], phase: null,
   passNext: null, actionNext: null,
   avatarTarget: 0, editing: false,
   timerSet: 180, timerLeft: 180, timerId: null, timerOn: false
@@ -765,6 +785,213 @@ $("confirmNo").addEventListener("click", function(){
   if (confirmCb) confirmCb(false);
 });
 
+
+/* ================= Auto-save / continue =================
+   The game is saved at safe checkpoints only (handoff screens and other
+   public screens). If the page is closed while a secret is on screen
+   (role reveal, night action, vote), resuming returns to that player's
+   handoff screen with the pre-action state, so no action is applied twice
+   and no secret is shown on reopen. The save is cleared at the result. */
+var SAVE_KEY = "bgc_save_wannaitoren-lang";
+var SAVE_PHASES = ["nightintro","night","morning","notice","discuss","choice","designate","vote","judgement"];
+function saveStorage(){
+  try { return window.localStorage || null; } catch(e){ return null; }
+}
+function snapshot(stripAvatars){
+  var counts = {};
+  ROLES.forEach(function(r){ counts[r.key] = S.counts[r.key]||0; });
+  var votes = {};
+  Object.keys(S.votes).forEach(function(k){ votes[k] = S.votes[k]; });
+  return {
+    v: 1, savedAt: Date.now(), phase: S.phase,
+    playerCount: S.playerCount,
+    names: S.names.slice(0,10),
+    avatars: stripAvatars ? S.avatars.map(function(){ return null; }) : S.avatars.slice(0,10),
+    counts: counts,
+    players: S.players.map(function(pl){
+      return { name: pl.name, avatar: stripAvatars ? null : (pl.avatar||null),
+               orig: pl.orig, final: pl.final, infected: !!pl.infected };
+    }),
+    center: S.center.slice(),
+    nightQueue: S.nightQueue.slice(), nightIdx: S.nightIdx,
+    notices: S.notices.map(function(n){ return { player:n.player, art:n.art, title:n.title, text:n.text }; }),
+    noticeIdx: S.noticeIdx,
+    votes: votes, voteIdx: S.voteIdx,
+    mode: S.mode, designateSel: S.designateSel,
+    result: S.result ? JSON.parse(JSON.stringify(S.result)) : null,
+    log: S.log.slice(),
+    timerSet: S.timerSet, timerLeft: S.timerLeft
+  };
+}
+function saveGame(phase){
+  if (phase) S.phase = phase;
+  if (!S.phase || !S.players.length) return;
+  var st = saveStorage(); if (!st) return;
+  try {
+    st.setItem(SAVE_KEY, JSON.stringify(snapshot(false)));
+  } catch(e){
+    /* e.g. avatar photos too large for the quota: retry without them */
+    try { st.setItem(SAVE_KEY, JSON.stringify(snapshot(true))); } catch(e2){ /* play on without saving */ }
+  }
+}
+function clearSave(){
+  var st = saveStorage();
+  if (st){ try { st.removeItem(SAVE_KEY); } catch(e){} }
+  refreshContinue();
+}
+function isInt(x){ return typeof x === "number" && isFinite(x) && Math.floor(x) === x; }
+function validSave(d){
+  if (!d || typeof d !== "object" || d.v !== 1) return false;
+  if (SAVE_PHASES.indexOf(d.phase) < 0) return false;
+  if (!isInt(d.playerCount) || d.playerCount < 3 || d.playerCount > 10) return false;
+  var n = d.playerCount;
+  if (!Array.isArray(d.names) || !Array.isArray(d.avatars)) return false;
+  if (!d.counts || typeof d.counts !== "object") return false;
+  var total = 0;
+  for (var i=0;i<ROLES.length;i++){
+    var c = d.counts[ROLES[i].key];
+    if (!isInt(c) || c < 0 || c > (ROLES[i].max||12)) return false;
+    total += c;
+  }
+  if (total !== n+2) return false;
+  if (!Array.isArray(d.players) || d.players.length !== n) return false;
+  for (var j=0;j<n;j++){
+    var pl = d.players[j];
+    if (!pl || typeof pl.name !== "string" || !pl.name) return false;
+    if (!ROLE[pl.orig] || !ROLE[pl.final]) return false;
+    if (pl.avatar !== null && typeof pl.avatar !== "string") return false;
+    if (typeof pl.infected !== "boolean") return false;
+  }
+  if (!Array.isArray(d.center) || d.center.length !== 2 || !ROLE[d.center[0]] || !ROLE[d.center[1]]) return false;
+  if (!Array.isArray(d.nightQueue) || d.nightQueue.length !== n) return false;
+  var seen = {};
+  for (var k=0;k<n;k++){
+    if (!isInt(d.nightQueue[k]) || d.nightQueue[k] < 0 || d.nightQueue[k] >= n || seen[d.nightQueue[k]]) return false;
+    seen[d.nightQueue[k]] = true;
+  }
+  if (!isInt(d.nightIdx) || d.nightIdx < 0 || d.nightIdx > n) return false;
+  if (!Array.isArray(d.notices)) return false;
+  for (var m=0;m<d.notices.length;m++){
+    var nt = d.notices[m];
+    if (!nt || !isInt(nt.player) || nt.player < 0 || nt.player >= n) return false;
+    if (typeof nt.art !== "string" || typeof nt.title !== "string" || typeof nt.text !== "string") return false;
+  }
+  if (!isInt(d.noticeIdx) || d.noticeIdx < 0 || d.noticeIdx > d.notices.length) return false;
+  if (!d.votes || typeof d.votes !== "object" || Array.isArray(d.votes)) return false;
+  var vkeys = Object.keys(d.votes);
+  for (var q=0;q<vkeys.length;q++){
+    var voter = parseInt(vkeys[q],10), target = d.votes[vkeys[q]];
+    if (!isInt(voter) || voter < 0 || voter >= n) return false;
+    if (!isInt(target) || target < 0 || target >= n || target === voter) return false;
+  }
+  if (!isInt(d.voteIdx) || d.voteIdx < 0 || d.voteIdx > n) return false;
+  if (d.mode !== "vote" && d.mode !== "designate") return false;
+  if (!isInt(d.designateSel) || d.designateSel < -1 || d.designateSel >= n) return false;
+  if (!Array.isArray(d.log) || d.log.some(function(x){ return typeof x !== "string"; })) return false;
+  if (typeof d.timerSet !== "number" || typeof d.timerLeft !== "number") return false;
+  if (d.phase === "judgement"){
+    var r = d.result;
+    if (!r || !Array.isArray(r.executed) || !r.executed.length) return false;
+    if (["village","wolf","tanner","serial"].indexOf(r.winner) < 0) return false;
+    if (typeof r.sub !== "string" || !r.tally || !r.raw || !Array.isArray(r.hunterExtra)) return false;
+    for (var e=0;e<r.executed.length;e++)
+      if (!isInt(r.executed[e]) || r.executed[e] < 0 || r.executed[e] >= n) return false;
+  }
+  return true;
+}
+function loadSave(){
+  var st = saveStorage(); if (!st) return null;
+  var raw;
+  try { raw = st.getItem(SAVE_KEY); } catch(e){ return null; }
+  if (!raw) return null;
+  var d = null;
+  try { d = JSON.parse(raw); } catch(e){ d = null; }
+  if (!validSave(d)){
+    try { st.removeItem(SAVE_KEY); } catch(e){}
+    return null;
+  }
+  return d;
+}
+function sceneLabel(d){
+  var n = d.playerCount;
+  switch(d.phase){
+    case "nightintro": return n+"人対局・夜のはじまり";
+    case "night": return n+"人対局・夜（"+Math.min(d.nightIdx+1,n)+"人目の受け渡し）";
+    case "morning": return n+"人対局・朝";
+    case "notice": return n+"人対局・朝のお知らせ";
+    case "discuss": return n+"人対局・話し合い中";
+    case "choice": return n+"人対局・処刑の決め方";
+    case "designate": return n+"人対局・処刑する人の指定";
+    case "vote": return n+"人対局・投票（"+Math.min(d.voteIdx+1,n)+"人目）";
+    case "judgement": return n+"人対局・判決";
+  }
+  return n+"人対局";
+}
+function refreshContinue(){
+  var d = loadSave();
+  var btn = $("continueBtn"), info = $("saveInfo"), del = $("deleteSaveBtn");
+  if (!btn) return;
+  btn.style.display = d ? "" : "none";
+  info.style.display = d ? "" : "none";
+  del.style.display = d ? "" : "none";
+  if (d){
+    var dt = new Date(d.savedAt||Date.now());
+    var hh = dt.getHours(), mm = dt.getMinutes();
+    info.textContent = sceneLabel(d)+" ・ "+(dt.getMonth()+1)+"/"+dt.getDate()+" "+
+      (hh<10?"0":"")+hh+":"+(mm<10?"0":"")+mm+" に保存";
+  }
+}
+function resumeGame(){
+  var d = loadSave();
+  if (!d){ refreshContinue(); return; }
+  S.phase = d.phase;
+  S.playerCount = d.playerCount;
+  S.names = d.names.slice();
+  while (S.names.length < 10) S.names.push("Player"+(S.names.length+1));
+  S.avatars = d.avatars.slice();
+  while (S.avatars.length < 10) S.avatars.push(null);
+  S.counts = {};
+  ROLES.forEach(function(r){ S.counts[r.key] = d.counts[r.key]||0; });
+  S.players = d.players.map(function(pl){
+    return { name:pl.name, avatar:pl.avatar, orig:pl.orig, final:pl.final, infected:pl.infected };
+  });
+  S.center = d.center.slice();
+  S.nightQueue = d.nightQueue.slice(); S.nightIdx = d.nightIdx;
+  S.notices = d.notices; S.noticeIdx = d.noticeIdx;
+  S.votes = d.votes; S.voteIdx = d.voteIdx;
+  S.mode = d.mode; S.designateSel = d.designateSel;
+  S.result = d.result; S.log = d.log.slice();
+  S.timerSet = d.timerSet; S.timerLeft = d.timerLeft;
+  S.passNext = null; S.actionNext = null;
+  stopTimer();
+  renderCount(); renderRoles();
+  switch(d.phase){
+    case "nightintro": show("scr-nightintro"); break;
+    case "night": startNightStep(); break;
+    case "morning": show("scr-morning"); break;
+    case "notice": nextNotice(); break;
+    case "discuss": startDiscussion(true); break;
+    case "choice": show("scr-choice"); break;
+    case "designate": renderDesignate(); show("scr-designate"); break;
+    case "vote": startVoteStep(); break;
+    case "judgement": goJudgement(); break;
+  }
+}
+$("continueBtn").addEventListener("click", resumeGame);
+$("deleteSaveBtn").addEventListener("click", function(){
+  askConfirm("保存データの削除", "途中の対局データを消しますか？", function(yes){
+    if (yes) clearSave();
+  });
+});
+/* keep the discussion timer's remaining time if the page is closed mid-talk */
+function saveTimerOnHide(){
+  if (S.phase === "discuss" && S.players.length) saveGame();
+}
+window.addEventListener("pagehide", saveTimerOnHide);
+document.addEventListener("visibilitychange", function(){
+  if (document.visibilityState === "hidden") saveTimerOnHide();
+});
+
 /* ================= Navigation basics ================= */
 document.querySelectorAll("[data-back]").forEach(function(b){
   b.addEventListener("click", function(){ show(b.getAttribute("data-back")); });
@@ -789,7 +1016,6 @@ function renderRulesRoles(){
 $("rulesBtn").addEventListener("click", function(){ renderRulesRoles(); show("scr-rules"); });
 $("rulesBtn2").addEventListener("click", function(){ renderRulesRoles(); show("scr-rules"); });
 $("newGameBtn").addEventListener("click", function(){ renderCount(); show("scr-count"); });
-$("continueBtn").addEventListener("click", function(){ renderCount(); show("scr-count"); });
 $("settingBtn").addEventListener("click", function(){ show("scr-setting"); });
 $("discussDefault").addEventListener("change", function(){
   S.timerSet = parseInt(this.value,10); S.timerLeft = S.timerSet;
@@ -914,6 +1140,8 @@ function buildDeck(){
 function startGame(){
   var deck = buildDeck();
   S.players = []; S.log = []; S.notices = []; S.votes = {}; S.result = null;
+  S.mode = "vote"; S.designateSel = -1; S.noticeIdx = 0; S.voteIdx = 0;
+  S.timerLeft = S.timerSet;
   for (var i=0;i<S.playerCount;i++){
     S.players.push({ name:S.names[i], avatar:S.avatars[i], orig:deck[i], final:deck[i], infected:false });
   }
@@ -923,6 +1151,7 @@ function startGame(){
     return d!==0 ? d : a-b;
   });
   S.nightIdx = 0;
+  saveGame("nightintro");
   show("scr-nightintro");
 }
 $("gameStartBtn").addEventListener("click", function(){
@@ -953,6 +1182,7 @@ function cur(idx){ return S.players[idx].final; }
 function startNightStep(){
   if (S.nightIdx >= S.nightQueue.length){ endNight(); return; }
   var idx = S.nightQueue[S.nightIdx];
+  saveGame("night");
   passDevice(idx, "このプレイヤーに端末を渡してください", function(){ renderRoleReveal(idx); });
 }
 function renderRoleReveal(idx){
@@ -1142,7 +1372,7 @@ function renderAction(idx){
       body.appendChild(n0);
       S.log.push(p.name+"は白怪盗として予告状を送った。");
     }
-    var note3 = document.createElement("p"); note3.innerHTML = "<b>能力：</b>カードを交換する相手を1人選んでください（必ず交換しなければなりません）。";
+    var note3 = document.createElement("p"); note3.innerHTML = "<b>能力：</b>カードを交換したい相手を1人選んでください（交換しないこともできます）。";
     body.appendChild(note3);
     var list = document.createElement("div"); list.className = "picklist";
     S.players.forEach(function(q,i){
@@ -1162,6 +1392,12 @@ function renderAction(idx){
       list.appendChild(b);
     });
     body.appendChild(list);
+    var skip2 = document.createElement("button"); skip2.className = "btn block"; skip2.textContent = "交換しない";
+    skip2.addEventListener("click", function(){
+      S.log.push(p.name+"は"+role.name+"だが交換しなかった。");
+      S.nightIdx++; startNightStep();
+    });
+    body.appendChild(skip2);
   }
   else if (act === "vampire"){
     var note4 = document.createElement("p"); note4.innerHTML = "<b>能力：</b>まず、役職を交換したいプレイヤーを1人選んでください。";
@@ -1210,6 +1446,7 @@ function renderAction(idx){
 }
 
 function endNight(){
+  saveGame("morning");
   show("scr-morning");
 }
 
@@ -1221,6 +1458,7 @@ $("toDiscussBtn").addEventListener("click", function(){
 function nextNotice(){
   if (S.noticeIdx >= S.notices.length){ startDiscussion(); return; }
   var n = S.notices[S.noticeIdx];
+  saveGame("notice");
   passDevice(n.player, "朝のお知らせがあります。このプレイヤーに端末を渡してください", function(){
     $("noticeArt").innerHTML = n.art;
     $("noticeTitle").textContent = n.title;
@@ -1241,37 +1479,80 @@ function stopTimer(){
   if (S.timerId){ clearInterval(S.timerId); S.timerId = null; }
   S.timerOn = false; $("timerToggle").textContent = "スタート";
 }
-function startDiscussion(){
-  S.timerLeft = S.timerSet; stopTimer(); renderTimer();
+function startDiscussion(resume){
+  if (!resume) S.timerLeft = S.timerSet;
+  stopTimer(); renderTimer();
   var chips = "";
   ROLES.forEach(function(r){
     var c = S.counts[r.key]||0;
     for (var i=0;i<c;i++) chips += '<span class="hintchip">'+roleArt(r.key)+' '+r.name+'</span>';
   });
   $("hintGrid").innerHTML = chips;
+  saveGame("discuss");
   show("scr-discuss");
 }
 $("timerToggle").addEventListener("click", function(){
-  if (S.timerOn){ stopTimer(); return; }
+  if (S.timerOn){ stopTimer(); saveGame(); return; }
   if (S.timerLeft<=0) S.timerLeft = S.timerSet;
   S.timerOn = true; $("timerToggle").textContent = "一時停止";
   S.timerId = setInterval(function(){
     S.timerLeft--; renderTimer();
+    if (S.timerLeft > 0 && S.timerLeft % 10 === 0) saveGame();
     if (S.timerLeft<=0){
       stopTimer(); S.timerLeft = 0; renderTimer();
-      setTimeout(function(){ show("scr-choice"); }, 600);
+      setTimeout(function(){ goChoice(); }, 600);
     }
   }, 1000);
 });
-$("timerMinus").addEventListener("click", function(){ S.timerLeft = Math.max(0, S.timerLeft-30); renderTimer(); });
-$("timerPlus").addEventListener("click", function(){ S.timerLeft = Math.min(1800, S.timerLeft+30); renderTimer(); });
-$("finishDiscussBtn").addEventListener("click", function(){ stopTimer(); show("scr-choice"); });
+$("timerMinus").addEventListener("click", function(){ S.timerLeft = Math.max(0, S.timerLeft-30); renderTimer(); saveGame(); });
+$("timerPlus").addEventListener("click", function(){ S.timerLeft = Math.min(1800, S.timerLeft+30); renderTimer(); saveGame(); });
+function goChoice(){ saveGame("choice"); show("scr-choice"); }
+$("finishDiscussBtn").addEventListener("click", function(){ stopTimer(); goChoice(); });
 
 /* ================= Execution: choice ================= */
 $("choiceVoteBtn").addEventListener("click", function(){
   S.mode = "vote"; S.voteIdx = 0; S.votes = {};
   startVoteStep();
 });
+$("choiceDesignateBtn").addEventListener("click", function(){
+  S.mode = "designate"; S.designateSel = -1;
+  renderDesignate();
+  saveGame("designate");
+  show("scr-designate");
+});
+function renderDesignate(){
+  var list = $("designateList"); list.innerHTML = "";
+  S.players.forEach(function(p,i){
+    var b = document.createElement("button");
+    b.className = "pick" + (S.designateSel===i ? " sel" : "");
+    b.innerHTML = avatarHTML(p) + '<span class="sp">'+esc(p.name)+'</span>' + (S.designateSel===i ? "✓ 選択中" : "");
+    b.addEventListener("click", function(){
+      S.designateSel = (S.designateSel===i) ? -1 : i;
+      $("judgeBtn").disabled = S.designateSel < 0;
+      renderDesignate();
+      saveGame();
+    });
+    list.appendChild(b);
+  });
+  $("judgeBtn").disabled = S.designateSel < 0;
+}
+$("judgeBtn").addEventListener("click", function(){
+  if (S.designateSel < 0) return;
+  var name = S.players[S.designateSel].name;
+  askConfirm("処刑の確認", name+" さんを処刑しますか？", function(yes){
+    if (!yes) return;
+    S.result = judgeDesignate(S.designateSel);
+    goJudgement();
+  });
+});
+$("peaceBtn").addEventListener("click", function(){
+  askConfirm("平和村の確認", "誰も処刑しませんか？", function(yes){
+    if (!yes) return;
+    S.result = judgeDesignate(-1);
+    showResult();
+  });
+});
+
 /* ================= Voting ================= */
 function startVoteStep(){
   if (S.voteIdx >= S.players.length){
@@ -1280,6 +1561,7 @@ function startVoteStep(){
     return;
   }
   var idx = S.voteIdx;
+  saveGame("vote");
   passDevice(idx, "投票の時間です。このプレイヤーに端末を渡してください", function(){ renderVote(idx); });
 }
 function renderVote(vi){
@@ -1294,12 +1576,6 @@ function renderVote(vi){
     });
     list.appendChild(b);
   });
-  var peace = document.createElement("button"); peace.className = "pick";
-  peace.innerHTML = '<span class="sp">平和村（誰も処刑しない）に投票する</span>';
-  peace.addEventListener("click", function(){
-    S.votes[vi] = -1; S.voteIdx++; startVoteStep();
-  });
-  list.appendChild(peace);
   show("scr-vote");
 }
 
@@ -1339,28 +1615,34 @@ function decideWinner(executed, tally, rawTally){
   return { winner:"wolf", sub:"人狼は処刑されませんでした。人狼チームの勝ちです。" };
 }
 function judgeVotes(){
-  var tally = {}, raw = {}, peaceTally = 0;
+  var tally = {}, raw = {};
   S.players.forEach(function(_,i){ tally[i]=0; raw[i]=0; });
   Object.keys(S.votes).forEach(function(v){
     var voter = parseInt(v,10), target = S.votes[v];
     var w = (S.players[voter].final==="chief") ? 2 : 1;
-    if (target === -1){ peaceTally += w; return; }
     tally[target] += w; raw[target] += 1;
   });
   var max = 0;
   Object.keys(tally).forEach(function(k){ if (tally[k]>max) max = tally[k]; });
   var tied = Object.keys(tally).filter(function(k){ return tally[k]===max; }).map(Number);
-  /* 平和村が最多（同点含む）なら誰も処刑されない。全員同票でも誰も処刑されない */
-  var executed = (max > 0 && peaceTally < max && tied.length < S.players.length) ? tied : [];
+  var executed = (tied.length < S.players.length) ? tied : [];
   /* hunter chain */
   var extra = [];
   executed.slice().forEach(function(ei){
-    if (S.players[ei].final==="hunter" && S.votes[ei]!==undefined && S.votes[ei]>=0 && executed.indexOf(S.votes[ei])<0 && extra.indexOf(S.votes[ei])<0)
+    if (S.players[ei].final==="hunter" && S.votes[ei]!==undefined && executed.indexOf(S.votes[ei])<0 && extra.indexOf(S.votes[ei])<0)
       extra.push(S.votes[ei]);
   });
   executed = executed.concat(extra);
   var d = decideWinner(executed, tally, raw);
-  return { tally:tally, raw:raw, peaceTally:peaceTally, executed:executed, winner:d.winner, sub:d.sub, hunterExtra:extra };
+  return { tally:tally, raw:raw, executed:executed, winner:d.winner, sub:d.sub, hunterExtra:extra };
+}
+function judgeDesignate(sel){
+  var tally = {}, raw = {};
+  S.players.forEach(function(_,i){ tally[i]=0; raw[i]=0; });
+  var executed = sel>=0 ? [sel] : [];
+  if (sel>=0){ tally[sel]=S.players.length; raw[sel]=S.players.length; }
+  var d = decideWinner(executed, tally, raw);
+  return { tally:tally, raw:raw, executed:executed, winner:d.winner, sub:d.sub, hunterExtra:[] };
 }
 
 /* ================= Judgement screen ================= */
@@ -1377,6 +1659,7 @@ function goJudgement(){
     wrap.appendChild(d);
   });
   $("burnBtn").disabled = false;
+  saveGame("judgement");
   show("scr-judgement");
 }
 $("burnBtn").addEventListener("click", function(){
@@ -1387,6 +1670,8 @@ $("burnBtn").addEventListener("click", function(){
 
 /* ================= Result ================= */
 function showResult(){
+  S.phase = null;
+  clearSave();
   var r = S.result;
   var presence = wolfPresence();
   var banner = $("winBanner");
@@ -1402,14 +1687,13 @@ function showResult(){
     var roleDisp = roleArt(p.final)+" "+ROLE[p.final].name;
     if (p.orig !== p.final) roleDisp = roleArt(p.orig)+" "+ROLE[p.orig].name+" ⇒ "+roleArt(p.final)+" "+ROLE[p.final].name;
     if (p.infected) roleDisp += "（感染）";
-    var votesDisp = r.tally[i]+" 票";
+    var votesDisp = (S.mode==="vote") ? (r.tally[i]+" 票") : (dead ? "指定" : "―");
     html += '<div class="rrow">'+avatarHTML(p)+
       '<div class="rinfo"><div class="rname"><b>'+esc(p.name)+'</b>'+(isWin?'<span class="winbadge">Win!</span>':'')+(dead?' <span class="firemark">'+flameSVG()+'</span>':'')+'</div>'+
       '<div class="rrole">'+roleDisp+' ・ '+teamName(team==="tanner"||team==="serial"?"other":team)+(team==="tanner"?"（吊人）":team==="serial"?"（シリアルキラー）":"")+'</div></div>'+
       '<div class="votes">'+votesDisp+'</div></div>';
   });
   if (r.hunterExtra && r.hunterExtra.length) html += '<p class="sub" style="margin-top:8px">'+roleArt("hunter")+' 狩人が処刑されたため、道連れが発生しました。</p>';
-  if (r.peaceTally) html += '<p class="sub" style="margin-top:8px">平和村（誰も処刑しない）への投票：'+r.peaceTally+' 票</p>';
   if (!r.executed.length) html += '<p class="sub" style="margin-top:8px">処刑された人はいませんでした。</p>';
   $("resultList").innerHTML = html;
   $("centerCards").innerHTML = S.center.map(function(ck){ return miniCardHTML(ck, "墓地"); }).join("");
@@ -1417,14 +1701,15 @@ function showResult(){
   show("scr-result");
 }
 $("againBtn").addEventListener("click", function(){ startGame(); });
-$("toTitleBtn").addEventListener("click", function(){ renderCount(); show("scr-title"); });
+$("toTitleBtn").addEventListener("click", function(){ renderCount(); show("scr-title"); refreshContinue(); });
 
 /* ================= init ================= */
 renderCount();
 renderRoles();
+refreshContinue();
 })();
 </script>
-<script>window.__PAGE_KEY__="wannaitoren-lang";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+<style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -1441,5 +1726,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="wannaitoren-lang";window.__PAGE_VER__="20261210-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

@@ -481,6 +481,9 @@
       .section-head { font-family: var(--display-font); font-size: 18px; font-weight: 400; margin: 18px 0 8px; }
       .section-head:first-child { margin-top: 0; }
       .spacer { height: 10px; }
+      .continue-card { border-color: var(--accent); background: var(--gold-soft); }
+      .continue-card .section-head { margin-top: 0; }
+      .btn-delete-save { margin-top: 10px; min-height: 44px; font-size: 14px; }
 
       /* Rules access (always visible) */
       .top-tools {
@@ -655,6 +658,7 @@
               <li>自分の番以外ではキャンバスに触らないでください。</li>
               <li>お題カードや投票の画面は、受け渡し画面をはさんで本人だけが見てください。声に出してお題を言わないでください。</li>
               <li>描いている途中でこのルール画面を開いても、描いた絵は消えません。ただし自分の番に開くときは、描きかけのときはまず指を離して確認画面を出してから開いてください。</li>
+              <li><strong>自動保存</strong>：ゲームの途中で閉じても、状態は自動で保存されます。次に開いたとき、スタート画面の「つづきから再開する」から中断した場面の続きを遊べます（お題確認・投票などの途中だった場合は、秘密が見えないよう受け渡し画面から再開します）。結果発表まで進むと保存は消えます。</li>
             </ul>
 
             <h3>うまく遊ぶコツ</h3>
@@ -675,6 +679,13 @@
         <svg class="title-squiggle" width="230" height="12" viewBox="0 0 230 12" fill="none" aria-hidden="true"><path d="M3 8 Q 32 2 60 7 T 116 7 T 172 6 T 227 7" stroke="#e4572e" stroke-width="5" stroke-linecap="round"/></svg>
         <p class="subtitle">みんなで1枚の絵を描くお絵描き推理ゲーム。出題者はスマホが担当します。1台のスマホを回して遊んでください。</p>
         <div class="palette-strip" aria-hidden="true"><span style="background:#e03131"></span><span style="background:#f08c00"></span><span style="background:#d9a404"></span><span style="background:#2f9e44"></span><span style="background:#15aabf"></span><span style="background:#1971c2"></span><span style="background:#7048e8"></span><span style="background:#d6336c"></span><span style="background:#a0612d"></span><span style="background:#343a40"></span></div>
+
+        <div class="card continue-card" id="continue-card" hidden>
+          <div class="section-head">途中のゲームがあります</div>
+          <p class="small" id="continue-info" style="margin-bottom:12px;"></p>
+          <button class="btn-primary" id="btn-continue">つづきから再開する</button>
+          <button class="btn-secondary btn-delete-save" id="btn-delete-save">保存を消して最初から</button>
+        </div>
 
         <div class="card">
           <div class="section-head">あそぶ人数（3〜10人）</div>
@@ -881,6 +892,209 @@
 
       var $ = function (id) { return document.getElementById(id); };
 
+      /* ---------- 自動保存＋つづきから再開 ----------
+         対局中、状態が変わるたびに localStorage へ保存する。
+         秘密情報の画面（お題確認・投票・お題入力）の途中でも、
+         保存されるのは「その手前の受け渡し画面」の位置なので、
+         再開時に秘密が丸見えになることはない。 */
+      var SAVE_KEY = "bgc_save_eseyun-shu-jia-niyuyokuhexing-ku";
+      var SAVE_VERSION = 1;
+      var phase = null;      // null=対局外 / theme / reveal / draw / discuss / vote / guess
+      var phaseIdx = 0;      // reveal・draw・vote の進行位置
+      var lastSaveAt = 0;
+
+      function storageGet() {
+        try { return window.localStorage.getItem(SAVE_KEY); } catch (e) { return null; }
+      }
+      function storageSet(v) {
+        try { window.localStorage.setItem(SAVE_KEY, v); } catch (e) { /* 保存できない環境ではそのまま遊べる */ }
+      }
+      function storageRemove() {
+        try { window.localStorage.removeItem(SAVE_KEY); } catch (e) {}
+      }
+
+      function saveGame() {
+        if (!phase) return;
+        try {
+          var data = {
+            version: SAVE_VERSION,
+            savedAt: Date.now(),
+            phase: phase,
+            phaseIdx: phaseIdx,
+            playerCount: state.playerCount,
+            players: state.players.map(function (p) { return { name: p.name, colorIdx: p.colorIdx }; }),
+            fakeIndex: state.fakeIndex,
+            theme: state.theme,
+            topic: state.topic,
+            strokes: state.strokes,
+            activeStroke: (typeof activeStroke !== "undefined" && activeStroke) ? activeStroke : null,
+            votes: state.votes,
+            artistWins: state.artistWins,
+            fakeWins: state.fakeWins,
+            usedTopics: state.usedTopics
+          };
+          storageSet(JSON.stringify(data));
+        } catch (e) { /* 保存に失敗してもゲームは続行 */ }
+      }
+
+      function setPhase(p, idx) {
+        phase = p;
+        phaseIdx = idx || 0;
+        saveGame();
+      }
+
+      function clearSave() {
+        phase = null;
+        phaseIdx = 0;
+        storageRemove();
+        refreshContinue();
+      }
+
+      function validStroke(st) {
+        if (!st || typeof st.color !== "string" || !Array.isArray(st.points) || st.points.length === 0) return false;
+        for (var i = 0; i < st.points.length; i++) {
+          var pt = st.points[i];
+          if (!pt || typeof pt.x !== "number" || typeof pt.y !== "number" ||
+              !isFinite(pt.x) || !isFinite(pt.y) || pt.x < 0 || pt.x > 1 || pt.y < 0 || pt.y > 1) return false;
+        }
+        return true;
+      }
+
+      // 保存データを読み、形式が正しいときだけ返す。壊れていたら無視（消して通常起動）。
+      function loadSave() {
+        var raw = storageGet();
+        if (!raw) return null;
+        try {
+          var d = JSON.parse(raw);
+          var phases = ["theme", "reveal", "draw", "discuss", "vote", "guess"];
+          if (!d || d.version !== SAVE_VERSION || phases.indexOf(d.phase) < 0) throw new Error("bad");
+          if (!Array.isArray(d.players) || d.players.length < 3 || d.players.length > 10) throw new Error("bad");
+          var usedColor = {};
+          d.players.forEach(function (p) {
+            if (!p || typeof p.name !== "string" || !p.name ||
+                typeof p.colorIdx !== "number" || p.colorIdx < 0 || p.colorIdx >= PALETTE.length ||
+                usedColor[p.colorIdx]) throw new Error("bad");
+            usedColor[p.colorIdx] = true;
+          });
+          if (typeof d.fakeIndex !== "number" || d.fakeIndex < 0 || d.fakeIndex >= d.players.length) throw new Error("bad");
+          if (typeof d.theme !== "string" || !d.theme || typeof d.topic !== "string" || !d.topic) throw new Error("bad");
+          if (!Array.isArray(d.strokes) || !d.strokes.every(validStroke)) throw new Error("bad");
+          if (d.activeStroke != null && !validStroke(d.activeStroke)) throw new Error("bad");
+          if (!d.votes || typeof d.votes !== "object" || Array.isArray(d.votes)) throw new Error("bad");
+          Object.keys(d.votes).forEach(function (k) {
+            var v = d.votes[k];
+            if (typeof v !== "number" || v < 0 || v >= d.players.length) throw new Error("bad");
+          });
+          if (typeof d.phaseIdx !== "number" || d.phaseIdx < 0) throw new Error("bad");
+          if (d.phase === "reveal" && d.phaseIdx >= d.players.length) throw new Error("bad");
+          if (d.phase === "vote" && d.phaseIdx >= d.players.length) throw new Error("bad");
+          if (d.phase === "draw" && d.phaseIdx >= d.players.length * 2) throw new Error("bad");
+          return d;
+        } catch (e) {
+          storageRemove();
+          return null;
+        }
+      }
+
+      var PHASE_LABELS = {
+        theme: "テーマ発表",
+        reveal: "お題カードの配布中",
+        draw: "お絵描き中",
+        discuss: "話し合い中",
+        vote: "投票中",
+        guess: "エセ芸術家の逆転チャンス"
+      };
+
+      function refreshContinue() {
+        var card = $("continue-card");
+        if (!card) return;
+        var d = phase ? null : loadSave();
+        if (!d) { card.hidden = true; return; }
+        var when = "";
+        if (typeof d.savedAt === "number" && d.savedAt > 0) {
+          var dt = new Date(d.savedAt);
+          when = "（" + (dt.getMonth() + 1) + "/" + dt.getDate() + " " +
+            dt.getHours() + ":" + (dt.getMinutes() < 10 ? "0" : "") + dt.getMinutes() + " に保存）";
+        }
+        $("continue-info").textContent =
+          d.players.length + "人・テーマ「" + d.theme + "」・" + (PHASE_LABELS[d.phase] || "") + when;
+        card.hidden = false;
+      }
+
+      // 線データから完成絵の画像を作り直す（再開時用）
+      function renderArtDataUrl() {
+        var c = document.createElement("canvas");
+        c.width = 800; c.height = 1000;
+        var g = c.getContext("2d");
+        g.fillStyle = "#ffffff";
+        g.fillRect(0, 0, c.width, c.height);
+        state.strokes.forEach(function (st) {
+          g.strokeStyle = st.color;
+          g.fillStyle = st.color;
+          g.lineWidth = Math.max(2.5, c.width * 0.013);
+          g.lineCap = "round";
+          g.lineJoin = "round";
+          var pts = st.points;
+          if (pts.length === 1) {
+            g.beginPath();
+            g.arc(pts[0].x * c.width, pts[0].y * c.height, g.lineWidth / 2, 0, Math.PI * 2);
+            g.fill();
+            return;
+          }
+          g.beginPath();
+          g.moveTo(pts[0].x * c.width, pts[0].y * c.height);
+          for (var i = 1; i < pts.length - 1; i++) {
+            var mx = (pts[i].x + pts[i + 1].x) / 2 * c.width;
+            var my = (pts[i].y + pts[i + 1].y) / 2 * c.height;
+            g.quadraticCurveTo(pts[i].x * c.width, pts[i].y * c.height, mx, my);
+          }
+          var last = pts[pts.length - 1];
+          g.lineTo(last.x * c.width, last.y * c.height);
+          g.stroke();
+        });
+        return c.toDataURL("image/png");
+      }
+
+      function resumeGame() {
+        var d = loadSave();
+        if (!d) { refreshContinue(); return; }
+        state.playerCount = d.players.length;
+        state.players = d.players.map(function (p) { return { name: p.name, colorIdx: p.colorIdx }; });
+        state.fakeIndex = d.fakeIndex;
+        state.theme = d.theme;
+        state.topic = d.topic;
+        state.strokes = d.strokes;
+        state.votes = d.votes;
+        state.guessAnswer = null;
+        state.artistWins = typeof d.artistWins === "number" ? d.artistWins : 0;
+        state.fakeWins = typeof d.fakeWins === "number" ? d.fakeWins : 0;
+        state.usedTopics = (d.usedTopics && typeof d.usedTopics === "object") ? d.usedTopics : {};
+        activeStroke = d.activeStroke || null;
+        artDataUrl = "";
+        pickerFor = -1;
+        $("player-list").innerHTML = "";
+        buildCountGrid();
+        buildPlayerList();
+        buildTurnOrder();
+        phase = d.phase;
+        phaseIdx = d.phaseIdx;
+        if (d.phase === "theme") {
+          $("theme-name").textContent = state.theme;
+          showScreen("screen-theme");
+        } else if (d.phase === "reveal") {
+          revealStep(d.phaseIdx);
+        } else if (d.phase === "draw") {
+          drawStep(d.phaseIdx);
+        } else if (d.phase === "discuss") {
+          artDataUrl = renderArtDataUrl();
+          showDiscuss();
+        } else if (d.phase === "vote") {
+          voteStep(d.phaseIdx);
+        } else if (d.phase === "guess") {
+          showGuessPass();
+        }
+      }
+
       function showScreen(id) {
         var screens = document.querySelectorAll(".screen");
         for (var i = 0; i < screens.length; i++) screens[i].classList.remove("active");
@@ -1083,8 +1297,11 @@
         state.strokes = [];
         state.votes = {};
         state.guessAnswer = null;
+        activeStroke = null;
+        artDataUrl = "";
         pickTopic();
         $("theme-name").textContent = state.theme;
+        setPhase("theme", 0);
         showScreen("screen-theme");
       }
 
@@ -1093,6 +1310,7 @@
 
       /* ---------- お題の配布 ---------- */
       function revealStep(idx) {
+        if (idx < state.players.length) setPhase("reveal", idx);
         if (idx >= state.players.length) {
           drawStep(0);
           return;
@@ -1139,6 +1357,7 @@
           return;
         }
         currentTurn = turn;
+        setPhase("draw", turn);
         var pIdx = turnOrder[turn];
         var p = state.players[pIdx];
         var roundNum = Math.floor(turn / state.players.length) + 1;
@@ -1146,11 +1365,20 @@
           $("turn-dot").style.background = PALETTE[p.colorIdx].hex;
           $("turn-who").textContent = p.name + " さんの番";
           $("turn-round").textContent = roundNum + "周目 / 全" + turnOrder.length + "筆中 " + (turn + 1) + "筆目";
-          $("draw-done").classList.remove("show");
-          $("draw-hint").style.display = "";
           showScreen("screen-draw");
           fitCanvas();
-          turnActive = true;
+          if (activeStroke) {
+            // 中断前に描いて確認待ちだった一筆を復元する
+            turnActive = false;
+            $("draw-hint").style.display = "none";
+            $("draw-done").classList.add("show");
+            $("btn-draw-next").textContent = (turn + 1 >= turnOrder.length) ? "これで決定（絵が完成！）" : "これで決定";
+            redrawAll();
+          } else {
+            $("draw-done").classList.remove("show");
+            $("draw-hint").style.display = "";
+            turnActive = true;
+          }
         });
       }
 
@@ -1224,12 +1452,15 @@
         if (Math.abs(pos.x - lastPt.x) + Math.abs(pos.y - lastPt.y) < 0.002) return;
         activeStroke.points.push(pos);
         redrawAll();
+        var now = Date.now();
+        if (now - lastSaveAt > 800) { lastSaveAt = now; saveGame(); }
       });
       function endStroke(e) {
         if (!turnActive || !activeStroke) return;
         // まだ確定しない：activeStroke を「確認待ちの一筆」として残し、確認パネルを出す
         turnActive = false;
         redrawAll();
+        saveGame();
         $("draw-hint").style.display = "none";
         var done = $("draw-done");
         done.classList.add("show");
@@ -1242,6 +1473,7 @@
       // 書き直す：自分の今の一筆だけを消して、同じターンをもう一度描く（何度でも可）
       $("btn-draw-redo").addEventListener("click", function () {
         activeStroke = null;
+        saveGame();
         $("draw-done").classList.remove("show");
         $("draw-hint").style.display = "";
         redrawAll();
@@ -1266,6 +1498,11 @@
       function finishDrawing() {
         fitCanvas();
         artDataUrl = canvas.toDataURL("image/png");
+        showDiscuss();
+      }
+
+      function showDiscuss() {
+        setPhase("discuss", 0);
         $("discuss-art").src = artDataUrl;
         $("discuss-theme").textContent = state.theme;
         stopTimer();
@@ -1310,6 +1547,7 @@
       /* ---------- 投票 ---------- */
       var voteSelection = -1;
       function voteStep(idx) {
+        if (idx < state.players.length) setPhase("vote", idx);
         if (idx >= state.players.length) {
           judgeVotes();
           return;
@@ -1366,12 +1604,7 @@
         var max = Math.max.apply(null, counts);
         var fakeCaught = counts[state.fakeIndex] === max; // 同票でも最多票に含まれれば指名扱い
         if (fakeCaught) {
-          var fake = state.players[state.fakeIndex];
-          showPass(state.fakeIndex, "投票の結果、エセ芸術家として指名されました。本人だけが見てください。最後の逆転チャンスのお題入力は、次の画面で本人だけが行います（入力画面や入力内容をほかの人に見せないでください）。", fake.name + " です・お題を入力する", function () {
-            showGuess();
-          });
-          // 受け渡し画面の見出しに「（エセ芸術家）」を明示する（この画面では絵も入力欄もまだ見せない）
-          $("pass-name").textContent = fake.name + " さん（エセ芸術家）に渡してください";
+          showGuessPass();
         } else {
           state.guessAnswer = null;
           finishGame("fake-escape");
@@ -1389,7 +1622,20 @@
           });
       }
 
+      // 逆転チャンスの受け渡し画面（再開時もここから始める）
+      function showGuessPass() {
+        setPhase("guess", 0);
+        var fake = state.players[state.fakeIndex];
+        showPass(state.fakeIndex, "投票の結果、エセ芸術家として指名されました。本人だけが見てください。最後の逆転チャンスのお題入力は、次の画面で本人だけが行います（入力画面や入力内容をほかの人に見せないでください）。", fake.name + " です・お題を入力する", function () {
+          showGuess();
+        });
+        // 受け渡し画面の見出しに「（エセ芸術家）」を明示する（この画面では絵も入力欄もまだ見せない）
+        $("pass-name").textContent = fake.name + " さん（エセ芸術家）に渡してください";
+      }
+
       function showGuess() {
+        setPhase("guess", 0);
+        if (!artDataUrl) artDataUrl = renderArtDataUrl();
         var fake = state.players[state.fakeIndex];
         $("guess-art").src = artDataUrl;
         $("guess-who").textContent = fake.name;
@@ -1427,6 +1673,8 @@
 
       /* ---------- 結果 ---------- */
       function finishGame(kind) {
+        clearSave();
+        if (!artDataUrl) artDataUrl = renderArtDataUrl();
         var fake = state.players[state.fakeIndex];
         var banner = $("winner-banner");
         var guessRow = $("result-guess-row");
@@ -1487,7 +1735,12 @@
       $("btn-again").addEventListener("click", startGame);
       $("btn-reset").addEventListener("click", function () {
         buildPlayerList();
+        refreshContinue();
         showScreen("screen-start");
+      });
+      $("btn-continue").addEventListener("click", resumeGame);
+      $("btn-delete-save").addEventListener("click", function () {
+        clearSave();
       });
 
       /* ---------- ルールモーダル ---------- */
@@ -1525,6 +1778,7 @@
       for (var i = 0; i < 10; i++) state.players.push({ name: "", colorIdx: i % PALETTE.length });
       buildCountGrid();
       buildPlayerList();
+      refreshContinue();
     </script>
   <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
@@ -1543,5 +1797,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="eseyun-shu-jia-niyuyokuhexing-ku";window.__PAGE_VER__="20261209-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="eseyun-shu-jia-niyuyokuhexing-ku";window.__PAGE_VER__="20261210-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

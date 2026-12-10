@@ -252,6 +252,11 @@
       details.rules li { margin-bottom: 5px; font-size: .92rem; }
       .small-note { font-size: .82rem; color: var(--ink-soft); }
 
+      /* つづきから再開 */
+      .resume-card { border: 2px solid var(--gold); }
+      .resume-card h2 { margin-bottom: 6px; }
+      .resume-card .btn.gold { min-height: 58px; font-size: 1.15rem; }
+
       /* ルール画面 */
       .rules-cta { border: 1.5px solid var(--accent); }
       .rules-cta h2 { margin-bottom: 6px; }
@@ -297,7 +302,7 @@
         seer:     { name: "占い師", side: "village", color: "var(--village)", bg: "var(--village-bg)",
                     desc: "毎晩、1人を占って「人狼」か「人間」かを知ることができます。狂人は「人間」と出ます。" },
         knight:   { name: "狩人", side: "village", color: "var(--village)", bg: "var(--village-bg)",
-                    desc: "毎晩、自分以外の1人を選んで人狼の襲撃から守ることができます。自分自身は守れず、同じ人を2晩続けて守ることもできません。" },
+                    desc: "毎晩、1人を選んで人狼の襲撃から守ることができます。同じ人を2晩続けて守ることはできません。" },
         medium:   { name: "霊媒師", side: "village", color: "var(--village)", bg: "var(--village-bg)",
                     desc: "毎晩、その日の昼に追放された人が「人狼」だったか「人間」だったかを知ることができます。" },
         madman:   { name: "狂人", side: "wolf", color: "var(--wolf)", bg: "var(--wolf-bg)",
@@ -319,7 +324,7 @@
       };
 
       /* ============ 状態 ============ */
-      var cfg = { count: 7, roles: null, discussMin: 3, names: [], firstNightAttack: true, runoffRandom: true };
+      var cfg = { count: 7, roles: null, discussMin: 3, names: [] };
       cfg.roles = clone(DEFAULTS[7]);
       var G = null; // ゲーム状態
 
@@ -328,6 +333,105 @@
       function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
       function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
       function show(html) { stage.innerHTML = html; window.scrollTo(0, 0); }
+
+      /* ============ 自動保存・つづきから再開 ============ */
+      var SAVE_KEY = "bgc_save_ren-lang-gemu";
+      /* 再開ポイントは安全な画面（受け渡し・朝・話し合い等）だけを指す。
+         役職確認や夜の行動など秘密の画面では更新しないので、閉じても
+         再開時はその手前の受け渡し画面から始まる。 */
+      var resumePoint = null;
+      function saveGame() {
+        if (!G || G.over || !resumePoint) return;
+        try {
+          localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, savedAt: Date.now(), cfg: cfg, G: G, resume: resumePoint }));
+        } catch (e) { /* 保存できない環境でもゲームはそのまま遊べる */ }
+      }
+      function clearSave() {
+        try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* 無視 */ }
+      }
+      function setResume(point) { resumePoint = point; saveGame(); }
+      function isIntIn(x, lo, hi) { return typeof x === "number" && isFinite(x) && Math.floor(x) === x && x >= lo && x <= hi; }
+      function validSave(d) {
+        if (!d || d.v !== 1 || !d.cfg || !d.G || !d.resume) return false;
+        var c = d.cfg, g = d.G, r = d.resume, i, k;
+        if (!isIntIn(c.count, 5, 15) || !c.roles || typeof c.discussMin !== "number" || !Array.isArray(c.names)) return false;
+        for (i = 0; i < ROLE_ORDER.length; i++) {
+          k = ROLE_ORDER[i];
+          if (!isIntIn(c.roles[k], 0, c.count)) return false;
+        }
+        if (!Array.isArray(g.players) || g.players.length !== c.count || g.over) return false;
+        for (i = 0; i < g.players.length; i++) {
+          var pl = g.players[i];
+          if (!pl || typeof pl.name !== "string" || !ROLES[pl.role] || typeof pl.alive !== "boolean") return false;
+        }
+        if (!isIntIn(g.day, 1, 999) || typeof g.discussSec !== "number" || !(g.discussSec > 0) ||
+            typeof g.discussLeft !== "number" || g.discussLeft < 0) return false;
+        if (!isIntIn(g.guardTarget, -1, c.count - 1) || !isIntIn(g.guardLast, -1, c.count - 1) ||
+            !isIntIn(g.victim, -1, c.count - 1) || !isIntIn(g.lastExecuted, -1, c.count - 1)) return false;
+        if (!Array.isArray(g.log)) return false;
+        for (i = 0; i < g.log.length; i++) if (typeof g.log[i] !== "string") return false;
+        function idxList(a, allowNull) {
+          if (a === null) return !!allowNull;
+          if (!Array.isArray(a)) return false;
+          for (var j = 0; j < a.length; j++) if (!isIntIn(a[j], 0, c.count - 1)) return false;
+          return true;
+        }
+        function votesOk(v) {
+          if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+          for (var key in v) {
+            if (!isIntIn(Number(key), 0, c.count - 1) || !isIntIn(v[key], 0, c.count - 1)) return false;
+          }
+          return true;
+        }
+        if (r.phase === "deal") return isIntIn(r.i, 0, c.count - 1);
+        if (r.phase === "nightIntro" || r.phase === "morningApply" || r.phase === "discuss") return true;
+        if (r.phase === "nightStep") {
+          if (!Array.isArray(r.steps) || !r.steps.length || !isIntIn(r.s, 0, r.steps.length - 1)) return false;
+          for (i = 0; i < r.steps.length; i++) {
+            var st = r.steps[i];
+            if (!st || ["knight", "wolf", "seer", "medium"].indexOf(st.type) < 0 || !isIntIn(st.who, 0, c.count - 1)) return false;
+          }
+          return true;
+        }
+        if (r.phase === "morning") return isIntIn(r.died, -1, c.count - 1) && (r.win === null || r.win === "village" || r.win === "wolf");
+        if (r.phase === "vote") {
+          return idxList(r.order, false) && r.order.length > 0 && isIntIn(r.v, 0, r.order.length - 1) &&
+                 votesOk(r.votes) && idxList(r.candidates, true);
+        }
+        if (r.phase === "tally") {
+          return votesOk(r.votes) && idxList(r.candidates, true) &&
+                 (r.executed === null || r.executed === undefined || isIntIn(r.executed, 0, c.count - 1));
+        }
+        return false;
+      }
+      function loadSave() {
+        try {
+          var raw = localStorage.getItem(SAVE_KEY);
+          if (!raw) return null;
+          var d = JSON.parse(raw);
+          return validSave(d) ? d : null; /* 壊れた／古い形式の保存は無視して通常起動 */
+        } catch (e) { return null; }
+      }
+      function resumePhaseLabel(phase) {
+        return { deal: "役職の配布", nightIntro: "夜", nightStep: "夜", morningApply: "夜明け",
+                 morning: "朝", discuss: "話し合い", vote: "投票", tally: "投票結果" }[phase] || "対局中";
+      }
+      function resumeGame(d) {
+        cfg = clone(d.cfg);
+        G = clone(d.G);
+        resumePoint = clone(d.resume);
+        var r = resumePoint;
+        if (r.phase === "deal") dealStep(r.i);
+        else if (r.phase === "nightIntro") startNight();
+        else if (r.phase === "nightStep") nightStep(r.steps, r.s);
+        else if (r.phase === "morningApply") morning();
+        else if (r.phase === "morning") showMorning(r.died, r.win);
+        else if (r.phase === "discuss") discussScreen();
+        else if (r.phase === "vote") voteStep(r.order, r.v, r.votes, r.candidates);
+        else if (r.phase === "tally") tallyVotes(r.votes, r.candidates, r.executed);
+        else renderSetup();
+      }
+      window.addEventListener("pagehide", saveGame);
       function roleIcon(key, color, bg) {
         return '<span class="role-dot" style="color:' + color + ';background:' + bg + '">' + ICONS[key] + "</span>";
       }
@@ -354,6 +458,17 @@
       var MOON_SVG = '<svg class="hero-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.6 14.5A8.5 8.5 0 1 1 9.5 3.4a7 7 0 1 0 11.1 11.1Z" fill="#f7e7b0"/></svg>';
       function renderSetup() {
         captureNames();
+        var saved = loadSave();
+        var resumeCard = "";
+        if (saved) {
+          var savedDate = new Date(saved.savedAt);
+          resumeCard = '<div class="card resume-card"><h2>つづきから</h2>' +
+            '<p class="sub">中断した対局が保存されています（' + saved.G.day + "日目・" + saved.cfg.count + "人・" +
+            resumePhaseLabel(saved.resume.phase) +
+            (isFinite(savedDate.getTime()) ? "・" + esc(savedDate.toLocaleString("ja-JP")) : "") + "）。</p>" +
+            '<button class="btn gold" id="resume-btn">つづきから再開する</button>' +
+            '<button class="btn secondary" id="resume-delete" style="margin-top:10px">保存を消す</button></div>';
+        }
         var rows = ROLE_ORDER.map(function (k) {
           var r = ROLES[k];
           return '<div class="stepper-row">' +
@@ -373,6 +488,7 @@
         show(
           '<div class="village-hero">' + MOON_SVG + "<h1>人狼ゲーム</h1>" +
           '<p class="hero-sub">月夜の村を舞台に、スマホ1台を回して遊ぶ正体隠匿ゲームです。役職はスマホが秘密に配り、夜の行動・投票の集計もスマホが自動で行います。</p>' + SILHOUETTE + "</div>" +
+          resumeCard +
           '<div class="card rules-cta"><h2>はじめて遊ぶ人へ</h2>' +
           '<p>遊び方・勝利条件・役職の能力・1日の流れを、ゲームを始める前に確認できます。遊んでいる途中でも、話し合いの画面からいつでも読み直せます。</p>' +
           '<button class="btn" id="rules-btn-top">遊び方・ルールを確認する</button></div>' +
@@ -386,14 +502,6 @@
           '<p class="warn" id="setup-err">' + esc(err) + "</p>" +
           "</div>" +
           '<div class="card"><h2>プレイヤーの名前</h2><div class="name-grid">' + nameInputs + "</div></div>" +
-          '<div class="card"><h2>運用ルール（設定で選べます）</h2>' +
-          '<p class="sub">初日の夜の襲撃：</p><div class="chip-row">' +
-          '<button type="button" class="chip' + (cfg.firstNightAttack ? " selected" : "") + '" data-opt="firstNightAttack" data-val="1">初日から襲撃する</button>' +
-          '<button type="button" class="chip' + (!cfg.firstNightAttack ? " selected" : "") + '" data-opt="firstNightAttack" data-val="0">初日は襲撃なし（占いのみ等）</button></div>' +
-          '<p class="sub">決選投票でも同票のとき：</p><div class="chip-row">' +
-          '<button type="button" class="chip' + (cfg.runoffRandom ? " selected" : "") + '" data-opt="runoffRandom" data-val="1">ランダムで1人を追放</button>' +
-          '<button type="button" class="chip' + (!cfg.runoffRandom ? " selected" : "") + '" data-opt="runoffRandom" data-val="0">誰も追放しない</button></div>' +
-          '<p class="sub">狩人は自分自身を守れません（固定）。</p></div>' +
           '<div class="card"><h2>話し合いの時間</h2>' +
           '<div class="chip-row" id="disc-chips">' +
           [1, 2, 3, 5, 8].map(function (m) { return '<button type="button" class="chip' + (cfg.discussMin === m ? " selected" : "") + '" data-min="' + m + '">' + m + "分</button>"; }).join("") +
@@ -418,10 +526,14 @@
         Array.prototype.forEach.call(stage.querySelectorAll("#disc-chips .chip"), function (c) {
           c.addEventListener("click", function () { cfg.discussMin = parseInt(c.getAttribute("data-min"), 10); renderSetup(); });
         });
-        Array.prototype.forEach.call(stage.querySelectorAll("[data-opt]"), function (c) {
-          c.addEventListener("click", function () { cfg[c.getAttribute("data-opt")] = c.getAttribute("data-val") === "1"; renderSetup(); });
-        });
         document.getElementById("start-btn").addEventListener("click", startGame);
+        var resumeBtn = document.getElementById("resume-btn");
+        if (resumeBtn) resumeBtn.addEventListener("click", function () {
+          var d = loadSave();
+          if (d) resumeGame(d); else renderSetup();
+        });
+        var resumeDel = document.getElementById("resume-delete");
+        if (resumeDel) resumeDel.addEventListener("click", function () { clearSave(); renderSetup(); });
         document.getElementById("rules-btn-top").addEventListener("click", function () { renderRules("setup"); });
         document.getElementById("rules-btn-bottom").addEventListener("click", function () { renderRules("setup"); });
       }
@@ -470,8 +582,7 @@
           '<div class="card"><h2>夜の行動について</h2><ul class="rules-list">' +
           "<li>行動の順番は 狩人 → 人狼 → 占い師 → 霊媒師 です。死亡した人の番は自動で飛ばされます。</li>" +
           "<li>スマホを受け取るのは呼ばれた本人だけです。他の人は画面を見ないでください。</li>" +
-          "<li>狩人は自分自身を守ることはできず、同じ人を2晩続けて守ることもできません。</li>" +
-          "<li>初日の夜に人狼が襲撃するかどうかは、設定画面の「運用ルール」で選べます（初期設定は初日から襲撃）。</li>" +
+          "<li>狩人は、同じ人を2晩続けて守ることはできません。</li>" +
           "<li>人狼が複数いるときは、全員が順番に襲撃先を選びます。最後に選んだ人の選択が、その晩の襲撃先として決まります。</li>" +
           "<li>霊媒師が結果を見られるのは、追放された人がいる場合だけです（最初の夜には見られません）。</li>" +
           "</ul></div>" +
@@ -479,7 +590,7 @@
           "<li>投票はスマホを1人ずつ回して秘密に行います。自分自身には投票できません。</li>" +
           "<li>最も多く票を集めた1人が追放されます。</li>" +
           "<li>同票の人が複数いたときは、その人たちだけを対象に決選投票を行います。</li>" +
-          "<li>決選投票でも同票のときは、設定画面の「運用ルール」で選んだ方式（ランダムで1人を追放／誰も追放しない）に従います。初期設定はランダム追放です。</li>" +
+          "<li>決選投票でも同票のときは、その中からランダムで1人が追放されます。</li>" +
           "<li>追放された人と夜に襲われた人は脱落し、それ以降の話し合いと投票には参加できません。役職はゲーム終了時の結果画面で全員分が公開されます。</li>" +
           "</ul></div>" +
           '<div class="card"><h2>知っておくと安心な決まり</h2><ul class="rules-list">' +
@@ -508,6 +619,8 @@
         beginGame(names);
       }
       function beginGame(names) {
+        clearSave(); /* 新しい対局で古い保存は上書きされる */
+        resumePoint = null;
         var deck = [];
         ROLE_ORDER.forEach(function (k) { for (var j = 0; j < cfg.roles[k]; j++) deck.push(k); });
         for (var v2 = 0; v2 < villagerCount(); v2++) deck.push("villager");
@@ -535,6 +648,7 @@
       }
       function dealStep(i) {
         if (i >= G.players.length) { startNight(); return; }
+        setResume({ phase: "deal", i: i });
         var p = G.players[i];
         show('<p class="progress-note">役職の配布 ' + (i + 1) + " / " + G.players.length + " 人目</p>" + handoffHTML(p.name));
         document.getElementById("handoff-ok").addEventListener("click", function () {
@@ -563,20 +677,25 @@
       function startNight() {
         G.victim = -1; G.guardTarget = -1;
         var steps = [];
-        if (cfg.firstNightAttack || G.day > 1) findAlive("knight").forEach(function (i) { steps.push({ type: "knight", who: i }); });
-        if (cfg.firstNightAttack || G.day > 1) findAlive("wolf").forEach(function (i) { steps.push({ type: "wolf", who: i }); });
+        findAlive("knight").forEach(function (i) { steps.push({ type: "knight", who: i }); });
+        findAlive("wolf").forEach(function (i) { steps.push({ type: "wolf", who: i }); });
         findAlive("seer").forEach(function (i) { steps.push({ type: "seer", who: i }); });
         if (G.lastExecuted >= 0) findAlive("medium").forEach(function (i) { steps.push({ type: "medium", who: i }); });
+        setResume({ phase: "nightIntro" });
         show('<div class="night-band"><h2>' + G.day + '日目の夜</h2><p class="big">村人たちは眠りにつきました。</p><p>これから役職のある人が順番に目を覚まします。呼ばれた人だけがスマホを受け取ってください。</p></div>' +
           '<button class="btn" id="night-start">夜の行動をはじめる</button>');
         document.getElementById("night-start").addEventListener("click", function () { nightStep(steps, 0); });
       }
+      function nextNightPoint(steps, s) {
+        return s + 1 < steps.length ? { phase: "nightStep", steps: steps, s: s + 1 } : { phase: "morningApply" };
+      }
       function nightStep(steps, s) {
         if (s >= steps.length) { morning(); return; }
+        setResume({ phase: "nightStep", steps: steps, s: s });
         var step = steps[s], p = G.players[step.who];
         show('<div class="night-band"><h2>' + G.day + '日目の夜</h2><p>次は ' + ROLES[step.type === "wolf" ? "wolf" : step.type].name + " の番です</p></div>" + handoffHTML(p.name));
         document.getElementById("handoff-ok").addEventListener("click", function () {
-          if (step.type === "knight") knightAction(step, function () { nightStep(steps, s + 1); });
+          if (step.type === "knight") knightAction(step, function () { nightStep(steps, s + 1); }, nextNightPoint(steps, s));
           else if (step.type === "wolf") wolfAction(step, steps, s);
           else if (step.type === "seer") seerAction(step, function () { nightStep(steps, s + 1); });
           else if (step.type === "medium") mediumAction(step, function () { nightStep(steps, s + 1); });
@@ -593,18 +712,18 @@
           b.addEventListener("click", function () { onPick(parseInt(b.getAttribute("data-i"), 10)); });
         });
       }
-      function knightAction(step, done) {
+      function knightAction(step, done, nextPoint) {
         var self = step.who;
-        var targets = aliveIdx().filter(function (i) { return i !== G.guardLast && i !== self; });
+        var targets = aliveIdx().filter(function (i) { return i !== G.guardLast; });
         var sel = -1;
         function render() {
-          show('<div class="card"><h2>狩人の行動</h2><p class="sub">今夜、人狼の襲撃から守る人を、自分以外の生存者から1人選んでください（自分は守れません）。' + (G.guardLast >= 0 ? "昨晩守った " + esc(G.players[G.guardLast].name) + " さんは2晩続けて守れません。" : "") + '</p>' +
+          show('<div class="card"><h2>狩人の行動</h2><p class="sub">今夜、人狼の襲撃から守る人を1人選んでください。' + (G.guardLast >= 0 ? "昨晩守った " + esc(G.players[G.guardLast].name) + " さんは2晩続けて守れません。" : "") + '</p>' +
             pickListHTML(targets, sel) +
             '<button class="btn" id="act-ok" ' + (sel < 0 ? "disabled" : "") + ">この人を守る</button></div>");
           bindPicks(function (i) { sel = i; render(); });
           document.getElementById("act-ok").addEventListener("click", function () {
             G.guardTarget = sel; G.guardLast = sel;
-            confirmDone("今夜は " + G.players[sel].name + " さんを守ります。", done);
+            confirmDone("今夜は " + G.players[sel].name + " さんを守ります。", done, nextPoint);
           });
         }
         render();
@@ -623,7 +742,7 @@
           bindPicks(function (i) { sel = i; render(); });
           document.getElementById("act-ok").addEventListener("click", function () {
             G.victim = sel;
-            confirmDone("今夜の襲撃先は " + G.players[sel].name + " さんです。", function () { nightStep(steps, s + 1); });
+            confirmDone("今夜の襲撃先は " + G.players[sel].name + " さんです。", function () { nightStep(steps, s + 1); }, nextNightPoint(steps, s));
           });
         }
         render();
@@ -658,7 +777,9 @@
           '<button class="btn" id="med-ok">確認した</button>');
         document.getElementById("med-ok").addEventListener("click", done);
       }
-      function confirmDone(msg, done) {
+      function confirmDone(msg, done, nextPoint) {
+        /* 行動は確定済みなので、ここで閉じても次の受け渡し（または朝）から再開する */
+        if (nextPoint) setResume(nextPoint);
         show('<div class="card" style="text-align:center;padding:30px 18px"><h2>決まりました</h2><p>' + esc(msg) + '</p><p class="sub">画面を隠して、スマホを置いてください。</p><button class="btn" id="cd-ok">次へ</button></div>');
         document.getElementById("cd-ok").addEventListener("click", done);
       }
@@ -685,7 +806,10 @@
         }
         G.log.push(logLine);
         G.discussLeft = G.discussSec;
-        var win = checkWin();
+        showMorning(died, checkWin());
+      }
+      function showMorning(died, win) {
+        setResume({ phase: "morning", died: died, win: win });
         show('<div class="dawn-band"><p class="phase-label">夜明け</p><h2>' + G.day + '日目の朝</h2>' +
           '<p class="big">' + (died >= 0 ? esc(G.players[died].name) + " さんが無残な姿で発見されました。" : "昨晩は平和な夜でした。犠牲者はいません。") + "</p>" +
           "<p>全員でスマホの周りに集まってください。</p></div>" +
@@ -727,6 +851,7 @@
       function discussScreen() {
         if (timerId) { clearInterval(timerId); timerId = null; }
         timerLeft = (typeof G.discussLeft === "number" ? G.discussLeft : G.discussSec);
+        setResume({ phase: "discuss" });
         var status = G.players.map(function (p, i) {
           return '<div class="pstat' + (p.alive ? "" : " dead") + '"><span>' + esc(p.name) + '</span><span class="stat">' + (p.alive ? "生存" : "死亡") + "</span></div>";
         }).join("");
@@ -742,7 +867,7 @@
         var disp = document.getElementById("timer");
         document.getElementById("t-start").addEventListener("click", function () {
           var btn = this;
-          if (timerId) { stopTimer(); btn.textContent = "スタート"; return; }
+          if (timerId) { stopTimer(); saveGame(); btn.textContent = "スタート"; return; }
           ensureAudio();
           btn.textContent = "一時停止";
           timerId = setInterval(function () {
@@ -754,16 +879,18 @@
               btn.textContent = "スタート"; beep();
               if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
             } else disp.textContent = fmtTime(timerLeft);
+            saveGame();
           }, 1000);
         });
         document.getElementById("t-reset").addEventListener("click", function () {
           stopTimer(); timerLeft = G.discussSec; G.discussLeft = timerLeft;
           disp.textContent = fmtTime(timerLeft); disp.classList.remove("done");
+          saveGame();
           document.getElementById("t-start").textContent = "スタート";
         });
         document.getElementById("to-vote").addEventListener("click", function () { stopTimer(); startVote(aliveIdx(), null); });
-        document.getElementById("to-check").addEventListener("click", function () { stopTimer(); roleCheckList(); });
-        document.getElementById("to-rules").addEventListener("click", function () { stopTimer(); renderRules("discuss"); });
+        document.getElementById("to-check").addEventListener("click", function () { stopTimer(); saveGame(); roleCheckList(); });
+        document.getElementById("to-rules").addEventListener("click", function () { stopTimer(); saveGame(); renderRules("discuss"); });
       }
       function roleCheckList() {
         var targets = aliveIdx();
@@ -794,6 +921,7 @@
       }
       function voteStep(order, v, votes, candidates) {
         if (v >= order.length) { tallyVotes(votes, candidates); return; }
+        setResume({ phase: "vote", order: order, v: v, votes: votes, candidates: candidates || null });
         var voter = order[v];
         var pool = (candidates || aliveIdx()).filter(function (i) { return i !== voter; });
         show('<p class="progress-note">投票 ' + (v + 1) + " / " + order.length + " 人目" + (candidates ? "（決選投票）" : "") + "</p>" + handoffHTML(G.players[voter].name, "投票は秘密です。他の人は画面を見ないでください。"));
@@ -812,7 +940,7 @@
           render();
         });
       }
-      function tallyVotes(votes, candidates) {
+      function tallyVotes(votes, candidates, presetExecuted) {
         var count = {};
         Object.keys(votes).forEach(function (k) { var t = votes[k]; count[t] = (count[t] || 0) + 1; });
         var max = 0;
@@ -821,7 +949,8 @@
         var rows = Object.keys(count).map(Number).sort(function (a, b) { return count[b] - count[a]; }).map(function (i) {
           return '<div class="tally-row"><span>' + esc(G.players[i].name) + " さん</span><span>" + count[i] + " 票</span></div>";
         }).join("");
-        if (top.length > 1 && !candidates) {
+        if (top.length > 1 && !candidates && !isIntIn(presetExecuted, 0, G.players.length - 1)) {
+          setResume({ phase: "tally", votes: votes, candidates: null, executed: null });
           show('<div class="card"><h2>投票結果</h2>' + rows +
             '<p style="margin-top:10px">同票です：' + top.map(function (i) { return esc(G.players[i].name); }).join("、") + '。この中から決める決選投票を行います。</p></div>' +
             '<button class="btn" id="runoff">決選投票をはじめる</button>');
@@ -830,22 +959,14 @@
         }
         var executed;
         var note = "";
-        if (top.length > 1 && !cfg.runoffRandom) {
-          show('<div class="card"><h2>投票結果</h2>' + rows +
-            '<p style="margin-top:10px">決選投票でも同票だったため、運用ルールに従い今回は誰も追放されません。</p></div>' +
-            '<button class="btn" id="exec-ok">次へ</button>');
-          document.getElementById("exec-ok").addEventListener("click", function () {
-            G.lastExecuted = -1;
-            G.log.push(G.day + "日目の投票：決選投票でも同票のため追放なし。");
-            G.day++;
-            startNight();
-          });
-          return;
-        }
-        if (top.length > 1) {
+        if (isIntIn(presetExecuted, 0, G.players.length - 1)) {
+          executed = presetExecuted; /* 再開時は決まった追放者をそのまま使う */
+          if (top.length > 1) note = "決選投票でも同票だったため、ランダムで決まりました。";
+        } else if (top.length > 1) {
           executed = top[Math.floor(Math.random() * top.length)];
           note = "決選投票でも同票だったため、ランダムで決まりました。";
         } else executed = top[0];
+        setResume({ phase: "tally", votes: votes, candidates: candidates || null, executed: executed });
         show('<div class="card"><h2>投票結果</h2>' + rows +
           '<p style="margin-top:10px">' + esc(note) + "</p>" +
           '<p class="big" style="font-size:1.2rem;font-weight:900">' + esc(G.players[executed].name) + " さんが追放されました。</p></div>" +
@@ -865,6 +986,8 @@
       function gameOver(win) {
         stopTimer();
         G.over = true;
+        resumePoint = null;
+        clearSave(); /* 結果表示まで進んだら保存は消す */
         var wolfWin = win === "wolf";
         var rows = G.players.map(function (p) {
           var r = ROLES[p.role];
@@ -884,7 +1007,7 @@
 
       renderSetup();
     </script>
-  <script>window.__PAGE_KEY__="ren-lang-gemu";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -901,5 +1024,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="ren-lang-gemu";window.__PAGE_VER__="20261210-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
