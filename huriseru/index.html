@@ -187,6 +187,9 @@
         <h2 style="text-align:center">フリーセル</h2>
         <p class="subtitle">52枚すべてを組札にそろえる、運より腕のソリティア</p>
         <div class="title-cards" id="titleCards"></div>
+        <div class="row" id="continueRow" style="display:none">
+          <button id="btnContinue" type="button" class="gold">つづきから</button>
+        </div>
         <div class="row">
           <button id="btnStart" type="button" class="gold">あそぶ</button>
         </div>
@@ -234,6 +237,7 @@
           <li><b>もどす</b>：1手前に戻します（何手でもさかのぼれます）。</li>
           <li><b>自動収納</b>：組札へ安全に移せるカードをまとめて移します。</li>
           <li><b>設定</b>：ゲーム番号を指定して同じ配布で遊べます。同じ番号は毎回同じ並びになります。</li>
+          <li><b>自動保存</b>：対局中は自動で保存されます。次に開いたとき「つづきから」で中断した場面から再開できます。クリアすると保存は消えます。</li>
         </ul>
        </div>
         <div class="sheet-foot">
@@ -442,6 +446,32 @@
       for (var k in set){ if (set[k]!==1) return false; n++; }
       return n===52;
     }
+    /* ---- auto-save (localStorage) ---- */
+    var SAVE_KEY = "bgc_save_huriseru";
+    function serializeSave(st, undo, sec){
+      return JSON.stringify({ v:1, st:st, undo:(undo||[]).slice(-100), sec:sec|0 });
+    }
+    function parseSave(raw){
+      try {
+        if (!raw) return null;
+        var d = JSON.parse(raw);
+        if (!d || d.v!==1 || !d.st) return null;
+        var st = d.st;
+        if (!Array.isArray(st.cols) || st.cols.length!==8) return null;
+        if (!Array.isArray(st.free) || st.free.length!==4) return null;
+        if (!Array.isArray(st.found) || st.found.length!==4) return null;
+        for (var i=0;i<8;i++) if (!Array.isArray(st.cols[i])) return null;
+        for (var j=0;j<4;j++){
+          if (!(st.free[j]===null || (st.free[j]>=0 && st.free[j]<52))) return null;
+          if (!(st.found[j]>=0 && st.found[j]<=13)) return null;
+        }
+        if (typeof st.seed!=="number" || typeof st.moves!=="number") return null;
+        if (!conserved(st) || isWon(st)) return null;
+        var undo = Array.isArray(d.undo) ? d.undo.filter(function(x){ return typeof x==="string"; }) : [];
+        var sec = (typeof d.sec==="number" && d.sec>=0) ? Math.floor(d.sec) : 0;
+        return { st:st, undo:undo, sec:sec };
+      } catch(e){ return null; }
+    }
 
     /* ================= self tests ================= */
     function runTests(){
@@ -536,6 +566,28 @@
       // hint exists on fresh deal or null is a legal move
       var h = findHint(newState(3));
       ok("hint legal when present", h===null || checkMove(newState(3), h));
+      // auto-save roundtrip: play some moves, save, reload, same position
+      var sv = newState(42), svUndo = [], rng2 = mulberry32(7);
+      for (var sp=0; sp<25; sp++){
+        var sms = enumerateMoves(sv); if (!sms.length) break;
+        svUndo.push(JSON.stringify({st:cloneState(sv), sec:sp}));
+        applyMove(sv, sms[Math.floor(rng2()*sms.length)]);
+      }
+      var loaded = parseSave(serializeSave(sv, svUndo, 123));
+      ok("save roundtrip loads", !!loaded);
+      if (loaded){
+        eq("save roundtrip state", JSON.stringify(loaded.st), JSON.stringify(sv));
+        eq("save roundtrip sec", loaded.sec, 123);
+        eq("save roundtrip undo len", loaded.undo.length, svUndo.length);
+        ok("save roundtrip conserved", conserved(loaded.st));
+      }
+      eq("save corrupt ignored", parseSave("{broken json"), null);
+      eq("save old format ignored", parseSave(JSON.stringify({st:sv})), null);
+      eq("save empty ignored", parseSave(null), null);
+      var brokenSt = cloneState(sv); brokenSt.cols[0] = brokenSt.cols[0].slice(1);
+      eq("save missing card ignored", parseSave(serializeSave(brokenSt, [], 0)), null);
+      var wonSt = { seed:1, cols:[[],[],[],[],[],[],[],[]], free:[null,null,null,null], found:[13,13,13,13], moves:99 };
+      eq("save won game ignored (cleared)", parseSave(serializeSave(wonSt, [], 0)), null);
       return { pass:pass, fail:fail, details:details };
     }
     window.__FC_TESTS__ = runTests;
@@ -546,9 +598,20 @@
     var state = null, undoStack = [], selection = null, hintMove = null;
     var seconds = 0, timerId = null, playing = false, lastTap = {t:0, key:""};
 
+    function saveGame(){
+      try {
+        if (!state) return;
+        if (isWon(state)){ localStorage.removeItem(SAVE_KEY); return; }
+        localStorage.setItem(SAVE_KEY, serializeSave(state, undoStack, seconds));
+      } catch(e){ /* storage unavailable: game still works */ }
+    }
+    function clearSave(){ try { localStorage.removeItem(SAVE_KEY); } catch(e){} }
+    function loadSave(){
+      try { return parseSave(localStorage.getItem(SAVE_KEY)); } catch(e){ return null; }
+    }
     function fmtTime(s){ return Math.floor(s/60) + ":" + ("0"+(s%60)).slice(-2); }
     function setMsg(t){ $("msg").textContent = t || ""; }
-    function startTimer(){ stopTimer(); timerId = setInterval(function(){ if (playing && state && !isWon(state)){ seconds++; $("stTime").textContent = fmtTime(seconds); } }, 1000); }
+    function startTimer(){ stopTimer(); timerId = setInterval(function(){ if (playing && state && !isWon(state)){ seconds++; $("stTime").textContent = fmtTime(seconds); if (seconds % 10 === 0) saveGame(); } }, 1000); }
     function stopTimer(){ if (timerId){ clearInterval(timerId); timerId = null; } }
 
     function cardHTML(id, extra){
@@ -608,6 +671,7 @@
         else q = document.querySelector('[data-dest="'+hintMove.tt+':'+hintMove.ti+'"]');
         if (q) q.classList.add('hintdst');
       }
+      saveGame();
     }
 
     function snapshot(){ undoStack.push(JSON.stringify({st:state, sec:seconds})); if (undoStack.length>300) undoStack.shift(); }
@@ -711,7 +775,7 @@
     });
 
     function onWin(){
-      playing = false; stopTimer();
+      playing = false; stopTimer(); clearSave();
       $("winStats").textContent = "ゲーム #" + state.seed + " ／ 手数 " + state.moves + " ／ 時間 " + fmtTime(seconds);
       $("ovWin").classList.add('open');
     }
@@ -787,11 +851,31 @@
     $("btnRestart").addEventListener('click', function(){ if (state){ var s = state.seed; closeAll(); newGame(s); } });
     document.addEventListener('keydown', function(ev){ if (ev.key==='Escape'){ closeOv('ovRules'); closeOv('ovSettings'); } });
 
+    // resume from auto-save, if any
+    var savedGame = loadSave();
+    if (savedGame){
+      $("continueRow").style.display = "";
+      $("btnContinue").textContent = "つづきから（ゲーム #" + savedGame.st.seed + "・" + savedGame.st.moves + "手・" + fmtTime(savedGame.sec) + "）";
+      $("btnStart").textContent = "あたらしくあそぶ";
+      $("btnStart").classList.remove("gold");
+    }
+    $("btnContinue").addEventListener('click', function(){
+      var sv = loadSave();
+      closeAll();
+      if (!sv){ newGame(randomSeed()); return; }
+      state = sv.st; undoStack = sv.undo; seconds = sv.sec;
+      selection = null; hintMove = null;
+      $("stTime").textContent = fmtTime(seconds);
+      playing = true; startTimer();
+      setMsg("つづきから再開しました");
+      render();
+    });
+
     // title decoration: one card of each suit (Aces)
     $("titleCards").innerHTML =
       '<div class="mini black">'+suitSVG(0)+'</div><div class="mini red">'+suitSVG(13)+'</div><div class="mini red">'+suitSVG(26)+'</div><div class="mini black">'+suitSVG(39)+'</div>';
     </script>
-  <script>window.__PAGE_KEY__="huriseru";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -808,5 +892,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="huriseru";window.__PAGE_VER__="20261211-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

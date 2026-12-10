@@ -87,6 +87,9 @@ main{max-width:880px; margin:0 auto; padding:1rem .85rem 2.5rem}
   background:var(--accent); color:var(--accent-ink); font-size:1.15rem; font-weight:900; letter-spacing:.12em;
   box-shadow:var(--shadow);
 }
+.continue-start{
+  background:var(--gold-bright); color:#2c2545; border:2px solid var(--gold);
+}
 .sub-start{
   width:100%; margin-top:.6rem; border:1.5px solid var(--gold); border-radius:.7rem; padding:.7rem;
   background:transparent; color:var(--ink); font-size:1rem; font-weight:700;
@@ -261,15 +264,6 @@ footer{max-width:880px; margin:0 auto; padding:0 1rem 2rem; color:var(--ink-soft
     </div>
 
     <div class="panel">
-      <h2>任意ルール</h2>
-      <div class="seg" id="seg-bidlimit">
-        <button type="button" data-b="off" class="sel">ビッド制限なし<small>本家基本ルール（既定）</small></button>
-        <button type="button" data-b="on">ビッド制限あり<small>公式任意バリアント</small></button>
-      </div>
-      <p class="note">「ビッド制限あり」にすると、最後に宣言するディーラーだけ、全員の宣言合計がトリック総数と一致する数字を宣言できなくなります（必ず誰かが外れる形）。本家の基本ルールではこの制限はありません。</p>
-    </div>
-
-    <div class="panel">
       <h2>遊び方</h2>
       <div class="seg" id="seg-mode">
         <button type="button" data-m="cpu" class="sel">CPU対戦<small>あなた1人＋CPU</small></button>
@@ -278,6 +272,7 @@ footer{max-width:880px; margin:0 auto; padding:0 1rem 2rem; color:var(--ink-soft
       <div class="name-grid" id="name-grid" style="margin-top:.8rem"></div>
     </div>
 
+    <button class="big-start continue-start" id="btn-continue" type="button" hidden>つづきから</button>
     <button class="big-start" id="btn-start" type="button">ゲームスタート</button>
     <button class="sub-start" id="btn-rules-setup" type="button">ルールを見る（はじめての人向け）</button>
   </section>
@@ -385,8 +380,7 @@ footer{max-width:880px; margin:0 auto; padding:0 1rem 2rem; color:var(--ink-soft
     <h3>ビッド（取るトリック数の宣言）</h3>
     <ul>
       <li>切り札が決まったら、ディーラーの次の人から順に、このラウンドで自分が取るトリックの数を宣言します（0から、配られた枚数まで）。</li>
-      <li>本家の基本ルールでは、宣言に制限はありません（全員が的中することもあり得ます）。</li>
-      <li>任意ルール「ビッド制限あり」を選んだ場合だけ、最後に宣言するディーラーは、全員の宣言の合計がトリック総数（＝配られた枚数）とぴったり一致する数字を宣言できません。これは公式の任意バリアントで、基本ルールではありません。</li>
+      <li>最後に宣言するディーラーだけは、全員の宣言の合計がトリック総数（＝配られた枚数）とぴったり一致する数字は宣言できません。必ず誰かが外れるようになっています。</li>
     </ul>
 
     <h3>トリックの進め方とフォロー義務</h3>
@@ -423,7 +417,8 @@ footer{max-width:880px; margin:0 auto; padding:0 1rem 2rem; color:var(--ink-soft
     <h3>このアプリの仕様</h3>
     <ul>
       <li>「CPU対戦」では、あなた以外の席をCPUが担当します。「みんなで対戦」では、1台のスマホを回し、受け渡し画面をはさんで各自の手札だけを見て遊びます。</li>
-      <li>ディーラーのビッド制限は公式の任意バリアントです。設定画面で選べ、既定は本家基本ルールの「制限なし」です。</li>
+      <li>ディーラーのビッド制限は全ラウンドに適用しています（本家ルール）。</li>
+      <li>対局は自動保存されます。途中で閉じても、次に開いたときに「つづきから」で中断した場面から再開できます。</li>
     </ul>
     <div class="close-row">
       <button class="btn primary" id="btn-rules-close" type="button">閉じる</button>
@@ -732,10 +727,261 @@ function runSelfTests(){
 var CPU_NAMES = ["賢者オルド","魔女セレネ","錬金術師バルト","占い師ユノ","弟子ポム","星読みミラ"];
 var $ = function(id){ return document.getElementById(id); };
 
-var setup = { count:4, mode:"cpu", bidLimit:false };
+var setup = { count:4, mode:"cpu" };
 var G = null; /* ゲーム状態 */
 var viewer = -1; /* いま手札を見ている人間 */
 var handoffCb = null;
+
+/* ---------- 自動保存＋つづきから再開 ---------- */
+var SAVE_KEY = "bgc_save_uizado";
+var sessionSeq = 0; /* 古いタイマーが新しい対局に作用しないための世代番号 */
+var saveStoreOverride = null; /* 自己テスト用 */
+var cachedStore = null, storeChecked = false;
+function realStore(){
+  if(storeChecked) return cachedStore;
+  storeChecked = true;
+  try{
+    var st = window.localStorage;
+    st.setItem(SAVE_KEY + "__probe", "1");
+    st.removeItem(SAVE_KEY + "__probe");
+    cachedStore = st;
+  }catch(e){ cachedStore = null; }
+  return cachedStore;
+}
+function activeStore(){ return saveStoreOverride || realStore(); }
+function later(fn, ms){
+  var seq = sessionSeq;
+  setTimeout(function(){ if(seq === sessionSeq && G) fn(); }, ms);
+}
+function isInt(x){ return typeof x === "number" && isFinite(x) && Math.floor(x) === x; }
+function validCard(c){
+  if(!c || typeof c !== "object") return false;
+  if(!(typeof c.id === "number" || typeof c.id === "string")) return false;
+  if(c.type === "wizard" || c.type === "jester") return true;
+  return c.type === "num" && isInt(c.suit) && c.suit >= 0 && c.suit <= 3
+    && isInt(c.rank) && c.rank >= 1 && c.rank <= 13;
+}
+function validSaveData(d){
+  if(!d || d.v !== 1 || !d.setup || !d.G) return false;
+  var g = d.G, i, pl;
+  if(d.setup.mode !== "cpu" && d.setup.mode !== "pass") return false;
+  if(!isInt(g.n) || g.n < 3 || g.n > 6 || d.setup.count !== g.n) return false;
+  if(!isInt(g.round) || g.round < 1 || g.round > totalRounds(g.n)) return false;
+  if(!Array.isArray(g.players) || g.players.length !== g.n) return false;
+  for(i = 0; i < g.n; i++){
+    pl = g.players[i];
+    if(!pl || typeof pl.name !== "string") return false;
+    if(pl.human !== (d.setup.mode === "pass" || i === 0)) return false;
+    if(typeof pl.score !== "number" || !isFinite(pl.score)) return false;
+    if(!Array.isArray(pl.hand) || pl.hand.length > g.round || !pl.hand.every(validCard)) return false;
+    if(!(pl.bid === null || (isInt(pl.bid) && pl.bid >= 0 && pl.bid <= g.round))) return false;
+    if(!isInt(pl.tricks) || pl.tricks < 0 || pl.tricks > g.round) return false;
+  }
+  if(!isInt(g.dealer) || g.dealer < 0 || g.dealer >= g.n) return false;
+  if(!isInt(g.leader) || g.leader < 0 || g.leader >= g.n) return false;
+  if(!isInt(g.turn) || g.turn < -1 || g.turn >= g.n) return false;
+  if(!(g.trump === null || (isInt(g.trump) && g.trump >= 0 && g.trump <= 3))) return false;
+  if(!(g.trumpCard === null || validCard(g.trumpCard))) return false;
+  if(["deal","trumpChoice","bidding","playing","roundEnd"].indexOf(g.phase) < 0) return false;
+  if(!Array.isArray(g.trick) || g.trick.length > g.n) return false;
+  for(i = 0; i < g.trick.length; i++){
+    if(!g.trick[i] || !isInt(g.trick[i].player) || g.trick[i].player < 0
+      || g.trick[i].player >= g.n || !validCard(g.trick[i].card)) return false;
+  }
+  if(g.bidPos !== undefined && !(isInt(g.bidPos) && g.bidPos >= 0 && g.bidPos <= g.n)) return false;
+  if(g.phase === "bidding" && !isInt(g.bidPos)) return false;
+  if(!Array.isArray(g.history)) return false;
+  if(g.phase === "roundEnd"){
+    if(!Array.isArray(g.resultRows) || g.resultRows.length !== g.n) return false;
+    for(i = 0; i < g.n; i++){
+      var r = g.resultRows[i];
+      if(!r || typeof r.name !== "string" || typeof r.bid !== "number"
+        || typeof r.tricks !== "number" || typeof r.pts !== "number"
+        || typeof r.total !== "number") return false;
+    }
+  }
+  return true;
+}
+function parseSave(raw){
+  try{
+    var d = JSON.parse(raw);
+    return validSaveData(d) ? d : null;
+  }catch(e){ return null; }
+}
+function saveGame(){
+  if(!G || G.round < 1) return;
+  var store = activeStore();
+  if(!store) return;
+  try{
+    store.setItem(SAVE_KEY, JSON.stringify({
+      v: 1, setup: {count: setup.count, mode: setup.mode}, G: G
+    }));
+  }catch(e){ /* 保存できない環境でもゲームは続行 */ }
+}
+function clearSave(){
+  var store = activeStore();
+  if(!store) return;
+  try{ store.removeItem(SAVE_KEY); }catch(e){}
+}
+function loadSaveData(){
+  var store = activeStore();
+  if(!store) return null;
+  var raw = null;
+  try{ raw = store.getItem(SAVE_KEY); }catch(e){ return null; }
+  if(!raw) return null;
+  var data = parseSave(raw);
+  if(!data){ try{ store.removeItem(SAVE_KEY); }catch(e){} }
+  return data;
+}
+function persistAfterRoundEnd(isFinal){
+  if(isFinal) clearSave(); else saveGame();
+}
+function refreshContinueButton(){
+  var btn = $("btn-continue");
+  if(!btn) return;
+  var data = loadSaveData();
+  if(!data){ btn.hidden = true; return; }
+  btn.textContent = "つづきから（ラウンド " + data.G.round + " / " + totalRounds(data.G.n)
+    + "・" + (data.setup.mode === "cpu" ? "CPU対戦" : "みんなで対戦") + "）";
+  btn.hidden = false;
+}
+function syncSetupUI(names){
+  Array.prototype.forEach.call($("seg-count").querySelectorAll("button"), function(x){
+    x.classList.toggle("sel", parseInt(x.getAttribute("data-n"), 10) === setup.count);
+  });
+  Array.prototype.forEach.call($("seg-mode").querySelectorAll("button"), function(x){
+    x.classList.toggle("sel", x.getAttribute("data-m") === setup.mode);
+  });
+  renderNameGrid();
+  if(names){
+    names.forEach(function(nm, i){
+      var inp = $("name-" + i);
+      if(inp) inp.value = nm;
+    });
+  }
+}
+function trumpMessage(){
+  if(G.trumpCard && G.trumpCard.type === "jester") return "切り札をめくるとジェスター。このラウンドは切り札なしです";
+  if(G.trump !== null) return "切り札は「" + SUITS[G.trump].name + "」です";
+  return "最終ラウンド：全枚配布のため切り札はありません";
+}
+function cpuChooseTrumpAndBid(){
+  var dealer = G.players[G.dealer];
+  G.trump = aiChooseTrump(dealer.hand);
+  setMsg(dealer.name + " は切り札に「" + SUITS[G.trump].name + "」を選びました");
+  renderTable();
+  saveGame();
+  later(startBidding, 900);
+}
+function resumeGame(data){
+  sessionSeq++;
+  setup.count = data.setup.count;
+  setup.mode = data.setup.mode;
+  G = data.G;
+  viewer = setup.mode === "cpu" ? 0 : -1; /* みんなで対戦は必ず受け渡し画面から */
+  handoffCb = null;
+  syncSetupUI(G.players.map(function(p){ return p.name; }));
+  $("screen-setup").hidden = true; $("screen-game").hidden = false;
+  $("btn-score-top").hidden = false; $("btn-quit-top").hidden = false;
+  closeOv("ov-result"); closeOv("ov-handoff"); closeOv("ov-score");
+  $("action-panel").hidden = true;
+  $("hand-wrap").hidden = true; /* 秘密の手札を見せた状態で再開しない */
+  renderTable();
+  if(G.phase === "deal"){
+    setMsg(trumpMessage());
+    later(startBidding, 700);
+  } else if(G.phase === "trumpChoice"){
+    if(G.trump !== null){
+      setMsg(trumpMessage());
+      later(startBidding, 700);
+    } else if(G.players[G.dealer].human){
+      handoff(G.dealer, "切り札のスートを選びます", function(){ renderTable(); renderTrumpChoice(); });
+    } else {
+      setMsg("切り札をめくるとウィザード。" + G.players[G.dealer].name + " が切り札を選んでいます…");
+      later(cpuChooseTrumpAndBid, 700);
+    }
+  } else if(G.phase === "bidding"){
+    nextBid(); /* 人間の番なら受け渡し画面から */
+  } else if(G.phase === "playing"){
+    if(G.trick.length >= G.n){
+      later(resolveTrick, 700);
+    } else {
+      takeTurn(); /* 人間の番なら受け渡し画面から */
+    }
+  } else if(G.phase === "roundEnd"){
+    showRoundResult(G.resultRows, false);
+  }
+}
+$("btn-continue").addEventListener("click", function(){
+  var data = loadSaveData();
+  if(data) resumeGame(data); else refreshContinueButton();
+});
+
+/* ---------- 自動保存の自己テスト（実保存には触れない） ---------- */
+function runSaveTests(){
+  var pass = 0, fail = 0, fails = [];
+  function ok(cond, name){ if(cond){ pass++; } else { fail++; fails.push(name); } }
+  var fakeData = {};
+  var fake = {
+    getItem: function(k){ return (k in fakeData) ? fakeData[k] : null; },
+    setItem: function(k, v){ fakeData[k] = String(v); },
+    removeItem: function(k){ delete fakeData[k]; }
+  };
+  var prevG = G, prevCount = setup.count, prevMode = setup.mode, prevViewer = viewer;
+  saveStoreOverride = fake;
+  try{
+    setup.count = 4; setup.mode = "pass";
+    G = {
+      players: [0,1,2,3].map(function(i){
+        return {name: (i+1) + "P", human: true, score: i * 10,
+          hand: [{id: 10 + i, type: "num", suit: i, rank: 5 + i}], bid: 1, tricks: 0};
+      }),
+      n: 4, round: 3, dealer: 2, trump: 1,
+      trumpCard: {id: 99, type: "num", suit: 1, rank: 7},
+      phase: "playing",
+      trick: [{player: 3, card: {id: 50, type: "num", suit: 0, rank: 9}}],
+      leader: 3, turn: 0, history: [], bidPos: 4, resultRows: null
+    };
+    saveGame();
+    var loaded = loadSaveData();
+    ok(!!loaded, "save roundtrip exists");
+    ok(!!loaded && loaded.G.round === 3 && loaded.G.phase === "playing"
+      && loaded.G.trick.length === 1 && loaded.G.trick[0].card.id === 50
+      && loaded.G.players[2].hand[0].id === 12 && loaded.G.players[1].score === 10
+      && loaded.setup.mode === "pass", "save roundtrip state matches");
+    ok(parseSave("{broken") === null, "corrupt save ignored");
+    ok(parseSave(JSON.stringify({v: 99})) === null, "old save ignored");
+    /* 秘密画面の途中：ビッド再開は受け渡し画面からで、手札は隠れている */
+    G.phase = "bidding"; G.bidPos = 0; G.dealer = 3; G.trick = [];
+    G.players.forEach(function(pl){ pl.bid = null; });
+    saveGame();
+    viewer = -1;
+    resumeGame(loadSaveData());
+    ok(!$("ov-handoff").hidden, "resume bidding shows handoff first");
+    ok($("hand-wrap").hidden, "resume bidding hand hidden");
+    /* 対局終了（最終結果）で保存が消える */
+    saveGame();
+    ok(!!loadSaveData(), "save exists before final");
+    persistAfterRoundEnd(true);
+    ok(loadSaveData() === null && !(SAVE_KEY in fakeData), "final result clears save");
+  }catch(e){
+    fail++; fails.push("save tests exception: " + e.message);
+  }
+  sessionSeq++;
+  G = prevG; setup.count = prevCount; setup.mode = prevMode; viewer = prevViewer;
+  handoffCb = null;
+  saveStoreOverride = null;
+  closeOv("ov-handoff"); closeOv("ov-result"); closeOv("ov-score");
+  $("screen-game").hidden = true; $("screen-setup").hidden = false;
+  $("btn-score-top").hidden = true; $("btn-quit-top").hidden = true;
+  $("action-panel").hidden = true; $("hand-wrap").hidden = true;
+  syncSetupUI(null);
+  var base = window.__WIZARD_TESTS__ || {passed: 0, failed: 0, fails: []};
+  base.passed += pass; base.failed += fail; base.fails = base.fails.concat(fails);
+  window.__WIZARD_TESTS__ = base;
+  if(window.console) console.log("[Wizard save-tests] passed=" + pass + " failed=" + fail
+    + (fails.length ? (" fails=" + fails.join(",")) : ""));
+}
 
 function sortHand(hand){
   var order = {wizard:0, num:1, jester:2};
@@ -778,11 +1024,6 @@ $("seg-count").addEventListener("click", function(e){
   Array.prototype.forEach.call(this.querySelectorAll("button"), function(x){ x.classList.toggle("sel", x===b); });
   renderNameGrid();
 });
-$("seg-bidlimit").addEventListener("click", function(e){
-  var b = e.target.closest("button"); if(!b) return;
-  setup.bidLimit = b.getAttribute("data-b") === "on";
-  Array.prototype.forEach.call(this.querySelectorAll("button"), function(x){ x.classList.toggle("sel", x===b); });
-});
 $("seg-mode").addEventListener("click", function(e){
   var b = e.target.closest("button"); if(!b) return;
   setup.mode = b.getAttribute("data-m");
@@ -800,10 +1041,14 @@ $("btn-rules-close-top").addEventListener("click", function(){ closeOv("ov-rules
 $("btn-score-top").addEventListener("click", function(){ renderScore(); openOv("ov-score"); });
 $("btn-score-close").addEventListener("click", function(){ closeOv("ov-score"); });
 $("btn-quit-top").addEventListener("click", function(){
-  G = null; viewer = -1;
+  sessionSeq++;
+  var names = G ? G.players.map(function(p){ return p.name; }) : null;
+  G = null; viewer = -1; handoffCb = null;
   $("screen-game").hidden = true; $("screen-setup").hidden = false;
   $("btn-score-top").hidden = true; $("btn-quit-top").hidden = true;
   closeOv("ov-result"); closeOv("ov-handoff");
+  syncSetupUI(names);
+  refreshContinueButton();
 });
 $("rules-sample-cards").innerHTML =
   '<figure>'+cardHTML({type:"num",suit:0,rank:13})+'<figcaption>数字カード（炎の13）</figcaption></figure>'
@@ -829,6 +1074,7 @@ $("btn-handoff-ok").addEventListener("click", function(){
 
 /* ---------- ゲーム開始・ラウンド進行 ---------- */
 $("btn-start").addEventListener("click", function(){
+  sessionSeq++;
   var players = [];
   for(var i=0;i<setup.count;i++){
     var v = ($("name-"+i).value || "").trim();
@@ -841,7 +1087,7 @@ $("btn-start").addEventListener("click", function(){
   G = {
     players: players, n: setup.count, round: 0, dealer: -1,
     trump: null, trumpCard: null, phase: "idle",
-    trick: [], leader: 0, turn: 0, history: [], bidLimit: setup.bidLimit
+    trick: [], leader: 0, turn: 0, history: [], bidPos: 0, resultRows: null
   };
   viewer = setup.mode === "cpu" ? 0 : -1;
   $("screen-setup").hidden = true; $("screen-game").hidden = false;
@@ -853,7 +1099,7 @@ function nextRound(){
   G.round++;
   var n = G.n, cards = G.round;
   G.dealer = (G.round - 1) % n;
-  G.trump = null; G.trumpCard = null; G.trick = [];
+  G.trump = null; G.trumpCard = null; G.trick = []; G.resultRows = null;
   G.phase = "deal";
   var deck = shuffle(buildDeck());
   G.players.forEach(function(p){
@@ -868,17 +1114,13 @@ function nextRound(){
   if(G.trumpCard && G.trumpCard.type === "wizard"){
     /* ディーラーが切り札を選ぶ */
     G.phase = "trumpChoice";
+    saveGame();
     var dealer = G.players[G.dealer];
     if(dealer.human){
       handoff(G.dealer, "切り札のスートを選びます", function(){ renderTable(); renderTrumpChoice(); });
     } else {
       setMsg("切り札をめくるとウィザード。"+dealer.name+" が切り札を選んでいます…");
-      setTimeout(function(){
-        G.trump = aiChooseTrump(dealer.hand);
-        setMsg(dealer.name+" は切り札に「"+SUITS[G.trump].name+"」を選びました");
-        renderTable();
-        setTimeout(startBidding, 900);
-      }, 900);
+      later(cpuChooseTrumpAndBid, 900);
     }
     renderTable();
     return;
@@ -890,7 +1132,8 @@ function nextRound(){
   } else {
     setMsg("最終ラウンド：全枚配布のため切り札はありません");
   }
-  setTimeout(startBidding, 1000);
+  saveGame();
+  later(startBidding, 1000);
 }
 function aiChooseTrump(hand){
   var best = 0, bestVal = -1;
@@ -913,7 +1156,8 @@ function renderTrumpChoice(){
     ap.hidden = true;
     setMsg("切り札は「"+SUITS[G.trump].name+"」に決まりました");
     renderTable();
-    setTimeout(startBidding, 700);
+    saveGame();
+    later(startBidding, 700);
   });
 }
 
@@ -926,6 +1170,7 @@ function bidOrder(){
 function startBidding(){
   G.phase = "bidding";
   G.bidPos = 0;
+  saveGame();
   renderTable();
   nextBid();
 }
@@ -935,20 +1180,23 @@ function sumBidsExcept(idx){
   return s;
 }
 function nextBid(){
+  if(!G) return;
+  saveGame();
   var order = bidOrder();
   if(G.bidPos >= order.length){ startPlay(); return; }
   var idx = order[G.bidPos];
   var p = G.players[idx];
   var cards = G.round;
-  var fb = (G.bidLimit && idx === G.dealer) ? forbiddenBid(cards, sumBidsExcept(idx)) : null;
+  var fb = (idx === G.dealer) ? forbiddenBid(cards, sumBidsExcept(idx)) : null;
   renderTable();
   if(!p.human){
-    setTimeout(function(){
+    later(function(){
       p.bid = aiBid(p.hand, G.trump, cards, fb);
       setMsg(p.name+" のビッドは "+p.bid);
       G.bidPos++;
+      saveGame();
       renderTable();
-      setTimeout(nextBid, 650);
+      later(nextBid, 650);
     }, 650);
     setMsg(p.name+" がビッドを考えています…");
     return;
@@ -970,13 +1218,14 @@ function renderBidPanel(idx, fb){
   }
   ap.innerHTML = "<h3>"+escapeHTML(G.players[idx].name)+" のビッド：このラウンドで取るトリック数は？</h3>"
     + (list ? '<div class="bid-list">'+list+"</div>" : "")
-    + (fb !== null ? '<p class="note">任意ルール「ビッド制限あり」：合計が '+cards+' と一致する「'+fb+'」は宣言できません。</p>' : "")
+    + (fb !== null ? '<p class="note">ディーラーの制限：合計が '+cards+' と一致する「'+fb+'」は宣言できません。</p>' : "")
     + '<div class="bid-grid">'+btns+"</div>";
   ap.querySelector(".bid-grid").addEventListener("click", function(e){
     var btn = e.target.closest("button"); if(!btn || btn.disabled) return;
     G.players[idx].bid = parseInt(btn.getAttribute("data-bid"), 10);
     ap.hidden = true;
     G.bidPos++;
+    saveGame();
     renderTable();
     nextBid();
   });
@@ -990,17 +1239,19 @@ function startPlay(){
   G.leader = (G.dealer + 1) % G.n;
   G.turn = G.leader;
   G.trick = [];
+  saveGame();
   renderTable();
   takeTurn();
 }
 function takeTurn(){
-  if(G.trick.length >= G.n){ return; }
+  if(!G || G.trick.length >= G.n){ return; }
+  saveGame();
   var idx = G.turn;
   var p = G.players[idx];
   renderTable();
   if(!p.human){
     setMsg(p.name+" の番です");
-    setTimeout(function(){
+    later(function(){
       var left = G.players[idx].hand.length;
       var card = aiChooseCard(p.hand, G.trick, G.trump, p.bid, p.tricks, left);
       playCard(idx, card);
@@ -1023,12 +1274,14 @@ function playCard(idx, card){
   $("action-panel").hidden = true;
   if(G.trick.length >= G.n){
     G.turn = -1; /* 確定待ちの間は操作ロック */
+    saveGame();
     renderTable();
-    setTimeout(resolveTrick, 500);
+    later(resolveTrick, 500);
   } else {
     G.turn = (idx + 1) % G.n;
+    saveGame();
     renderTable();
-    setTimeout(takeTurn, 250);
+    later(takeTurn, 250);
   }
 }
 function resolveTrick(){
@@ -1037,13 +1290,14 @@ function resolveTrick(){
   G.players[winner].tricks++;
   renderTable(wi);
   setMsg(G.players[winner].name+" がトリックを取りました");
-  setTimeout(function(){
+  later(function(){
     G.trick = [];
     G.leader = winner;
     G.turn = winner;
     if(G.players[0].hand.length === 0 && G.players.every(function(p){ return p.hand.length===0; })){
       endRound();
     } else {
+      saveGame();
       renderTable();
       takeTurn();
     }
@@ -1059,8 +1313,13 @@ function endRound(){
     return {name:p.name, bid:p.bid, tricks:p.tricks, pts:pts, total:p.score};
   });
   G.history.push(rows);
+  G.resultRows = rows;
   renderTable();
   var isFinal = G.round >= totalRounds(G.n);
+  persistAfterRoundEnd(isFinal);
+  showRoundResult(rows, isFinal);
+}
+function showRoundResult(rows, isFinal){
   var html = '<table><tr><th>プレイヤー</th><th class="num">ビッド</th><th class="num">取得</th><th class="num">このラウンド</th><th class="num">合計</th></tr>'
     + rows.map(function(r){
         return "<tr><td>"+escapeHTML(r.name)+'</td><td class="num">'+r.bid+'</td><td class="num">'+r.tricks
@@ -1082,9 +1341,11 @@ function endRound(){
   $("btn-result-next").onclick = function(){
     closeOv("ov-result");
     if(isFinal){
+      sessionSeq++;
       G = null; viewer = -1;
       $("screen-game").hidden = true; $("screen-setup").hidden = false;
       $("btn-score-top").hidden = true; $("btn-quit-top").hidden = true;
+      refreshContinueButton();
     } else {
       nextRound();
     }
@@ -1189,8 +1450,10 @@ function showHand(idx, interactive){
 /* ---------- 起動 ---------- */
 renderNameGrid();
 runSelfTests();
+runSaveTests();
+refreshContinueButton();
 </script>
-<script>window.__PAGE_KEY__="uizado";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+<style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -1207,5 +1470,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="uizado";window.__PAGE_VER__="20261211-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

@@ -137,6 +137,8 @@
   }
   .seg button.on{ background:linear-gradient(#fdf6d8,#f3df9a); color:#3a2c05; border-color:#d9b84a; }
   .setlabel{ font-size:13px; color:var(--muted); margin-top:14px; }
+  #btnContinue{ width:100%; min-height:52px; font-size:17px; margin-top:4px; }
+  .continue-info{ font-size:13px; color:var(--muted); margin-top:6px; }
   .winstats{ display:flex; gap:18px; flex-wrap:wrap; margin-top:10px; font-size:15px; }
   .winstats b{ color:var(--gold); font-size:19px; }
   .suitdemo{ display:inline-flex; gap:10px; vertical-align:middle; margin:4px 0; }
@@ -287,6 +289,10 @@
   <div class="panel">
     <h2 id="startTitle">ソリティア</h2>
     <p>52枚のカードを、AからKまで同じマークで組札にそろえる1人用カードゲームです。場札は「赤と黒を交互に、数字を1つずつ下げて」重ねていきます。</p>
+    <div id="continueBox" style="display:none">
+      <button class="btn" id="btnContinue" type="button">つづきから</button>
+      <div class="continue-info" id="continueInfo"></div>
+    </div>
     <div class="setlabel">山札のめくり方</div>
     <div class="seg" id="segDrawStart">
       <button type="button" data-draw="1">1枚引き（やさしい）</button>
@@ -340,6 +346,71 @@ var selection = null;   /* {type:'waste'} | {type:'tableau', col, idx} | {type:'
 var hintMarks = [];     /* [{kind:'card'|'slot', ...}] */
 var undoStack = [];
 var timerId = null, elapsed = 0, started = false, won = false;
+var inProgress = false; /* 対局開始後だけ自動保存する（開始前の初期表示で保存を上書きしない） */
+var SAVE_KEY = "bgc_save_soriteia";
+
+function serializeSave(){
+  return JSON.stringify({ v:1, state:state, drawCount:drawCount, elapsed:elapsed,
+    undoStack: undoStack.slice(-50), savedAt: Date.now() });
+}
+function validCard(c){
+  return c && typeof c === "object" && c.suit >= 0 && c.suit <= 3 &&
+    c.rank >= 1 && c.rank <= 13 && typeof c.faceUp === "boolean";
+}
+function parseSave(raw){
+  try{
+    if (!raw) return null;
+    var d = JSON.parse(raw);
+    if (!d || d.v !== 1 || !d.state) return null;
+    var st = d.state;
+    if (!Array.isArray(st.stock) || !Array.isArray(st.waste)) return null;
+    if (!Array.isArray(st.foundations) || st.foundations.length !== 4) return null;
+    if (!Array.isArray(st.tableau) || st.tableau.length !== 7) return null;
+    if (typeof st.score !== "number" || typeof st.moves !== "number") return null;
+    if (d.drawCount !== 1 && d.drawCount !== 3) return null;
+    var seen = {}, total = 0, piles = [st.stock, st.waste].concat(st.foundations, st.tableau);
+    for (var i = 0; i < piles.length; i++){
+      if (!Array.isArray(piles[i])) return null;
+      for (var j = 0; j < piles[i].length; j++){
+        var c = piles[i][j];
+        if (!validCard(c)) return null;
+        var key = c.suit + "-" + c.rank;
+        if (seen[key]) return null;
+        seen[key] = 1; total++;
+      }
+    }
+    if (total !== 52) return null;
+    var fTotal = 0;
+    for (var f = 0; f < 4; f++) fTotal += st.foundations[f].length;
+    if (fTotal >= 52) return null; /* クリア済みは再開対象にしない */
+    if (typeof d.elapsed !== "number" || d.elapsed < 0) d.elapsed = 0;
+    if (!Array.isArray(d.undoStack)) d.undoStack = [];
+    d.undoStack = d.undoStack.filter(function(x){ return typeof x === "string"; }).slice(-50);
+    return d;
+  }catch(e){ return null; }
+}
+function saveGame(){
+  if (!inProgress || !state || won) return;
+  try{ localStorage.setItem(SAVE_KEY, serializeSave()); }catch(e){}
+}
+function clearSave(){
+  try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
+}
+function peekSave(){
+  try{ return parseSave(localStorage.getItem(SAVE_KEY)); }catch(e){ return null; }
+}
+function resumeSave(d){
+  state = d.state;
+  drawCount = d.drawCount;
+  elapsed = Math.floor(d.elapsed);
+  undoStack = d.undoStack || [];
+  selection = null; hintMarks = []; won = false; inProgress = true;
+  started = false; stopTimer();
+  syncSegs();
+  render();
+  if (state.moves > 0 || elapsed > 0) startTimerIfNeeded();
+  say("前回のつづきから再開しました。");
+}
 
 function newDeck(){
   var d = [];
@@ -351,7 +422,7 @@ function newDeck(){
   return d;
 }
 
-function newGame(){
+function newGame(active){
   var deck = newDeck();
   var tableau = [[],[],[],[],[],[],[]];
   for (var c = 0; c < 7; c++){
@@ -370,9 +441,11 @@ function newGame(){
   };
   selection = null; hintMarks = []; undoStack = [];
   elapsed = 0; started = false; won = false;
+  inProgress = !!active;
   stopTimer();
   say("");
   render();
+  if (inProgress) saveGame(); /* 新しい対局で保存を上書き */
 }
 
 function snapshot(){
@@ -388,6 +461,7 @@ function undo(){
   selection = null; hintMarks = [];
   say("1手戻しました。");
   render();
+  saveGame();
 }
 
 /* ---------------- 判定ロジック ---------------- */
@@ -468,6 +542,7 @@ function startTimerIfNeeded(){
     elapsed++;
     var el = document.getElementById("stTime");
     if (el) el.textContent = fmtTime(elapsed);
+    if (elapsed % 5 === 0) saveGame();
   }, 1000);
 }
 function stopTimer(){ if (timerId){ clearInterval(timerId); timerId = null; } }
@@ -542,10 +617,13 @@ function afterAction(){
   render();
   if (!won && isWin()){
     won = true; stopTimer();
+    inProgress = false; clearSave(); /* 対局終了で保存を消す */
     document.getElementById("winScore").textContent = state.score;
     document.getElementById("winMoves").textContent = state.moves;
     document.getElementById("winTime").textContent = fmtTime(elapsed);
     openOverlay("winOverlay");
+  } else {
+    saveGame(); /* 状態が変わるたびに自動保存 */
   }
 }
 
@@ -712,6 +790,7 @@ function render(){
   document.getElementById("stScore").textContent = state.score;
   document.getElementById("stMoves").textContent = state.moves;
   document.getElementById("stDraw").textContent = drawCount + "枚引き";
+  document.getElementById("stTime").textContent = fmtTime(elapsed);
   document.getElementById("btnUndo").disabled = !undoStack.length;
   document.getElementById("btnAuto").style.display = allFaceUpAndStockEmpty() && !won ? "" : "none";
 
@@ -953,6 +1032,20 @@ function runSelfTests(){
   var dup = false;
   for (var i = 0; i < g.length; i++){ var key = g[i].suit + "-" + g[i].rank; if (seen[key]) dup = true; seen[key] = 1; }
   T("デッキは52枚で重複なし", g.length === 52 && !dup);
+  /* 自動保存：保存→読み直しで同じ場面、終了で保存が消える、壊れた保存は無視 */
+  state = saved;
+  var ser = serializeSave();
+  var back = parseSave(ser);
+  T("保存を読み直すと同じ場面になる", !!back && JSON.stringify(back.state) === JSON.stringify(state) && back.drawCount === drawCount);
+  T("壊れた保存データは無視される", parseSave("{broken") === null && parseSave('{"v":99}') === null && parseSave(null) === null);
+  try{
+    var prevRaw = localStorage.getItem(SAVE_KEY);
+    localStorage.setItem(SAVE_KEY, ser);
+    T("localStorageへ保存して読み直せる", !!peekSave());
+    clearSave();
+    T("対局終了で保存が消える", localStorage.getItem(SAVE_KEY) === null);
+    if (prevRaw !== null) localStorage.setItem(SAVE_KEY, prevRaw);
+  }catch(e){ /* 保存できない環境ではスキップ */ }
   var failed = results.filter(function(r){ return !r.ok; });
   if (window.console){
     console.log("[ソリティア自己テスト] " + (results.length - failed.length) + "/" + results.length + " 合格");
@@ -972,10 +1065,24 @@ document.addEventListener("DOMContentLoaded", function(){
   hintEl = document.getElementById("hintbar");
 
   bindSeg("segDraw"); bindSeg("segDrawStart"); syncSegs();
-  newGame();
+  newGame(false); /* 背景表示用。保存は上書きしない */
   runSelfTests();
+  var savedGame = peekSave();
+  if (savedGame){
+    document.getElementById("continueBox").style.display = "";
+    document.getElementById("continueInfo").textContent =
+      "前回の対局が残っています（スコア " + savedGame.state.score + "／手数 " + savedGame.state.moves +
+      "／時間 " + fmtTime(Math.floor(savedGame.elapsed)) + "／" + savedGame.drawCount + "枚引き）";
+    document.getElementById("btnContinue").addEventListener("click", function(){
+      var d = peekSave();
+      closeOverlay("startOverlay");
+      if (d) resumeSave(d); else newGame(true);
+    });
+  }
+  document.addEventListener("visibilitychange", function(){ if (document.hidden) saveGame(); });
+  window.addEventListener("beforeunload", saveGame);
 
-  document.getElementById("btnNew").addEventListener("click", function(){ newGame(); say("新しいゲームをはじめました。"); });
+  document.getElementById("btnNew").addEventListener("click", function(){ newGame(true); say("新しいゲームをはじめました。"); });
   document.getElementById("btnUndo").addEventListener("click", undo);
   document.getElementById("btnHint").addEventListener("click", showHint);
   document.getElementById("btnAuto").addEventListener("click", autoComplete);
@@ -985,12 +1092,12 @@ document.addEventListener("DOMContentLoaded", function(){
   document.getElementById("btnRulesFromSettings").addEventListener("click", function(){ closeOverlay("settingsOverlay"); openOverlay("rulesOverlay"); });
   document.getElementById("btnRulesFromStart").addEventListener("click", function(){ openOverlay("rulesOverlay"); });
   document.getElementById("btnCloseSettings").addEventListener("click", function(){ closeOverlay("settingsOverlay"); });
-  document.getElementById("btnNewFromSettings").addEventListener("click", function(){ closeOverlay("settingsOverlay"); newGame(); say("新しいゲームをはじめました。"); });
-  document.getElementById("btnStart").addEventListener("click", function(){ closeOverlay("startOverlay"); newGame(); });
+  document.getElementById("btnNewFromSettings").addEventListener("click", function(){ closeOverlay("settingsOverlay"); newGame(true); say("新しいゲームをはじめました。"); });
+  document.getElementById("btnStart").addEventListener("click", function(){ closeOverlay("startOverlay"); newGame(true); });
   ["rulesOverlay","settingsOverlay"].forEach(function(id){
     document.getElementById(id).addEventListener("click", function(e){ if (e.target === this) closeOverlay(id); });
   });
-  document.getElementById("btnNewFromWin").addEventListener("click", function(){ closeOverlay("winOverlay"); newGame(); });
+  document.getElementById("btnNewFromWin").addEventListener("click", function(){ closeOverlay("winOverlay"); newGame(true); });
   document.getElementById("btnCloseWin").addEventListener("click", function(){ closeOverlay("winOverlay"); });
 
   var resizeT = null;
@@ -1000,7 +1107,7 @@ document.addEventListener("DOMContentLoaded", function(){
   });
 });
 </script>
-<script>window.__PAGE_KEY__="soriteia";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+<style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -1017,5 +1124,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="soriteia";window.__PAGE_VER__="20261211-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
