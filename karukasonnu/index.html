@@ -144,6 +144,17 @@
       }
       .seg-toggle button.on { background: var(--accent); color: var(--accent-ink); }
       .setup-actions { display: flex; flex-wrap: wrap; gap: .6rem; justify-content: center; margin-top: 1.1rem; }
+      #continueWrap {
+        background: var(--panel2);
+        border: 2px solid var(--gold);
+        border-radius: 8px;
+        padding: .8rem .9rem;
+        margin-bottom: 1rem;
+        text-align: center;
+      }
+      #continueBtn { width: 100%; font-size: 1.15rem; padding: .7rem 1rem; }
+      #continueInfo { color: var(--ink-soft); font-size: .88rem; margin: .55rem 0 .2rem; line-height: 1.6; }
+      #discardSaveBtn { background: none; border: none; color: var(--ink-soft); font-size: .8rem; text-decoration: underline; padding: .2rem .5rem; }
       .setup-note { text-align: center; color: var(--ink-soft); font-size: .82rem; margin-top: .9rem; line-height: 1.7; }
       /* ---------- game layout ---------- */
       #gameScreen { display: flex; flex-direction: column; height: 100dvh; }
@@ -321,6 +332,11 @@
         <h1 class="game-title">カルカソンヌ<span class="latin">CARCASSONNE</span></h1>
         <div class="title-rule"><span>南フランスの大地</span></div>
         <p class="setup-lead">タイルを並べて都市・道・修道院を広げ、ミープルを置いて領地を競うボードゲームです。<br />2〜5人、1台を囲んで遊べます（CPUとの対戦もできます）。</p>
+        <div id="continueWrap" class="hidden">
+          <button class="btn btn-gold" id="continueBtn" type="button">つづきから</button>
+          <p id="continueInfo"></p>
+          <button id="discardSaveBtn" type="button">保存データを削除</button>
+        </div>
         <div id="playerRows"></div>
         <div class="setup-actions">
           <button class="btn" id="addPlayerBtn" type="button">プレイヤーを追加</button>
@@ -930,6 +946,167 @@
     function $(id) { return document.getElementById(id); }
     function esc(s) { return String(s).replace(/[&<>"']/g, function(ch){ return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[ch]; }); }
 
+    /* ---------- 自動保存（localStorage） ---------- */
+    var SAVE_KEY = 'bgc_save_karukasonnu';
+    var SAVE_VERSION = 1;
+    var MEEPLE_KINDS = { city: 1, road: 1, field: 1, monastery: 1 };
+    function tileToData(t) {
+      return { arch: t.arch, rot: t.rot,
+               meeples: t.meeples.map(function(m){ return { p: m.p, kind: m.kind, r: m.r, c: m.c }; }) };
+    }
+    function tileFromData(d, nPlayers) {
+      if (!d || typeof d !== 'object' || !ARCH_BY_ID[d.arch]) return null;
+      if (!(d.rot === 0 || d.rot === 1 || d.rot === 2 || d.rot === 3)) return null;
+      if (!Array.isArray(d.meeples)) return null;
+      var t = makeTile(d.arch);
+      setRot(t, d.rot);
+      for (var i = 0; i < d.meeples.length; i++) {
+        var m = d.meeples[i];
+        if (!m || !MEEPLE_KINDS[m.kind]) return null;
+        if (!(m.p >= 0 && m.p < nPlayers && Math.floor(m.p) === m.p)) return null;
+        if (!(m.r >= 0 && m.r <= 4 && m.c >= 0 && m.c <= 4)) return null;
+        t.meeples.push({ p: m.p, kind: m.kind, r: m.r, c: m.c });
+      }
+      return t;
+    }
+    function serializeState() {
+      if (!G || G.over) return null;
+      if (G.phase !== 'place' && G.phase !== 'cpu' && G.phase !== 'meeple') return null;
+      var board = [];
+      G.board.forEach(function(t, k){ board.push([k, tileToData(t)]); });
+      return {
+        v: SAVE_VERSION,
+        players: G.players.map(function(pl){
+          return { name: pl.name, cpu: !!pl.cpu, color: pl.color, score: pl.score, meeples: pl.meeples };
+        }),
+        board: board,
+        deck: G.deck.map(tileToData),
+        current: G.current ? tileToData(G.current) : null,
+        turn: G.turn, phase: G.phase,
+        lastPlacedKey: lastPlacedKey,
+        pendingCpuMeeple: G.pendingCpuMeeple || null,
+        sel: sel ? { x: sel.x, y: sel.y, idx: sel.idx } : null,
+        log: G.log.slice()
+      };
+    }
+    function saveGame() {
+      try {
+        var data = serializeState();
+        if (!data) return;
+        localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+      } catch (e) { /* 保存できない環境ではそのまま遊べる */ }
+    }
+    function clearSave() {
+      try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+    }
+    // 保存データを検証して正規化する。壊れていれば null
+    function validateSave(d) {
+      try {
+        if (!d || typeof d !== 'object' || d.v !== SAVE_VERSION) return null;
+        if (!Array.isArray(d.players) || d.players.length < 2 || d.players.length > 5) return null;
+        var players = [];
+        for (var i = 0; i < d.players.length; i++) {
+          var pl = d.players[i];
+          if (!pl || typeof pl.name !== 'string' || typeof pl.color !== 'string') return null;
+          if (typeof pl.score !== 'number' || !isFinite(pl.score)) return null;
+          if (!(pl.meeples >= 0 && pl.meeples <= 7 && Math.floor(pl.meeples) === pl.meeples)) return null;
+          players.push({ name: pl.name, cpu: !!pl.cpu, color: pl.color, score: pl.score, meeples: pl.meeples });
+        }
+        if (!Array.isArray(d.board) || !d.board.length) return null;
+        var board = new Map();
+        for (var b = 0; b < d.board.length; b++) {
+          var ent = d.board[b];
+          if (!Array.isArray(ent) || typeof ent[0] !== 'string' || !/^-?\d+,-?\d+$/.test(ent[0])) return null;
+          if (board.has(ent[0])) return null;
+          var bt = tileFromData(ent[1], players.length);
+          if (!bt) return null;
+          board.set(ent[0], bt);
+        }
+        if (!Array.isArray(d.deck)) return null;
+        var deck = [];
+        for (var k = 0; k < d.deck.length; k++) {
+          var dt = tileFromData(d.deck[k], players.length);
+          if (!dt || dt.meeples.length) return null;
+          deck.push(dt);
+        }
+        var current = null;
+        if (d.current !== null && d.current !== undefined) {
+          current = tileFromData(d.current, players.length);
+          if (!current || current.meeples.length) return null;
+        }
+        if (d.phase !== 'place' && d.phase !== 'cpu' && d.phase !== 'meeple') return null;
+        if ((d.phase === 'place' || d.phase === 'cpu') && !current) return null;
+        if (d.phase === 'meeple' && (current || !board.has(d.lastPlacedKey))) return null;
+        if (!(d.turn >= 0 && d.turn < players.length && Math.floor(d.turn) === d.turn)) return null;
+        var pending = null;
+        if (d.pendingCpuMeeple) {
+          var pm = d.pendingCpuMeeple;
+          if (!MEEPLE_KINDS[pm.kind] || !(pm.r >= 0 && pm.r <= 4 && pm.c >= 0 && pm.c <= 4)) return null;
+          pending = { kind: pm.kind, r: pm.r, c: pm.c };
+        }
+        var log = Array.isArray(d.log) ? d.log.filter(function(x){ return typeof x === 'string'; }).slice(0, 5) : [];
+        return { players: players, board: board, deck: deck, current: current,
+                 turn: d.turn, phase: d.phase,
+                 lastPlacedKey: d.phase === 'meeple' ? d.lastPlacedKey : null,
+                 pendingCpuMeeple: pending,
+                 sel: (d.sel && typeof d.sel.x === 'number' && typeof d.sel.y === 'number') ? d.sel : null,
+                 log: log };
+      } catch (e) { return null; }
+    }
+    function loadSaveData() {
+      try {
+        var raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) return null;
+        return validateSave(JSON.parse(raw));
+      } catch (e) { return null; }
+    }
+    function applySave(d) {
+      G = { players: d.players, board: d.board, deck: d.deck, turn: d.turn,
+            current: d.current, legal: null, phase: d.phase, log: d.log.slice(),
+            over: false, pendingCpuMeeple: d.pendingCpuMeeple };
+      lastPlacedKey = d.lastPlacedKey;
+      sel = null;
+      if (G.phase === 'place' || G.phase === 'cpu') {
+        G.legal = legalPlacements(G.board, G.current);
+        if (!G.legal.size) return false;
+        if (d.sel) {
+          var rots = G.legal.get(key(d.sel.x, d.sel.y));
+          if (rots) sel = { x: d.sel.x, y: d.sel.y, rots: rots,
+                            idx: Math.min(Math.max(0, d.sel.idx | 0), rots.length - 1) };
+        }
+      }
+      // フェーズと手番の種類が食い違う保存は補正する
+      if (G.phase === 'cpu' && !G.players[G.turn].cpu) G.phase = 'place';
+      if (G.phase === 'place' && G.players[G.turn].cpu) G.phase = 'cpu';
+      return true;
+    }
+    function refreshContinue() {
+      var wrap = $('continueWrap');
+      if (!wrap) return;
+      var d = loadSaveData();
+      if (!d) { wrap.classList.add('hidden'); return; }
+      var left = d.deck.length + (d.current ? 1 : 0);
+      $('continueInfo').textContent =
+        '前回の対局が残っています（' + d.players.map(function(pl){ return pl.name; }).join('・') +
+        '／' + d.players[d.turn].name + 'の番／残りタイル' + left + '枚）';
+      wrap.classList.remove('hidden');
+    }
+    function resumeGame() {
+      var d = loadSaveData();
+      if (!d || !applySave(d)) { clearSave(); refreshContinue(); return; }
+      clearTimeout(cpuTimer);
+      $('setupScreen').classList.add('hidden');
+      $('resultScreen').classList.add('hidden');
+      $('gameScreen').classList.remove('hidden');
+      $('log').innerHTML = G.log.map(function(l){ return '<div>' + esc(l) + '</div>'; }).join('');
+      addLog('つづきから再開しました。');
+      fitView(true);
+      renderAll();
+      saveGame();
+      if (G.phase === 'cpu') cpuTimer = setTimeout(cpuPlay, 750);
+      else if (G.phase === 'meeple' && G.players[G.turn].cpu) cpuTimer = setTimeout(continueCpuMeeple, 750);
+    }
+
     /* ---------- タイル描画（オリジナルSVG） ---------- */
     function hash2(a, b, c) { var h = (a * 31 + b * 17 + c * 7) % 10; return h; }
     function tileSVG(tile, seedStr) {
@@ -1040,7 +1217,7 @@
       var start = makeTile('D');
       board.set(key(0, 0), start);
       G = { players: players, board: board, deck: buildDeck(Math.random),
-            turn: 0, current: null, legal: null, phase: 'draw', log: [], over: false };
+            turn: 0, current: null, legal: null, phase: 'draw', log: [], over: false, pendingCpuMeeple: null };
       lastPlacedKey = null;
       $('setupScreen').classList.add('hidden');
       $('resultScreen').classList.add('hidden');
@@ -1075,30 +1252,31 @@
         addLog(G.players[G.turn].name + '：置ける場所がないタイルを捨てました。');
         G.current = null;
       }
-      G.phase = 'place';
+      var p = G.players[G.turn];
+      G.phase = p.cpu ? 'cpu' : 'place';
       sel = null;
       renderAll();
-      var p = G.players[G.turn];
-      if (p.cpu) {
-        G.phase = 'cpu';
-        renderAll();
-        cpuTimer = setTimeout(cpuPlay, 750);
-      }
+      saveGame();
+      if (p.cpu) cpuTimer = setTimeout(cpuPlay, 750);
     }
     function cpuPlay() {
       if (!G || G.over) return;
       if (!$('rulesModal').classList.contains('hidden')) { cpuTimer = setTimeout(cpuPlay, 600); return; }
       var mv = evaluateMove(G, G.turn);
       if (!mv) { nextDrawAdvance(); return; }
+      G.pendingCpuMeeple = mv.meeple || null;
       setRot(G.current, mv.rot);
       placeCurrent(mv.x, mv.y);
       renderAll();
-      cpuTimer = setTimeout(function() {
-        if (mv.meeple && G.players[G.turn].meeples > 0) {
-          putMeeple(mv.meeple);
-        }
-        finishTurn();
-      }, 650);
+      cpuTimer = setTimeout(continueCpuMeeple, 650);
+    }
+    function continueCpuMeeple() {
+      if (!G || G.over || G.phase !== 'meeple') return;
+      if (!$('rulesModal').classList.contains('hidden')) { cpuTimer = setTimeout(continueCpuMeeple, 600); return; }
+      if (G.pendingCpuMeeple && G.players[G.turn].meeples > 0) putMeeple(G.pendingCpuMeeple);
+      G.pendingCpuMeeple = null;
+      finishTurn();
+      renderAll();
     }
     function placeCurrent(x, y) {
       var t = G.current;
@@ -1106,6 +1284,7 @@
       lastPlacedKey = key(x, y);
       G.current = null;
       G.phase = 'meeple';
+      saveGame();
     }
     function putMeeple(opt) {
       var p = G.players[G.turn];
@@ -1127,6 +1306,7 @@
         if (total > 0) showToast(G.players[G.turn].name + ' +' + total + '点');
       }
       lastPlacedKey = null;
+      G.pendingCpuMeeple = null;
       nextDrawAdvance();
     }
     function nextDrawAdvance() {
@@ -1135,6 +1315,7 @@
       nextDraw();
     }
     function endGame() {
+      clearSave();
       G.over = true;
       G.phase = 'over';
       var events = finalScoring(G.board, G.players);
@@ -1247,6 +1428,7 @@
       if (sel && sel.x === x && sel.y === y) sel.idx = (sel.idx + 1) % sel.rots.length;
       else sel = { x: x, y: y, rots: rots, idx: 0 };
       renderAll();
+      saveGame();
     }
     function renderPanel() {
       var pv = $('tilePreview');
@@ -1273,7 +1455,7 @@
       } else if (G.phase === 'place') {
         if (sel) {
           at.textContent = '置く場所を選びました。回転ボタンで向きを変えられます。';
-          if (sel.rots.length > 1) addBtn('回転する', '', function() { sel.idx = (sel.idx + 1) % sel.rots.length; renderAll(); });
+          if (sel.rots.length > 1) addBtn('回転する', '', function() { sel.idx = (sel.idx + 1) % sel.rots.length; renderAll(); saveGame(); });
           addBtn('ここに置く', 'btn-primary', function() {
             setRot(G.current, sel.rots[sel.idx]);
             var sx = sel.x, sy = sel.y;
@@ -1282,7 +1464,7 @@
             focusOn(sx, sy);
             renderAll();
           });
-          addBtn('選び直す', '', function() { sel = null; renderAll(); });
+          addBtn('選び直す', '', function() { sel = null; renderAll(); saveGame(); });
         } else {
           at.textContent = p.name + '：光っているマスをタップして、タイルの置き場所を選んでください。';
         }
@@ -1421,6 +1603,9 @@
     /* ---------- 初期化 ---------- */
     document.addEventListener('DOMContentLoaded', function() {
       renderSetup();
+      refreshContinue();
+      $('continueBtn').addEventListener('click', resumeGame);
+      $('discardSaveBtn').addEventListener('click', function(){ clearSave(); refreshContinue(); });
       $('addPlayerBtn').addEventListener('click', function() {
         if (setupPlayers.length < 5) {
           var n = setupPlayers.length + 1;
@@ -1441,10 +1626,12 @@
         $('gameScreen').classList.add('hidden');
         $('resultScreen').classList.add('hidden');
         $('setupScreen').classList.remove('hidden');
+        refreshContinue();
       });
       $('againBtn').addEventListener('click', function() {
         $('resultScreen').classList.add('hidden');
         $('setupScreen').classList.remove('hidden');
+        refreshContinue();
       });
       $('zoomInBtn').addEventListener('click', function(){ zoomBy(1.3); });
       $('zoomOutBtn').addEventListener('click', function(){ zoomBy(0.77); });
@@ -1452,7 +1639,7 @@
       initBoardInput();
     });
     </script>
-<script>window.__PAGE_KEY__="karukasonnu";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+<style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -1469,5 +1656,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="karukasonnu";window.__PAGE_VER__="20261210-10";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

@@ -375,6 +375,85 @@
     }
     var setup = freshSetup();
 
+    // ---------- 自動保存＋つづきから再開 ----------
+    var SAVE_KEY = 'bgc_save_nimuto';
+    var SAVE_VERSION = 1;
+    function clearSave(){
+      try { localStorage.removeItem(SAVE_KEY); } catch(e){}
+    }
+    function saveGame(){
+      if(!S) return;
+      if(S.screen === 'final'){ clearSave(); return; } // 対局終了で保存を消す
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify({ v:SAVE_VERSION, setup:setup, state:S }));
+      } catch(e){ /* 保存できない環境ではそのまま遊べる */ }
+    }
+    function isCardArray(a, maxLen){
+      if(!Array.isArray(a)) return false;
+      if(maxLen !== undefined && a.length > maxLen) return false;
+      for(var i=0;i<a.length;i++){
+        if(typeof a[i] !== 'number' || a[i] < 1 || a[i] > 104 || Math.floor(a[i]) !== a[i]) return false;
+      }
+      return true;
+    }
+    function isValidState(st){
+      if(!st || typeof st !== 'object') return false;
+      if(['handoff','pick','reveal','dealEnd'].indexOf(st.screen) < 0) return false;
+      if(!Array.isArray(st.players) || st.players.length < 2 || st.players.length > 10) return false;
+      for(var i=0;i<st.players.length;i++){
+        var p = st.players[i];
+        if(!p || typeof p.name !== 'string') return false;
+        if(!isCardArray(p.hand, 10) || !isCardArray(p.takenDeal)) return false;
+        if(typeof p.total !== 'number' || p.total < 0) return false;
+      }
+      if(!Array.isArray(st.rows) || st.rows.length !== 4) return false;
+      for(var r=0;r<4;r++){
+        if(!isCardArray(st.rows[r], 5) || st.rows[r].length < 1) return false;
+      }
+      if(typeof st.deal !== 'number' || st.deal < 1) return false;
+      if(typeof st.turn !== 'number' || st.turn < 1 || st.turn > 10) return false;
+      if(!st.picks || typeof st.picks !== 'object') return false;
+      if(!Array.isArray(st.revealQueue) || !Array.isArray(st.log)) return false;
+      for(var q=0;q<st.revealQueue.length;q++){
+        var item = st.revealQueue[q];
+        if(!item || typeof item.player !== 'number' || typeof item.card !== 'number') return false;
+      }
+      if(typeof st.revealPos !== 'number' || typeof st.currentPicker !== 'number' || typeof st.pickPos !== 'number') return false;
+      return true;
+    }
+    function loadSave(){
+      try {
+        var raw = localStorage.getItem(SAVE_KEY);
+        if(!raw) return null;
+        var data = JSON.parse(raw);
+        if(!data || data.v !== SAVE_VERSION || !isValidState(data.state)){
+          clearSave(); // 壊れている／古い形式は無視して通常起動
+          return null;
+        }
+        return data;
+      } catch(e){
+        clearSave();
+        return null;
+      }
+    }
+    function resumeGame(){
+      var data = loadSave();
+      if(!data){ renderSetup(); return; }
+      if(data.setup && typeof data.setup.totalPlayers === 'number' && Array.isArray(data.setup.names)){
+        setup = data.setup;
+      }
+      S = data.state;
+      S.selected = null;
+      if(!S.awaitingChoice) S.awaitingChoice = null;
+      // 手札が見える画面の途中で閉じた場合は、受け渡し画面から再開する
+      if(S.screen === 'pick') S.screen = 'handoff';
+      render();
+    }
+    function discardSave(){
+      clearSave();
+      renderSetup();
+    }
+
     function dealHeads(p){ return rowHeads(p.takenDeal); }
 
     function scoreboardHTML(currentIdx){
@@ -415,6 +494,16 @@
     function renderSetup(){
       var h = '<div class="sign"><h1><span class="bull-logo">'+BULL_SVG+'</span>ニムト<span class="bull-logo">'+BULL_SVG+'</span></h1>'
         + '<p>6枚目はダメよ。牛の頭を集めないカードゲーム</p></div>';
+      var saved = loadSave();
+      if(saved){
+        var st = saved.state;
+        h += '<div class="panel" style="border-color:var(--accent)"><h2>途中の対局があります</h2>'
+          + '<p class="note">ディール ' + st.deal + ' ／ ターン ' + st.turn + ' / 10　'
+          + st.players.map(function(p){ return esc(p.name) + '（牛 ' + (p.total + rowHeads(p.takenDeal)) + '）'; }).join('、')
+          + '</p>'
+          + '<div class="btn-row"><button type="button" class="btn primary" id="btn-resume">つづきから再開する</button>'
+          + '<button type="button" class="btn ghost" id="btn-discard-save">保存を消す</button></div></div>';
+      }
       h += '<div class="panel"><h2>対戦設定</h2>'
         + '<div class="stepper"><label>合計人数</label><button type="button" id="tp-minus" aria-label="合計人数を減らす">−</button><span class="val">'+setup.totalPlayers+'</span><button type="button" id="tp-plus" aria-label="合計人数を増やす">＋</button><span class="note">2〜10人</span></div>'
         + '<div class="stepper"><label>人間の人数</label><button type="button" id="hu-minus" aria-label="人間の人数を減らす">−</button><span class="val">'+setup.humans+'</span><button type="button" id="hu-plus" aria-label="人間の人数を増やす">＋</button><span class="note">残りはCPUが入ります</span></div>'
@@ -425,10 +514,14 @@
       h += '</div>'
         + '<div class="btn-row"><button type="button" class="btn primary" id="btn-start">ゲームスタート</button>'
         + '<button type="button" class="btn ghost" id="btn-rules-setup">ルールを見る</button></div>'
-        + '<p class="note" style="margin-top:12px">1台のスマホを回して遊ぶ形式です。カードを選ぶ番では受け渡し画面をはさむので、他の人に手札は見えません。誰かの牛の頭が66個以上になったディールでゲーム終了、いちばん少ない人の勝ちです。</p>'
+        + '<p class="note" style="margin-top:12px">1台のスマホを回して遊ぶ形式です。カードを選ぶ番では受け渡し画面をはさむので、他の人に手札は見えません。誰かの牛の頭が66個以上になったディールでゲーム終了、いちばん少ない人の勝ちです。対局中は自動で保存され、次に開いたときに「つづきから」再開できます。</p>'
         + '</div>';
       app.innerHTML = h;
       bindRulesButtons();
+      var resumeBtn = document.getElementById('btn-resume');
+      if(resumeBtn) resumeBtn.addEventListener('click', resumeGame);
+      var discardBtn = document.getElementById('btn-discard-save');
+      if(discardBtn) discardBtn.addEventListener('click', discardSave);
       function clampSetup(){
         if(setup.humans > setup.totalPlayers) setup.humans = setup.totalPlayers;
         if(setup.humans < 1) setup.humans = 1;
@@ -557,6 +650,7 @@
     // ---------- 画面描画 ----------
     function render(){
       if(!S){ renderSetup(); return; }
+      saveGame(); // 状態が変わるたびに自動保存（最終結果画面では保存を消す）
       if(S.screen === 'handoff') renderHandoff();
       else if(S.screen === 'pick') renderPick();
       else if(S.screen === 'reveal') renderReveal();
@@ -574,6 +668,7 @@
       document.getElementById('btn-show-hand').addEventListener('click', function(){ S.screen = 'pick'; render(); });
     }
     function renderPick(){
+      saveGame();
       var p = S.players[S.currentPicker];
       var h = topbarHTML() + scoreboardHTML(S.currentPicker) + boardHTML(false)
         + '<div class="panel hand-wrap"><h2>' + esc(p.name) + ' さんの手札</h2>'
@@ -659,12 +754,12 @@
       var nd = document.getElementById('btn-next-deal');
       if(nd) nd.addEventListener('click', function(){ S.deal++; S.players.forEach(function(p){ p.takenDeal = []; }); newDeal(); });
       var ag = document.getElementById('btn-again');
-      if(ag) ag.addEventListener('click', function(){ S = null; setup = freshSetup(); renderSetup(); });
+      if(ag) ag.addEventListener('click', function(){ clearSave(); S = null; setup = freshSetup(); renderSetup(); });
     }
 
     renderSetup();
     </script>
-  <script>window.__PAGE_KEY__="nimuto";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -681,5 +776,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="nimuto";window.__PAGE_VER__="20261210-10";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
