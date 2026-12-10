@@ -295,10 +295,9 @@
         </ul>
         <h3>ゲームの進め方</h3>
         <ol>
-          <li>手番チームのスパイマスターがキーを見て、ヒントを1つ決めます。ヒントは「1単語」と「数字」の組み合わせです。数字は、そのヒントに関係する自チームの単語の数を示します。数字の代わりに「無制限」と言うこともできます（下記）。</li>
+          <li>手番チームのスパイマスターがキーを見て、ヒントを1つ決めます。ヒントは「1単語」と「数字」の組み合わせです。数字は、そのヒントに関係する自チームの単語の数を示します。</li>
           <li>スマホを工作員に渡します。工作員は話し合って、盤面の単語を1枚選びます。</li>
-          <li>選んだ単語が自チームのものなら続けて推測できます。推測できる回数は「ヒントの数字＋1回」までです。ただし数字が0のときと「無制限」ヒントのときは、正解し続ける限り回数に上限はありません。いずれの場合も毎ターン最低1回は推測しなければならず、1回以上推測した後でなら途中で「推測を終える」こともできます。</li>
-          <li><strong>0ヒントと無制限ヒントの違い</strong>：0は「関係する自チームの単語はない」という意味です。無制限は数字を言わず、関係する単語の数を示さない代わりに、推測回数の上限をなくす宣言です。</li>
+          <li>選んだ単語が自チームのものなら続けて推測できます。推測できる回数は「ヒントの数字＋1回」までです（数字が0のときは無制限）。途中で「推測を終える」こともできます。</li>
           <li>中立の単語、または相手チームの単語を選んだら、その時点で手番は相手チームに移ります。</li>
           <li>これを繰り返し、自チームの単語をすべて当てたチームの勝ちです。</li>
         </ol>
@@ -310,13 +309,14 @@
         <h3>ヒントの約束ごと</h3>
         <ul>
           <li>ヒントは1単語だけです。盤面にある単語そのものや、その一部を含む言葉は使えません。</li>
-          <li>数字は「関係する単語の数」だけを表します。場所や文字数などを数字で伝えるのは禁止です。「無制限」は数字の代わりの宣言で、単語の数は伝わりません。</li>
+          <li>数字は「関係する単語の数」だけを表します。場所や文字数などを数字で伝えるのは禁止です。</li>
           <li>ヒントを出すとき以外、スパイマスターは表情や反応で情報を伝えないようにしましょう。</li>
         </ul>
         <h3>このアプリでの受け渡し</h3>
         <ul>
           <li>スパイマスターの番では、他の人は画面を見ないでください（キーに答えがすべて書かれています）。</li>
           <li>工作員の推測中も「キーを見る」ボタンから確認できますが、スパイマスター以外は見ないでください。</li>
+          <li>対局は自動で保存されます。途中で閉じても、次に開いたときに「つづきから再開する」で続きから遊べます（スパイマスターのキー画面の途中だった場合は、受け渡し画面から再開します）。</li>
         </ul>
       </div>
     </div>
@@ -393,6 +393,94 @@
         return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       }
 
+      /* ================= 自動保存 / つづきから再開 ================= */
+      const SAVE_KEY = "bgc_save_kodonemu";
+      let phase = "setup"; // setup | handoff | clue | play | result
+      function saveGame() {
+        if (!S || S.winner) return;
+        try {
+          const data = {
+            v: 1,
+            phase,
+            setup: {
+              counts: setupState.counts.slice(),
+              start: setupState.start,
+              names: setupState.names.map(a => a.slice())
+            },
+            S: Object.assign({}, S, {
+              guessesLeft: S.guessesLeft === Infinity ? null : S.guessesLeft
+            })
+          };
+          localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+        } catch (e) { /* 保存できない環境ではそのまま遊べる */ }
+      }
+      function clearSave() {
+        try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+      }
+      function loadSaveData() {
+        let raw = null;
+        try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { return null; }
+        if (!raw) return null;
+        try {
+          const d = JSON.parse(raw);
+          if (!d || d.v !== 1) return null;
+          if (["handoff", "clue", "play"].indexOf(d.phase) < 0) return null;
+          const su = d.setup, s = d.S;
+          if (!su || !s) return null;
+          if (!Array.isArray(su.counts) || su.counts.length !== 2 ||
+              !su.counts.every(n => Number.isInteger(n) && n >= 2 && n <= 5)) return null;
+          if (["random", "0", "1"].indexOf(su.start) < 0) return null;
+          if (!Array.isArray(su.names) || su.names.length !== 2 ||
+              !su.names.every(a => Array.isArray(a) && a.every(x => typeof x === "string"))) return null;
+          if ((s.turn !== 0 && s.turn !== 1) || (s.startTeam !== 0 && s.startTeam !== 1)) return null;
+          if (!Array.isArray(s.board) || s.board.length !== 25) return null;
+          const typeCounts = [0, 0, 0, 0];
+          for (const c of s.board) {
+            if (!c || typeof c.word !== "string" || !c.word ||
+                !Number.isInteger(c.type) || c.type < 0 || c.type > 3 ||
+                typeof c.revealed !== "boolean") return null;
+            typeCounts[c.type]++;
+          }
+          if (typeCounts[s.startTeam] !== 9 || typeCounts[1 - s.startTeam] !== 8 ||
+              typeCounts[2] !== 7 || typeCounts[3] !== 1) return null;
+          if (s.clue !== null && (!s.clue || typeof s.clue.word !== "string" || !s.clue.word ||
+              !Number.isInteger(s.clue.num) || s.clue.num < 0 || s.clue.num > 9)) return null;
+          if (d.phase === "play" && !s.clue) return null;
+          if (s.guessesLeft !== null && !(typeof s.guessesLeft === "number" && s.guessesLeft >= 0)) return null;
+          if (!Number.isInteger(s.picked) || s.picked < -1 || s.picked > 24) return null;
+          if (s.picked >= 0 && s.board[s.picked].revealed) s.picked = -1;
+          if (s.msg !== null && (!s.msg || typeof s.msg.text !== "string" ||
+              ["", "good", "bad", "dark"].indexOf(s.msg.kind) < 0)) return null;
+          if (typeof s.turnOver !== "boolean" || s.winner !== null || typeof s.reason !== "string") return null;
+          if (!Array.isArray(s.history) || !s.history.every(h => h &&
+              (h.team === 0 || h.team === 1) && typeof h.word === "string" &&
+              Number.isInteger(h.num) && Array.isArray(h.results) &&
+              h.results.every(x => typeof x === "string"))) return null;
+          return d;
+        } catch (e) {
+          return null; // 壊れた保存は無視して通常起動
+        }
+      }
+      function resumeGame() {
+        const d = loadSaveData();
+        if (!d) { renderSetup(); return; }
+        setupState.counts = d.setup.counts.slice();
+        setupState.start = d.setup.start;
+        setupState.names = d.setup.names.map(a => a.slice());
+        S = Object.assign({}, d.S, {
+          guessesLeft: d.S.guessesLeft === null ? Infinity : d.S.guessesLeft
+        });
+        if (d.phase === "play" && S.clue) {
+          renderPlay();
+        } else {
+          // ヒント入力（キー表示中）の途中でも、受け渡し画面から再開する
+          S.clue = null;
+          S.picked = -1;
+          S.turnOver = false;
+          handoffToSpymaster();
+        }
+      }
+
       /* ================= ルール / キー モーダル ================= */
       const rulesModal = document.getElementById("rulesModal");
       document.getElementById("rulesClose").addEventListener("click", () => rulesModal.classList.add("hidden"));
@@ -424,6 +512,21 @@
 
       /* ================= 設定画面 ================= */
       function renderSetup() {
+        phase = "setup";
+        const saved = loadSaveData();
+        let continueHTML = "";
+        if (saved) {
+          const rem = t => saved.S.board.filter(c => c.type === t && !c.revealed).length;
+          const scene = saved.phase === "play"
+            ? `${TEAM[saved.S.turn].name}チームの推測中（ヒント「${esc(saved.S.clue.word)}」＋${saved.S.clue.num}）`
+            : `${TEAM[saved.S.turn].name}チームのスパイマスターの番`;
+          continueHTML = `<div class="panel" style="margin-bottom:12px; border-color:var(--stamp);">
+            <div class="team-head"><h3>途中の対局があります</h3></div>
+            <p class="note" style="margin:0 0 10px;">${scene}／レッドあと${rem(0)}枚・ブルーあと${rem(1)}枚</p>
+            <button class="btn primary block" id="continueBtn" style="min-height:56px; font-size:1.1rem;">つづきから再開する</button>
+            <button class="btn ghost block" id="discardBtn" style="margin-top:8px;">保存を消す</button>
+          </div>`;
+        }
         const countsHTML = [0, 1].map(t => {
           const btns = [2, 3, 4, 5].map(n =>
             `<button class="btn count-btn ${setupState.counts[t] === n ? (t === 0 ? "sel-red" : "sel-blue") : ""}" data-team="${t}" data-count="${n}">${n}</button>`).join("");
@@ -452,6 +555,7 @@
             <div class="sub">CODENAMES</div>
             <p class="desc">2チーム対抗の単語推測ゲーム。スパイマスターのヒントを頼りに、<br />自チームの単語をすべて当てよう。暗殺者の単語だけは絶対に選んではいけない。</p>
           </div>
+          ${continueHTML}
           ${countsHTML}
           <div class="panel" style="margin-bottom:12px;">
             <div class="team-head"><h3>先手チーム</h3></div>
@@ -466,6 +570,10 @@
           <p class="note center" style="margin-top:12px;">スマホを1台、みんなで回して遊びます。はじめての人は上の「ルール」を先に読んでください。</p>
         `;
         bindToolbar();
+        const cb = $("#continueBtn");
+        if (cb) cb.addEventListener("click", resumeGame);
+        const db = $("#discardBtn");
+        if (db) db.addEventListener("click", () => { clearSave(); renderSetup(); });
         app.querySelectorAll("[data-count]").forEach(b => b.addEventListener("click", () => {
           saveNames();
           setupState.counts[+b.dataset.team] = +b.dataset.count;
@@ -507,7 +615,6 @@
           board: words.map((w, i) => ({ word: w, type: shuffledTypes[i], revealed: false })),
           clue: null,
           guessesLeft: 0,
-          guessesMade: 0,
           picked: -1,
           msg: null,       // {kind:'good'|'bad'|'dark'|'', text}
           turnOver: false,
@@ -531,6 +638,8 @@
 
       /* ================= 受け渡し（スパイマスターへ） ================= */
       function handoffToSpymaster() {
+        phase = "handoff";
+        saveGame();
         const t = S.turn;
         const sm = playerName(t, 0);
         app.innerHTML = `
@@ -557,6 +666,8 @@
       /* ================= ヒント入力 ================= */
       let clueNum = 1;
       function renderClue() {
+        phase = "clue";
+        saveGame(); // 再開時はキー画面ではなく受け渡し画面から
         const t = S.turn;
         clueNum = 1;
         app.innerHTML = `
@@ -576,25 +687,23 @@
             <h3 style="margin-bottom:8px;">ヒントを決める</h3>
             <p class="note" style="margin:0 0 10px;">自チームの単語に関係する「1単語」と、その単語の数を入力します。声に出して工作員に伝え、スマホも渡してください。</p>
             <input class="clue-input" id="clueWord" type="text" placeholder="ヒントの単語" maxlength="20" autocomplete="off" />
-            <p class="note" style="margin:12px 0 8px;">関係する単語の数（または「無制限」）</p>
+            <p class="note" style="margin:12px 0 8px;">関係する単語の数</p>
             <div class="num-row" id="numRow">
-              ${[0,1,2,3,4,5,6,7,8,9].map(n => `<button class="btn num-btn ${n === clueNum ? "sel" : ""}" data-num="${n}">${n}</button>`).join("")}<button class="btn num-btn ${clueNum === "unlimited" ? "sel" : ""}" data-num="unlimited" style="width:auto;padding:0 14px;font-family:inherit;">無制限</button>
+              ${[0,1,2,3,4,5,6,7,8,9].map(n => `<button class="btn num-btn ${n === clueNum ? "sel" : ""}" data-num="${n}">${n}</button>`).join("")}
             </div>
             <p class="note" id="clueNote" style="margin-top:10px;"></p>
             <button class="btn ${TEAM[t].id} block" id="submitClue" style="margin-top:8px; min-height:56px; font-size:1.05rem;">工作員に渡す</button>
           </div>`;
         renderKeyInto($("#keyGridMain"));
         const note = () => {
-          $("#clueNote").textContent = clueNum === "unlimited"
-            ? "無制限ヒント：数字は言わず、工作員は最低1回、正解し続ける限り何回でも推測できます。"
-            : clueNum === 0
-              ? "数字が0のときは「関係する単語はない」という意味で、工作員は最低1回、正解し続ける限り何回でも推測できます。"
-              : `工作員は最大で ${clueNum + 1} 回まで推測できます。`;
+          $("#clueNote").textContent = clueNum === 0
+            ? "数字が0のとき、工作員は好きなだけ推測できます。"
+            : `工作員は最大で ${clueNum + 1} 回まで推測できます。`;
         };
         note();
         app.querySelectorAll("[data-num]").forEach(b => b.addEventListener("click", () => {
-          clueNum = b.dataset.num === "unlimited" ? "unlimited" : +b.dataset.num;
-          app.querySelectorAll("[data-num]").forEach(x => x.classList.toggle("sel", x.dataset.num === String(clueNum)));
+          clueNum = +b.dataset.num;
+          app.querySelectorAll("[data-num]").forEach(x => x.classList.toggle("sel", +x.dataset.num === clueNum));
           note();
         }));
         $("#submitClue").addEventListener("click", () => {
@@ -603,8 +712,7 @@
           const clash = S.board.find(c => !c.revealed && (c.word === w || (w.length >= 2 && c.word.includes(w)) || (c.word.length >= 2 && w.includes(c.word))));
           if (clash) { $("#clueWord").focus(); $("#clueNote").textContent = `盤面の単語「${clash.word}」に関わる言葉はヒントに使えません。別のヒントにしてください。`; return; }
           S.clue = { word: w, num: clueNum };
-          S.guessesLeft = (clueNum === 0 || clueNum === "unlimited") ? Infinity : clueNum + 1;
-          S.guessesMade = 0;
+          S.guessesLeft = clueNum === 0 ? Infinity : clueNum + 1;
           S.picked = -1; S.msg = null; S.turnOver = false;
           S.history.push({ team: t, word: w, num: clueNum, results: [] });
           renderPlay();
@@ -626,12 +734,14 @@
         if (!S.history.length) return "";
         const rows = S.history.map(h => `<div class="hist-row">
           <span class="hteam ${TEAM[h.team].id}">${TEAM[h.team].name}</span>
-          <span>「${esc(h.word)}」＋${h.num === "unlimited" ? "無制限" : h.num}</span>
+          <span>「${esc(h.word)}」＋${h.num}</span>
           <span class="hres">${h.results.map(esc).join("、")}</span>
         </div>`).join("");
         return `<div class="panel flat" style="margin-top:12px;"><h3 style="font-size:1rem; margin-bottom:8px;">これまでのヒント</h3><div class="hist">${rows}</div></div>`;
       }
       function renderPlay() {
+        phase = "play";
+        saveGame();
         const t = S.turn;
         const c = S.clue;
         const leftTxt = S.guessesLeft === Infinity ? "無制限" : `あと${S.guessesLeft}回`;
@@ -644,9 +754,7 @@
             <button class="btn block" id="cancelPick">選び直す</button>
           </div>`;
         } else {
-          actionHTML = S.guessesMade >= 1
-            ? `<button class="btn block" id="passBtn">推測を終える（相手の番にする）</button>`
-            : `<button class="btn block" id="passBtn" disabled>最低1回は推測してください</button>`;
+          actionHTML = `<button class="btn block" id="passBtn">推測を終える（相手の番にする）</button>`;
         }
         app.innerHTML = `
           ${toolbarHTML(true)}
@@ -654,7 +762,7 @@
           <div class="clue-banner ${TEAM[t].id}">
             <div class="tx">— TRANSMISSION —</div>
             <div class="cm">${TEAM[t].name}チームへのヒント／推測は${leftTxt}</div>
-            <div class="cw">${esc(c.word)}　＋　${c.num === "unlimited" ? "無制限" : c.num}</div>
+            <div class="cw">${esc(c.word)}　＋　${c.num}</div>
           </div>
           ${S.msg ? `<div class="banner-msg ${S.msg.kind}">${esc(S.msg.text)}</div>` : ""}
           <div class="panel flat" style="padding:10px;">${boardHTML(!S.turnOver)}</div>
@@ -671,7 +779,7 @@
         const cp = $("#cancelPick");
         if (cp) cp.addEventListener("click", () => { S.picked = -1; renderPlay(); });
         const pb = $("#passBtn");
-        if (pb) pb.addEventListener("click", () => { if (S.guessesMade < 1) return; S.msg = { kind: "", text: `${TEAM[t].name}チームは推測を終えました。` }; S.turnOver = true; S.picked = -1; renderPlay(); });
+        if (pb) pb.addEventListener("click", () => { S.msg = { kind: "", text: `${TEAM[t].name}チームは推測を終えました。` }; S.turnOver = true; S.picked = -1; renderPlay(); });
         const nt = $("#nextTeam");
         if (nt) nt.addEventListener("click", () => { S.turn = 1 - S.turn; S.clue = null; handoffToSpymaster(); });
       }
@@ -681,7 +789,6 @@
         const card = S.board[S.picked];
         card.revealed = true;
         S.picked = -1;
-        S.guessesMade++;
         const hist = S.history[S.history.length - 1];
         if (hist) hist.results.push(card.word + "（" + typeLabel(card.type) + "）");
 
@@ -723,6 +830,8 @@
 
       /* ================= 結果画面 ================= */
       function renderResult() {
+        phase = "result";
+        clearSave();
         const w = S.winner;
         app.innerHTML = `
           ${toolbarHTML(false)}
@@ -740,12 +849,12 @@
           </div>`;
         bindToolbar();
         $("#againBtn").addEventListener("click", startGame);
-        $("#backSetup").addEventListener("click", () => { S = null; renderSetup(); });
+        $("#backSetup").addEventListener("click", () => { S = null; clearSave(); renderSetup(); });
       }
 
       renderSetup();
     </script>
-  <script>window.__PAGE_KEY__="kodonemu";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -762,5 +871,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="kodonemu";window.__PAGE_VER__="20261210-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

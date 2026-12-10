@@ -316,31 +316,7 @@
       ['cat',['#3d2b10','#8a6d2b'],'#ffd166','#fff3d6','stars','#2c1f0b'],
       ['castle',['#f2a65a','#e76f51'],'#7a4a8e','#ffe8c2','none','#b4552f'],
       ['rocket',['#274435','#5d8a5a'],'#ffd166','#ef6461','petals','#1b3023'],
-      ['mushroom',['#12082e','#3b1470'],'#9d6bc9','#7bf1ff','stars','#0c0520'],
-      ['moonboat',['#402b52','#c96f9a'],'#8a5a2b','#ffe9a8','petals','#2e1e3c'],
-      ['goldfish',['#1d1b4b','#43307a'],'#ffd166','#ff9fb2','stars','#14123a'],
-      ['umbrella',['#173d2c','#3f7d54'],'#ffd166','#ef6461','rain','#102a1e'],
-      ['owl',['#31131f','#7a2440'],'#f2e8f5','#ffd166','stars','#230d16'],
-      ['teapot',['#0d2c40','#1d6f77'],'#7fd1e8','#ffd6a5','bubbles','#0a2434'],
-      ['lighthouse',['#f2a65a','#e76f51'],'#fdf8ec','#c0392b','none','#b4552f'],
-      ['jellyfish',['#0a3038','#17707c'],'#ff9fb2','#ffe9a8','bubbles','#062228'],
-      ['elephant',['#2c2350','#6a5a9e'],'#b8a8d8','#ffd6a5','stars','#1f193c'],
-      ['fox',['#173d2c','#2e7d4f'],'#ffd166','#fff3d6','snow','#102a1e'],
-      ['rabbit',['#402b52','#8a5a8e'],'#ffd6a5','#ff9fb2','petals','#2e1e3c'],
-      ['snail',['#402b52','#c96f9a'],'#7fd1a0','#ffd166','petals','#2e1e3c'],
-      ['kite',['#1d1b4b','#4a3f8f'],'#ffd166','#7bf1ff','stars','#14123a'],
-      ['violin',['#123524','#2e7d4f'],'#d9a441','#ffd6a5','petals','#0d281c'],
-      ['hourglass',['#31131f','#7a2440'],'#ffd166','#ff8fa3','stars','#230d16'],
-      ['ship',['#f2a65a','#e76f51'],'#5a3a6e','#ffe8c2','none','#b4552f'],
-      ['butterfly',['#1d1b4b','#43307a'],'#7bf1ff','#ff9fb2','stars','#14123a'],
-      ['lantern',['#173d2c','#2e7d4f'],'#8a5a2b','#ffe9a8','petals','#102a1e'],
-      ['train',['#402b52','#8a5a8e'],'#c96f9a','#ffd166','stars','#2e1e3c'],
-      ['deer',['#1a2a4a','#3d5a8a'],'#e8c8a8','#ffd166','snow','#121e36'],
-      ['turtle',['#274435','#5d8a5a'],'#7fd1a0','#ffd166','petals','#1b3023'],
-      ['octopus',['#0d4a5e','#1d8aa5'],'#ff9fb2','#ffe9a8','bubbles','#093644'],
-      ['swan',['#31131f','#8a4a6e'],'#ffd166','#ffffff','stars','#230d16'],
-      ['eye',['#123524','#2e7d4f'],'#7fd1a0','#ffd166','petals','#0d281c'],
-      ['ladder',['#f2a65a','#e76f51'],'#7a4a2b','#ffe8c2','none','#b4552f']
+      ['mushroom',['#12082e','#3b1470'],'#9d6bc9','#7bf1ff','stars','#0c0520']
     ];
     var CARDS = CARD_DEFS.map(function(d,i){ return { id:i, motif:d[0], sky:d[1], main:d[2], sub:d[3], deco:d[4], hill:d[5] }; });
 
@@ -418,11 +394,11 @@
 
     /* ============ ゲーム状態 ============ */
     var TARGET = 30;
-    var PCOLORS = ['#ff8fa3','#ffd166','#8ce8c3','#9db4ff','#f4a261','#d3a6ff','#7bf1ff','#ffb703'];
+    var PCOLORS = ['#ff8fa3','#ffd166','#8ce8c3','#9db4ff','#f4a261','#d3a6ff'];
     var S = null;
     var pendingNext = null;
     var setupCount = 4;
-    var setupNames = ['プレイヤー1','プレイヤー2','プレイヤー3','プレイヤー4','プレイヤー5','プレイヤー6','プレイヤー7','プレイヤー8'];
+    var setupNames = ['プレイヤー1','プレイヤー2','プレイヤー3','プレイヤー4','プレイヤー5','プレイヤー6'];
 
     function handSize(){ return S.players.length === 3 ? 7 : 6; }
     function submitCount(){ return S.players.length === 3 ? 2 : 1; }
@@ -439,7 +415,8 @@
       players.forEach(function(p){ for(var i=0;i<hs;i++) p.hand.push(deck.pop()); });
       S = { players:players, deck:deck, discard:[], round:1, storyteller:0,
             clue:'', storyCard:null, submissions:[], votes:{}, order:[], sel:[], voteSel:null,
-            lastResult:null, currentVoter:0, currentSubmitter:0 };
+            lastResult:null, currentVoter:0, currentSubmitter:0,
+            phase:'handover', handoverKind:'story', resultApplied:false, resultSnapshot:null };
       window.__S = S;
     }
     function drawUp(){
@@ -461,9 +438,95 @@
     }
     function gameOver(){ return S.players.some(function(p){ return p.score >= TARGET; }); }
 
+    /* ============ 自動保存（localStorage） ============ */
+    var SAVE_KEY = 'bgc_save_deikusituto';
+    var SAVE_VERSION = 1;
+    function saveGame(){
+      if(!S || !S.phase || S.phase === 'setup' || S.phase === 'final') return;
+      try{ localStorage.setItem(SAVE_KEY, JSON.stringify({ v:SAVE_VERSION, savedAt:Date.now(), state:S })); }catch(e){}
+    }
+    function clearSave(){ try{ localStorage.removeItem(SAVE_KEY); }catch(e){} }
+    function isCardId(x){ return Number.isInteger(x) && x >= 0 && x < CARDS.length; }
+    function isCardList(a){ return Array.isArray(a) && a.every(isCardId); }
+    function loadSave(){
+      try{
+        var raw = localStorage.getItem(SAVE_KEY);
+        if(!raw) return null;
+        var data = JSON.parse(raw);
+        if(!data || data.v !== SAVE_VERSION || !data.state) return null;
+        var st = data.state, i;
+        if(!Array.isArray(st.players) || st.players.length < 3 || st.players.length > 6) return null;
+        for(i=0;i<st.players.length;i++){
+          var pl = st.players[i];
+          if(!pl || typeof pl.name !== 'string' || !pl.name || typeof pl.score !== 'number' || !isFinite(pl.score) || !isCardList(pl.hand)) return null;
+        }
+        if(!isCardList(st.deck) || !isCardList(st.discard)) return null;
+        if(!Number.isInteger(st.round) || st.round < 1) return null;
+        if(!Number.isInteger(st.storyteller) || st.storyteller < 0 || st.storyteller >= st.players.length) return null;
+        var phases = ['handover','storyPick','submitPick','reveal','votePick','result'];
+        if(phases.indexOf(st.phase) < 0) return null;
+        if(typeof st.clue !== 'string') return null;
+        if(!(st.storyCard === null || isCardId(st.storyCard))) return null;
+        if(!Array.isArray(st.submissions) || !st.submissions.every(function(x){
+          return x && Number.isInteger(x.owner) && x.owner >= 0 && x.owner < st.players.length && isCardId(x.card);
+        })) return null;
+        if(!st.votes || typeof st.votes !== 'object' || Array.isArray(st.votes)) return null;
+        for(var k in st.votes){
+          var vi = parseInt(k,10);
+          if(!Number.isInteger(vi) || vi < 0 || vi >= st.players.length || !isCardId(st.votes[k])) return null;
+        }
+        if(!isCardList(st.order) || !isCardList(st.sel)) return null;
+        if(!(st.voteSel === null || st.voteSel === undefined || isCardId(st.voteSel))) return null;
+        if(st.phase === 'result' && (!st.resultSnapshot || !Array.isArray(st.resultSnapshot.deltas)
+          || !Array.isArray(st.resultSnapshot.submissions) || !isCardList(st.resultSnapshot.order))) return null;
+        /* 全カードがちょうど1か所にあること（壊れた保存の検出） */
+        var seen = {};
+        var piles = [st.deck, st.discard];
+        st.players.forEach(function(pl){ piles.push(pl.hand); });
+        piles.push(st.submissions.map(function(x){ return x.card; }));
+        var total = 0;
+        for(i=0;i<piles.length;i++){
+          for(var j=0;j<piles[i].length;j++){
+            if(seen[piles[i][j]]) return null;
+            seen[piles[i][j]] = true; total++;
+          }
+        }
+        if(total !== CARDS.length) return null;
+        if(!Number.isInteger(st.currentSubmitter) || st.currentSubmitter < 0 || st.currentSubmitter >= st.players.length) st.currentSubmitter = 0;
+        if(!Number.isInteger(st.currentVoter) || st.currentVoter < 0 || st.currentVoter >= st.players.length) st.currentVoter = 0;
+        if(['story','submit','vote'].indexOf(st.handoverKind) < 0) st.handoverKind = 'story';
+        if(st.voteSel === undefined) st.voteSel = null;
+        return st;
+      }catch(e){ return null; }
+    }
+    function resumeGame(){
+      var st = loadSave();
+      if(!st){ renderSetup(); return; }
+      S = st; window.__S = S;
+      setupCount = S.players.length;
+      S.players.forEach(function(pl,i){ setupNames[i] = pl.name; });
+      /* 秘密の画面（手札・投票）の途中だった場合は受け渡し画面から再開する */
+      if(S.phase === 'reveal'){ renderReveal(true); }
+      else if(S.phase === 'result'){ renderResult(); }
+      else if(S.phase === 'submitPick' || (S.phase === 'handover' && S.handoverKind === 'submit')){ askSubmitter(); }
+      else if(S.phase === 'votePick' || (S.phase === 'handover' && S.handoverKind === 'vote')){ askVoter(); }
+      else {
+        goHandover(S.storyteller, 'あなたが語り手です。', '手札から1枚選び、ことばを考えてください。他の人は画面を見ないでください。', renderStoryPick, 'story');
+      }
+    }
+    window.resumeGame = resumeGame;
+    function discardSave(){ clearSave(); renderSetup(); }
+    window.discardSave = discardSave;
+    if(window.DIXIT_TEST){
+      window.DIXIT_TEST.saveGame = saveGame;
+      window.DIXIT_TEST.loadSave = loadSave;
+      window.DIXIT_TEST.clearSave = clearSave;
+      window.DIXIT_TEST.SAVE_KEY = SAVE_KEY;
+    }
+
     /* ============ 画面描画 ============ */
     var app = document.getElementById('app');
-    function show(html){ app.innerHTML = html; window.scrollTo(0,0); }
+    function show(html){ app.innerHTML = html; window.scrollTo(0,0); saveGame(); }
     function topBar(){
       return "<div class='topbar'><span class='round-label'>ラウンド " + S.round + "　語り手：" + esc(pname(S.storyteller)) + "</span>"
         + "<button class='btn small' onclick='openRules()'>ルール</button></div>" + scoreChips();
@@ -505,7 +568,8 @@
         + "<p>" + esc(title) + "<br>" + esc(note) + "</p>"
         + "<button class='btn primary block' onclick='confirmHandover()'>" + esc(pname(idx)) + " です</button></div>";
     }
-    function goHandover(idx, title, note, nextFn){
+    function goHandover(idx, title, note, nextFn, kind){
+      if(S){ S.phase = 'handover'; if(kind) S.handoverKind = kind; }
       pendingNext = nextFn;
       show(topBar() + handoverHTML(idx, title, note));
     }
@@ -515,11 +579,20 @@
     /* ---- セットアップ ---- */
     function renderSetup(){
       var h = "<h1 class='game-title'>ディクシット</h1>"
-        + "<p class='game-sub'>夢のカードで物語る、想像のゲーム</p>"
-        + "<div class='panel'><h2>プレイヤー設定</h2>"
-        + "<p class='lead'>1台のスマホを回して、3〜8人で遊びます。手札や投票は受け渡し画面のあとに本人だけが見られます。</p>"
+        + "<p class='game-sub'>夢のカードで物語る、想像のゲーム</p>";
+      var saved = loadSave();
+      if(saved){
+        var info = saved.players.map(function(pl){ return esc(pl.name) + ' ' + pl.score + '点'; }).join('／');
+        h += "<div class='panel'><h2>途中のゲームがあります</h2>"
+          + "<p class='lead'>ラウンド " + saved.round + "・" + saved.players.length + "人<br>" + info + "</p>"
+          + "<button class='btn gold block' onclick='resumeGame()'>つづきから再開する</button>"
+          + "<button class='btn block' onclick='discardSave()'>保存を消す</button>"
+          + "<p class='phase-note' style='margin-top:10px;'>新しくゲームをはじめると、保存は上書きされます。</p></div>";
+      }
+      h += "<div class='panel'><h2>プレイヤー設定</h2>"
+        + "<p class='lead'>1台のスマホを回して、3〜6人で遊びます。手札や投票は受け渡し画面のあとに本人だけが見られます。</p>"
         + "<p style='font-weight:700;margin:14px 0 2px;'>人数</p><div class='count-row'>";
-      for(var n=3;n<=8;n++){
+      for(var n=3;n<=6;n++){
         h += "<button class='btn count-btn" + (setupCount===n ? ' on' : '') + "' onclick='setCount(" + n + ")'>" + n + "人</button>";
       }
       h += "</div><p style='font-weight:700;margin:14px 0 2px;'>名前</p><div class='name-grid'>";
@@ -554,10 +627,12 @@
     /* ---- ラウンド進行 ---- */
     function startRound(){
       S.clue = ''; S.storyCard = null; S.submissions = []; S.votes = {}; S.order = []; S.sel = []; S.voteSel = null;
+      S.resultApplied = false; S.resultSnapshot = null; S.lastResult = null;
       var st = S.storyteller;
-      goHandover(st, 'あなたが語り手です。', '手札から1枚選び、ことばを考えてください。他の人は画面を見ないでください。', renderStoryPick);
+      goHandover(st, 'あなたが語り手です。', '手札から1枚選び、ことばを考えてください。他の人は画面を見ないでください。', renderStoryPick, 'story');
     }
     function renderStoryPick(){
+      S.phase = 'storyPick';
       var st = S.storyteller, p = S.players[st];
       var h = topBar() + "<div class='panel'><h2 class='sect-title'>" + esc(pname(st)) + " さんの手札</h2>"
         + "<p class='phase-note'>カードを1枚選んで、その絵から思いつく「ことば」を入力してください。<br>全員に当てられるほど簡単でも、全員が外すほど難しくても、語り手は0点です。</p>"
@@ -573,6 +648,7 @@
       var inp = document.getElementById('clueInput');
       inp.addEventListener('input', function(){
         S.clue = inp.value;
+        saveGame();
         var b = document.getElementById('storyConfirm');
         b.disabled = !(S.sel.length===1 && S.clue.trim().length>0);
       });
@@ -606,9 +682,10 @@
     function askSubmitter(){
       var idx = S.currentSubmitter;
       var need = submitCount();
-      goHandover(idx, '語り手のことばに合うカードを出してください。', 'ことばを見て、自分の手札から' + need + '枚選んでください。他の人は画面を見ないでください。', renderSubmitPick);
+      goHandover(idx, '語り手のことばに合うカードを出してください。', 'ことばを見て、自分の手札から' + need + '枚選んでください。他の人は画面を見ないでください。', renderSubmitPick, 'submit');
     }
     function renderSubmitPick(){
+      S.phase = 'submitPick';
       var idx = S.currentSubmitter, p = S.players[idx], need = submitCount();
       var h = topBar() + "<div class='panel'><h2 class='sect-title'>" + esc(pname(idx)) + " さんの手札</h2>"
         + clueBoxHTML()
@@ -641,8 +718,11 @@
       else { S.currentSubmitter = nextNonStory(idx); askSubmitter(); }
     }
     window.confirmSubmit = confirmSubmit;
-    function renderReveal(){
-      S.order = shuffle(S.submissions.map(function(s){ return s.card; }));
+    function renderReveal(keepOrder){
+      S.phase = 'reveal';
+      if(!keepOrder || !S.order || S.order.length !== S.submissions.length){
+        S.order = shuffle(S.submissions.map(function(s){ return s.card; }));
+      }
       var h = topBar() + "<div class='panel'><h2 class='sect-title'>カードが出そろいました</h2>"
         + clueBoxHTML()
         + "<p class='phase-note'>出されたカードを混ぜて並べました。この中に語り手のカードが1枚あります。<br>みんなでよく見てから、投票をはじめてください。</p>"
@@ -657,9 +737,10 @@
     };
     function askVoter(){
       var idx = S.currentVoter;
-      goHandover(idx, '語り手のカードを当ててください。', '並んだカードの中から、語り手のカードだと思う1枚に投票します。自分のカードには投票できません。', renderVotePick);
+      goHandover(idx, '語り手のカードを当ててください。', '並んだカードの中から、語り手のカードだと思う1枚に投票します。自分のカードには投票できません。', renderVotePick, 'vote');
     }
     function renderVotePick(){
+      S.phase = 'votePick';
       var idx = S.currentVoter;
       var myCards = S.submissions.filter(function(s){ return s.owner===idx; }).map(function(s){ return s.card; });
       var h = topBar() + "<div class='panel'><h2 class='sect-title'>" + esc(pname(idx)) + " さんの投票</h2>"
@@ -688,12 +769,27 @@
 
     /* ---- 結果 ---- */
     function renderResult(){
-      var res = scoreRound(S.storyteller, S.storyCard, S.submissions, S.votes, S.players.length);
-      S.lastResult = res;
-      res.deltas.forEach(function(d,i){ S.players[i].score += d; });
-      var ownerOf = {}; S.submissions.forEach(function(s){ ownerOf[s.card] = s.owner; });
-      var votersFor = {}; S.order.forEach(function(id){ votersFor[id] = []; });
-      Object.keys(S.votes).forEach(function(k){ votersFor[S.votes[k]].push(parseInt(k,10)); });
+      S.phase = 'result';
+      if(!S.resultApplied){
+        var res0 = scoreRound(S.storyteller, S.storyCard, S.submissions, S.votes, S.players.length);
+        S.lastResult = res0;
+        res0.deltas.forEach(function(d,i){ S.players[i].score += d; });
+        S.resultSnapshot = {
+          branch: res0.branch, deltas: res0.deltas.slice(), reasons: res0.reasons,
+          correctVoters: res0.correctVoters.slice(),
+          submissions: S.submissions.map(function(x){ return { owner:x.owner, card:x.card }; }),
+          votes: Object.assign({}, S.votes), order: S.order.slice(), storyCard: S.storyCard
+        };
+        S.submissions.forEach(function(s){ S.discard.push(s.card); });
+        S.submissions = [];
+        drawUp();
+        S.resultApplied = true;
+      }
+      var snap = S.resultSnapshot;
+      var res = snap;
+      var ownerOf = {}; snap.submissions.forEach(function(s){ ownerOf[s.card] = s.owner; });
+      var votersFor = {}; snap.order.forEach(function(id){ votersFor[id] = []; });
+      Object.keys(snap.votes).forEach(function(k){ if(votersFor[snap.votes[k]]) votersFor[snap.votes[k]].push(parseInt(k,10)); });
       var branchText = res.branch === 'all' ? '全員が正解でした。語り手は0点、他の全員が2点です。'
         : res.branch === 'none' ? '誰も正解できませんでした。語り手は0点、他の全員が2点です。'
         : '正解した人と外した人がいました。語り手と正解者が3点です。';
@@ -701,8 +797,8 @@
         + clueBoxHTML()
         + "<p class='explain'>" + branchText + " 自分のカードに投票してもらえた人は、1票につき1点のおまけ点が入ります。</p>"
         + "<div class='gallery-grid'>";
-      S.order.forEach(function(id, i){
-        var owner = ownerOf[id], isStory = id === S.storyCard;
+      snap.order.forEach(function(id, i){
+        var owner = ownerOf[id], isStory = id === snap.storyCard;
         var dots = votersFor[id].map(function(v){ return "<span class='vd' style='background:"+PCOLORS[v]+"'></span>"; }).join('');
         var tag = (isStory ? '語り手 ' : '') + esc(pname(owner)) + ' のカード' + (dots ? "<span class='vote-dots'>"+dots+"</span>" : '');
         h += cardBtnHTML(id, { num: i+1, static: true, tag: tag, story: isStory });
@@ -723,9 +819,6 @@
       }
       h += "</div>";
       show(h);
-      S.submissions.forEach(function(s){ S.discard.push(s.card); });
-      S.submissions = [];
-      drawUp();
     }
     window.renderResult = renderResult;
     function nextRound(){
@@ -736,6 +829,8 @@
     }
     window.nextRound = nextRound;
     function renderFinal(){
+      S.phase = 'final';
+      clearSave();
       var w = winners();
       var order = S.players.map(function(p,i){ return i; }).sort(function(a,b){ return S.players[b].score - S.players[a].score; });
       var names = w.list.map(function(i){ return pname(i); }).join(' さん、') + ' さん';
@@ -768,7 +863,7 @@
 
     renderSetup();
 </script>
-  <script>window.__PAGE_KEY__="deikusituto";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -785,5 +880,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="deikusituto";window.__PAGE_VER__="20261210-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

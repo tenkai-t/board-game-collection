@@ -234,6 +234,8 @@
       .hidden { display: none !important; }
       .center { text-align: center; }
       .mt { margin-top: 12px; }
+      .panel.continue { border: 2px solid var(--accent); }
+      .panel.continue h3 { margin-bottom: 4px; }
     </style>
   <style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
   <body>
@@ -248,14 +250,14 @@
         <h4>キーカード（秘密情報）</h4>
         <ul>
           <li>各プレイヤーは自分専用の「キー」を持ちます。キーには各単語が<b>エージェント（緑）／傍観者（ベージュ）／暗殺者（黒）</b>のどれかが示されています。</li>
-          <li>キーは相手に見せてはいけません。同じ単語でも、自分のキーと相手のキーで正体が違うことがあります（共通のエージェントは3人。暗殺者は両キー共通が1か所で、残りは各キーで1か所が相手キーではエージェント、1か所が相手キーでは傍観者です）。</li>
-          <li>自分のキーでエージェントでも、相手のキーでは傍観者や暗殺者かもしれません。逆も同じです。</li>
+          <li>キーは相手に見せてはいけません。同じ単語でも、自分のキーと相手のキーで正体が違うことがあります（共通のエージェントは3人だけ）。</li>
+          <li>自分のキーでエージェントでも、相手のキーでは傍観者かもしれません。逆も同じです。</li>
         </ul>
         <h4>ターンの流れ</h4>
         <ul>
           <li>2人が交代で「ヒントを出す側」と「当てる側」になります。</li>
           <li>出す側は、自分のキーを見て、エージェントの単語に共通する<b>ヒントの単語1つ</b>と<b>数字</b>を伝えます（例：「どうぶつ 2」）。</li>
-          <li>当てる側は、ヒントをもとに単語カードをタップして推測します。<b>正解し続ける限り推測回数は無制限</b>です（過去のヒントの単語を拾い直しても構いません）。ただし毎ターン最低1回は推測しなければならず、1回以上正解した後でなら「推測をやめる」でターンを終えられます。</li>
+          <li>当てる側は、ヒントをもとに単語カードをタップして推測します。推測できる回数は<b>数字＋1回</b>まで（数字が0のときは回数無制限）。いつでも「推測をやめる」でターンを終えられます。</li>
           <li>判定は<b>ヒントを出した側のキー</b>で行います。</li>
         </ul>
         <h4>推測の結果</h4>
@@ -267,13 +269,13 @@
         <h4>時間トークンと勝敗</h4>
         <ul>
           <li>時間トークンは<b>1ターンに1個</b>消費します。</li>
-          <li>最後のトークンを使い切ってもエージェントが残っていれば、<b>サドンデス</b>に入ります。新しいヒントは出せず、残りのエージェントを当てなければならない側（両方に残っていれば両方）が、相談せずに1語ずつ推測します。傍観者でも暗殺者でも、1回でも外せば<b>即ミッション失敗</b>です。全員当て切れば成功です。</li>
+          <li>トークンが0になった時点でエージェントが残っていれば<b>ミッション失敗</b>です。</li>
           <li>エージェント15人全員を発見すれば、その時点で<b>ミッション成功</b>です。</li>
         </ul>
         <h4>ヒントの決まり</h4>
         <ul>
           <li>ヒントは1単語だけ。まだ表になっていない盤面の単語そのものや、それを含む言葉・含まれる言葉は使えません。</li>
-          <li>数字は「そのヒントが指すエージェントの人数」です。数字0は「関係するエージェントはいない（避けるべき単語を示す）」という意味で、その場合も最低1回は推測します。</li>
+          <li>数字は「そのヒントが指すエージェントの人数」です。</li>
         </ul>
         <button class="btn primary block mt" id="rulesClose">閉じる</button>
       </div>
@@ -344,6 +346,101 @@
         return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       }
 
+      /* ================= 自動保存（localStorage） ================= */
+      const SAVE_KEY = "bgc_save_kodonemu-deyuetuto";
+      const SAVE_VERSION = 1;
+      let savedGame = null; // { savedAt, state } 検証済みの途中保存
+
+      // 秘密画面（キー表示・ヒント入力）の途中で閉じても、再開時は受け渡し画面から始める
+      function resumePhase(phase) {
+        return (phase === "key" || phase === "clue") ? "passGiver" : phase;
+      }
+      function isBoolArr(a, n) {
+        return Array.isArray(a) && a.length === n && a.every(v => typeof v === "boolean");
+      }
+      function validateState(st) {
+        if (!st || typeof st !== "object" || st.over) return null;
+        if (!Array.isArray(st.names) || st.names.length !== 2 ||
+            !st.names.every(n => typeof n === "string" && n.trim())) return null;
+        if (!Array.isArray(st.words) || st.words.length !== 25 ||
+            !st.words.every(w => typeof w === "string" && w) ||
+            new Set(st.words).size !== 25) return null;
+        if (!Array.isArray(st.keys) || st.keys.length !== 2) return null;
+        for (const k of st.keys) {
+          if (!Array.isArray(k) || k.length !== 25 || !k.every(t => t === "G" || t === "B" || t === "X")) return null;
+          if (k.filter(t => t === "G").length !== 9 || k.filter(t => t === "X").length !== 3) return null;
+        }
+        if (!isBoolArr(st.found, 25)) return null;
+        if (!Array.isArray(st.mark) || st.mark.length !== 2 || !st.mark.every(m => isBoolArr(m, 25))) return null;
+        if (!Number.isInteger(st.tokensMax) || st.tokensMax < 1 || st.tokensMax > 20) return null;
+        if (!Number.isInteger(st.tokens) || st.tokens < 1 || st.tokens > st.tokensMax) return null;
+        if (st.giver !== 0 && st.giver !== 1) return null;
+        if (!Number.isInteger(st.turn) || st.turn < 1) return null;
+        if (!["passGiver", "key", "clue", "passGuesser", "guess"].includes(st.phase)) return null;
+        if (!Number.isInteger(st.guessesUsed) || st.guessesUsed < 0) return null;
+        if (st.found.filter(Boolean).length >= 15) return null;
+        let clue = null;
+        if (st.clue != null) {
+          if (typeof st.clue !== "object" || typeof st.clue.word !== "string" || !st.clue.word.trim() ||
+              !Number.isInteger(st.clue.num) || st.clue.num < 0 || st.clue.num > 9) return null;
+          clue = { word: st.clue.word, num: st.clue.num };
+        }
+        const phase = resumePhase(st.phase);
+        if ((phase === "passGuesser" || phase === "guess") && !clue) return null;
+        const log = Array.isArray(st.log)
+          ? st.log.filter(l => l && Number.isInteger(l.turn) && typeof l.text === "string")
+                  .map(l => ({ turn: l.turn, text: l.text }))
+          : [];
+        return {
+          names: st.names.map(n => n.slice(0, 12)),
+          words: st.words.slice(),
+          keys: st.keys.map(k => k.slice()),
+          found: st.found.slice(),
+          mark: st.mark.map(m => m.slice()),
+          tokens: st.tokens,
+          tokensMax: st.tokensMax,
+          giver: st.giver,
+          turn: st.turn,
+          phase: phase,
+          clue: clue,
+          guessesUsed: st.guessesUsed,
+          over: false, win: false, failReason: "",
+          log: log
+        };
+      }
+      function loadSave() {
+        try {
+          const raw = localStorage.getItem(SAVE_KEY);
+          if (!raw) return null;
+          const data = JSON.parse(raw);
+          if (!data || data.v !== SAVE_VERSION) throw new Error("bad version");
+          const state = validateState(data.state);
+          if (!state) throw new Error("bad state");
+          return { savedAt: Number.isFinite(data.savedAt) ? data.savedAt : null, state: state };
+        } catch (e) {
+          // 壊れている／古い形式／保存できない環境では無視して通常起動
+          try { localStorage.removeItem(SAVE_KEY); } catch (e2) { /* noop */ }
+          return null;
+        }
+      }
+      function clearSave() {
+        savedGame = null;
+        try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* 保存できない環境でも遊べる */ }
+      }
+      function saveGame() {
+        if (!S) return; // 設定画面では既存の保存を消さない
+        if (S.over) { clearSave(); return; }
+        try {
+          const state = JSON.parse(JSON.stringify(S));
+          state.phase = resumePhase(state.phase);
+          delete state.hitCell;
+          const data = { v: SAVE_VERSION, savedAt: Date.now(), state: state };
+          localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+          savedGame = { savedAt: data.savedAt, state: validateState(state) };
+        } catch (e) { /* 保存できない環境でも遊べる */ }
+      }
+      savedGame = loadSave();
+
       /* ================= モーダル ================= */
       const rulesModal = document.getElementById("rulesModal");
       document.getElementById("rulesClose").addEventListener("click", () => rulesModal.classList.add("hidden"));
@@ -375,24 +472,19 @@
       }
 
       /* ================= キー生成 =================
-         各キー: エージェント9 / 暗殺者3 / 傍観者13（本家キーカードの重なり）
-         共通エージェント3（G/G）、AのみGでBは傍観者5、BのみGでAは傍観者5（合計15人）
-         暗殺者: 共通1（X/X）、Aの暗殺者でBはエージェント1、Bの暗殺者でAはエージェント1、
-                 Aの暗殺者でBは傍観者1、Bの暗殺者でAは傍観者1
-         残り7か所は両キーとも傍観者（B/B） */
+         各キー: エージェント9 / 暗殺者3 / 傍観者13
+         共通エージェント3、A専用6、B専用6（合計15人）
+         Aの暗殺者はBの傍観者、Bの暗殺者はAの傍観者 */
       function genKeys() {
         const idx = shuffle(Array.from({ length: 25 }, (_, i) => i));
+        const sharedG = idx.slice(0, 3), GA = idx.slice(3, 9), GB = idx.slice(9, 15);
+        const XA = idx.slice(15, 18), XB = idx.slice(18, 21);
         const kA = Array(25).fill("B"), kB = Array(25).fill("B");
-        const set = (list, a, b) => list.forEach(i => { kA[i] = a; kB[i] = b; });
-        set(idx.slice(0, 3), "G", "G");    // 共通エージェント3
-        set(idx.slice(3, 8), "G", "B");    // Aのみエージェント5
-        set(idx.slice(8, 13), "B", "G");   // Bのみエージェント5
-        set(idx.slice(13, 14), "X", "X");  // 共通暗殺者1
-        set(idx.slice(14, 15), "X", "G");  // Aの暗殺者／Bのエージェント1
-        set(idx.slice(15, 16), "G", "X");  // Aのエージェント／Bの暗殺者1
-        set(idx.slice(16, 17), "X", "B");  // Aの暗殺者／Bの傍観者1
-        set(idx.slice(17, 18), "B", "X");  // Aの傍観者／Bの暗殺者1
-        // 残り7か所は B/B のまま
+        sharedG.forEach(i => { kA[i] = "G"; kB[i] = "G"; });
+        GA.forEach(i => { kA[i] = "G"; });
+        GB.forEach(i => { kB[i] = "G"; });
+        XA.forEach(i => { kA[i] = "X"; });
+        XB.forEach(i => { kB[i] = "X"; });
         return [kA, kB];
       }
 
@@ -412,7 +504,6 @@
           clue: null,
           guessesUsed: 0,
           over: false, win: false, failReason: "",
-          suddenDeath: false, sdGuesser: 0,
           log: []
         };
         record.played++;
@@ -420,7 +511,8 @@
       }
 
       function agentsFound() { return S.found.filter(Boolean).length; }
-            function addLog(text) { S.log.unshift({ turn: S.turn, text }); }
+      function guessLimit() { return S.clue.num === 0 ? Infinity : S.clue.num + 1; }
+      function addLog(text) { S.log.unshift({ turn: S.turn, text }); }
 
       /* ================= 共通描画部品 ================= */
       function statusHTML() {
@@ -444,11 +536,11 @@
         return `<span class="idx">${String(i + 1).padStart(2, "0")}</span>${mark ? `<span class="mark">${mark}</span>` : ""}${esc(S.words[i])}`;
       }
       // 推測フェーズ用ボード（giverのキーで傍観者印を表示）
-      function boardHTML(interactive, judge) {
+      function boardHTML(interactive) {
         return `<div class="board">${S.words.map((w, i) => {
-          const dis = S.found[i] || S.mark[judge === undefined ? S.giver : judge][i];
-          const cls = S.found[i] ? "found" : (S.mark[judge === undefined ? S.giver : judge][i] ? "byst" : "");
-          const mark = (!S.found[i] && S.mark[judge === undefined ? S.giver : judge][i]) ? "●" : "";
+          const dis = S.found[i] || S.mark[S.giver][i];
+          const cls = S.found[i] ? "found" : (S.mark[S.giver][i] ? "byst" : "");
+          const mark = (!S.found[i] && S.mark[S.giver][i]) ? "●" : "";
           if (interactive && !dis) return `<button class="cell ${cls}" data-guess="${i}">${cellInner(i, mark)}</button>`;
           return `<div class="cell static ${cls}">${cellInner(i, mark)}</div>`;
         }).join("")}</div>`;
@@ -463,6 +555,7 @@
 
       /* ================= 画面遷移 ================= */
       function render() {
+        saveGame(); // 状態が変わるたびに自動保存（終了時は保存を消す）
         if (!S) { renderSetup(); return; }
         if (S.over) { renderResult(); return; }
         if (S.phase === "passGiver") renderPassGiver();
@@ -470,7 +563,6 @@
         else if (S.phase === "clue") renderCluePhase();
         else if (S.phase === "passGuesser") renderPassGuesser();
         else if (S.phase === "guess") renderGuessPhase();
-        else if (S.phase === "suddenDeath") renderSuddenDeathPhase();
       }
 
       /* ================= 設定画面 ================= */
@@ -482,6 +574,16 @@
             <div class="sub">CODENAMES DUET</div>
             <p class="desc">2人協力の諜報ミッション。互いのキーだけを頼りにヒントを出し合い、時間トークンが尽きる前に15人のエージェント全員と接触せよ。ただし暗殺者に触れたら、その瞬間に作戦は終わる。</p>
           </div>
+          ${savedGame ? (() => {
+            const st = savedGame.state;
+            const when = savedGame.savedAt ? new Date(savedGame.savedAt).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+            return `<div class="panel continue">
+            <h3>途中のミッションがあります</h3>
+            <p class="note" style="margin:0 0 10px;">${esc(st.names[0])} ＆ ${esc(st.names[1])} ／ ${st.turn}ターン目 ／ エージェント ${st.found.filter(Boolean).length}/15 人発見 ／ 時間トークン残り ${st.tokens} 個${when ? `（${esc(when)} に自動保存）` : ""}</p>
+            <button class="btn primary block" id="continueBtn" style="min-height:56px; font-size:1.1rem;">つづきから再開する</button>
+            <button class="btn block mt" id="discardSaveBtn">保存を消す</button>
+          </div>`;
+          })() : ""}
           <div class="panel">
             <h3>エージェント（プレイヤー名）</h3>
             ${[0, 1].map(p => `<div class="name-row">
@@ -496,11 +598,21 @@
               ${[[8, "ハード 8"], [9, "標準 9"], [10, "やさしい 10"], [11, "たっぷり 11"]].map(([n, label]) =>
                 `<button class="btn ${setupState.tokens === n ? "sel" : ""}" data-tok="${n}">${label}</button>`).join("")}
             </div>
-            <p class="note" style="margin:10px 0 0;">トークンは1ターンに1個消費します。使い切るとサドンデスに入ります。少ないほど高難易度です。</p>
+            <p class="note" style="margin:10px 0 0;">トークンは1ターンに1個消費します。少ないほど高難易度です。</p>
           </div>
           ${record.played ? `<p class="note center">今回のセッション： ${record.played} 回出撃 ／ 成功 ${record.cleared} 回</p>` : ""}
           <button class="btn primary block" id="startBtn" style="min-height:56px; font-size:1.1rem;">ミッション開始</button>`;
         bindToolbar();
+        const continueBtn = $("#continueBtn");
+        if (continueBtn) continueBtn.addEventListener("click", () => {
+          if (!savedGame) { renderSetup(); return; }
+          S = JSON.parse(JSON.stringify(savedGame.state));
+          setupState.names = S.names.slice();
+          setupState.tokens = S.tokensMax;
+          render(); // 秘密画面だった場合は受け渡し画面から再開する
+        });
+        const discardBtn = $("#discardSaveBtn");
+        if (discardBtn) discardBtn.addEventListener("click", () => { clearSave(); renderSetup(); });
         app.querySelectorAll("[data-name]").forEach(inp => inp.addEventListener("change", () => {
           setupState.names[Number(inp.dataset.name)] = inp.value.trim();
         }));
@@ -578,7 +690,7 @@
           <div class="panel clue-form">
             <input type="text" id="clueWord" placeholder="ヒントの単語" maxlength="20" autocomplete="off" />
             <div class="numgrid">${nums}</div>
-            <p class="note" style="margin:0 0 4px;">数字は、そのヒントが指すエージェントの人数です。<b>0 は「関係するエージェントなし」</b>を表します（推測は正解し続ける限り回数無制限です）。</p>
+            <p class="note" style="margin:0 0 4px;">数字は、そのヒントが指すエージェントの人数です。<b>0 は推測回数無制限</b>を表します。</p>
             <p class="warn" id="clueWarn"></p>
             <button class="btn primary block" id="clueOk" style="min-height:56px;">このヒントで決定</button>
           </div>
@@ -598,7 +710,7 @@
           if (bad) { warn.textContent = "まだ表になっていない盤面の単語そのもの、またはそれを含む言葉はヒントにできません。"; return; }
           S.clue = { word: w, num: clueSel.num };
           S.guessesUsed = 0;
-          addLog(`${S.names[g]} のヒント「${w} ${clueSel.num}」`);
+          addLog(`${S.names[g]} のヒント「${w} ${clueSel.num === 0 ? "0（無制限）" : clueSel.num}」`);
           S.phase = "passGuesser";
           render();
         });
@@ -624,22 +736,23 @@
       /* ================= 推測フェーズ ================= */
       function renderGuessPhase() {
         const g = S.giver, u = 1 - g;
-        const left = "正解し続ける限り無制限";
+        const lim = guessLimit();
+        const left = lim === Infinity ? "無制限" : `あと ${lim - S.guessesUsed} 回`;
         app.innerHTML = `
           ${toolbarHTML(true)}
           ${statusHTML()}
           <div class="clue-show">
             <div class="note" style="margin:0;">${esc(S.names[g])} のヒント</div>
-            <div class="cw">${esc(S.clue.word)} <span class="cn">${S.clue.num}</span></div>
+            <div class="cw">${esc(S.clue.word)} <span class="cn">${S.clue.num === 0 ? "0" : S.clue.num}</span></div>
             <div class="note" style="margin:0;">${esc(S.names[u])} の推測： ${left}</div>
           </div>
           ${boardHTML(true)}
           <p class="note">緑のカードは発見済みのエージェント。印（●）の付いた単語は、このヒントでは傍観者と判明済みのため選べません。</p>
-          <button class="btn block" id="endGuess" style="min-height:52px;" ${S.guessesUsed >= 1 ? "" : "disabled"}>${S.guessesUsed >= 1 ? "推測をやめる（ターン終了）" : "最低1回は推測してください"}</button>
+          <button class="btn block" id="endGuess" style="min-height:52px;">推測をやめる（ターン終了）</button>
           ${logHTML()}`;
         bindToolbar();
         app.querySelectorAll("[data-guess]").forEach(b => b.addEventListener("click", () => resolveGuess(Number(b.dataset.guess))));
-        $("#endGuess").addEventListener("click", () => { if (S.guessesUsed < 1) return; addLog(`${S.names[u]} は推測を終えた`); endTurn(); });
+        $("#endGuess").addEventListener("click", () => { addLog(`${S.names[u]} は推測を終えた`); endTurn(); });
       }
 
       function resolveGuess(i) {
@@ -664,6 +777,11 @@
             render();
             return;
           }
+          if (S.guessesUsed >= guessLimit()) {
+            addLog(`推測回数の上限に達した`);
+            endTurn();
+            return;
+          }
           render();
           return;
         }
@@ -674,95 +792,17 @@
         endTurn();
       }
 
-      // その側のキーで未発見のエージェント数（相手が当てなければならない数）
-      function remainingFor(side) {
-        return S.keys[side].filter((ty, i) => ty === "G" && !S.found[i]).length;
-      }
       function endTurn() {
         S.tokens--;
         S.clue = null;
         if (S.tokens <= 0 && agentsFound() < 15) {
-          // サドンデス: ヒントなしで、残りのエージェントを当てなければならない側が推測する
-          S.suddenDeath = true;
-          S.phase = "suddenDeath";
-          // 当てる側の初期選択: 残りがある側（両方あれば次の手番で当てるはずだった側）
-          S.sdGuesser = remainingFor(1 - S.giver) > 0 ? 1 - S.giver : S.giver;
-          addLog("時間トークンを使い切った。サドンデス突入");
+          S.over = true; S.win = false; S.failReason = "time";
           render();
           return;
         }
-        // 片側のエージェントが全員発見済みなら、その側が続けてヒントを出す（本家ルール）
-        if (remainingFor(S.giver) > 0 && remainingFor(1 - S.giver) === 0) {
-          // giver はそのまま
-        } else if (remainingFor(1 - S.giver) > 0 && remainingFor(S.giver) === 0) {
-          S.giver = 1 - S.giver;
-        } else {
-          S.giver = 1 - S.giver;
-        }
+        S.giver = 1 - S.giver;
         S.turn++;
         S.phase = "passGiver";
-        render();
-      }
-
-      /* ================= サドンデス =================
-         新しいヒントは出せない。残りのエージェントを当てなければならない側
-         （両方に残っていれば両方）が、相談せず任意の順で1語ずつ推測する。
-         判定は相手側のキー。傍観者でも暗殺者でも、1回外せば即失敗。 */
-      function sdCanGuess(p) {
-        // p が当てなければならないのは、相手キーで未発見のエージェント
-        return remainingFor(1 - p) > 0;
-      }
-      function renderSuddenDeathPhase() {
-        if (!sdCanGuess(S.sdGuesser) && sdCanGuess(1 - S.sdGuesser)) S.sdGuesser = 1 - S.sdGuesser;
-        const u = S.sdGuesser, judge = 1 - u;
-        const both = sdCanGuess(0) && sdCanGuess(1);
-        app.innerHTML = `
-          ${toolbarHTML(false)}
-          ${statusHTML()}
-          <div class="clue-show">
-            <div class="note" style="margin:0;">サドンデス</div>
-            <div class="cw">ヒントなし</div>
-            <div class="note" style="margin:0;">新しいヒントは出せません。相談せずに1語ずつ推測してください。傍観者でも外せば即失敗です。</div>
-          </div>
-          ${both ? `<div class="seg" id="sdSeg" style="margin:10px 0;">
-            ${[0, 1].map(p => `<button class="btn ${p === u ? "sel" : ""}" data-sd="${p}">${esc(S.names[p])} が推測</button>`).join("")}
-          </div>` : `<p class="note center">${esc(S.names[u])} さんが推測します（残りのエージェントは ${esc(S.names[judge])} さんのキー側だけです）。</p>`}
-          ${boardHTML(true, judge)}
-          <p class="note">緑のカードは発見済みのエージェント。印（●）は ${esc(S.names[judge])} さんのキーで傍観者と判明済みのため選べません。判定は ${esc(S.names[judge])} さんのキーで行います。</p>
-          ${logHTML()}`;
-        bindToolbar();
-        app.querySelectorAll("[data-sd]").forEach(b => b.addEventListener("click", () => {
-          S.sdGuesser = Number(b.dataset.sd);
-          render();
-        }));
-        app.querySelectorAll("[data-guess]").forEach(b => b.addEventListener("click", () => resolveSuddenDeathGuess(Number(b.dataset.guess))));
-      }
-      function resolveSuddenDeathGuess(i) {
-        if (S.over || S.found[i]) return;
-        const u = S.sdGuesser, judge = 1 - u;
-        if (S.mark[judge][i]) return;
-        const type = S.keys[judge][i];
-        const word = S.words[i];
-        if (type === "G") {
-          S.found[i] = true;
-          addLog(`サドンデス: ${S.names[u]} は「${word}」と接触成功（${agentsFound()}/15）`);
-          if (agentsFound() >= 15) {
-            S.over = true; S.win = true;
-            record.cleared++;
-          }
-          render();
-          return;
-        }
-        S.over = true; S.win = false;
-        S.hitCell = i;
-        S.giver = judge; // 結果画面の表示用
-        if (type === "X") {
-          S.failReason = "assassin";
-          addLog(`サドンデス: ${S.names[u]} は「${word}」を選んだ。それは暗殺者だった`);
-        } else {
-          S.failReason = "suddenDeath";
-          addLog(`サドンデス: ${S.names[u]} は「${word}」を選んだが傍観者だった`);
-        }
         render();
       }
 
@@ -771,9 +811,7 @@
         const win = S.win;
         const reason = S.failReason === "assassin"
           ? `${S.names[1 - S.giver]} は暗殺者「${S.words[S.hitCell]}」に触れてしまった`
-          : S.failReason === "suddenDeath"
-            ? `サドンデスで傍観者「${S.words[S.hitCell]}」を選んでしまった`
-            : "時間トークンが尽きてしまった";
+          : "時間トークンが尽きてしまった";
         const cells = S.words.map((w, i) => {
           const a = S.keys[0][i], b = S.keys[1][i];
           let cls = "";
@@ -787,7 +825,7 @@
           <div class="result-head">
             <div class="stamp ${win ? "" : "fail"}">${win ? "MISSION COMPLETE" : "MISSION FAILED"}</div>
             <div class="msg">${win
-              ? `エージェント15人全員と接触成功。<br />${S.turn} ターン${S.suddenDeath ? "＋サドンデス" : `、トークン ${S.tokens} 個を残して`}作戦完了`
+              ? `エージェント15人全員と接触成功。<br />${S.turn} ターン、トークン ${S.tokens} 個を残して作戦完了`
               : `${esc(reason)}。<br />発見できたエージェントは ${agentsFound()} / 15 人`}</div>
           </div>
           <div class="board">${cells}</div>
@@ -807,7 +845,7 @@
 
       renderSetup();
     </script>
-  <script>window.__PAGE_KEY__="kodonemu-deyuetuto";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -824,5 +862,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="kodonemu-deyuetuto";window.__PAGE_VER__="20261210-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
