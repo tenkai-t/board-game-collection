@@ -334,6 +334,152 @@
       }
       S = newState();
 
+      // ============ 自動保存（つづきから再開） ============
+      var SAVE_KEY = "bgc_save_rezisutansu-avuaron";
+      var SAVE_VER = 1;
+      // 秘密画面は受け渡し画面に置き換えて保存する（再開時に秘密が見えないように）
+      var RESUME_SCREEN = {
+        nightPass:"nightPass", nightShow:"nightPass", nightDone:"nightDone",
+        propose:"propose", votePass:"votePass", voteShow:"votePass", voteResult:"voteResult",
+        questPass:"questPass", questShow:"questPass", questResult:"questResult",
+        assassinPass:"assassinPass", assassinShow:"assassinPass"
+      };
+      function storageGet(){ try{ return window.localStorage.getItem(SAVE_KEY); }catch(e){ return null; } }
+      function storageSet(v){ try{ window.localStorage.setItem(SAVE_KEY, v); }catch(e){} }
+      function storageRemove(){ try{ window.localStorage.removeItem(SAVE_KEY); }catch(e){} }
+
+      // 状態が変わるたび（描画のたび）に呼ばれる。設定画面では既存の保存を上書きせず、
+      // 結果画面（gameEnd）に進んだら保存を消す。
+      function persist(){
+        if(S.screen === "gameEnd"){ storageRemove(); return; }
+        var resume = RESUME_SCREEN[S.screen];
+        if(!resume || !S.players.length) return;
+        var snap = {
+          screen: resume,
+          playerCount: S.playerCount,
+          names: S.names.slice(),
+          optPercival: !!S.optPercival, optMordred: !!S.optMordred, optOberon: !!S.optOberon,
+          players: S.players.map(function(p){ return { name:p.name, role:p.role }; }),
+          leader: S.leader, questIdx: S.questIdx,
+          questResults: S.questResults.slice(),
+          voteTrack: S.voteTrack, nightIdx: S.nightIdx,
+          team: S.team.slice(), voteIdx: S.voteIdx, votes: S.votes.slice(),
+          questPlayIdx: S.questPlayIdx, questCards: S.questCards.slice(),
+          lastNeedFail: S.lastNeedFail || 1,
+          winner: S.winner, winReason: S.winReason,
+          assassinIdx: S.assassinIdx,
+          assassinPick: resume === "assassinPass" ? -1 : S.assassinPick,
+          timerSec: S.timerSec, timerLeft: S.timerLeft
+        };
+        storageSet(JSON.stringify({ v:SAVE_VER, savedAt:Date.now(), state:snap }));
+      }
+
+      function isIntIn(v, lo, hi){ return typeof v === "number" && isFinite(v) && Math.floor(v) === v && v >= lo && v <= hi; }
+      function isBoolArr(a, max){ return Array.isArray(a) && a.length <= max && a.every(function(x){ return typeof x === "boolean"; }); }
+      function badSave(){ storageRemove(); return null; }
+
+      // 保存を読み、形が正しいときだけ返す。壊れている／古い形式なら無視する。
+      function loadSave(){
+        var raw = storageGet();
+        if(!raw) return null;
+        var data;
+        try{ data = JSON.parse(raw); }catch(e){ return badSave(); }
+        var st = (data && data.v === SAVE_VER) ? data.state : null;
+        if(!st || typeof st !== "object") return badSave();
+        var resume = RESUME_SCREEN[st.screen];
+        var n = st.playerCount;
+        if(!resume || !isIntIn(n, 5, 10)) return badSave();
+        if(!Array.isArray(st.players) || st.players.length !== n) return badSave();
+        var merlins = 0, assassins = 0, assassinIdx = -1;
+        for(var i=0;i<n;i++){
+          var p = st.players[i];
+          if(!p || typeof p.name !== "string" || !p.name || !ROLE_INFO.hasOwnProperty(p.role)) return badSave();
+          if(p.role === "merlin") merlins++;
+          if(p.role === "assassin"){ assassins++; assassinIdx = i; }
+        }
+        if(merlins !== 1 || assassins !== 1) return badSave();
+        if(!isIntIn(st.leader, 0, n-1)) return badSave();
+        if(!isBoolArr(st.questResults, 5)) return badSave();
+        if(st.questIdx !== st.questResults.length) return badSave();
+        if(!isIntIn(st.voteTrack, 0, 5)) return badSave();
+        if(!isIntIn(st.nightIdx, 0, n)) return badSave();
+        if(!Array.isArray(st.team) || st.team.length > 5) return badSave();
+        var seenTeam = {};
+        for(var t=0;t<st.team.length;t++){
+          if(!isIntIn(st.team[t], 0, n-1) || seenTeam[st.team[t]]) return badSave();
+          seenTeam[st.team[t]] = true;
+        }
+        if(!isBoolArr(st.votes, n) || !isIntIn(st.voteIdx, 0, n)) return badSave();
+        if(!isBoolArr(st.questCards, 5) || !isIntIn(st.questPlayIdx, 0, 5)) return badSave();
+        if(st.winner !== null && st.winner !== "good" && st.winner !== "evil") return badSave();
+        // 画面ごとの整合性（再開して落ちないための確認）
+        var sizes = QUEST_SIZES[n];
+        switch(resume){
+          case "nightPass": if(st.nightIdx >= n) return badSave(); break;
+          case "nightDone": if(st.nightIdx !== n) return badSave(); break;
+          case "propose": if(st.questIdx >= 5) return badSave(); break;
+          case "votePass":
+            if(st.voteIdx >= n || st.votes.length !== st.voteIdx) return badSave();
+            if(st.team.length !== sizes[st.questIdx]) return badSave();
+            break;
+          case "voteResult": if(st.votes.length !== n) return badSave(); break;
+          case "questPass":
+            if(st.team.length !== sizes[st.questIdx]) return badSave();
+            if(st.questPlayIdx >= st.team.length || st.questCards.length !== st.questPlayIdx) return badSave();
+            break;
+          case "questResult":
+            if(st.questResults.length < 1) return badSave();
+            if(st.team.length !== sizes[st.questIdx-1]) return badSave();
+            if(st.questCards.length !== st.team.length) return badSave();
+            break;
+          case "assassinPass": break;
+        }
+        var names = [];
+        for(var j=0;j<n;j++){
+          names.push(Array.isArray(st.names) && typeof st.names[j] === "string" && st.names[j] ? st.names[j] : st.players[j].name);
+        }
+        function clampTimer(v){ return (typeof v === "number" && isFinite(v)) ? Math.max(0, Math.min(3600, Math.floor(v))) : 180; }
+        var state = {
+          screen: resume,
+          playerCount: n,
+          names: names,
+          optPercival: !!st.optPercival, optMordred: !!st.optMordred, optOberon: !!st.optOberon,
+          players: st.players.map(function(pl){ return { name:pl.name, role:pl.role }; }),
+          leader: st.leader, questIdx: st.questIdx,
+          questResults: st.questResults.slice(),
+          voteTrack: st.voteTrack, nightIdx: st.nightIdx,
+          team: st.team.slice(), voteIdx: st.voteIdx, votes: st.votes.slice(),
+          questPlayIdx: st.questPlayIdx, questCards: st.questCards.slice(),
+          lastNeedFail: st.lastNeedFail === 2 ? 2 : 1,
+          winner: st.winner,
+          winReason: typeof st.winReason === "string" ? st.winReason : "",
+          assassinIdx: assassinIdx,
+          assassinPick: -1,
+          timerSec: clampTimer(st.timerSec), timerLeft: clampTimer(st.timerLeft)
+        };
+        return { state: state, savedAt: (typeof data.savedAt === "number" && isFinite(data.savedAt)) ? data.savedAt : null };
+      }
+
+      function saveSummary(saved){
+        var st = saved.state;
+        var phase = {
+          nightPass:"正体の確認の途中", nightDone:"夜明け", propose:"チーム編成の途中",
+          votePass:"チーム投票の途中", voteResult:"投票結果の場面",
+          questPass:"クエストの途中", questResult:"クエスト結果の場面", assassinPass:"暗殺の直前"
+        }[st.screen] || "対局の途中";
+        var succ = st.questResults.filter(function(r){ return r; }).length;
+        var fail = st.questResults.length - succ;
+        var s = st.playerCount + "人 ・ " + phase + " ・ クエスト成功" + succ + "回／失敗" + fail + "回";
+        if(saved.savedAt){
+          var d = new Date(saved.savedAt);
+          if(!isNaN(d.getTime())){
+            var hh = d.getHours(), mm = d.getMinutes();
+            s += "（" + (d.getMonth()+1) + "/" + d.getDate() + " " + (hh<10?"0":"") + hh + ":" + (mm<10?"0":"") + mm + " に保存）";
+          }
+        }
+        return s;
+      }
+
       var app = document.getElementById("app");
       function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
       function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t; } return a; }
@@ -503,6 +649,7 @@
       // ============ 画面描画 ============
       function render(){
         stopTimer();
+        persist();
         var h = "";
         switch(S.screen){
           case "setup": h = vSetup(); break;
@@ -531,6 +678,14 @@
           + '<h1 class="serif">レジスタンス：アヴァロン</h1>'
           + '<p class="sub">円卓の騎士と、正体を隠す邪悪な者たち</p>'
           + '<p style="color:var(--cream); opacity:.85; font-size:.9rem; margin:.5em 0 0;">正体隠匿の推理ゲーム ／ スマホ1台を回して遊びます</p></div>';
+        var saved = loadSave();
+        if(saved){
+          h += '<div class="card"><h2>つづきから再開できます</h2>'
+            + '<p class="small">前回の対局が途中で保存されています。<br>' + esc(saveSummary(saved)) + '</p>'
+            + '<button class="btn primary" data-act="resume" style="font-size:1.15rem; padding:16px;">つづきから再開する</button>'
+            + '<button class="btn ghost" data-act="discardSave">保存を消す</button>'
+            + '<p class="small soft">新しくゲームをはじめると、保存は上書きされます。</p></div>';
+        }
         h += '<div class="card"><h2>はじめての人へ</h2>'
           + '<p class="small">善と邪悪、2つの陣営に分かれてクエストの成否を争います。はじめて遊ぶ人は、まずルールを確認してください。ゲームの途中でも右上の「ルール」ボタンからいつでも開けます。</p>'
           + '<button class="btn" data-act="rules">ルール・遊び方を見る</button></div>';
@@ -784,6 +939,16 @@
       function act(a, el){
         switch(a){
           case "rules": openRules(); break;
+          case "resume": {
+            var sv = loadSave();
+            if(!sv){ render(); break; }
+            var ns = newState();
+            for(var kk in sv.state){ if(Object.prototype.hasOwnProperty.call(sv.state, kk)) ns[kk] = sv.state[kk]; }
+            ns.timerId = null; ns.timerOn = false;
+            S = ns;
+            render(); break;
+          }
+          case "discardSave": storageRemove(); render(); break;
           case "pminus": if(S.playerCount>5){ S.playerCount--; } render(); break;
           case "pplus": if(S.playerCount<10){ S.playerCount++; } render(); break;
           case "start": {
@@ -818,6 +983,7 @@
                 S.timerLeft--;
                 if(S.timerLeft <= 0){ S.timerLeft = 0; stopTimer(); if(btn) btn.textContent = "スタート"; }
                 if(disp) disp.textContent = fmtTime(S.timerLeft);
+                persist();
               }, 1000);
             }
             break;
@@ -909,9 +1075,12 @@
       }
       function roleIndex(r){ for(var i=0;i<S.players.length;i++){ if(S.players[i].role===r) return i; } return -1; }
 
+      window.addEventListener("pagehide", persist);
+      document.addEventListener("visibilitychange", function(){ if(document.hidden) persist(); });
+
       render();
     </script>
-  <script>window.__PAGE_KEY__="rezisutansu-avuaron";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -928,5 +1097,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="rezisutansu-avuaron";window.__PAGE_VER__="20261210-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

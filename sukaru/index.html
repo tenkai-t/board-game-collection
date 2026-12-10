@@ -248,7 +248,7 @@
 
         <h3>ラウンドの流れ</h3>
         <ol>
-          <li><strong>1枚おく：</strong>全員が、自分のディスクを1枚えらんで裏向きに自分の前に置きます（スマホを受け渡して、本人だけが見て選びます）。スタートプレイヤーは最後に置きます。</li>
+          <li><strong>1枚おく：</strong>全員が、自分のディスクを1枚えらんで裏向きに自分の前に置きます（スマホを受け渡して、本人だけが見て選びます）。</li>
           <li><strong>追加かチャレンジ：</strong>スタートプレイヤーから順に、手番では「もう1枚おく」か「チャレンジを宣言する」かを選びます。</li>
           <li><strong>競り：</strong>チャレンジ宣言が出たら、「何枚めくれるか」の数を競ります。次の人から順に、より大きな数を言うか、パスします。最後まで残った人が挑戦者です。</li>
           <li><strong>めくる：</strong>挑戦者は、まず<strong>自分の山を上から全部</strong>めくり、そのあと他の人の山を好きな順に、上から1枚ずつめくります。宣言した数だけバラをめくれば成功です。</li>
@@ -258,8 +258,8 @@
         <h3>チャレンジの結果</h3>
         <ul>
           <li><strong>成功：</strong>得点が1つ増えます（金色の丸が1つ点きます）。2つで勝利です。次のラウンドは挑戦者がスタートです。</li>
-          <li><strong>失敗：</strong>挑戦者は自分のディスクを1枚失います。他人のドクロを踏んだ場合は、挑戦者のディスクを裏向きに混ぜて、ドクロの持ち主が中身を見ずに1枚を選びます。自分のドクロを踏んだ場合は、失う1枚を自分でこっそり選べます。どちらの場合も、失ったディスクの中身は挑戦者だけが知り、他の人には明かされません。</li>
-          <li>次のラウンドは、成功・失敗にかかわらず挑戦者がスタートです。挑戦者が脱落した場合は、踏んだドクロの持ち主がスタートになります（自分のドクロで脱落した場合は、挑戦者が次のスタートを指名します）。</li>
+          <li><strong>失敗：</strong>挑戦者は自分のディスクを1枚失います。他人のドクロを踏んだ場合は、失う1枚はランダムに決まります。自分のドクロを踏んだ場合は、失う1枚を自分で選べます。</li>
+          <li>失敗した次のラウンドは、ドクロの持ち主がスタートです（自分のドクロの場合は、その次のプレイヤー）。</li>
           <li>ラウンドが終わると、置いたディスクは全て手元に戻ります。</li>
         </ul>
 
@@ -310,6 +310,133 @@
       function nextAlive(from) { var n = S.players.length; for (var k = 1; k <= n; k++) { var i = (from + k) % n; if (S.players[i].alive) return i; } return from; }
       function tableTotal() { var t = 0; S.players.forEach(function (p) { t += p.stack.length; }); return t; }
       function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+
+      /* ---------- 自動保存＋つづきから再開 ---------- */
+      var SAVE_KEY = "bgc_save_sukaru";
+      var SAVE_VERSION = 1;
+      function saveGame() {
+        if (!S || !S.phase || S.phase.kind === "gameEnd") return;
+        try {
+          var data = { v: SAVE_VERSION, savedAt: Date.now(), state: {
+            players: S.players, starter: S.starter, round: S.round, log: S.log || [],
+            bid: S.bid || null,
+            flip: S.flip ? { challenger: S.flip.challenger, flippedRoses: S.flip.flippedRoses, done: !!S.flip.done } : null,
+            placeQueue: S.placeQueue || [],
+            current: typeof S.current === "number" ? S.current : null,
+            passed: S.passed || {},
+            bidTurn: typeof S.bidTurn === "number" ? S.bidTurn : null,
+            phase: S.phase
+          } };
+          localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+        } catch (e) { /* 保存できない環境でもゲームは続行 */ }
+      }
+      function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
+      function validIdx(i, n) { return typeof i === "number" && i % 1 === 0 && i >= 0 && i < n; }
+      function isValidSave(data) {
+        try {
+          if (!data || data.v !== SAVE_VERSION || !data.state) return false;
+          var st = data.state;
+          if (!Array.isArray(st.players) || st.players.length < 3 || st.players.length > 6) return false;
+          var n = st.players.length;
+          for (var i = 0; i < n; i++) {
+            var pl = st.players[i];
+            if (!pl || typeof pl.name !== "string" || typeof pl.color !== "string") return false;
+            if (!(pl.roses >= 0 && pl.roses <= 3) || !(pl.skull >= 0 && pl.skull <= 1)) return false;
+            if (!(pl.points >= 0 && pl.points <= 2) || typeof pl.alive !== "boolean") return false;
+            if (!Array.isArray(pl.stack) || !Array.isArray(pl.revealed)) return false;
+            if (pl.revealed.length > pl.stack.length) return false;
+            var all = pl.stack.concat(pl.revealed);
+            for (var j = 0; j < all.length; j++) if (all[j] !== "rose" && all[j] !== "skull") return false;
+          }
+          if (!validIdx(st.starter, n) || !(st.round >= 1)) return false;
+          if (st.current !== null && st.current !== undefined && !validIdx(st.current, n)) return false;
+          if (st.bidTurn !== null && st.bidTurn !== undefined && !validIdx(st.bidTurn, n)) return false;
+          if (!Array.isArray(st.placeQueue)) return false;
+          for (var q = 0; q < st.placeQueue.length; q++) if (!validIdx(st.placeQueue[q], n)) return false;
+          if (st.bid !== null && st.bid !== undefined) {
+            if (!validIdx(st.bid.bidder, n) || !(st.bid.amount >= 1 && st.bid.amount <= 24)) return false;
+          }
+          if (st.flip !== null && st.flip !== undefined) {
+            if (!validIdx(st.flip.challenger, n) || !(st.flip.flippedRoses >= 0)) return false;
+          }
+          var ph = st.phase;
+          if (!ph || typeof ph.kind !== "string") return false;
+          var kinds = ["passPlace", "pickFirst", "pickAdd", "turn", "bidSetup", "bidTurn", "flip", "losePick", "roundResult"];
+          if (kinds.indexOf(ph.kind) < 0) return false;
+          if ((ph.kind === "pickFirst" || ph.kind === "pickAdd" || ph.kind === "bidSetup" || ph.kind === "losePick") && !validIdx(ph.idx, n)) return false;
+          if (ph.kind === "losePick" && !validIdx(ph.ownerIdx, n)) return false;
+          if (ph.kind === "flip" && (!st.flip || !st.bid)) return false;
+          if (ph.kind === "bidTurn" && !st.bid) return false;
+          if (ph.kind === "roundResult") {
+            var r = ph.result;
+            if (!r || typeof r.title !== "string" || typeof r.text !== "string" || !Array.isArray(r.log)) return false;
+            if (!r.next || (r.next.type !== "nextRound" && r.next.type !== "gameEnd")) return false;
+            if (r.next.type === "nextRound" && !validIdx(r.next.starter, n)) return false;
+            if (r.next.type === "gameEnd" && !validIdx(r.next.winner, n)) return false;
+          }
+          return true;
+        } catch (e) { return false; }
+      }
+      function loadSave() {
+        try {
+          var raw = localStorage.getItem(SAVE_KEY);
+          if (!raw) return null;
+          var data = JSON.parse(raw);
+          return isValidSave(data) ? data : null;
+        } catch (e) { return null; }
+      }
+      function makeFlip(c, flippedRoses, done) {
+        return {
+          challenger: c, flippedRoses: flippedRoses || 0, done: !!done,
+          canFlip: function (i) {
+            if (this.done) return false;
+            var cp = S.players[c];
+            var ownLeft = cp.stack.length - cp.revealed.length;
+            if (ownLeft > 0) return i === c;
+            var p = S.players[i];
+            return p.stack.length - p.revealed.length > 0;
+          }
+        };
+      }
+      function resultFromSave(r) {
+        return {
+          title: r.title, good: r.good, heroKind: r.heroKind,
+          hero: r.heroKind === "skull"
+            ? '<span class="disc face-skull flip-anim">' + SKULL_SVG + "</span>"
+            : '<span class="disc face-rose flip-anim">' + ROSE_SVG + "</span>",
+          text: r.text, log: r.log || [], nextLabel: r.nextLabel, saveNext: r.next,
+          next: function () {
+            if (r.next && r.next.type === "gameEnd") renderGameEnd(r.next.winner);
+            else { S.round++; startRound(r.next ? r.next.starter : S.starter); }
+          }
+        };
+      }
+      function restoreSave(data) {
+        var st = data.state;
+        S = {
+          players: st.players, starter: st.starter, round: st.round, log: st.log || [],
+          bid: st.bid || null,
+          flip: st.flip ? makeFlip(st.flip.challenger, st.flip.flippedRoses, st.flip.done) : null,
+          placeQueue: st.placeQueue || [], current: st.current,
+          passed: st.passed || {}, bidTurn: st.bidTurn, phase: st.phase
+        };
+        var ph = S.phase;
+        if (ph.kind === "passPlace") renderPassForPlace();
+        else if (ph.kind === "pickFirst") renderPass(ph.idx, "最初の1枚をおきます", function () { renderPick(ph.idx, true); });
+        else if (ph.kind === "pickAdd") renderPass(ph.idx, "追加の1枚をおきます", function () { renderPick(ph.idx, false); });
+        else if (ph.kind === "turn") renderTurnChoice();
+        else if (ph.kind === "bidSetup") renderBidSetup(ph.idx, ph.val);
+        else if (ph.kind === "bidTurn") renderBidTurn(ph.val);
+        else if (ph.kind === "flip") renderFlip(null);
+        else if (ph.kind === "losePick") {
+          var c = ph.idx, owner = ph.ownerIdx, log = (ph.log || []).slice();
+          renderPass(c, "自分のドクロを踏んだので、失うディスクを自分で選べます", function () {
+            renderLosePick(c, makeFailFinish(c, owner, log), { ownerIdx: owner, log: log });
+          });
+        }
+        else if (ph.kind === "roundResult") renderRoundResult(resultFromSave(ph.result));
+        else { S = null; renderSetup(); }
+      }
 
       /* ---------- 共通部品 ---------- */
       function topbarHTML() {
@@ -370,6 +497,15 @@
       var setupCount = 4;
       var setupNames = ["プレイヤー1", "プレイヤー2", "プレイヤー3", "プレイヤー4", "プレイヤー5", "プレイヤー6"];
       function renderSetup() {
+        var saved = loadSave();
+        var continueHTML = "";
+        if (saved) {
+          var savedNames = saved.state.players.map(function (p) { return esc(p.name); }).join("・");
+          continueHTML = '<div class="panel"><h2>つづきから</h2>' +
+            '<p class="hint">前回の対局が途中まで保存されています（' + savedNames + "／" + saved.state.round + 'ラウンド目）。</p>' +
+            '<div class="btn-row"><button class="btn gold block" id="continueBtn">つづきから再開する</button></div>' +
+            '<div class="btn-row"><button class="btn ghost block" id="discardSaveBtn">保存を消す</button></div></div>';
+        }
         var counts = "";
         for (var n = 3; n <= 6; n++) counts += '<button class="count-btn' + (n === setupCount ? " sel" : "") + '" data-count="' + n + '">' + n + "人</button>";
         var names = "";
@@ -381,6 +517,7 @@
           '<h1 class="lead-title">スカル</h1>' +
           '<div class="hero-art"><span class="disc face-rose">' + ROSE_SVG + '</span><span class="disc face-skull">' + SKULL_SVG + "</span></div>" +
           '<p class="lead-sub">バラとドクロの読み合い。ディスクをめくり切るチャレンジに2回成功すれば勝ち、ドクロを踏めば1枚失います。スマホ1台を回して遊ぶゲームです。</p>' +
+          continueHTML +
           '<div class="panel"><h2>人数</h2><div class="count-row">' + counts + '</div>' +
           '<h2 style="margin-top:18px;">名前</h2><div class="name-list">' + names + "</div>" +
           '<p class="hint" style="margin-top:10px;">色はプレイヤーごとのディスクの色です。場の山が誰のものかは、この色で分かります。</p></div>' +
@@ -392,6 +529,15 @@
             setupCount = Number(b.dataset.count); renderSetup();
           });
         });
+        if (saved) {
+          document.getElementById("continueBtn").addEventListener("click", function () {
+            var data = loadSave();
+            if (data) restoreSave(data); else renderSetup();
+          });
+          document.getElementById("discardSaveBtn").addEventListener("click", function () {
+            clearSave(); renderSetup();
+          });
+        }
         document.getElementById("startBtn").addEventListener("click", function () {
           app.querySelectorAll("[data-name]").forEach(function (inp) { setupNames[Number(inp.dataset.name)] = inp.value.trim() || ("プレイヤー" + (Number(inp.dataset.name) + 1)); });
           S = { players: [], starter: 0, round: 1, log: [] };
@@ -409,11 +555,11 @@
         S.placeQueue = [];
         var order = aliveIdx();
         var startPos = order.indexOf(starter);
-        // スタートプレイヤーは最後に置く（本家通り）
-        for (var k = 1; k <= order.length; k++) S.placeQueue.push(order[(startPos + k) % order.length]);
+        for (var k = 0; k < order.length; k++) S.placeQueue.push(order[(startPos + k) % order.length]);
         renderPassForPlace();
       }
       function renderPassForPlace() {
+        S.phase = { kind: "passPlace" }; saveGame();
         var idx = S.placeQueue[0];
         renderPass(idx, "最初の1枚をおきます", function () { renderPick(idx, true); });
       }
@@ -431,6 +577,7 @@
         bindCommon();
       }
       function renderPick(idx, isFirst) {
+        S.phase = { kind: isFirst ? "pickFirst" : "pickAdd", idx: idx }; saveGame();
         var p = S.players[idx];
         var roseBtn = '<div class="pick-item"><button class="disc face-rose" data-pick="rose" aria-label="バラを置く"' + (p.roses > 0 ? "" : " disabled") + ">" + ROSE_SVG + '</button><div class="cnt">バラ × ' + p.roses + "</div></div>";
         var skullBtn = '<div class="pick-item"><button class="disc face-skull" data-pick="skull" aria-label="ドクロを置く"' + (p.skull > 0 ? "" : " disabled") + ">" + SKULL_SVG + '</button><div class="cnt">ドクロ × ' + p.skull + "</div></div>";
@@ -458,6 +605,7 @@
         bindCommon();
       }
       function renderTurnChoice() {
+        S.phase = { kind: "turn" }; saveGame();
         var idx = S.current;
         var p = S.players[idx];
         var canPlace = handCount(p) > 0;
@@ -470,6 +618,7 @@
           '<button class="btn primary" id="chalBtn">チャレンジする</button></div></div>' +
           stacksHTML(null) + playersHTML(idx);
         if (canPlace) document.getElementById("addBtn").addEventListener("click", function () {
+          S.phase = { kind: "pickAdd", idx: idx }; saveGame();
           renderPass(idx, "追加の1枚をおきます", function () { renderPick(idx, false); });
         });
         document.getElementById("chalBtn").addEventListener("click", function () { renderBidSetup(idx); });
@@ -477,9 +626,10 @@
       }
 
       /* ---------- 競り ---------- */
-      function renderBidSetup(idx) {
+      function renderBidSetup(idx, initVal) {
         var max = tableTotal();
-        var val = Math.min(1, max);
+        var val = Math.max(1, Math.min(max, initVal || 1));
+        S.phase = { kind: "bidSetup", idx: idx, val: val }; saveGame();
         app.innerHTML = topbarHTML() +
           '<div class="panel"><div class="section-title">' + esc(S.players[idx].name) + " さんのチャレンジ宣言</div>" +
           '<p class="center-note">ドクロを踏まずに何枚めくれるか、数を宣言してください。<br />（場のディスクは合計 ' + max + " 枚まで）</p>" +
@@ -488,8 +638,8 @@
           stacksHTML(null) + playersHTML(idx);
         var v = val;
         var valEl = document.getElementById("bidVal");
-        document.getElementById("bidMinus").addEventListener("click", function () { if (v > 1) { v--; valEl.textContent = v; } });
-        document.getElementById("bidPlus").addEventListener("click", function () { if (v < max) { v++; valEl.textContent = v; } });
+        document.getElementById("bidMinus").addEventListener("click", function () { if (v > 1) { v--; valEl.textContent = v; S.phase.val = v; saveGame(); } });
+        document.getElementById("bidPlus").addEventListener("click", function () { if (v < max) { v++; valEl.textContent = v; S.phase.val = v; saveGame(); } });
         document.getElementById("bidGo").addEventListener("click", function () {
           S.bid = { amount: v, bidder: idx };
           S.passed = {};
@@ -501,7 +651,7 @@
       function remainingBidders() {
         return aliveIdx().filter(function (i) { return i !== S.bid.bidder && !S.passed[i]; });
       }
-      function renderBidTurn() {
+      function renderBidTurn(initVal) {
         if (remainingBidders().length === 0) { startFlip(); return; }
         var idx = S.bidTurn;
         if (idx === S.bid.bidder || S.passed[idx] || !S.players[idx].alive) {
@@ -510,7 +660,8 @@
         var max = tableTotal();
         var minRaise = S.bid.amount + 1;
         var canRaise = minRaise <= max;
-        var v = minRaise;
+        var v = canRaise ? Math.max(minRaise, Math.min(max, initVal || minRaise)) : minRaise;
+        S.phase = { kind: "bidTurn", val: canRaise ? v : null }; saveGame();
         app.innerHTML = topbarHTML() +
           '<div class="panel"><div class="bid-display"><div class="num">' + S.bid.amount + '</div>' +
           '<div class="lbl">現在の宣言：' + esc(S.players[S.bid.bidder].name) + " さん（" + S.bid.amount + " 枚）</div></div>" +
@@ -522,8 +673,8 @@
           "</div>" + stacksHTML(null) + playersHTML(idx);
         if (canRaise) {
           var valEl = document.getElementById("rVal");
-          document.getElementById("rMinus").addEventListener("click", function () { if (v > minRaise) { v--; valEl.textContent = v; } });
-          document.getElementById("rPlus").addEventListener("click", function () { if (v < max) { v++; valEl.textContent = v; } });
+          document.getElementById("rMinus").addEventListener("click", function () { if (v > minRaise) { v--; valEl.textContent = v; S.phase.val = v; saveGame(); } });
+          document.getElementById("rPlus").addEventListener("click", function () { if (v < max) { v++; valEl.textContent = v; S.phase.val = v; saveGame(); } });
           document.getElementById("raiseBtn").addEventListener("click", function () {
             S.bid = { amount: v, bidder: idx };
             S.bidTurn = nextAlive(idx);
@@ -541,22 +692,11 @@
       /* ---------- めくる ---------- */
       function startFlip() {
         var c = S.bid.bidder;
-        S.flip = {
-          challenger: c,
-          flippedRoses: 0,
-          done: false,
-          canFlip: function (i) {
-            if (this.done) return false;
-            var cp = S.players[c];
-            var ownLeft = cp.stack.length - cp.revealed.length;
-            if (ownLeft > 0) return i === c;
-            var p = S.players[i];
-            return p.stack.length - p.revealed.length > 0;
-          }
-        };
+        S.flip = makeFlip(c, 0, false);
         renderFlip(null);
       }
       function renderFlip(lastMsg) {
+        S.phase = { kind: "flip" }; saveGame();
         var f = S.flip;
         var c = f.challenger;
         var cp = S.players[c];
@@ -620,8 +760,37 @@
           text: cp.name + " さんが " + S.bid.amount + " 枚をめくり切りました。",
           log: log,
           nextLabel: won ? "結果を見る" : "次のラウンドへ",
+          heroKind: "rose",
+          saveNext: won ? { type: "gameEnd", winner: c } : { type: "nextRound", starter: c },
           next: function () { if (won) renderGameEnd(c); else { S.round++; startRound(c); } }
         });
+      }
+      function makeFailFinish(c, ownerIdx, log) {
+        var cp = S.players[c];
+        var ownSkull = ownerIdx === c;
+        return function (lostKind, lostText) {
+          log.push(lostText);
+          if (handCount(cp) <= 0) { cp.alive = false; log.push(cp.name + " さんはディスクをすべて失い、脱落しました。"); }
+          var alive = aliveIdx();
+          var gameWinner = alive.length === 1 ? alive[0] : null;
+          var nextStarter;
+          if (ownSkull) nextStarter = nextAlive(c);
+          else nextStarter = S.players[ownerIdx].alive ? ownerIdx : nextAlive(c);
+          renderRoundResult({
+            title: "ドクロ…チャレンジ失敗",
+            good: false,
+            hero: '<span class="disc face-skull flip-anim">' + SKULL_SVG + "</span>",
+            heroKind: "skull",
+            text: ownSkull ? "自分のドクロを踏んでしまいました。" : S.players[ownerIdx].name + " さんのドクロでした。",
+            log: log,
+            nextLabel: gameWinner !== null ? "結果を見る" : "次のラウンドへ",
+            saveNext: gameWinner !== null ? { type: "gameEnd", winner: gameWinner } : { type: "nextRound", starter: nextStarter },
+            next: function () {
+              if (gameWinner !== null) renderGameEnd(gameWinner);
+              else { S.round++; startRound(nextStarter); }
+            }
+          });
+        };
       }
       function resolveFail(ownerIdx) {
         var c = S.flip.challenger;
@@ -629,44 +798,26 @@
         var ownSkull = ownerIdx === c;
         var log = [ownSkull ? cp.name + " さんは自分のドクロを踏んで失敗。" : cp.name + " さんは " + S.players[ownerIdx].name + " さんのドクロを踏んで失敗。"];
         returnAllDiscs();
-        var finish = function (lostKind, lostText) {
-          log.push(lostText);
-          var eliminated = false;
-          if (handCount(cp) <= 0) { cp.alive = false; eliminated = true; log.push(cp.name + " さんはディスクをすべて失い、脱落しました。"); }
-          var alive = aliveIdx();
-          var gameWinner = alive.length === 1 ? alive[0] : null;
-          // 次ラウンドは挑戦者がスタート。脱落時のみドクロの持ち主（自分のドクロなら挑戦者が指名）
-          var nextStarter = c;
-          var chooseStarter = false;
-          if (eliminated && !ownSkull) nextStarter = S.players[ownerIdx].alive ? ownerIdx : nextAlive(c);
-          else if (eliminated && ownSkull) chooseStarter = true;
-          renderRoundResult({
-            title: "ドクロ…チャレンジ失敗",
-            good: false,
-            hero: '<span class="disc face-skull flip-anim">' + SKULL_SVG + "</span>",
-            text: ownSkull ? "自分のドクロを踏んでしまいました。" : S.players[ownerIdx].name + " さんのドクロでした。",
-            log: log,
-            nextLabel: gameWinner !== null ? "結果を見る" : "次のラウンドへ",
-            next: function () {
-              if (gameWinner !== null) renderGameEnd(gameWinner);
-              else if (chooseStarter) renderStarterPick(c);
-              else { S.round++; startRound(nextStarter); }
-            }
-          });
-        };
-        if (handCount(cp) <= 1) {
+        var finish = makeFailFinish(c, ownerIdx, log);
+        if (ownSkull && handCount(cp) > 1) {
+          S.phase = { kind: "losePick", idx: c, ownerIdx: ownerIdx, log: log }; saveGame();
+          renderPass(c, "自分のドクロを踏んだので、失うディスクを自分で選べます", function () { renderLosePick(c, finish, { ownerIdx: ownerIdx, log: log }); });
+        } else if (ownSkull) {
           var only = cp.roses > 0 ? "rose" : "skull";
           discard(cp, only);
-          finish(only, cp.name + " さんは最後の1枚を失いました。");
-        } else if (ownSkull) {
-          renderPass(c, "自分のドクロを踏んだので、失うディスクを自分でこっそり選べます", function () { renderLosePick(c, finish); });
+          finish(only, cp.name + " さんは最後の1枚（" + (only === "rose" ? "バラ" : "ドクロ") + "）を失いました。");
         } else {
-          // ドクロの持ち主が、挑戦者のディスクを裏向きのまま中身を見ずに1枚選ぶ
-          renderPass(ownerIdx, cp.name + " さんのディスクを裏向きに混ぜました。中身を見ずに1枚選んでください", function () { renderBlindLosePick(ownerIdx, c, finish); });
+          var pool = [];
+          for (var a = 0; a < cp.roses; a++) pool.push("rose");
+          for (var b = 0; b < cp.skull; b++) pool.push("skull");
+          var pick = pool[Math.floor(Math.random() * pool.length)];
+          discard(cp, pick);
+          finish(pick, cp.name + " さんはランダムに1枚（" + (pick === "rose" ? "バラ" : "ドクロ") + "）を失いました。");
         }
       }
       function discard(p, kind) { if (kind === "rose") p.roses--; else p.skull--; }
-      function renderLosePick(idx, finish) {
+      function renderLosePick(idx, finish, failInfo) {
+        if (failInfo) { S.phase = { kind: "losePick", idx: idx, ownerIdx: failInfo.ownerIdx, log: failInfo.log }; saveGame(); }
         var p = S.players[idx];
         app.innerHTML = topbarHTML() +
           '<div class="panel"><div class="section-title">' + esc(p.name) + " さん</div>" +
@@ -679,47 +830,16 @@
           btn.addEventListener("click", function () {
             var kind = btn.dataset.lose;
             discard(p, kind);
-            finish(kind, p.name + " さんはディスクを1枚失いました（中身は秘密です）。");
+            finish(kind, p.name + " さんは " + (kind === "rose" ? "バラ" : "ドクロ") + " を1枚手放しました。");
           });
-        });
-        bindCommon();
-      }
-      function renderBlindLosePick(ownerIdx, challengerIdx, finish) {
-        var cp = S.players[challengerIdx];
-        var pool = [];
-        for (var a = 0; a < cp.roses; a++) pool.push("rose");
-        for (var b = 0; b < cp.skull; b++) pool.push("skull");
-        for (var i = pool.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
-        var discs = pool.map(function (kind, i) {
-          return '<div class="pick-item"><button class="disc back" style="--pc:' + cp.color + '" data-blind="' + i + '" aria-label="裏向きのディスクを選ぶ">' + BACK_SVG + '</button></div>';
-        }).join("");
-        app.innerHTML = topbarHTML() +
-          '<div class="panel"><div class="section-title">' + esc(S.players[ownerIdx].name) + " さん</div>" +
-          '<p class="center-note">' + esc(cp.name) + " さんのディスクを裏向きに混ぜました。中身は見えません。失わせる1枚を選んでください。</p>" +
-          '<div class="pick-row">' + discs + "</div></div>" + playersHTML(ownerIdx);
-        app.querySelectorAll("[data-blind]").forEach(function (btn) {
-          btn.addEventListener("click", function () {
-            var kind = pool[Number(btn.dataset.blind)];
-            discard(cp, kind);
-            finish(kind, cp.name + " さんはディスクを1枚失いました（中身は秘密です）。");
-          });
-        });
-        bindCommon();
-      }
-      function renderStarterPick(eliminatedIdx) {
-        var btns = aliveIdx().map(function (i) {
-          return '<button class="btn" data-starter="' + i + '">' + esc(S.players[i].name) + " さん</button>";
-        }).join("");
-        app.innerHTML = topbarHTML() +
-          '<div class="panel"><div class="section-title">' + esc(S.players[eliminatedIdx].name) + " さん</div>" +
-          '<p class="center-note">自分のドクロで脱落したので、次のラウンドのスタートプレイヤーを指名してください。</p>' +
-          '<div class="btn-row">' + btns + "</div></div>" + playersHTML(eliminatedIdx);
-        app.querySelectorAll("[data-starter]").forEach(function (btn) {
-          btn.addEventListener("click", function () { S.round++; startRound(Number(btn.dataset.starter)); });
         });
         bindCommon();
       }
       function renderRoundResult(r) {
+        S.phase = { kind: "roundResult", result: {
+          title: r.title, good: !!r.good, heroKind: r.heroKind || (r.good ? "rose" : "skull"),
+          text: r.text, log: r.log, nextLabel: r.nextLabel, next: r.saveNext || null
+        } }; saveGame();
         app.innerHTML = topbarHTML() +
           '<div class="panel"><div class="result-hero">' + r.hero +
           '<div class="big">' + esc(r.title) + "</div><p>" + esc(r.text) + "</p></div>" +
@@ -730,6 +850,7 @@
         bindCommon();
       }
       function renderGameEnd(winnerIdx) {
+        S.phase = { kind: "gameEnd" }; clearSave();
         var w = S.players[winnerIdx];
         var rows = S.players.slice().sort(function (a, b) { return b.points - a.points || totalCount(b) - totalCount(a); });
         var list = rows.map(function (p) {
@@ -756,7 +877,7 @@
 
       renderSetup();
     </script>
-  <script>window.__PAGE_KEY__="sukaru";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -773,5 +894,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="sukaru";window.__PAGE_VER__="20261210-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

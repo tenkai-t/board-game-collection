@@ -296,6 +296,15 @@
       .center { text-align: center; }
       .mt { margin-top: 14px; }
       .warn { color: var(--accent); font-weight: 900; }
+      .continue-panel { border: 2.5px solid var(--accent); }
+      .continue-panel .btn.primary { font-size: 1.15rem; min-height: 58px; }
+      .continue-meta { color: var(--ink-soft); font-weight: 700; font-size: 0.9rem; margin-top: 6px; }
+      .continue-delete { margin-top: 10px; text-align: center; }
+      .continue-delete button {
+        font-family: inherit; font-weight: 700; font-size: 0.85rem;
+        background: none; border: none; color: var(--ink-soft);
+        text-decoration: underline; cursor: pointer; padding: 6px 10px;
+      }
     </style>
   <style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
   <body>
@@ -415,6 +424,91 @@
       var setupCount = 4;
       var setupNames = ["プレイヤー1", "プレイヤー2", "プレイヤー3", "プレイヤー4", "プレイヤー5", "プレイヤー6"];
 
+      /* ================= 自動保存 / つづきから再開 ================= */
+      var SAVE_KEY = "bgc_save_gokiburipoka";
+      var SAVE_SCENES = ["passToPasser", "passer", "passToReceiver", "receiver", "reveal", "challengeResult"];
+      function saveGame(scene, extra) {
+        if (!G) return;
+        try {
+          localStorage.setItem(SAVE_KEY, JSON.stringify({
+            v: 1, savedAt: Date.now(), scene: scene, extra: extra || null, G: G
+          }));
+        } catch (e) { /* 保存できない環境ではそのまま遊べる */ }
+      }
+      function clearSave() {
+        try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+      }
+      function isValidTypeId(id) { return !!typeById(id); }
+      function isValidCardList(a) {
+        if (!Array.isArray(a)) return false;
+        for (var i = 0; i < a.length; i++) if (!isValidTypeId(a[i])) return false;
+        return true;
+      }
+      function isPlayerIndex(n, len) { return Number.isInteger(n) && n >= 0 && n < len; }
+      function loadSave() {
+        try {
+          var raw = localStorage.getItem(SAVE_KEY);
+          if (!raw) return null;
+          var d = JSON.parse(raw);
+          if (!d || d.v !== 1 || SAVE_SCENES.indexOf(d.scene) < 0 || !d.G) return null;
+          var g = d.G;
+          if (!Array.isArray(g.players) || g.players.length < 2 || g.players.length > 6) return null;
+          for (var i = 0; i < g.players.length; i++) {
+            var p = g.players[i];
+            if (!p || typeof p.name !== "string" || !p.name) return null;
+            if (!isValidCardList(p.hand) || !isValidCardList(p.field)) return null;
+          }
+          if (!isPlayerIndex(g.current, g.players.length)) return null;
+          if (!(g.lastPasser === -1 || isPlayerIndex(g.lastPasser, g.players.length))) return null;
+          if (!Number.isInteger(g.round) || g.round < 1) return null;
+          if (g.pending !== null) {
+            var pd = g.pending;
+            if (!pd || !isValidTypeId(pd.card) || !isValidTypeId(pd.declare)) return null;
+            if (!isPlayerIndex(pd.from, g.players.length) || !isPlayerIndex(pd.to, g.players.length)) return null;
+            if (pd.from === pd.to) return null;
+          }
+          var ex = d.extra;
+          if (d.scene === "passToReceiver" || d.scene === "receiver") {
+            if (!g.pending) return null;
+          } else if (d.scene === "reveal") {
+            if (!ex || !isValidTypeId(ex.card) || !isValidTypeId(ex.declare)) return null;
+            if (!isPlayerIndex(ex.from, g.players.length)) return null;
+          } else if (d.scene === "challengeResult") {
+            if (!ex || !isValidTypeId(ex.card) || !isValidTypeId(ex.declare)) return null;
+            if (!isPlayerIndex(ex.from, g.players.length) || !isPlayerIndex(ex.to, g.players.length)) return null;
+            if (!isPlayerIndex(ex.takerIdx, g.players.length)) return null;
+            if (typeof ex.saidTruth !== "boolean" || typeof ex.correct !== "boolean" || typeof ex.lost !== "boolean") return null;
+          } else if (ex !== null && ex !== undefined) {
+            if (typeof ex !== "object" || (ex.message !== undefined && typeof ex.message !== "string")) return null;
+          }
+          return d;
+        } catch (e) { return null; }
+      }
+      function resumeGame(d) {
+        G = d.G;
+        setupCount = G.players.length;
+        for (var i = 0; i < G.players.length; i++) setupNames[i] = G.players[i].name;
+        if (d.scene === "passToPasser" || d.scene === "passer") {
+          var me = G.players[G.current];
+          var msg = (d.scene === "passToPasser" && d.extra && d.extra.message)
+            ? d.extra.message
+            : "渡し手は " + me.name + " さんです。スマホを渡してください。";
+          saveGame("passToPasser", { message: msg });
+          renderPassPhone(me, msg, renderPasserTurn);
+        } else if (d.scene === "passToReceiver" || d.scene === "receiver") {
+          var from = G.players[G.pending.from], to = G.players[G.pending.to];
+          saveGame("passToReceiver", null);
+          renderPassPhone(to, from.name + " さんからカードが届いています。受け取ったらボタンを押してください。", renderReceiverDecide);
+        } else if (d.scene === "reveal") {
+          var cur = G.players[G.current];
+          renderPassPhone(cur, "受け取ったカードの中身の確認のつづきです。スマホを渡してください。", function () {
+            renderReveal(d.extra);
+          });
+        } else if (d.scene === "challengeResult") {
+          renderChallengeResult(d.extra);
+        }
+      }
+
       function shuffle(a) {
         for (var i = a.length - 1; i > 0; i--) {
           var j = Math.floor(Math.random() * (i + 1));
@@ -442,34 +536,32 @@
         return '<div class="close-row"><h2>ルール・遊び方</h2><button class="tool-btn" onclick="closeSheet()">閉じる</button></div>'
           + '<p>カードを裏向きで渡しながら、宣言が「本当」か「うそ」かを見抜くブラフゲームです。負けるのは1人だけ。最後までだまし切るか、見抜き続けて生き残りましょう。</p>'
           + '<h3>勝敗（負けの条件）</h3>'
-          + '<ul><li>自分の前に、<b>同じ生き物のカードが4枚</b>表向きでそろった人が負けです（<b>2人のときは5枚</b>）。</li>'
+          + '<ul><li>自分の前に、<b>同じ生き物のカードが4枚</b>表向きでそろった人が負けです。</li>'
           + '<li>または、<b>自分がカードを渡す番なのに手札が1枚もない</b>人も負けです。</li>'
           + '<li>負けた1人以外は全員勝ちで、ゲーム終了です。</li></ul>'
           + '<h3>カード</h3>'
-          + '<p>生き物は8種類、各8枚で合計64枚です。64枚すべてを配ります（人数で割り切れないときは、1枚多い人がいてもかまいません）。<b>2人のときは10枚を取り除いて残り54枚を配り、1人27枚</b>です。手札は自分だけが見られます。</p>'
+          + '<p>生き物は8種類、各8枚で合計64枚です。全員に均等に配ります（2人のときは1人10枚、残りは使いません）。手札は自分だけが見られます。</p>'
           + '<div class="rules-critters">' + critters + '</div>'
           + '<h3>遊び方の流れ</h3>'
           + '<ol>'
           + '<li><b>渡す：</b>渡し手は手札から1枚選び、裏向きで相手1人に渡して、生き物の名前を1つ宣言します。<b>本当のことを言っても、うそでもかまいません。</b></li>'
           + '<li><b>受け取るか、見抜くか：</b>受け取った人は次のどちらかを選びます。'
-          + '<ul><li><b>受け取る</b> … 中身を自分だけがこっそり見ます。手札には加えず、<b>その同じカードを、まだ中身を見ていない別の人へ</b>、宣言し直して渡し続けます。すでに見た人には渡せません。</li>'
+          + '<ul><li><b>受け取る</b> … 中身を自分だけが見て、手札に加えます。そして自分が次の渡し手になり、別の相手にカードを渡します。ただし、<b>さっき自分に渡してきた人には渡せません</b>（3人以上のとき）。</li>'
           + '<li><b>見抜く</b> … 宣言が「本当」か「うそ」かを言い当てます。カードを表向きにして確認し、<b>当てた場合は渡し手が、外した場合は見抜いた人が</b>、そのカードを表向きで自分の前に置きます。置いた人が次の渡し手になります。</li></ul></li>'
-          + '<li>カードが回って<b>全員が中身を見た最後の人</b>は、受け取ることができず、必ず「見抜く」に挑みます。</li>'
-          + '<li><b>2人のときは受け取り（見て回す）ができず</b>、受け手は必ず見抜きに挑みます。</li>'
           + '<li>これをくり返し、誰かが負けの条件を満たしたら終わりです。</li></ol>'
           + '<h3>場の見方</h3>'
-          + '<p>各プレイヤーの前に表向きで置かれたカードは全員に見えています。ゲーム中の「場を見る」ボタンでいつでも確認できます。あと1枚でそろってしまう生き物には注意しましょう。</p>'
+          + '<p>各プレイヤーの前に表向きで置かれたカードは全員に見えています。ゲーム中の「場を見る」ボタンでいつでも確認できます。あと1枚で4枚そろう生き物には注意しましょう。</p>'
           + '<h3>コツ</h3>'
-          + '<ul><li>自分の前にあと1枚でそろう生き物は、宣言されても受け取らず見抜くのが安全なことが多いです。</li>'
+          + '<ul><li>自分の前に3枚そろっている生き物は、宣言されても受け取らず見抜くのが安全なことが多いです。</li>'
           + '<li>渡すときは、相手の前に少ない生き物を宣言すると受け取られやすくなります。</li>'
-          + '<li>受け取ったカードは手札の別のカードに替えることはできません。同じカードのまま、宣言だけを変えて回し続けます。誰が何を宣言してきたかを覚えておきましょう。</li></ul>'
+          + '<li>受け取ったカードはそのまま渡し直すことも、手札の別のカードに替えて渡すこともできます。</li></ul>'
           + '<div class="btn-row"><button class="btn primary block" onclick="closeSheet()">閉じる</button></div>';
       }
       function openRules() { openSheet(rulesHTML()); }
 
       function boardHTML() {
         var html = '<div class="close-row"><h2>みんなの場</h2><button class="tool-btn" onclick="closeSheet()">閉じる</button></div>'
-          + '<p style="color:var(--ink-soft);font-weight:700;font-size:0.9rem;">表向きで置かれたカードです。同じ生き物が' + G.loseCount + '枚そろうと負けです。</p><div class="board-list" style="margin-top:12px;">';
+          + '<p style="color:var(--ink-soft);font-weight:700;font-size:0.9rem;">表向きで置かれたカードです。同じ生き物が4枚そろうと負けです。</p><div class="board-list" style="margin-top:12px;">';
         for (var i = 0; i < G.players.length; i++) {
           var p = G.players[i];
           html += boardPlayerHTML(p, i === G.current ? "渡し手" : "");
@@ -478,7 +570,7 @@
       }
       function boardPlayerHTML(p, tag) {
         var danger = false;
-        for (var t = 0; t < TYPES.length; t++) if (fieldCount(p, TYPES[t].id) >= (G ? G.loseCount - 1 : 3)) danger = true;
+        for (var t = 0; t < TYPES.length; t++) if (fieldCount(p, TYPES[t].id) >= 3) danger = true;
         var cards = "";
         if (p.field.length === 0) cards = '<span class="none">まだありません</span>';
         for (var i = 0; i < p.field.length; i++) cards += cardHTML(p.field[i]);
@@ -498,6 +590,16 @@
       /* ================= セットアップ ================= */
       function renderSetup() {
         G = null;
+        var saved = loadSave();
+        var continueHTML = "";
+        if (saved) {
+          var names = [];
+          for (var s = 0; s < saved.G.players.length; s++) names.push(saved.G.players[s].name + " さん");
+          continueHTML = '<div class="panel continue-panel"><h2>途中の対局があります</h2>'
+            + '<button class="btn primary block" id="continueBtn">つづきから再開する</button>'
+            + '<p class="continue-meta">' + saved.G.players.length + '人対戦 ／ ' + saved.G.round + 'ラウンド目 ／ ' + esc(names.join("、")) + '</p>'
+            + '<div class="continue-delete"><button id="deleteSaveBtn">保存を削除する</button></div></div>';
+        }
         var critters = "";
         for (var i = 0; i < TYPES.length; i++) critters += cardHTML(TYPES[i].id, "mini-card");
         var counts = "";
@@ -510,6 +612,7 @@
           '<div class="title-block"><h1>ゴキブリポーカー</h1>'
           + '<p class="sub">害虫カードを押し付け合うブラフゲーム ／ 2〜6人 ／ スマホ1台を回して遊びます</p>'
           + '<div class="title-critters">' + critters + '</div></div>'
+          + continueHTML
           + '<div class="panel"><h2>人数を選ぶ</h2><div class="count-picker" id="countPicker">' + counts + '</div>'
           + '<h3>プレイヤーの名前</h3><div class="name-list">' + names + '</div>'
           + '<div class="btn-row"><button class="btn primary" id="startBtn">ゲームスタート</button>'
@@ -529,6 +632,16 @@
           saveNames();
           startGame();
         });
+        if (saved) {
+          document.getElementById("continueBtn").addEventListener("click", function () {
+            var d = loadSave();
+            if (d) resumeGame(d); else renderSetup();
+          });
+          document.getElementById("deleteSaveBtn").addEventListener("click", function () {
+            clearSave();
+            renderSetup();
+          });
+        }
       }
       function saveNames() {
         for (var k = 0; k < setupCount; k++) {
@@ -544,14 +657,13 @@
         shuffle(deck);
         var players = [];
         for (var i = 0; i < setupCount; i++) players.push({ name: setupNames[i], hand: [], field: [] });
-        if (setupCount === 2) deck.splice(0, 10); /* 2人: 10枚除去して54枚（各27枚） */
-        var dealTo = 0;
-        while (deck.length) { players[dealTo % setupCount].hand.push(deck.pop()); dealTo++; }
+        var per = setupCount === 2 ? 10 : Math.floor(64 / setupCount);
+        for (var r = 0; r < per; r++) for (var p = 0; p < setupCount; p++) players[p].hand.push(deck.pop());
         var start = Math.floor(Math.random() * setupCount);
-        G = { players: players, current: start, pending: null, round: 1, loseCount: setupCount === 2 ? 5 : 4 };
-        renderPassPhone(players[start], "最初の渡し手は " + players[start].name + " さんです。スマホを渡してください。", function () {
-          renderPasserTurn();
-        });
+        G = { players: players, current: start, lastPasser: -1, pending: null, round: 1 };
+        var startMsg = "最初の渡し手は " + players[start].name + " さんです。スマホを渡してください。";
+        saveGame("passToPasser", { message: startMsg });
+        renderPassPhone(players[start], startMsg, renderPasserTurn);
       }
 
       /* ================= 受け渡し画面 ================= */
@@ -570,6 +682,7 @@
       function renderPasserTurn() {
         var me = G.players[G.current];
         if (me.hand.length === 0) { endGame(G.current, "hand"); return; }
+        saveGame("passer", null);
         pick = { card: null, target: -1, declare: null };
 
         var handGrid = "";
@@ -582,9 +695,10 @@
         for (var i = 0; i < G.players.length; i++) {
           if (i === G.current) continue;
           var p = G.players[i];
-          targets += '<button class="target-btn pick-target" data-i="' + i + '">'
+          var blocked = (G.players.length > 2 && i === G.lastPasser);
+          targets += '<button class="target-btn pick-target" data-i="' + i + '" ' + (blocked ? "disabled" : "") + '>'
             + '<span>' + esc(p.name) + ' さん</span>'
-            + '<span class="meta">手札 ' + p.hand.length + '枚 ／ 場 ' + p.field.length + '枚</span></button>';
+            + '<span class="meta">' + (blocked ? "さっき渡してきた人には渡せません" : "手札 " + p.hand.length + "枚 ／ 場 " + p.field.length + "枚") + '</span></button>';
         }
         var declareGrid = "";
         for (var d = 0; d < TYPES.length; d++) {
@@ -623,144 +737,111 @@
         document.getElementById("passBtn").addEventListener("click", function () {
           var idx = me.hand.indexOf(pick.card);
           me.hand.splice(idx, 1);
-          G.pending = { card: pick.card, declare: pick.declare, from: G.current, to: pick.target, seen: [G.current] };
+          G.pending = { card: pick.card, declare: pick.declare, from: G.current, to: pick.target };
           var target = G.players[pick.target];
+          saveGame("passToReceiver", null);
           renderPassPhone(target, me.name + " さんからカードが届いています。受け取ったらボタンを押してください。", renderReceiverDecide);
         });
       }
 
       /* ================= 受け手の判断 ================= */
-      function unseenPlayers(pd) {
-        var res = [];
-        for (var i = 0; i < G.players.length; i++) {
-          if (i !== pd.to && pd.seen.indexOf(i) < 0) res.push(i);
-        }
-        return res;
-      }
       function renderReceiverDecide() {
+        saveGame("receiver", null);
         var pd = G.pending;
         var from = G.players[pd.from], to = G.players[pd.to];
         var dt = typeById(pd.declare);
-        var canAccept = G.players.length > 2 && unseenPlayers(pd).length > 0;
-        var mustNote = G.players.length === 2
-          ? "2人のときは受け取り（見て回す）ができません。必ず見抜きに挑んでください。"
-          : "あなたがこのカードを見ていない最後の人です。受け取ることはできず、必ず見抜きに挑んでください。";
         app.innerHTML = topbarHTML(G.round + " ラウンド目")
           + '<div class="felt-area"><p class="lead">' + esc(from.name) + ' さんからのカード<small>カードは裏向きのままです。中身はまだ分かりません。</small></p>'
           + '<div class="card-back"><div class="cb-in"><div class="cb-art">' + art("gokiburi") + '</div>うら向きの<br>カード</div></div>'
           + '<p class="center" style="font-weight:700;opacity:0.9;">' + esc(from.name) + ' さんの宣言</p>'
           + '<div class="declare-word">「これは <span class="q">' + dt.name + '</span> だ」</div></div>'
           + '<div class="panel"><h2>' + esc(to.name) + ' さん、どうしますか？</h2>'
-          + '<p style="color:var(--ink-soft);font-weight:700;font-size:0.9rem;">'
-          + (canAccept
-              ? "受け取ると中身を自分だけ見て、その同じカードをまだ見ていない人へ宣言し直して渡し続けます。見抜く場合は「本当」か「うそ」かを当ててください。"
-              : mustNote)
-          + '</p>'
-          + (canAccept ? '<div class="btn-row"><button class="btn felt block" id="acceptBtn">受け取る（中身を見る）</button></div>' : '')
+          + '<p style="color:var(--ink-soft);font-weight:700;font-size:0.9rem;">受け取ると中身を自分だけ見て、手札に加わり、あなたが次の渡し手になります。見抜く場合は「本当」か「うそ」かを当ててください。</p>'
+          + '<div class="btn-row"><button class="btn felt block" id="acceptBtn">受け取る（中身を見る）</button></div>'
           + '<div class="btn-row"><button class="btn" id="trueBtn">見抜く：本当だと思う</button>'
           + '<button class="btn" id="falseBtn">見抜く：うそだと思う</button></div></div>';
 
-        if (canAccept) document.getElementById("acceptBtn").addEventListener("click", function () {
-          var actual = typeById(pd.card);
-          var wasTruth = pd.card === pd.declare;
-          app.innerHTML = topbarHTML("中身の確認")
-            + '<div class="panel center"><h2>あなただけが見ています</h2>'
-            + '<p style="color:var(--ink-soft);font-weight:700;">' + esc(from.name) + ' さんの宣言は「' + dt.name + '」でしたが、本当は…</p>'
-            + cardHTML(pd.card, "big-card")
-            + '<p style="font-weight:900;">本当は ' + actual.name + ' でした（宣言は' + (wasTruth ? "本当" : "うそ") + '）。</p>'
-            + '<p style="color:var(--ink-soft);font-weight:700;font-size:0.9rem;">この同じカードを、まだ見ていない人へ宣言し直して渡してください。手札には加わりません。</p>'
-            + '<div class="btn-row"><button class="btn primary block" id="nextBtn">次へ（同じカードを渡す）</button></div></div>';
-          document.getElementById("nextBtn").addEventListener("click", renderRelayTurn);
+        document.getElementById("acceptBtn").addEventListener("click", function () {
+          to.hand.push(pd.card);
+          G.lastPasser = pd.from;
+          G.current = pd.to;
+          G.pending = null;
+          var extra = { card: pd.card, declare: pd.declare, from: pd.from };
+          saveGame("reveal", extra);
+          renderReveal(extra);
         });
         document.getElementById("trueBtn").addEventListener("click", function () { doChallenge(true); });
         document.getElementById("falseBtn").addEventListener("click", function () { doChallenge(false); });
       }
 
-      /* 受け取って中身を見た人が、同じカードを未見の人へ回す */
-      function renderRelayTurn() {
-        var pd = G.pending;
-        var me = G.players[pd.to];
-        var unseen = unseenPlayers(pd);
-        var pick2 = { target: -1, declare: null };
-        var targets = "";
-        for (var u = 0; u < unseen.length; u++) {
-          var i = unseen[u], p = G.players[i];
-          targets += '<button class="target-btn pick-target" data-i="' + i + '">'
-            + '<span>' + esc(p.name) + ' さん</span>'
-            + '<span class="meta">手札 ' + p.hand.length + '枚 ／ 場 ' + p.field.length + '枚</span></button>';
-        }
-        var declareGrid = "";
-        for (var d = 0; d < TYPES.length; d++) {
-          var dt2 = TYPES[d];
-          declareGrid += '<button class="mini-card pick-declare" data-type="' + dt2.id + '" style="--tc:' + dt2.color + '">'
-            + art(dt2.id) + '<div class="cname">' + dt2.name + '</div></button>';
-        }
-        app.innerHTML = topbarHTML(G.round + " ラウンド目")
-          + '<div class="panel"><h2>' + esc(me.name) + ' さんの番です</h2>'
-          + '<p style="color:var(--ink-soft);font-weight:700;font-size:0.9rem;">受け取った同じカードを裏向きのまま回します。宣言は本当でもうそでもかまいません。すでに中身を見た人には渡せません。</p>'
-          + '<div class="step-label"><span class="n">1</span>渡す相手を選ぶ（まだ見ていない人）</div>'
-          + '<div class="target-list">' + targets + '</div>'
-          + '<div class="step-label"><span class="n">2</span>宣言する生き物を選ぶ</div>'
-          + '<div class="pick-grid">' + declareGrid + '</div>'
-          + '<div class="btn-row"><button class="btn felt block" id="passBtn" disabled>この内容でカードを渡す</button></div></div>';
-        function refresh2() {
-          var tgs = document.querySelectorAll(".pick-target");
-          for (var j = 0; j < tgs.length; j++) tgs[j].classList.toggle("sel", parseInt(tgs[j].getAttribute("data-i"), 10) === pick2.target);
-          var dcs = document.querySelectorAll(".pick-declare");
-          for (var k = 0; k < dcs.length; k++) dcs[k].classList.toggle("sel", dcs[k].getAttribute("data-type") === pick2.declare);
-          document.getElementById("passBtn").disabled = !(pick2.target >= 0 && pick2.declare);
-        }
-        var pt = document.querySelectorAll(".pick-target");
-        for (var b2 = 0; b2 < pt.length; b2++) pt[b2].addEventListener("click", function () { pick2.target = parseInt(this.getAttribute("data-i"), 10); refresh2(); });
-        var pdEls = document.querySelectorAll(".pick-declare");
-        for (var c2 = 0; c2 < pdEls.length; c2++) pdEls[c2].addEventListener("click", function () { pick2.declare = this.getAttribute("data-type"); refresh2(); });
-        document.getElementById("passBtn").addEventListener("click", function () {
-          var seen = pd.seen.concat([pd.to]);
-          G.pending = { card: pd.card, declare: pick2.declare, from: pd.to, to: pick2.target, seen: seen };
-          var target = G.players[pick2.target];
-          renderPassPhone(target, me.name + " さんからカードが届いています。受け取ったらボタンを押してください。", renderReceiverDecide);
-        });
+      function renderReveal(extra) {
+        saveGame("reveal", extra);
+        var from = G.players[extra.from];
+        var dt = typeById(extra.declare);
+        var actual = typeById(extra.card);
+        var wasTruth = extra.card === extra.declare;
+        app.innerHTML = topbarHTML("中身の確認")
+          + '<div class="panel center"><h2>あなただけが見ています</h2>'
+          + '<p style="color:var(--ink-soft);font-weight:700;">' + esc(from.name) + ' さんの宣言は「' + dt.name + '」でしたが、本当は…</p>'
+          + cardHTML(extra.card, "big-card")
+          + '<p style="font-weight:900;">本当は ' + actual.name + ' でした（宣言は' + (wasTruth ? "本当" : "うそ") + '）。</p>'
+          + '<p style="color:var(--ink-soft);font-weight:700;font-size:0.9rem;">このカードはあなたの手札に加わりました。次はあなたが渡し手です。' + (G.players.length > 2 ? 'ただし ' + esc(from.name) + ' さんには渡せません。' : '') + '</p>'
+          + '<div class="btn-row"><button class="btn primary block" id="nextBtn">次へ（カードを渡す）</button></div></div>';
+        document.getElementById("nextBtn").addEventListener("click", renderPasserTurn);
       }
 
       function doChallenge(saidTruth) {
         var pd = G.pending;
-        var from = G.players[pd.from], to = G.players[pd.to];
         var wasTruth = pd.card === pd.declare;
         var correct = (saidTruth === wasTruth);
         var takerIdx = correct ? pd.from : pd.to;
         var taker = G.players[takerIdx];
         taker.field.push(pd.card);
-        var actual = typeById(pd.card), dt = typeById(pd.declare);
+        var extra = {
+          card: pd.card, declare: pd.declare, from: pd.from, to: pd.to,
+          saidTruth: saidTruth, correct: correct, takerIdx: takerIdx,
+          lost: fieldCount(taker, pd.card) >= 4
+        };
+        saveGame("challengeResult", extra);
+        renderChallengeResult(extra);
+      }
 
-        var lost = fieldCount(taker, pd.card) >= G.loseCount;
-
+      function renderChallengeResult(extra) {
+        saveGame("challengeResult", extra);
+        var from = G.players[extra.from], to = G.players[extra.to];
+        var taker = G.players[extra.takerIdx];
+        var actual = typeById(extra.card), dt = typeById(extra.declare);
         app.innerHTML = topbarHTML("結果発表")
           + '<div class="felt-area"><p class="lead">カードを公開します</p>'
-          + cardHTML(pd.card, "big-card")
+          + cardHTML(extra.card, "big-card")
           + '<p class="center" style="font-weight:700;">宣言は「' + dt.name + '」、本当は「' + actual.name + '」でした。</p></div>'
           + '<div class="panel verdict">'
-          + '<p>' + esc(to.name) + ' さんは「' + (saidTruth ? "本当" : "うそ") + '」と見抜きました。</p>'
-          + '<div class="stamp ' + (correct ? "ok" : "ng") + '">' + (correct ? "見抜いた！" : "見抜けなかった…") + '</div>'
-          + '<p>' + (correct
+          + '<p>' + esc(to.name) + ' さんは「' + (extra.saidTruth ? "本当" : "うそ") + '」と見抜きました。</p>'
+          + '<div class="stamp ' + (extra.correct ? "ok" : "ng") + '">' + (extra.correct ? "見抜いた！" : "見抜けなかった…") + '</div>'
+          + '<p>' + (extra.correct
               ? esc(from.name) + ' さんがこのカードを表向きで自分の前に置きます。'
               : esc(to.name) + ' さんがこのカードを表向きで自分の前に置きます。')
           + '</p>'
-          + (lost
-              ? '<p class="warn mt">' + esc(taker.name) + ' さんの前に ' + actual.name + ' が' + G.loseCount + '枚そろいました。</p>'
+          + (extra.lost
+              ? '<p class="warn mt">' + esc(taker.name) + ' さんの前に ' + actual.name + ' が4枚そろいました。</p>'
               : '<p style="color:var(--ink-soft);font-weight:700;" class="mt">次は ' + esc(taker.name) + ' さんが渡し手です。</p>')
-          + '<div class="btn-row"><button class="btn primary block" id="nextBtn">' + (lost ? "結果を見る" : "次へ") + '</button></div></div>';
+          + '<div class="btn-row"><button class="btn primary block" id="nextBtn">' + (extra.lost ? "結果を見る" : "次へ") + '</button></div></div>';
 
         document.getElementById("nextBtn").addEventListener("click", function () {
-          if (lost) { endGame(takerIdx, "four"); return; }
-          G.current = takerIdx;
+          if (extra.lost) { endGame(extra.takerIdx, "four"); return; }
+          G.current = extra.takerIdx;
+          G.lastPasser = -1;
           G.round++;
           G.pending = null;
-          renderPassPhone(taker, "次の渡し手は " + taker.name + " さんです。スマホを渡してください。", renderPasserTurn);
+          var msg = "次の渡し手は " + taker.name + " さんです。スマホを渡してください。";
+          saveGame("passToPasser", { message: msg });
+          renderPassPhone(taker, msg, renderPasserTurn);
         });
       }
 
       /* ================= 終了 ================= */
       function endGame(loserIdx, reason) {
+        clearSave();
         var loser = G.players[loserIdx];
         var winners = "";
         for (var i = 0; i < G.players.length; i++) if (i !== loserIdx) winners += (winners ? "、" : "") + G.players[i].name + " さん";
@@ -768,7 +849,7 @@
         for (var j = 0; j < G.players.length; j++) board += boardPlayerHTML(G.players[j], j === loserIdx ? "負け" : "");
         app.innerHTML = topbarHTML("ゲーム終了")
           + '<div class="result-hero"><p style="color:var(--ink-soft);font-weight:700;">'
-          + (reason === "four" ? "同じ生き物が" + G.loseCount + "枚そろってしまいました" : "渡すカードが手札にありませんでした")
+          + (reason === "four" ? "同じ生き物が4枚そろってしまいました" : "渡すカードが手札にありませんでした")
           + '</p><p class="loser">負けは <b>' + esc(loser.name) + ' さん</b> です</p>'
           + '<p class="mt" style="font-weight:700;">勝ち：' + esc(winners) + '</p></div>'
           + '<div class="panel"><h2>最終結果（みんなの場）</h2>' + board
@@ -780,7 +861,7 @@
 
       renderSetup();
     </script>
-  <script>window.__PAGE_KEY__="gokiburipoka";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -797,5 +878,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="gokiburipoka";window.__PAGE_VER__="20261210-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
