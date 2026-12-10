@@ -100,6 +100,16 @@
         box-shadow: 0 4px 0 #7e3a12, 0 6px 14px var(--shadow);
       }
       .btn-main:active { transform: translateY(2px); box-shadow: 0 2px 0 #7e3a12; }
+      .btn-continue {
+        background: var(--gold); color: #3a2a16;
+        box-shadow: 0 4px 0 #a96a14, 0 6px 14px var(--shadow);
+      }
+      .btn-continue:active { box-shadow: 0 2px 0 #a96a14; }
+      #continue-box { margin-bottom: 14px; }
+      #continue-detail {
+        margin: 7px 2px 0; text-align: center;
+        color: var(--ink-soft); font-size: .86rem; font-weight: 700;
+      }
       .btn-sub {
         padding: 9px 14px;
         border-radius: 10px;
@@ -322,6 +332,11 @@
         <h1>マンカラベーシック</h1>
         <p class="lead">木の盤に色とりどりの石をまく、世界中で遊ばれてきた対戦ゲーム。自分のポケットの石をすべて取って、反時計回りに1つずつまいていきます。<strong>先に自分の陣地の石をすべて無くした方が勝ち</strong>です。ストア（ゴール）に入った石の数は、勝敗には関係ありません。</p>
 
+        <div id="continue-box" hidden>
+          <button type="button" class="btn-main btn-continue" id="btn-continue">つづきから</button>
+          <p id="continue-detail"></p>
+        </div>
+
         <div class="card">
           <div class="opt-group">
             <div class="opt-label">対戦モード</div>
@@ -410,6 +425,7 @@
           <li>打てるポケットは光ります。光っているポケットをタップしてください。</li>
           <li>2人対戦は1台を交代で使います。隠し情報はないので、受け渡し画面はありません。</li>
           <li>最初の石の数は、設定で3・4・5個から選べます（標準は4個）。</li>
+          <li>対局は自動で保存されます。途中で閉じても、次に開いたときに「つづきから」で再開できます。</li>
         </ul>
         <div class="close-row"><button type="button" class="btn-main" id="btn-rules-close">閉じる</button></div>
       </div>
@@ -626,7 +642,65 @@
       /* ================= UI ================= */
       var $ = function (id) { return document.getElementById(id); };
       var settings = { mode: "cpu", level: "hard", first: "first", stones: 4 };
-      var G = null; /* {board, turn, over, busy, names:[n0,n1]} */
+      var G = null; /* {board, turn, over, busy, seq} */
+      var gameSeq = 0; /* bumped on start/resume/quit so stale async moves abort */
+
+      /* ================= auto-save (localStorage) =================
+         Saved only at stable points (game start and after each completed
+         move), so closing mid-animation resumes from just before that
+         move. Cleared when the game ends. Any storage failure or corrupt
+         data is ignored and the game runs as before. */
+      var SAVE_KEY = "bgc_save_mankara";
+      function saveGame() {
+        if (!G || G.over) return;
+        try {
+          localStorage.setItem(SAVE_KEY, JSON.stringify({
+            v: 1,
+            settings: { mode: settings.mode, level: settings.level, first: settings.first, stones: settings.stones },
+            board: G.board.slice(),
+            turn: G.turn,
+            soundOn: soundOn
+          }));
+        } catch (e) { /* storage unavailable: play on without saving */ }
+      }
+      function clearSave() {
+        try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ }
+      }
+      function loadSave() {
+        var raw;
+        try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { return null; }
+        if (!raw) return null;
+        var d;
+        try { d = JSON.parse(raw); } catch (e) { return null; }
+        if (!d || d.v !== 1 || !d.settings || !Array.isArray(d.board) || d.board.length !== 14) return null;
+        if (d.turn !== 0 && d.turn !== 1) return null;
+        for (var i = 0; i < 14; i++) {
+          if (!Number.isInteger(d.board[i]) || d.board[i] < 0 || d.board[i] > 200) return null;
+        }
+        var s = d.settings;
+        if (s.mode !== "cpu" && s.mode !== "2p") return null;
+        if (s.level !== "easy" && s.level !== "hard") return null;
+        if (s.first !== "first" && s.first !== "second") return null;
+        if (s.stones !== 3 && s.stones !== 4 && s.stones !== 5) return null;
+        /* a finished board (either side empty) is not resumable */
+        if (sideSum(d.board, 0) === 0 || sideSum(d.board, 1) === 0) return null;
+        if (legalMoves(d.board, d.turn).length === 0) return null;
+        return d;
+      }
+      function refreshContinue() {
+        var d = loadSave();
+        $("continue-box").hidden = !d;
+        if (!d) return;
+        var modeLabel = d.settings.mode === "cpu"
+          ? "CPU対戦（" + (d.settings.level === "easy" ? "かんたん" : "つよい") + "）"
+          : "2人対戦";
+        var turnLabel = d.settings.mode === "cpu"
+          ? (d.turn === 0 ? "あなたの番" : "CPUの番")
+          : (d.turn === 0 ? "プレイヤー1の番" : "プレイヤー2の番");
+        $("continue-detail").textContent =
+          "前回の対局：" + modeLabel + "・" + turnLabel +
+          "（下段の石 " + sideSum(d.board, 0) + " 個／上段の石 " + sideSum(d.board, 1) + " 個）";
+      }
       var pitEls = {}; /* index -> element */
       var storeEls = {};
       var GEM_POS = [];
@@ -708,6 +782,7 @@
       function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
       async function doMove(player, pit) {
+        var seq = G.seq;
         G.busy = true;
         var res = applyMove(G.board, player, pit);
         var anim = G.board.slice();
@@ -715,12 +790,14 @@
         G.board = anim; renderBoard(null);
         playPickup();
         await sleep(240);
+        if (!G || G.seq !== seq) return; /* quit / restarted mid-animation */
         for (var d = 0; d < res.drops.length; d++) {
           anim[res.drops[d]]++;
           G.board = anim;
           renderBoard({ drop: res.drops[d] });
           playStone(d, res.drops[d] === 6 || res.drops[d] === 13);
           await sleep(230);
+          if (!G || G.seq !== seq) return;
         }
         G.board = res.board;
         renderBoard({ last: res.lastIdx });
@@ -728,9 +805,11 @@
         var posLabel = player === 0 ? (pit + 1) + "番目" : (pit - 6) + "番目";
         if (res.gameOver) {
           G.over = true; G.busy = false;
+          clearSave();
           renderBoard(null);
           setMessage("<strong>" + playerName(res.winner) + "</strong> が自分の陣地を空にしました！");
           await sleep(900);
+          if (!G || G.seq !== seq) return;
           showResult(res);
           return;
         }
@@ -738,6 +817,7 @@
         else setMessage("<strong>" + who + "</strong> は " + posLabel + " のポケットからまきました。次は <strong>" + playerName(1 - player) + "</strong> の番です。");
         G.turn = res.extraTurn ? player : 1 - player;
         G.busy = false;
+        saveGame();
         renderBoard({ last: res.lastIdx });
         maybeCpu();
       }
@@ -750,16 +830,17 @@
       }
       async function maybeCpu() {
         if (!G || G.over || G.busy || settings.mode !== "cpu" || G.turn !== 1) return;
+        var seq = G.seq;
         G.busy = true; renderBoard(null);
         setMessage("CPUが考え中…");
         await sleep(650);
+        if (!G || G.seq !== seq) return;
         var mv = cpuChoose(G.board, 1, settings.level);
         G.busy = false;
         if (mv >= 0) doMove(1, mv);
       }
 
-      function startGame() {
-        G = { board: newBoard(settings.stones), turn: settings.mode === "cpu" && settings.first === "second" ? 1 : 0, over: false, busy: false };
+      function enterGameScreen() {
         $("label-top").textContent = settings.mode === "cpu" ? "CPU（上段）" : "プレイヤー2（上段）";
         $("label-bottom").textContent = settings.mode === "cpu" ? "あなた（下段）" : "プレイヤー1（下段）";
         $("screen-setup").hidden = true;
@@ -767,6 +848,11 @@
         $("result-modal").hidden = true;
         document.body.classList.add("playing");
         renderBoard(null);
+      }
+      function startGame() {
+        G = { board: newBoard(settings.stones), turn: settings.mode === "cpu" && settings.first === "second" ? 1 : 0, over: false, busy: false, seq: ++gameSeq };
+        enterGameScreen();
+        saveGame(); /* a new game overwrites any previous save */
         if (settings.mode === "cpu" && G.turn === 1) {
           setMessage("対局開始。CPUが先手です。先に自分の陣地を空にした方が勝ちです。");
           maybeCpu();
@@ -774,6 +860,28 @@
           setMessage("対局開始。あなたの番です。下段の光っているポケットをタップしてください。先に自分の陣地を空にした方が勝ちです。");
         } else {
           setMessage("対局開始。プレイヤー1の番です。下段の光っているポケットをタップしてください。先に自分の陣地を空にした方が勝ちです。");
+        }
+      }
+      function resumeGame() {
+        var d = loadSave();
+        if (!d) { refreshContinue(); return; }
+        settings.mode = d.settings.mode;
+        settings.level = d.settings.level;
+        settings.first = d.settings.first;
+        settings.stones = d.settings.stones;
+        if (typeof d.soundOn === "boolean") {
+          soundOn = d.soundOn;
+          $("btn-sound").textContent = soundOn ? "音 オン" : "音 オフ";
+          $("btn-sound").setAttribute("aria-pressed", soundOn ? "true" : "false");
+        }
+        syncSettingsUI();
+        G = { board: d.board.slice(), turn: d.turn, over: false, busy: false, seq: ++gameSeq };
+        enterGameScreen();
+        if (settings.mode === "cpu" && G.turn === 1) {
+          setMessage("つづきから再開しました。CPUの番です。");
+          maybeCpu();
+        } else {
+          setMessage("つづきから再開しました。<strong>" + playerName(G.turn) + "</strong> の番です。光っているポケットをタップしてください。");
         }
       }
       function showResult(res) {
@@ -799,13 +907,23 @@
           if (after) after();
         });
       }
-      wireSeg("seg-mode", "mode", function () {
+      function applyModeUI() {
         var cpu = settings.mode === "cpu";
         $("group-cpu").style.opacity = cpu ? "1" : ".4";
         $("group-first").style.opacity = cpu ? "1" : ".4";
         $("seg-level").querySelectorAll("button").forEach(function (b) { b.disabled = !cpu; });
         $("seg-first").querySelectorAll("button").forEach(function (b) { b.disabled = !cpu; });
-      });
+      }
+      function syncSettingsUI() {
+        [["seg-mode", settings.mode], ["seg-level", settings.level],
+         ["seg-first", settings.first], ["seg-stones", settings.stones]].forEach(function (pair) {
+          $(pair[0]).querySelectorAll("button").forEach(function (b) {
+            b.setAttribute("aria-pressed", String(pair[1]) === b.dataset.v ? "true" : "false");
+          });
+        });
+        applyModeUI();
+      }
+      wireSeg("seg-mode", "mode", applyModeUI);
       wireSeg("seg-level", "level");
       wireSeg("seg-first", "first");
       wireSeg("seg-stones", "stones");
@@ -813,24 +931,23 @@
         soundOn = !soundOn;
         this.textContent = soundOn ? "音 オン" : "音 オフ";
         this.setAttribute("aria-pressed", soundOn ? "true" : "false");
+        saveGame();
         if (soundOn) { ensureAudio(); playStone(0, false); }
       });
       $("btn-start").addEventListener("click", function () { ensureAudio(); startGame(); });
-      $("btn-quit").addEventListener("click", function () {
+      $("btn-continue").addEventListener("click", function () { ensureAudio(); resumeGame(); });
+      function backToTitle() {
+        gameSeq++; /* abort any in-flight move/CPU animation */
         G = null;
         document.body.classList.remove("playing");
-        $("screen-game").hidden = true;
         $("result-modal").hidden = true;
+        $("screen-game").hidden = true;
         $("screen-setup").hidden = false;
-      });
+        refreshContinue(); /* mid-game quit keeps the save for つづきから */
+      }
+      $("btn-quit").addEventListener("click", backToTitle);
       $("btn-rematch").addEventListener("click", startGame);
-      $("btn-result-title").addEventListener("click", function () {
-        G = null;
-        document.body.classList.remove("playing");
-        $("result-modal").hidden = true;
-        $("screen-game").hidden = true;
-        $("screen-setup").hidden = false;
-      });
+      $("btn-result-title").addEventListener("click", backToTitle);
       function openRules() { $("rules-modal").hidden = false; }
       function closeRules() { $("rules-modal").hidden = true; }
       $("btn-rules-setup").addEventListener("click", openRules);
@@ -839,6 +956,7 @@
       $("rules-modal").addEventListener("click", function (e) { if (e.target === this) closeRules(); });
 
       buildPits();
+      refreshContinue();
     </script>
   <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
@@ -857,5 +975,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="mankara";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="mankara";window.__PAGE_VER__="20261211-6";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

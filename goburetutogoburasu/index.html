@@ -179,6 +179,10 @@
         background:var(--panel); box-shadow:var(--shadow); margin-top:10px;
       }
       #message.warn{ color:var(--warn); }
+      #stack-info{
+        text-align:center; font-size:.85rem; font-weight:700; color:var(--ink-soft);
+        min-height:1.5em; margin-top:8px; line-height:1.5;
+      }
       .game-actions{ display:flex; justify-content:center; gap:10px; margin-top:12px; flex-wrap:wrap; }
 
       /* ---------- モーダル ---------- */
@@ -253,6 +257,7 @@
             </div>
           </div>
           <div class="setup-actions">
+            <button type="button" class="btn btn-primary hidden" id="btn-continue">つづきから</button>
             <button type="button" class="btn btn-primary" id="btn-start">ゲームスタート</button>
             <button type="button" class="btn" id="btn-rules-setup">ルールをみる</button>
           </div>
@@ -279,6 +284,7 @@
         <div class="reserve-zone" id="zone-bottom"></div>
 
         <div id="message" role="status"></div>
+        <div id="stack-info"></div>
       </section>
     </div>
 
@@ -328,16 +334,16 @@
             <li>大きいコマは、自分より<strong>小さいコマの上に かぶせて</strong>置くことができます。下のコマは隠れて見えなくなります。</li>
             <li>かぶせる相手は、自分のコマでも<strong>相手のコマでもOK</strong>。相手のコマを隠すのも作戦のうちです。</li>
             <li>小さいコマは ほかのコマにかぶせられません。同じ大きさ同士も かぶせられません。</li>
-            <li>マスの下に何が隠れているかは<strong>確認できません</strong>。何を隠したか・隠されたかを覚えておくのがこのゲームの大事なところです。</li>
+            <li>マスの下に何が隠れているかは、マスをタップすると下の表示で確認できます。</li>
           </ul>
 
           <h3>いちばん大事な注意</h3>
-          <p>かぶせたコマを<strong>持ち上げて動かすと、下に隠れていたコマが見える</strong>ようになります。そのとき、下から出てきた色で<strong>相手の列が3つそろってしまったら、原則として相手の勝ち</strong>です。ただし、持ち上げたそのコマで<strong>その列の別のコマをかぶせて列を崩せる場合だけは負けにならず</strong>、ゲームが続きます（崩せなければ、自分の列が同時にそろっても負けです）。</p>
+          <p>かぶせたコマを<strong>持ち上げて動かすと、下に隠れていたコマが見える</strong>ようになります。そのとき、下から出てきた色で<strong>相手の列が3つそろってしまったら、その時点で相手の勝ち</strong>です。自分の列が同時にそろっても、持ち上げて相手の列を出したほうが負けになります。</p>
           <p>反対に、動かしたことで<strong>自分の色の列が下から出てきて そろうこともあります</strong>。かぶせる・動かす前に、下に何があるか よく思い出してね。</p>
 
           <h3>勝ち負け</h3>
           <div class="win-lines-note">
-            <p>・自分の番の終わりに、自分の色が3つ並んでいたら自分の勝ち。<br />・コマを持ち上げて相手の色が3つ並んだら相手の勝ち（持ち上げたコマでその列を崩せた場合を除く）。<br />・動かせるコマが1つもなくなったとき、または同じ局面が3回現れたときは引き分けです。</p>
+            <p>・自分の番の終わりに、自分の色が3つ並んでいたら自分の勝ち。<br />・コマを持ち上げて相手の色が3つ並んだら、その場で相手の勝ち。<br />・動かせるコマが1つもなくなったら引き分けです。</p>
           </div>
 
           <h3>コンピュータの強さ（1人プレイのとき）</h3>
@@ -373,21 +379,8 @@ function coreNewGame(){
     winReason: null,  /* 'line' | 'reveal' */
     winLine: null,
     draw: false,
-    drawReason: null, /* 'nomoves' | 'repetition' */
-    history: {},
     plies: 0
   };
-}
-function corePositionKey(state){
-  var parts = [state.turn];
-  for (var c=0; c<9; c++){
-    var st = state.board[c], s = "";
-    for (var i=0; i<st.length; i++) s += st[i].p + ":" + st[i].size + ",";
-    parts.push(s);
-  }
-  parts.push(state.reserve[0][1]+","+state.reserve[0][2]+","+state.reserve[0][3]);
-  parts.push(state.reserve[1][1]+","+state.reserve[1][2]+","+state.reserve[1][3]);
-  return parts.join("|");
 }
 function coreTop(state, cell){
   var s = state.board[cell];
@@ -433,11 +426,9 @@ function coreClone(state){ return JSON.parse(JSON.stringify(state)); }
 
 /* 手を適用した新しい状態を返す。
    勝利判定の順序（公式ルール準拠）:
-   1) コマを持ち上げて相手の列が見えたら原則相手の勝ち（reveal）。
-      ただし持ち上げたコマでその列の別のコマをかぶせて列を崩せば負けにならない
+   1) コマを持ち上げた瞬間に相手の列が見えたら相手の勝ち（reveal）
    2) 手の完了後、自分の列がそろっていたら自分の勝ち（line）
-   3) それ以外で相手の列が見えていたら相手の勝ち（安全側の確認）
-   同じ局面（手番含む）が3回現れたら引き分け */
+   3) それ以外で相手の列が見えていたら相手の勝ち（安全側の確認） */
 function coreApply(state, move){
   var p = state.turn, opp = 1 - p;
   var s = coreClone(state);
@@ -451,9 +442,8 @@ function coreApply(state, move){
     s.board[move.to].push({p:p, size:move.size});
   }
   s.plies++;
-  if (liftedRevealLine && coreHasLine(s, opp)){
-    /* 持ち上げで出た相手の列を、持ち上げたコマで崩せなかった */
-    s.winner = opp; s.winReason = "reveal"; s.winLine = coreHasLine(s, opp);
+  if (liftedRevealLine){
+    s.winner = opp; s.winReason = "reveal"; s.winLine = liftedRevealLine;
     return s;
   }
   var myLine = coreHasLine(s, p);
@@ -467,11 +457,7 @@ function coreApply(state, move){
     return s;
   }
   s.turn = opp;
-  if (!s.history) s.history = {};
-  var key = corePositionKey(s);
-  s.history[key] = (s.history[key] || 0) + 1;
-  if (s.history[key] >= 3){ s.draw = true; s.drawReason = "repetition"; }
-  else if (coreLegalMoves(s, opp).length === 0){ s.draw = true; s.drawReason = "nomoves"; }
+  if (coreLegalMoves(s, opp).length === 0) s.draw = true;
   return s;
 }
 
@@ -648,6 +634,87 @@ var sel = null;             /* {kind:'reserve', size} | {kind:'board', from} */
 var busy = false;           /* CPU思考中 */
 var lastMoveTo = -1;
 var msgOverride = null;     /* {text, warn} */
+var gameSeq = 0;            /* 画面遷移後に古いタイマーが動かないようにする */
+
+/* ===== 自動保存＋つづきから再開 ===== */
+var SAVE_KEY = "bgc_save_goburetutogoburasu";
+function saveGame(){
+  try{
+    if (!state || state.winner !== null || state.draw) return;
+    localStorage.setItem(SAVE_KEY, JSON.stringify({v:1, mode:mode, difficulty:difficulty, state:state}));
+  }catch(e){}
+}
+function clearSave(){
+  try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
+  refreshContinue();
+}
+function validSavedState(s){
+  if (!s || typeof s !== "object") return false;
+  if (!Array.isArray(s.board) || s.board.length !== 9) return false;
+  for (var c=0; c<9; c++){
+    if (!Array.isArray(s.board[c])) return false;
+    for (var i=0; i<s.board[c].length; i++){
+      var pc = s.board[c][i];
+      if (!pc || (pc.p !== 0 && pc.p !== 1) || [1,2,3].indexOf(pc.size) < 0) return false;
+    }
+  }
+  if (!Array.isArray(s.reserve) || s.reserve.length !== 2) return false;
+  for (var p=0; p<2; p++){
+    if (!s.reserve[p]) return false;
+    for (var sz=1; sz<=3; sz++){
+      var n = s.reserve[p][sz];
+      if (typeof n !== "number" || n < 0 || n > 2 || Math.floor(n) !== n) return false;
+    }
+  }
+  if (s.turn !== 0 && s.turn !== 1) return false;
+  if (s.winner !== null || s.draw) return false;
+  return true;
+}
+function loadSave(){
+  try{
+    var raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    var d = JSON.parse(raw);
+    if (!d || d.v !== 1 || (d.mode !== "cpu" && d.mode !== "2p") ||
+        ["easy","normal","hard"].indexOf(d.difficulty) < 0 || !validSavedState(d.state)){
+      try{ localStorage.removeItem(SAVE_KEY); }catch(e2){}
+      return null;
+    }
+    return d;
+  }catch(e){ return null; }
+}
+function refreshContinue(){
+  var btn = $("btn-continue");
+  if (!btn) return;
+  var d = loadSave();
+  if (!d){ btn.classList.add("hidden"); return; }
+  var diffName = {easy:"よわい", normal:"ふつう", hard:"つよい"}[d.difficulty];
+  btn.textContent = "つづきから（" + (d.mode === "cpu" ? "コンピュータ対戦・" + diffName : "2人対戦") +
+    "／" + PNAME[d.state.turn] + "の番）";
+  btn.classList.remove("hidden");
+}
+function resumeGame(){
+  var d = loadSave();
+  if (!d){ refreshContinue(); return; }
+  gameSeq++;
+  mode = d.mode; difficulty = d.difficulty; state = d.state;
+  sel = null; busy = false; lastMoveTo = -1; msgOverride = null;
+  syncSetupUI();
+  $("stack-info").textContent = "";
+  $("result-modal").classList.add("hidden");
+  $("screen-setup").classList.add("hidden");
+  $("screen-game").classList.remove("hidden");
+  render();
+  maybeAi();   /* CPUの番で閉じていたら、そのまま考え始める */
+}
+function syncSetupUI(){
+  $("mode-2p").classList.toggle("selected", mode === "2p");
+  $("mode-cpu").classList.toggle("selected", mode === "cpu");
+  $("diff-block").classList.toggle("hidden", mode !== "cpu");
+  ["easy","normal","hard"].forEach(function(x){
+    $("diff-" + x).classList.toggle("selected", x === difficulty);
+  });
+}
 
 function $(id){ return document.getElementById(id); }
 function isHumanTurn(){
@@ -671,6 +738,23 @@ function legalDests(){
   }
   return res;
 }
+/* 盤のコマを持ち上げたときに相手の列が出るか（警告用シミュレーション） */
+function liftWarning(from){
+  var s = coreClone(state);
+  s.board[from].pop();
+  return !!coreHasLine(s, 1 - state.turn);
+}
+
+function stackText(c){
+  var st = state.board[c];
+  if (!st.length) return "";
+  var parts = [];
+  for (var i = st.length - 1; i >= 0; i--){
+    parts.push(SNAME[st[i].size] + "（" + PNAME[st[i].p] + "）");
+  }
+  return "このマスは 上から " + parts.join(" → ") + " の順に重なっています。";
+}
+
 function render(){
   if (!state) return;
   /* ターンバナー */
@@ -759,7 +843,11 @@ function renderMessage(){
   } else if (sel.kind === "reserve"){
     el.textContent = SNAME[sel.size] + "のコマを置くマスをタップしてね（小さいコマには かぶせられるよ）。";
   } else {
-    el.textContent = "動かす先のマスをタップしてね。下に何が隠れているか思い出してね。やめるときは同じコマをもう一度タップ。";
+    el.textContent = "動かす先のマスをタップしてね。やめるときは同じコマをもう一度タップ。";
+    if (liftWarning(sel.from)){
+      el.textContent = "注意！このコマを持ち上げると、下から相手の列がそろってしまいます。";
+      el.className = "warn";
+    }
   }
 }
 
@@ -771,12 +859,13 @@ function onReserveTap(size){
   clearMessage();
   if (sel && sel.kind === "reserve" && sel.size === size){ sel = null; }
   else sel = {kind:"reserve", size:size};
+  $("stack-info").textContent = "";
   render();
 }
 
 function onCellTap(c){
-  if (!state || state.winner !== null || state.draw) return;
-  if (busy || !isHumanTurn()) return;
+  if (!state || state.winner !== null || state.draw) { showStackInfo(c); return; }
+  if (busy || !isHumanTurn()){ showStackInfo(c); return; }
   var t = coreTop(state, c);
   /* 選択中 → 移動/配置を試みる */
   if (sel){
@@ -798,12 +887,21 @@ function onCellTap(c){
     setMessage("そこには置けません。かぶせられるのは、自分より小さいコマの上だけです。", true);
     return;
   }
-  /* 未選択 → 自分のコマだけ選べる（下のコマは確認できない） */
+  /* 未選択 → 自分のコマを選ぶ / それ以外は重なり表示 */
   if (t && t.p === state.turn){
     sel = {kind:"board", from:c};
     clearMessage();
+    showStackInfo(c);
     render();
+  } else {
+    showStackInfo(c);
   }
+}
+
+function showStackInfo(c){
+  if (!state) return;
+  var txt = stackText(c);
+  $("stack-info").textContent = txt || "このマスは空っぽです。";
 }
 
 function shakeCell(c){
@@ -817,10 +915,13 @@ function doMove(m){
   sel = null;
   clearMessage();
   render();
+  showStackInfo(m.to);
   if (state.winner !== null || state.draw){
-    setTimeout(showResult, 550);
+    var seq = gameSeq;
+    setTimeout(function(){ if (seq === gameSeq) showResult(); }, 550);
     return;
   }
+  saveGame();
   maybeAi();
 }
 
@@ -828,7 +929,9 @@ function maybeAi(){
   if (mode !== "cpu" || !state || state.turn !== 1 || state.winner !== null || state.draw) return;
   busy = true;
   render();
+  var seq = gameSeq, st = state;
   setTimeout(function(){
+    if (seq !== gameSeq || state !== st) return;
     var m = aiChoose(state, 1, difficulty);
     busy = false;
     if (m) doMove(m);
@@ -837,12 +940,13 @@ function maybeAi(){
 }
 
 function showResult(){
+  clearSave();   /* 対局が終わったら保存は消す */
   var modal = $("result-modal");
   var title = $("result-title"), monster = $("result-monster"), text = $("result-text"), reason = $("result-reason");
   if (state.draw){
     title.textContent = "引き分け";
     monster.innerHTML = '<span style="display:inline-block;width:70px">' + monsterSVG(0,2) + '</span><span style="display:inline-block;width:70px">' + monsterSVG(1,2) + "</span>";
-    text.textContent = state.drawReason === "repetition" ? "同じ局面が3回現れて、引き分けになりました。" : "動かせるコマがなくなって、引き分けになりました。";
+    text.textContent = "動かせるコマがなくなって、引き分けになりました。";
     reason.textContent = "";
   } else {
     var w = state.winner;
@@ -860,19 +964,23 @@ function showResult(){
 }
 
 function startGame(){
+  gameSeq++;
   state = coreNewGame();
-  state.history[corePositionKey(state)] = 1;
   sel = null; busy = false; lastMoveTo = -1; msgOverride = null;
+  $("stack-info").textContent = "";
   $("result-modal").classList.add("hidden");
   $("screen-setup").classList.add("hidden");
   $("screen-game").classList.remove("hidden");
+  saveGame();   /* 新しい対局で保存を上書きする */
   render();
 }
 function toTitle(){
+  gameSeq++;
   state = null; sel = null; busy = false;
   $("result-modal").classList.add("hidden");
   $("screen-game").classList.add("hidden");
   $("screen-setup").classList.remove("hidden");
+  refreshContinue();   /* 途中の対局があれば「つづきから」を出す */
 }
 
 /* ===== イベント配線 ===== */
@@ -898,6 +1006,7 @@ $("diff-easy").addEventListener("click", function(){ setDifficulty("easy"); });
 $("diff-normal").addEventListener("click", function(){ setDifficulty("normal"); });
 $("diff-hard").addEventListener("click", function(){ setDifficulty("hard"); });
 $("btn-start").addEventListener("click", startGame);
+$("btn-continue").addEventListener("click", resumeGame);
 $("btn-restart").addEventListener("click", startGame);
 $("btn-again").addEventListener("click", startGame);
 $("btn-to-title").addEventListener("click", toTitle);
@@ -916,6 +1025,7 @@ document.querySelectorAll("[data-monster]").forEach(function(el){
   el.style.width = w + "px";
   el.innerHTML = monsterSVG(parseInt(parts[0],10), parseInt(parts[1],10));
 });
+refreshContinue();
 </script>
   <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
@@ -934,5 +1044,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="goburetutogoburasu";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="goburetutogoburasu";window.__PAGE_VER__="20261211-6";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

@@ -189,6 +189,10 @@
       .ok-ng { display: flex; gap: 10px; flex-wrap: wrap; }
       .ok-ng .box { flex: 1 1 140px; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--panel2); font-size: 13.5px; line-height: 1.65; }
       .ok-ng .box b.ok { color: var(--good); } .ok-ng .box b.ng { color: var(--danger); }
+      .continue-panel { border: 2px solid var(--accent); }
+      .continue-panel h2 { margin-bottom: 4px; }
+      .continue-info { color: var(--ink-soft); font-weight: 700; font-size: 14px; margin: 0; line-height: 1.6; }
+      .continue-panel .btn.big { margin-top: 10px; }
       footer.note { text-align: center; color: var(--ink-soft); font-size: 12px; margin-top: 18px; line-height: 1.7; }
     </style>
   <style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
@@ -201,6 +205,14 @@
           <div class="hero-art" id="heroArt"></div>
           <h1 class="game-title">バンディド</h1>
           <p class="tagline">地下トンネルをふさぎ、囚人の脱走を全員で止める協力ゲーム</p>
+        </div>
+        <div class="panel continue-panel hidden" id="continuePanel">
+          <h2>途中の対局があります</h2>
+          <p class="continue-info" id="continueInfo"></p>
+          <button class="btn primary big" id="btnContinue" type="button">つづきから再開する</button>
+          <div class="row-btns">
+            <button class="btn" id="btnDeleteSave" type="button">保存を消す</button>
+          </div>
         </div>
         <div class="panel">
           <h2>あそびかた（かんたん）</h2>
@@ -354,6 +366,7 @@
         <h3>この再現版について</h3>
         <ul>
           <li>1人でも遊べます（1人のときは渡し直し画面は出ません）。</li>
+          <li>対局は自動で保存されます。途中で閉じても、次に開いたときにタイトル画面の「つづきから再開する」ボタンで続きから遊べます（複数人のときは、手札が見えないよう受け渡し画面から再開します）。対局が終わると保存は消えます。</li>
           <li>カードは全69枚＋スタートカード1枚です。道の本数ごとに、1本道9枚（3種×3枚）、2本道21枚（×3枚が3種・×2枚が6種）、3本道21枚（×3枚が1種・×2枚が9種）、4本道18枚（×2枚が9種）の、全31種の構成です。絵はすべてオリジナルで、公式の絵は使っていません。</li>
         </ul>
         <button class="btn primary big" id="btnRulesClose" type="button">閉じる</button>
@@ -619,6 +632,131 @@
         var selIdx = 0, selRot = 0;
         var preview = null; // {x, y} anchor of the pre-confirmation preview, or null
 
+        /* ================= autosave / resume ================= */
+        var SAVE_KEY = "bgc_save_bandeido";
+        var SAVE_VERSION = 1;
+        function shapeIndex(shape) { return DECK_SPEC.indexOf(shape); }
+        function serializeState() {
+          if (!state || state.over) return null;
+          var boardArr = [];
+          state.board.forEach(function (tile, k) {
+            boardArr.push([k, { edges: tile.edges.slice(), start: !!tile.start, gid: tile.gid, lamp: !!tile.lamp }]);
+          });
+          return {
+            v: SAVE_VERSION,
+            savedAt: Date.now(),
+            numPlayers: state.numPlayers,
+            deck: state.deck.map(shapeIndex),
+            board: boardArr,
+            hands: state.hands.map(function (h) { return h.map(shapeIndex); }),
+            current: state.current,
+            placed: state.placed,
+            turns: state.turns,
+            nextGid: state.nextGid,
+            selIdx: selIdx,
+            selRot: selRot
+          };
+        }
+        function saveGame() {
+          try {
+            if (!state) return;
+            if (state.over) { clearSave(); return; }
+            var data = serializeState();
+            if (data) localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+          } catch (e) { /* storage unavailable: play on without saving */ }
+        }
+        function clearSave() {
+          try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+        }
+        function isInt(n) { return typeof n === "number" && isFinite(n) && Math.floor(n) === n; }
+        function validShapeIdx(i) { return isInt(i) && i >= 0 && i < DECK_SPEC.length; }
+        // Returns a validated save object, or null for missing/corrupt/old data.
+        function loadSaveData() {
+          var raw;
+          try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { return null; }
+          if (!raw) return null;
+          try {
+            var d = JSON.parse(raw);
+            if (!d || d.v !== SAVE_VERSION) return null;
+            if (!isInt(d.numPlayers) || d.numPlayers < 1 || d.numPlayers > 4) return null;
+            if (!Array.isArray(d.deck) || !d.deck.every(validShapeIdx)) return null;
+            if (!Array.isArray(d.hands) || d.hands.length !== d.numPlayers) return null;
+            var handCards = 0;
+            for (var hi = 0; hi < d.hands.length; hi++) {
+              if (!Array.isArray(d.hands[hi]) || d.hands[hi].length > 3 || !d.hands[hi].every(validShapeIdx)) return null;
+              handCards += d.hands[hi].length;
+            }
+            if (!isInt(d.current) || d.current < 0 || d.current >= d.numPlayers) return null;
+            if (!isInt(d.placed) || d.placed < 0 || d.placed > 69) return null;
+            if (!isInt(d.turns) || d.turns < 0) return null;
+            if (!isInt(d.nextGid) || d.nextGid < 1) return null;
+            if (d.deck.length + handCards + d.placed > 69) return null;
+            if (!Array.isArray(d.board) || d.board.length !== 1 + 2 * d.placed) return null;
+            var seen = {}, hasStart = false;
+            for (var bi = 0; bi < d.board.length; bi++) {
+              var entry = d.board[bi];
+              if (!Array.isArray(entry) || entry.length !== 2) return null;
+              var k = entry[0], t = entry[1];
+              if (typeof k !== "string" || !/^-?\d+,-?\d+$/.test(k) || seen[k]) return null;
+              seen[k] = true;
+              if (!t || !Array.isArray(t.edges) || t.edges.length !== 4) return null;
+              if (!t.edges.every(function (e) { return e === 0 || e === 1; })) return null;
+              if (!isInt(t.gid) || t.gid < 0) return null;
+              if (k === "0,0" && t.start) hasStart = true;
+            }
+            if (!hasStart) return null;
+            // A finished game is never a resumable save.
+            var board = new Map();
+            d.board.forEach(function (entry) {
+              board.set(entry[0], { edges: entry[1].edges.slice(), start: !!entry[1].start, gid: entry[1].gid, lamp: !!entry[1].lamp });
+            });
+            if (countExits(board) === 0) return null;
+            if (d.deck.length === 0 && handCards === 0) return null;
+            if (!isInt(d.selIdx) || d.selIdx < 0) d.selIdx = 0;
+            if (!isInt(d.selRot) || d.selRot < 0 || d.selRot > 3) d.selRot = 0;
+            return d;
+          } catch (e) { return null; }
+        }
+        function refreshContinue() {
+          var d = loadSaveData();
+          var panel = $("continuePanel");
+          if (!d) { panel.classList.add("hidden"); return; }
+          panel.classList.remove("hidden");
+          $("continueInfo").textContent =
+            d.numPlayers + "人プレイ・プレイヤー" + (d.current + 1) + "の番／置いたカード " + d.placed +
+            "枚・山札 " + d.deck.length + "枚";
+        }
+        function resumeGame() {
+          var d = loadSaveData();
+          if (!d) { refreshContinue(); return; }
+          var board = new Map();
+          d.board.forEach(function (entry) {
+            board.set(entry[0], { edges: entry[1].edges.slice(), start: !!entry[1].start, gid: entry[1].gid, lamp: !!entry[1].lamp });
+          });
+          state = {
+            numPlayers: d.numPlayers,
+            deck: d.deck.map(function (i) { return DECK_SPEC[i]; }),
+            board: board,
+            hands: d.hands.map(function (h) { return h.map(function (i) { return DECK_SPEC[i]; }); }),
+            current: d.current,
+            placed: d.placed,
+            turns: d.turns,
+            over: null,
+            nextGid: d.nextGid
+          };
+          numPlayersSel = d.numPlayers;
+          Array.prototype.forEach.call($("segPlayers").children, function (c) {
+            c.classList.toggle("sel", +c.getAttribute("data-n") === numPlayersSel);
+          });
+          selIdx = Math.min(d.selIdx, Math.max(0, currentHand().length - 1));
+          selRot = d.selRot;
+          preview = null;
+          // Never resume straight onto a visible hand in multiplayer:
+          // go through the pass screen so the next player's hand stays secret.
+          if (state.numPlayers > 1) showPass();
+          else { show("scr-game"); renderGame(selectionMsg()); }
+        }
+
         function typeName(shape) { return shape.name; }
         function shapeByPorts(ports, variant) {
           for (var i = 0; i < DECK_SPEC.length; i++) {
@@ -719,6 +857,7 @@
         function startGame() {
           state = createGame(numPlayersSel);
           selIdx = 0; selRot = 0; preview = null;
+          saveGame();
           if (state.numPlayers > 1) showPass(); else { show("scr-game"); renderGame("ゲーム開始。置くカードを選んでください。"); }
         }
         function showPass() {
@@ -849,7 +988,7 @@
               '<span class="movebadge' + (places === 0 ? " none" : "") + '">置ける場所 ' + places + "</span>";
             btn.setAttribute("aria-label", typeName(shape) + "を選ぶ");
             btn.disabled = !!preview;
-            btn.addEventListener("click", function () { selIdx = i; selRot = 0; renderGame(selectionMsg()); });
+            btn.addEventListener("click", function () { selIdx = i; selRot = 0; saveGame(); renderGame(selectionMsg()); });
             handEl.appendChild(btn);
           });
           $("btnRotate").disabled = hand.length === 0;
@@ -868,6 +1007,7 @@
           if (!res.ok) { renderGame("そこには置けません。"); return; }
           if (state.over) { showResult(); return; }
           selIdx = 0; selRot = 0;
+          saveGame();
           if (state.numPlayers > 1) showPass();
           else renderGame("置きました。次のカードを選びましょう。出口は残り <strong>" + countExits(state.board) + "か所</strong>です。");
         }
@@ -898,6 +1038,8 @@
           renderGame(selectionMsg());
         }
         function showResult() {
+          clearSave();
+          refreshContinue();
           var win = state.over === "win";
           $("resultBox").className = "panel center-box " + (win ? "result-win" : "result-lose");
           $("resultArt").innerHTML = rectCardSVG(win ? shapeByPorts(["R"]) : shapeByPorts(["L", "R", "TB", "BB"]), 0).replace("<svg", '<svg style="width:150px;height:75px"');
@@ -935,7 +1077,7 @@
         });
         $("btnStart").addEventListener("click", startGame);
         $("btnPassOk").addEventListener("click", function () { show("scr-game"); renderGame(selectionMsg()); });
-        $("btnRotate").addEventListener("click", function () { selRot = (selRot + 1) % 4; renderGame(preview ? previewMsg() : selectionMsg()); });
+        $("btnRotate").addEventListener("click", function () { selRot = (selRot + 1) % 4; saveGame(); renderGame(preview ? previewMsg() : selectionMsg()); });
         $("btnConfirmPlace").addEventListener("click", confirmPlace);
         $("btnCancelPlace").addEventListener("click", cancelPreview);
         $("btnDiscard").addEventListener("click", function () {
@@ -944,20 +1086,25 @@
           if (!res.ok) return;
           if (state.over) { showResult(); return; }
           selIdx = 0; selRot = 0;
+          saveGame();
           if (state.numPlayers > 1) showPass();
           else renderGame("1枚捨てて引き直しました。");
         });
-        $("btnQuit").addEventListener("click", function () { show("scr-setup"); });
+        $("btnQuit").addEventListener("click", function () { saveGame(); show("scr-setup"); refreshContinue(); });
         $("btnAgain").addEventListener("click", startGame);
-        $("btnBackSetup").addEventListener("click", function () { show("scr-setup"); });
+        $("btnBackSetup").addEventListener("click", function () { show("scr-setup"); refreshContinue(); });
         ["btnRulesSetup", "btnRulesPass", "btnRulesGame", "btnRulesResult"].forEach(function (id) { $(id).addEventListener("click", openRules); });
         $("btnRulesClose").addEventListener("click", closeRules);
         $("btnRulesCloseTop").addEventListener("click", closeRules);
         $("rulesModal").addEventListener("click", function (ev) { if (ev.target === $("rulesModal")) closeRules(); });
 
+        $("btnContinue").addEventListener("click", resumeGame);
+        $("btnDeleteSave").addEventListener("click", function () { clearSave(); refreshContinue(); });
+        refreshContinue();
+
         // exposed for automated verification in the audit probe
         window.BD = { createGame: createGame, canPlace: canPlace, countExits: countExits, validPlacementsFor: validPlacementsFor, placementCellCount: placementCellCount, doPlace: doPlace, doDiscard: doDiscard, rotateEdges: rotateEdges, rotateMask: rotateEdges, countState: countState, buildDeck: buildDeck, mulberry32: mulberry32, handHasMove: handHasMove, getCells: getCells, cardCells: getCells, baseCells: baseCells, DECK_SPEC: DECK_SPEC };
-        window.BD.ui = { tapCell: onCellTap, confirmPlace: confirmPlace, cancelPreview: cancelPreview, previewValid: previewValid, getPreview: function () { return preview; }, getState: function () { return state; }, startGame: startGame };
+        window.BD.ui = { tapCell: onCellTap, confirmPlace: confirmPlace, cancelPreview: cancelPreview, previewValid: previewValid, getPreview: function () { return preview; }, getState: function () { return state; }, startGame: startGame, saveGame: saveGame, clearSave: clearSave, loadSaveData: loadSaveData, resumeGame: resumeGame, refreshContinue: refreshContinue, serializeState: serializeState, SAVE_KEY: SAVE_KEY };
       }
     </script>
   <style id="bgc-topband">body{padding-top:52px !important}</style>
@@ -977,5 +1124,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="bandeido";window.__PAGE_VER__="20261208-10";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="bandeido";window.__PAGE_VER__="20261211-6";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
