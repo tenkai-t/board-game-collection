@@ -174,6 +174,14 @@
       .btn.yellow{ background:var(--yellow); border-color:#16130c; color:#16130c; }
       .btn:disabled{ opacity:.45; cursor:default; }
       .note{ font-size:13px; color:var(--ink-soft); margin-top:10px; font-weight:500; }
+      .continue-panel{ border-color:var(--red); }
+      .continue-panel .btn{ margin-top:12px; }
+      .continue-detail{ font-size:14.5px; font-weight:700; margin:4px 0 0; }
+      .btn-delete-save{
+        display:block; margin:10px auto 0; background:none; border:none; cursor:pointer;
+        color:var(--ink-soft); font-family:inherit; font-size:13px; font-weight:700;
+        text-decoration:underline; padding:6px 10px;
+      }
 
       /* ---------- team rosters / scores ---------- */
       .teams{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:12px; }
@@ -385,6 +393,13 @@
           </div>
         </div>
 
+        <div class="panel continue-panel hidden" id="continuePanel">
+          <h2><span class="h-badge">保存中</span>途中の対局があります</h2>
+          <p class="continue-detail" id="continueDetail"></p>
+          <button type="button" class="btn yellow" id="btnContinue">つづきから再開する</button>
+          <button type="button" class="btn-delete-save" id="btnDeleteSave">保存を消して最初から</button>
+        </div>
+
         <div class="panel">
           <h2><span class="h-badge">設定 1</span>遊ぶ人の設定</h2>
           <div class="field">
@@ -440,7 +455,7 @@
           <p class="pass-round" id="passRound"></p>
           <span class="pass-team" id="passTeam"></span>
           <p class="pass-name"><span id="passName"></span>さん</p>
-          <p class="pass-role">あなたが出題者です</p>
+          <p class="pass-role" id="passRole">あなたが出題者です</p>
           <div class="pass-watch" id="passWatch"></div>
           <p class="pass-note">この端末を出題者と見張り役の2人に渡してください。カードはこの2人だけが見ます。チームメイトには見せないでください。</p>
           <div class="teams" id="passTeams" style="text-align:left;"></div>
@@ -741,6 +756,9 @@
         stampId: null,
         paused: false,
         busy: false,          // stamp 表示中はボタン無効
+        nextCard: null,       // スタンプ表示中に引いておく次のカード
+        resumePlay: false,    // 保存からプレイ途中に戻る場合 true（受け渡し画面経由）
+        lastSavedSec: -1,
         phase: "setup"        // setup | pass | play | turnend | final
       };
 
@@ -762,14 +780,175 @@
         }
         return a;
       }
-      function drawCard(){
+      function drawNext(){
         if (S.deckPos >= S.deck.length){
           S.deck = shuffle(CARDS.slice());
           S.deckPos = 0;
         }
-        S.card = S.deck[S.deckPos];
+        var c = S.deck[S.deckPos];
         S.deckPos++;
+        return c;
+      }
+      function drawCard(){
+        S.card = drawNext();
         return S.card;
+      }
+
+      /* ================= 自動保存 ================= */
+      var SAVE_KEY = "bgc_save_tabu";
+      function saveGame(){
+        if (S.phase !== "pass" && S.phase !== "play" && S.phase !== "turnend") return;
+        try {
+          var effCard = (S.phase === "play" && S.nextCard) ? S.nextCard : S.card;
+          var data = {
+            v: 1,
+            phase: S.phase,
+            playerCount: S.playerCount,
+            names: S.names.slice(0, 12),
+            timeLimit: S.timeLimit,
+            rounds: S.rounds,
+            players: S.players.map(function(pl){
+              return { name: pl.name, team: pl.team, ok: pl.ok, ng: pl.ng };
+            }),
+            teamScores: S.teamScores.slice(),
+            deck: S.deck.map(function(c){ return CARDS.indexOf(c); }),
+            deckPos: S.deckPos,
+            cardIdx: effCard ? CARDS.indexOf(effCard) : -1,
+            turnIndex: S.turnIndex,
+            totalTurns: S.totalTurns,
+            watcher: S.watcher,
+            watchCount: S.watchCount.slice(),
+            turnOk: S.turnOk,
+            turnNg: S.turnNg,
+            turnLog: S.turnLog.slice(),
+            timeLeft: S.timeLeft,
+            savedAt: Date.now()
+          };
+          localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+        } catch (e) { /* 保存できない環境でもゲームは続行 */ }
+      }
+      function clearSave(){
+        try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+      }
+      function isNum(x){ return typeof x === "number" && isFinite(x); }
+      function loadSave(){
+        var raw;
+        try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { return null; }
+        if (!raw) return null;
+        var d;
+        try { d = JSON.parse(raw); } catch (e) { return null; }
+        try {
+          if (!d || d.v !== 1) return null;
+          if (["pass", "play", "turnend"].indexOf(d.phase) < 0) return null;
+          if ([30, 60, 90].indexOf(d.timeLimit) < 0) return null;
+          if ([1, 2, 3].indexOf(d.rounds) < 0) return null;
+          if (!Array.isArray(d.players) || d.players.length < 4 || d.players.length > 12) return null;
+          for (var i = 0; i < d.players.length; i++){
+            var pl = d.players[i];
+            if (!pl || typeof pl.name !== "string" || !pl.name) return null;
+            if (pl.team !== 0 && pl.team !== 1) return null;
+            if (!isNum(pl.ok) || !isNum(pl.ng) || pl.ok < 0 || pl.ng < 0) return null;
+          }
+          if (d.playerCount !== d.players.length) return null;
+          if (!Array.isArray(d.names)) return null;
+          if (!Array.isArray(d.teamScores) || d.teamScores.length !== 2 ||
+              !isNum(d.teamScores[0]) || !isNum(d.teamScores[1])) return null;
+          if (!Array.isArray(d.deck) || d.deck.length !== CARDS.length) return null;
+          for (var j = 0; j < d.deck.length; j++){
+            if (!Number.isInteger(d.deck[j]) || d.deck[j] < 0 || d.deck[j] >= CARDS.length) return null;
+          }
+          if (!Number.isInteger(d.deckPos) || d.deckPos < 0 || d.deckPos > d.deck.length) return null;
+          if (!Number.isInteger(d.cardIdx) || d.cardIdx < -1 || d.cardIdx >= CARDS.length) return null;
+          if (d.phase === "play" && d.cardIdx < 0) return null;
+          if (d.totalTurns !== d.players.length * d.rounds) return null;
+          if (!Number.isInteger(d.turnIndex) || d.turnIndex < 0 || d.turnIndex >= d.totalTurns) return null;
+          if (!Number.isInteger(d.watcher) || d.watcher < 0 || d.watcher >= d.players.length) return null;
+          if (d.players[d.watcher].team === d.players[d.turnIndex % d.players.length].team) return null;
+          if (!Array.isArray(d.watchCount) || d.watchCount.length !== 2 ||
+              !isNum(d.watchCount[0]) || !isNum(d.watchCount[1])) return null;
+          if (!isNum(d.turnOk) || !isNum(d.turnNg) || d.turnOk < 0 || d.turnNg < 0) return null;
+          if (!Array.isArray(d.turnLog)) return null;
+          for (var k = 0; k < d.turnLog.length; k++){
+            var e = d.turnLog[k];
+            if (!e || typeof e.w !== "string" || ["ok", "buzz", "pass"].indexOf(e.r) < 0) return null;
+          }
+          if (!isNum(d.timeLeft) || d.timeLeft < 0 || d.timeLeft > d.timeLimit) return null;
+          return d;
+        } catch (e) { return null; }
+      }
+      function refreshContinue(){
+        var panel = $("continuePanel");
+        if (!panel) return;
+        var d = loadSave();
+        if (!d){ panel.classList.add("hidden"); return; }
+        var g = d.players[d.turnIndex % d.players.length];
+        var round = Math.floor(d.turnIndex / d.players.length) + 1;
+        $("continueDetail").textContent =
+          "第" + round + "周・全" + d.totalTurns + "番中 " + (d.turnIndex + 1) + "番目" +
+          "（出題者：" + g.name + "さん）／ Aチーム " + d.teamScores[0] + "点 ― Bチーム " + d.teamScores[1] + "点";
+        panel.classList.remove("hidden");
+      }
+      function syncSeg(id, val){
+        var btns = $(id).querySelectorAll("button");
+        for (var i = 0; i < btns.length; i++){
+          btns[i].classList.toggle("on", parseInt(btns[i].getAttribute("data-v"), 10) === val);
+        }
+      }
+      function resumeGame(){
+        var d = loadSave();
+        if (!d){ refreshContinue(); return false; }
+        S.playerCount = d.playerCount;
+        S.names = [];
+        for (var i = 0; i < 12; i++) S.names.push(typeof d.names[i] === "string" ? d.names[i] : "");
+        S.timeLimit = d.timeLimit;
+        S.rounds = d.rounds;
+        S.players = d.players.map(function(pl){
+          return { name: pl.name, team: pl.team, ok: pl.ok, ng: pl.ng };
+        });
+        S.teamScores = d.teamScores.slice();
+        S.deck = d.deck.map(function(idx){ return CARDS[idx]; });
+        S.deckPos = d.deckPos;
+        S.card = d.cardIdx >= 0 ? CARDS[d.cardIdx] : null;
+        S.nextCard = null;
+        S.turnIndex = d.turnIndex;
+        S.totalTurns = d.totalTurns;
+        S.watcher = d.watcher;
+        S.watchCount = d.watchCount.slice();
+        S.turnOk = d.turnOk;
+        S.turnNg = d.turnNg;
+        S.turnLog = d.turnLog.slice();
+        S.timeLeft = d.timeLeft;
+        S.busy = false;
+        S.paused = false;
+        $("cntVal").textContent = S.playerCount;
+        renderNameInputs();
+        renderSetupTeams();
+        syncSeg("segTime", S.timeLimit);
+        syncSeg("segRounds", S.rounds);
+        $("continuePanel").classList.add("hidden");
+        if (d.phase === "turnend"){
+          S.resumePlay = false;
+          endTurn();
+        } else if (d.phase === "play" && d.timeLeft > 0){
+          // お題が丸見えの画面からは再開せず、受け渡し画面を経由する
+          S.phase = "pass";
+          S.resumePlay = true;
+          stopTimer();
+          clearStamp();
+          renderPass(true);
+          show("pass");
+        } else if (d.phase === "play"){
+          S.resumePlay = false;
+          endTurn();
+        } else {
+          S.phase = "pass";
+          S.resumePlay = false;
+          stopTimer();
+          clearStamp();
+          renderPass(false);
+          show("pass");
+        }
+        return true;
       }
 
       /* ================= 画面遷移 ================= */
@@ -823,6 +1002,8 @@
         if (S.paused || S.phase !== "play") return;
         S.timeLeft = Math.max(0, S.timeLeft - 0.1);
         renderTimer();
+        var sec = Math.ceil(S.timeLeft);
+        if (sec !== S.lastSavedSec){ S.lastSavedSec = sec; saveGame(); }
         if (S.timeLeft <= 0){
           stopTimer();
           onTimeout();
@@ -848,6 +1029,10 @@
         S.watchCount = [0, 0];
         S.deck = shuffle(CARDS.slice());
         S.deckPos = 0;
+        S.resumePlay = false;
+        S.nextCard = null;
+        var cp = $("continuePanel");
+        if (cp) cp.classList.add("hidden");
         goPass();
       }
       function pickWatcher(){
@@ -859,29 +1044,46 @@
         S.watcher = w;
         return w;
       }
-      function goPass(){
-        S.phase = "pass";
-        stopTimer();
-        clearStamp();
+      function renderPass(isResume){
         var g = giver();
-        var w = S.players[pickWatcher()];
+        var w = S.players[S.watcher];
         $("passRound").textContent = "第" + currentRound() + "周 ― 全" + S.totalTurns + "番中 " + (S.turnIndex + 1) + "番目";
         var badge = $("passTeam");
         badge.textContent = (g.team === 0 ? "Aチーム" : "Bチーム") + "のターン";
         badge.className = "pass-team " + (g.team === 0 ? "ta" : "tb");
         $("passName").textContent = g.name;
+        $("passRole").textContent = isResume ? "あなたが出題者のつづきです" : "あなたが出題者です";
         $("passWatch").innerHTML = "見張り役は、相手チームの <b>" + escapeHtml(w.name) + "</b> さんです。" +
-          "出題者がタブーワードやお題そのものを言ったら、すぐにブザーを押してください。";
+          "出題者がタブーワードやお題そのものを言ったら、すぐにブザーを押してください。" +
+          (isResume ? "<br>保存したところから再開します。残り時間は約" + Math.ceil(S.timeLeft) +
+            "秒、正解" + S.turnOk + "枚・捨て札" + S.turnNg + "枚の状態です。" : "");
+        $("btnToCard").textContent = isResume ? "カードを見る（タイマー再開）" : "カードを見る（タイマー準備）";
         renderTeams($("passTeams"), giverIdx());
+      }
+      function goPass(){
+        S.phase = "pass";
+        S.resumePlay = false;
+        S.nextCard = null;
+        stopTimer();
+        clearStamp();
+        pickWatcher();
+        renderPass(false);
         show("pass");
+        saveGame();
       }
       function goPlay(){
+        var resuming = S.resumePlay;
+        S.resumePlay = false;
         S.phase = "play";
-        S.turnOk = 0;
-        S.turnNg = 0;
-        S.turnLog = [];
-        S.timeLeft = S.timeLimit;
-        drawCard();
+        if (!resuming){
+          S.turnOk = 0;
+          S.turnNg = 0;
+          S.turnLog = [];
+          S.timeLeft = S.timeLimit;
+          S.nextCard = null;
+          drawCard();
+        }
+        S.lastSavedSec = Math.ceil(S.timeLeft);
         renderCard();
         renderTally();
         var g = giver();
@@ -890,6 +1092,7 @@
         $("playPeople").textContent = "出題者：" + g.name + "さん（" + (g.team === 0 ? "A" : "B") + "チーム）／ 見張り役：" + w.name + "さん";
         renderScoreStrip($("playScores"));
         show("play");
+        saveGame();
         startTimer();
       }
       function wordClass(w){
@@ -934,6 +1137,11 @@
           if (S.phase === "play") done();
         }, 480);
       }
+      function applyNextCard(){
+        if (S.nextCard){ S.card = S.nextCard; S.nextCard = null; }
+        renderCard();
+        saveGame();
+      }
       function onCorrect(){
         if (S.phase !== "play" || S.busy) return;
         var g = giver();
@@ -943,7 +1151,9 @@
         S.turnLog.push({ w: S.card.w, r: "ok" });
         renderTally();
         renderScoreStrip($("playScores"));
-        showStamp("正解！", "ok", function(){ drawCard(); renderCard(); });
+        S.nextCard = drawNext();
+        saveGame();
+        showStamp("正解！", "ok", applyNextCard);
       }
       function onDiscard(kind){
         // kind: "buzz" | "pass" ― 捨て札は相手チームに1点
@@ -956,8 +1166,10 @@
         renderTally();
         renderScoreStrip($("playScores"));
         if (navigator.vibrate){ try { navigator.vibrate(kind === "buzz" ? [80, 40, 80] : 60); } catch (e) {} }
+        S.nextCard = drawNext();
+        saveGame();
         showStamp(kind === "buzz" ? "タブー！" : "パス", kind === "buzz" ? "buzz" : "pass",
-          function(){ drawCard(); renderCard(); });
+          applyNextCard);
       }
       function onTimeout(){
         if (navigator.vibrate){ try { navigator.vibrate(220); } catch (e) {} }
@@ -986,6 +1198,7 @@
         var last = S.turnIndex >= S.totalTurns - 1;
         $("btnNextTurn").textContent = last ? "最終結果を見る" : "次の人へ";
         show("turnend");
+        saveGame();
       }
       function goNext(){
         if (S.turnIndex >= S.totalTurns - 1){
@@ -997,7 +1210,10 @@
       }
       function goFinal(){
         S.phase = "final";
+        S.resumePlay = false;
+        S.nextCard = null;
         stopTimer();
+        clearSave();
         var a = S.teamScores[0], b = S.teamScores[1];
         var banner = $("winnerBanner");
         if (a === b){
@@ -1104,6 +1320,17 @@
         segWire("segTime", function(v){ S.timeLimit = v; });
         segWire("segRounds", function(v){ S.rounds = v; });
 
+        refreshContinue();
+        $("btnContinue").addEventListener("click", resumeGame);
+        $("btnDeleteSave").addEventListener("click", function(){
+          clearSave();
+          refreshContinue();
+        });
+        window.addEventListener("pagehide", saveGame);
+        document.addEventListener("visibilitychange", function(){
+          if (document.visibilityState === "hidden") saveGame();
+        });
+
         $("btnStart").addEventListener("click", startGame);
         $("btnToCard").addEventListener("click", goPlay);
         $("btnCorrect").addEventListener("click", onCorrect);
@@ -1115,6 +1342,7 @@
           S.phase = "setup";
           stopTimer();
           show("setup");
+          refreshContinue();
         });
 
         $("btnRulesSetup").addEventListener("click", openRules);
@@ -1126,10 +1354,12 @@
       window.__TABU_API__ = {
         startGame: startGame, goPlay: goPlay, onCorrect: onCorrect,
         onDiscard: onDiscard, endTurn: endTurn, goNext: goNext, goFinal: goFinal,
+        saveGame: saveGame, loadSave: loadSave, clearSave: clearSave,
+        resumeGame: resumeGame, refreshContinue: refreshContinue,
         CARDS: CARDS
       };
     </script>
-  <script>window.__PAGE_KEY__="tabu";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -1146,5 +1376,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="tabu";window.__PAGE_VER__="20261210-7";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

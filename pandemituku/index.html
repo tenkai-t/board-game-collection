@@ -104,6 +104,10 @@
       }
       .start-btn { width: 100%; min-height: 3.4rem; font-size: 1.15rem; margin-top: 1.1rem; letter-spacing: .1em; }
       .setup-foot { display: flex; gap: .6rem; margin-top: .8rem; }
+      .continue-card { border-color: var(--accent); box-shadow: 0 0 18px rgba(47,214,232,.28); }
+      .continue-card p { color: var(--ink-soft); font-size: .88rem; line-height: 1.65; margin: .2rem 0 .7rem; }
+      .continue-card .start-btn { margin-top: 0; }
+      .continue-card .del-btn { width: 100%; margin-top: .55rem; min-height: 2.6rem; }
       .setup-foot button { flex: 1; min-height: 2.8rem; }
 
       /* ---------- ゲーム画面 ---------- */
@@ -276,6 +280,13 @@
         <h1>パンデミック</h1>
         <p>世界各地で4種の病原体が同時発生した。<br />全員で協力し、感染爆発の前に4つすべての治療薬を完成させよ。</p>
       </div>
+
+      <section class="setup-card continue-card" id="continue-box" hidden>
+        <h2>途中の作戦があります</h2>
+        <p id="continue-summary"></p>
+        <button class="primary start-btn" id="btn-continue">つづきから再開する</button>
+        <button class="ghost del-btn" id="btn-delete-save">保存を消す</button>
+      </section>
 
       <section class="setup-card">
         <h2>プレイヤー人数（1台を回して協力プレイ）</h2>
@@ -454,6 +465,7 @@
     let UI = { selCity: null, movePawn: 0 };
     let VIEW = { scale: 1, tx: 0, ty: 0 };
     let setupCount = 3, setupDiff = 4;
+    let INF = null; // 感染フェイズの途中状態（保存対象）
 
     const $ = (id) => document.getElementById(id);
     function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
@@ -480,6 +492,120 @@
       return q.city === cityId || CITIES[cityId].links.includes(q.city);
     }
     function totalCubes(color) { let n = 0; CITY_IDS.forEach(id => { n += G.cubes[id][color]; }); return n; }
+
+
+    /* ==================== 自動保存／つづきから ==================== */
+    const SAVE_KEY = 'bgc_save_pandemituku';
+    const SAVE_PHASES = ['action', 'drawReady', 'limit', 'infectReady', 'infecting'];
+    function saveGame() {
+      try {
+        if (!G) return;
+        if (G.over) { clearSave(); return; }
+        const data = {
+          v: 1, savedAt: Date.now(), setupCount, setupDiff,
+          G: Object.assign({}, G, { stations: Array.from(G.stations) }),
+          UI: { selCity: UI.selCity, movePawn: UI.movePawn },
+          INF: INF ? { cards: INF.cards.slice(), idx: INF.idx, results: INF.results.slice() } : null
+        };
+        localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+      } catch (e) { /* 保存できない環境でもゲームは続行 */ }
+    }
+    function clearSave() {
+      try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+      refreshContinue();
+    }
+    function isIntIn(x, lo, hi) { return Number.isInteger(x) && x >= lo && x <= hi; }
+    function validCard(c, allowEpi) {
+      return typeof c === 'string' && (!!CITIES[c] || !!EVENTS[c] || (allowEpi && c === 'epidemic'));
+    }
+    function loadSave() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) return null;
+        const d = JSON.parse(raw);
+        if (!d || d.v !== 1 || !d.G || typeof d.G !== 'object') return null;
+        const g = d.G;
+        if (g.over) return null;
+        if (!Array.isArray(g.players) || g.players.length < 2 || g.players.length > 4) return null;
+        for (const pl of g.players) {
+          if (!pl || typeof pl.name !== 'string' || !ROLES.some(r => r.id === pl.role)) return null;
+          if (!CITIES[pl.city] || !Array.isArray(pl.hand) || !pl.hand.every(c => validCard(c, false))) return null;
+          if (!(pl.stored === null || EVENTS[pl.stored])) return null;
+        }
+        if (!isIntIn(g.current, 0, g.players.length - 1)) return null;
+        if (!isIntIn(g.actionsLeft, 0, 4) || !SAVE_PHASES.includes(g.phase)) return null;
+        if (!g.cubes || !g.supply || !g.cured || !g.eradicated) return null;
+        for (const id of CITY_IDS) {
+          const cb = g.cubes[id]; if (!cb) return null;
+          for (const c of COLORS) if (!isIntIn(cb[c], 0, 3)) return null;
+        }
+        for (const c of COLORS) {
+          if (!isIntIn(g.supply[c], 0, 24)) return null;
+          if (typeof g.cured[c] !== 'boolean' || typeof g.eradicated[c] !== 'boolean') return null;
+        }
+        if (!Array.isArray(g.stations) || !g.stations.every(id => CITIES[id])) return null;
+        if (!isIntIn(g.stationSupply, 0, 5) || !isIntIn(g.outbreaks, 0, 7)) return null;
+        if (!isIntIn(g.rateIdx, 0, RATES.length - 1) || !isIntIn(g.turn, 1, 9999)) return null;
+        if (!Array.isArray(g.playerDeck) || !g.playerDeck.every(c => validCard(c, true))) return null;
+        if (!Array.isArray(g.playerDiscard) || !g.playerDiscard.every(c => validCard(c, false))) return null;
+        if (!Array.isArray(g.infectionDeck) || !g.infectionDeck.every(id => CITIES[id])) return null;
+        if (!Array.isArray(g.infectionDiscard) || !g.infectionDiscard.every(id => CITIES[id])) return null;
+        if (typeof g.quietNight !== 'boolean' || typeof g.opsUsed !== 'boolean') return null;
+        if (!Array.isArray(g.log) || !g.log.every(l => l && typeof l.msg === 'string' && typeof l.cls === 'string')) return null;
+        if (!Array.isArray(g.epiNotes) || !g.epiNotes.every(x => typeof x === 'string')) return null;
+        let inf = null;
+        if (d.INF != null) {
+          if (!Array.isArray(d.INF.cards) || !d.INF.cards.every(id => CITIES[id])) return null;
+          if (!isIntIn(d.INF.idx, 0, d.INF.cards.length)) return null;
+          if (!Array.isArray(d.INF.results) || !d.INF.results.every(x => typeof x === 'string')) return null;
+          inf = { cards: d.INF.cards.slice(), idx: d.INF.idx, results: d.INF.results.slice() };
+        }
+        if (g.phase === 'infecting' && !inf) return null;
+        const ui = d.UI || {};
+        return {
+          savedAt: typeof d.savedAt === 'number' ? d.savedAt : null,
+          setupCount: isIntIn(d.setupCount, 2, 4) ? d.setupCount : g.players.length,
+          setupDiff: [4, 5, 6].includes(d.setupDiff) ? d.setupDiff : 4,
+          G: Object.assign({}, g, { stations: new Set(g.stations), over: false, won: false }),
+          UI: {
+            selCity: CITIES[ui.selCity] ? ui.selCity : g.players[g.current].city,
+            movePawn: isIntIn(ui.movePawn, 0, g.players.length - 1) ? ui.movePawn : g.current
+          },
+          INF: g.phase === 'infecting' ? inf : null
+        };
+      } catch (e) { return null; }
+    }
+    const PHASE_JA = { action: '行動フェイズ', drawReady: 'カードを引く前', limit: '手札調整中', infectReady: '感染フェイズの前', infecting: '感染フェイズの途中' };
+    function refreshContinue() {
+      const box = $('continue-box'); if (!box) return;
+      const d = loadSave();
+      if (!d) { box.hidden = true; return; }
+      const g = d.G, curedN = COLORS.filter(c => g.cured[c]).length;
+      $('continue-summary').textContent =
+        g.players.length + '人プレイ／第' + g.turn + 'ラウンド・' + g.players[g.current].name + ' のターン（' +
+        (PHASE_JA[g.phase] || '') + '）／治療薬 ' + curedN + '/4／アウトブレイク ' + g.outbreaks + '/8' +
+        (d.savedAt ? '／保存：' + new Date(d.savedAt).toLocaleString('ja-JP') : '');
+      box.hidden = false;
+    }
+    function resumeGame() {
+      const d = loadSave();
+      if (!d) { refreshContinue(); toast('保存データが見つかりませんでした。'); return; }
+      G = d.G; UI = d.UI; INF = d.INF;
+      setupCount = d.setupCount; setupDiff = d.setupDiff;
+      buildStaticMap();
+      $('screen-setup').classList.remove('on');
+      $('screen-game').classList.add('on');
+      VIEW = { scale: 1, tx: 0, ty: 0 }; applyView();
+      renderAll();
+      // 途中だった画面を復元する（イベント選択など未確定のポップアップは盤面から再開。カードは未消費）
+      if (G.phase === 'limit') {
+        if (cur().hand.length > 7) showOverlay(limitSheet(G.current));
+        else { G.phase = 'infectReady'; renderAll(); }
+      } else if (G.phase === 'infecting' && INF) {
+        if (INF.idx === 0 || INF.idx >= INF.cards.length) infectStep();
+        else showInfectOverlay(INF.cards[INF.idx - 1], INF.results[INF.idx - 1] || '');
+      }
+    }
 
     /* ==================== ゲーム開始 ==================== */
     function newGame() {
@@ -522,6 +648,7 @@
           initNotes.push(CITIES[cid].name + ' に' + cubes);
         }
       });
+      INF = null;
       G.current = Math.floor(Math.random() * setupCount);
       UI.selCity = 'atlanta'; UI.movePawn = G.current;
       log('作戦開始。初期感染：' + initNotes.join('、'), 'alert');
@@ -652,7 +779,6 @@
       const p = cur(), cityId = p.city;
       if (G.stations.has(cityId)) return;
       if (p.role === 'ops') {
-        if (G.stationSupply <= 0) { toast('研究所の在庫がありません。既存の研究所を移設してください（カードは不要です）。'); return; }
         if (addStation(cityId, '。オペレーション・エキスパートはカード不要。')) spendAction();
         return;
       }
@@ -661,13 +787,10 @@
       p.hand.splice(i, 1); G.playerDiscard.push(cityId);
       if (addStation(cityId)) spendAction();
     }
-    function actRelocateStation(fromId, free) {
+    function actRelocateStation(fromId) {
       const p = cur();
-      if (G.stations.has(p.city) || !G.stations.has(fromId)) return;
-      if (!free) {
-        const i = p.hand.indexOf(p.city); if (i < 0) return;
-        p.hand.splice(i, 1); G.playerDiscard.push(p.city);
-      }
+      const i = p.hand.indexOf(p.city); if (i < 0 || G.stations.has(p.city)) return;
+      p.hand.splice(i, 1); G.playerDiscard.push(p.city);
       G.stations.delete(fromId); G.stationSupply++;
       log(CITIES[fromId].name + ' の研究所を閉鎖して移設。');
       if (addStation(p.city)) spendAction();
@@ -713,26 +836,13 @@
       spendAction();
       checkLimit(receiverIdx);
     }
-    function actRecoverEvent(cardId) {
+    function actRecoverEvent() {
       const p = cur(); if (p.role !== 'planner' || p.stored) return;
-      const evIdx = G.playerDiscard.indexOf(cardId);
-      if (evIdx < 0 || !EVENTS[cardId]) return;
+      const evIdx = G.playerDiscard.findIndex(c => EVENTS[c]);
+      if (evIdx < 0) return;
       p.stored = G.playerDiscard.splice(evIdx, 1)[0];
       log('<b>' + p.name + '</b> がイベント「' + EVENTS[p.stored].name + '」を回収して保管した。');
       spendAction();
-    }
-    function recoverSheet() {
-      const cands = [...new Set(G.playerDiscard.filter(c => EVENTS[c]))];
-      setTimeout(() => {
-        $('ov-sheet').querySelectorAll('[data-recover]').forEach(b => b.onclick = () => {
-          closeOverlay();
-          actRecoverEvent(b.getAttribute('data-recover'));
-        });
-        const cancel = $('ov-cancel'); if (cancel) cancel.onclick = closeOverlay;
-      }, 0);
-      return '<h2>危機管理官：回収するイベントを選んでください</h2>' +
-        cands.map(id => '<div class="fc-row"><span class="nm">イベント：' + EVENTS[id].name + '</span><span class="sub">' + EVENTS[id].text + '</span><button data-recover="' + id + '">回収する</button></div>').join('') +
-        '<div class="close-row"><button id="ov-cancel">やめる（アクションは使わない）</button></div>';
     }
 
     /* ==================== イベントカード ==================== */
@@ -761,22 +871,11 @@
       }
       if (cardId === 'grant') {
         const cands = CITY_IDS.filter(id => !G.stations.has(id));
+        if (G.stationSupply <= 0) { toast('研究所の在庫がありません。'); return; }
         showOverlay(cityPickerSheet('政府の援助：研究所を建てる都市を選んでください', cands, (cid) => {
-          if (G.stationSupply > 0) {
-            consumeEvent(ownerIdx, cardId, fromStored);
-            addStation(cid, '（政府の援助）');
-            closeOverlay(); renderAll();
-            return;
-          }
-          // 在庫切れ：既存の研究所を移設する（本家）
-          showOverlay(cityPickerSheet('政府の援助：研究所の在庫がありません。' + CITIES[cid].name + ' へ移設する既存の研究所を選んでください',
-            [...G.stations], (fromId) => {
-              consumeEvent(ownerIdx, cardId, fromStored);
-              G.stations.delete(fromId); G.stationSupply++;
-              log(CITIES[fromId].name + ' の研究所を閉鎖して移設。');
-              addStation(cid, '（政府の援助・移設）');
-              closeOverlay(); renderAll();
-            }));
+          consumeEvent(ownerIdx, cardId, fromStored);
+          addStation(cid, '（政府の援助）');
+          closeOverlay(); renderAll();
         }));
         return;
       }
@@ -819,9 +918,8 @@
         G.infectionDiscard.push(bottom);
         const col = CITIES[bottom].color;
         let res = '';
-        // キューブを3個置くが、アウトブレイクは1回だけ（4個目を置く代わりに1回発生）
-        for (let i = 0; i < 3 && !G.over; i++) { const r = placeCube(bottom, col, null); if (r === 'outbreak') { res = 'アウトブレイクが発生！'; break; } if (r !== 'placed') break; }
-        note += ' 感染デッキの一番下は ' + CITIES[bottom].name + '：キューブを3個まで配置（アウトブレイクは1回だけ）。' + res;
+        for (let i = 0; i < 3 && !G.over; i++) { const r = placeCube(bottom, col, null); if (r === 'outbreak') res = 'アウトブレイクが発生！'; }
+        note += ' 感染デッキの一番下は ' + CITIES[bottom].name + '：キューブ3個を配置。' + res;
       }
       const sh = shuffle(G.infectionDiscard);
       G.infectionDeck = sh.concat(G.infectionDeck);
@@ -848,7 +946,6 @@
         renderAll();
       }
     }
-    let INF = null;
     function startInfect() {
       if (G.quietNight) {
         G.quietNight = false;
@@ -895,38 +992,19 @@
       log('感染：' + result, r === 'outbreak' ? 'alert' : '');
       INF.idx++;
       if (G.over) { INF = null; return; }
-      INF.current = { cid, col, result };
-      renderInfectOverlay();
+      showInfectOverlay(cid, result);
       renderAll();
     }
-    function eventButtonsHtml() {
-      // 全プレイヤーの手札・保管中イベント（感染フェイズ中など、いつでも使用可）
-      const btns = [];
-      G.players.forEach((p, i) => {
-        p.hand.forEach(card => { if (EVENTS[card]) btns.push('<button data-ev-any="' + i + ':' + card + ':0">' + p.name + '：' + EVENTS[card].name + 'を使う</button>'); });
-        if (p.stored) btns.push('<button data-ev-any="' + i + ':' + p.stored + ':1">' + p.name + '：保管中の' + EVENTS[p.stored].name + 'を使う</button>');
-      });
-      return btns.length ? '<p class="sub">イベントカードはいつでも使えます。</p><div class="btn-row">' + btns.join('') + '</div>' : '';
-    }
-    function wireEventButtons(returnFn) {
-      $('ov-sheet').querySelectorAll('[data-ev-any]').forEach(b => b.onclick = () => {
-        const [oi, card, st] = b.getAttribute('data-ev-any').split(':');
-        overlayReturn = returnFn;
-        playEvent(Number(oi), card, st === '1');
-        if (card === 'quietnight') closeOverlay(); // オーバーレイを開かないイベントは元の表示へ戻す
-      });
-    }
-    function renderInfectOverlay() {
-      const { cid, col, result } = INF.current;
+    function showInfectOverlay(cid, result) {
+      const col = CITIES[cid].color;
       const html = '<h2>感染フェイズ（' + INF.idx + ' / ' + INF.cards.length + '）</h2>' +
         '<div class="big-card" style="border-color:var(--c-' + col + ')">' +
         '<div class="city-name">' + CITIES[cid].name + '</div>' +
         '<div class="city-sub">' + DISEASE_JA[col] + ' ― 現在のキューブ ' + G.cubes[cid][col] + ' 個</div></div>' +
-        '<p>' + result + '</p>' + eventButtonsHtml() +
+        '<p>' + result + '</p>' +
         '<div class="close-row"><button class="primary" id="ov-ok">' + (INF.idx >= INF.cards.length ? '結果を確認する' : '次の感染カードへ') + '</button></div>';
       showOverlay(html);
       $('ov-ok').onclick = infectStep;
-      wireEventButtons(() => { if (INF && INF.current && !G.over) { renderInfectOverlay(); renderAll(); } });
     }
     function finishTurn() {
       if (G.over) return;
@@ -1056,6 +1134,7 @@
       renderPhaseBar();
       renderHands();
       $('log').innerHTML = G.log.map(l => '<p class="' + l.cls + '">' + l.msg + '</p>').join('');
+      saveGame(); // 状態が変わるたびに自動保存（終了時は保存を消す）
     }
     function cityInfoHtml(id) {
       const c = CITIES[id];
@@ -1106,8 +1185,6 @@
           if (G.stationSupply > 0) {
             if (cp.role === 'ops') ab.push('<button data-act="build">研究所を建てる<small>エキスパートはカード不要・1アクション</small></button>');
             else if (cp.hand.includes(sel)) ab.push('<button data-act="build">研究所を建てる<small>「' + c.name + '」カードを捨てる・1アクション</small></button>');
-          } else if (cp.role === 'ops' && G.stations.size > 0) {
-            G.stations.forEach(sid => { if (sid !== sel) ab.push('<button data-ops-relocate="' + sid + '">研究所を移設（' + CITIES[sid].name + '→ここ）<small>在庫切れのため移設・エキスパートはカード不要・1アクション</small></button>'); });
           } else if (cp.hand.includes(sel) && G.stations.size > 0) {
             G.stations.forEach(sid => { if (sid !== sel) ab.push('<button data-relocate="' + sid + '">研究所を移設（' + CITIES[sid].name + '→ここ）<small>在庫切れのため移設・1アクション</small></button>'); });
           }
@@ -1141,12 +1218,11 @@
         else if (a === 'gather') actDispatchGather(s);
         else if (a === 'opsflight') actOpsFlight(s);
         else if (a === 'build') actBuildStation();
-        else if (a === 'recover') showOverlay(recoverSheet());
+        else if (a === 'recover') actRecoverEvent();
       });
       panel.querySelectorAll('[data-treat]').forEach(b => b.onclick = () => actTreat(b.getAttribute('data-treat')));
       panel.querySelectorAll('[data-cure]').forEach(b => b.onclick = () => actCure(b.getAttribute('data-cure')));
       panel.querySelectorAll('[data-relocate]').forEach(b => b.onclick = () => actRelocateStation(b.getAttribute('data-relocate')));
-      panel.querySelectorAll('[data-ops-relocate]').forEach(b => b.onclick = () => actRelocateStation(b.getAttribute('data-ops-relocate'), true));
       panel.querySelectorAll('[data-share]').forEach(b => b.onclick = () => {
         const [, oi, card] = b.getAttribute('data-share').split(':');
         if (b.getAttribute('data-share').startsWith('give')) actShare(G.current, Number(oi), card);
@@ -1184,14 +1260,14 @@
       $('hands').innerHTML = G.players.map((p, i) => {
         const cards = p.hand.map(card => {
           if (EVENTS[card]) {
-            const canUse = !G.over; // イベントはいつでも使用可（本家）
+            const canUse = !G.over && (G.phase === 'action' || G.phase === 'limit');
             return '<span class="pcard event">' + EVENTS[card].name + (canUse ? ' <button data-ev="' + i + ':' + card + ':0">使う</button>' : '') + '</span>';
           }
           const c = CITIES[card];
           return '<button class="pcard ' + c.color + '" data-goto="' + card + '">' + c.name + '</button>';
         }).join('');
         const stored = p.stored ? '<div class="stored-note">保管中のイベント：「' + EVENTS[p.stored].name + '」' +
-          (!G.over ? ' <button data-ev="' + i + ':' + p.stored + ':1" style="min-height:1.9rem;padding:.1rem .55rem;font-size:.74rem">使う</button>' : '') + '</div>' : '';
+          (!G.over && (G.phase === 'action' || G.phase === 'limit') ? ' <button data-ev="' + i + ':' + p.stored + ':1" style="min-height:1.9rem;padding:.1rem .55rem;font-size:.74rem">使う</button>' : '') + '</div>' : '';
         return '<div class="hand-card' + (i === G.current ? ' cur' : '') + '">' +
           '<div class="hand-head"><span class="pnum" style="background:' + PLAYER_COLORS[i] + '">' + (i + 1) + '</span>' +
           '<b>' + p.name + '</b><span class="role">' + roleName(p.role) + '</span>' +
@@ -1206,9 +1282,8 @@
     }
 
     /* ==================== オーバーレイ ==================== */
-    let overlayReturn = null; // 感染フェイズ中にイベントを使った後、感染表示へ戻るためのコールバック
     function showOverlay(html) { $('ov-sheet').innerHTML = html; $('ov').classList.add('on'); $('ov').scrollTop = 0; }
-    function closeOverlay() { $('ov').classList.remove('on'); if (overlayReturn) { const f = overlayReturn; overlayReturn = null; f(); } }
+    function closeOverlay() { $('ov').classList.remove('on'); }
     function rolesSheet() {
       return '<div class="result-hero"><div class="mark">MISSION START</div><h2>作戦開始</h2></div>' +
         '<p>全員のコマはアトランタの研究所から出発します。役職はランダムで割り当てられました。</p>' +
@@ -1319,7 +1394,7 @@
       ROLES.map(r => '<p><b>' + r.name + '</b>：' + r.text + '</p>').join('') +
       '<h3>イベントカード</h3>' +
       EVENT_IDS.map(id => '<p><b>' + EVENTS[id].name + '</b>：' + EVENTS[id].text + '</p>').join('') +
-      '<p>イベントカードはアクションを使わず、<b>いつでも</b>使えます（他のプレイヤーのターン中、カードを引く前後、感染フェイズの途中でも使用できます）。手札のイベントボタン、または感染フェイズ画面のボタンから使用してください。研究所が6か所とも盤上にあるときに「政府の援助」で建てる場合は、既存の研究所を移設します。オペレーション・エキスパートの建設も同様に移設できます。危機管理官は回収するイベントを捨て札から選べます。エピデミックでキューブを置くとき、アウトブレイクは1回だけ発生します。</p>' +
+      '<p>イベントカードはアクションを使わずに使えます。この再現では、誰かの行動フェイズ中と手札調整中に、手札のイベントボタンから使用できます。</p>' +
       '<h3>この再現での簡略化</h3>' +
       '<ul><li>手札は全員に公開（協力ゲームのため。端末を回しながら相談して遊んでください）</li>' +
       '<li>スタートプレイヤーはランダム（本家は人口の多い都市カードを持つ人）</li>' +
@@ -1379,9 +1454,11 @@
         '<input id="name-' + i + '" type="text" maxlength="10" placeholder="プレイヤー' + (i + 1) + '" autocomplete="off" /></div>').join('');
     }
     function backToSetup() {
-      G = null;
+      G = null; INF = null;
+      clearSave();
       $('screen-game').classList.remove('on');
       $('screen-setup').classList.add('on');
+      refreshContinue();
     }
     $('seg-count').querySelectorAll('button').forEach(b => b.onclick = () => {
       setupCount = Number(b.getAttribute('data-n'));
@@ -1396,7 +1473,7 @@
     $('btn-rules-setup').onclick = showRules;
     $('btn-rules-game').onclick = showRules;
     $('btn-quit').onclick = () => {
-      showOverlay('<h2>作戦を中断しますか？</h2><p>現在のゲームは破棄され、タイトル画面に戻ります。</p>' +
+      showOverlay('<h2>作戦を中断しますか？</h2><p>現在のゲームと自動保存は破棄され、タイトル画面に戻ります。閉じるだけなら、次回「つづきから」で再開できます。</p>' +
         '<div class="close-row"><button class="danger" id="q-yes">中断する</button><button class="primary" id="q-no">続ける</button></div>');
       $('q-yes').onclick = () => { closeOverlay(); backToSetup(); };
       $('q-no').onclick = closeOverlay;
@@ -1414,18 +1491,21 @@
       if (limEv) {
         const pi = G.players.findIndex(p => p.hand.includes(limEv));
         closeOverlay();
-        overlayReturn = () => { if (G && !G.over && G.phase === 'limit') { if (cur().hand.length > 7) showOverlay(limitSheet(G.current)); else { G.phase = 'infectReady'; renderAll(); } } };
         if (pi >= 0) playEvent(pi, limEv, false);
-        if (limEv === 'quietnight') closeOverlay();
-        if (G && !G.over && G.phase === 'limit' && cur().hand.length > 7 && !$('ov').classList.contains('on')) showOverlay(limitSheet(G.current));
-        else if (G && !G.over && G.phase === 'limit' && !$('ov').classList.contains('on')) { G.phase = 'infectReady'; renderAll(); }
+        if (G && !G.over && G.phase === 'limit' && cur().hand.length > 7) showOverlay(limitSheet(G.current));
+        else if (G && !G.over && G.phase === 'limit') { G.phase = 'infectReady'; renderAll(); }
       }
     });
+    $('btn-continue').onclick = resumeGame;
+    $('btn-delete-save').onclick = () => { clearSave(); toast('保存を消しました。'); };
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveGame(); });
+    window.addEventListener('pagehide', saveGame);
     renderNameInputs();
+    refreshContinue();
     // テスト用フック（状態と主要関数の公開）
-    window.__PAN = { state: () => G, placeCube, resolveEpidemic, drawPlayerCards, startInfect, actCure, actTreat, newGame };
+    window.__PAN = { state: () => G, placeCube, resolveEpidemic, drawPlayerCards, startInfect, actCure, actTreat, newGame, saveGame, loadSave, resumeGame, clearSave, SAVE_KEY };
     </script>
-  <script>window.__PAGE_KEY__="pandemituku";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -1442,5 +1522,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="pandemituku";window.__PAGE_VER__="20261210-7";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

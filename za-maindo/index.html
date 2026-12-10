@@ -225,6 +225,8 @@
       .vote-row button.sel-no { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 700; }
 
       .title-actions { max-width: 340px; margin: 30px auto 0; }
+      .continue-summary { text-align: center; color: var(--gold); font-size: 13px; margin: -2px 0 2px; letter-spacing: .04em; }
+      #btn-continue { font-size: 17px; padding: 14px 16px; }
       .footer-note { text-align: center; color: var(--faint); font-size: 12px; margin-top: 26px; letter-spacing: .05em; }
       .top-actions { display: flex; justify-content: flex-end; margin-bottom: 6px; }
       .top-actions button { min-height: 40px; font-size: 13px; padding: 6px 12px; }
@@ -240,6 +242,8 @@
       <h1 class="game-title">ザ・マインド</h1>
       <p class="tagline">言葉はいらない。心をそろえて、数字を小さい順に。</p>
       <div class="title-actions stack">
+        <button class="btn-primary" id="btn-continue" style="display:none">つづきから</button>
+        <p class="continue-summary" id="continue-summary" style="display:none"></p>
         <button class="btn-primary" id="btn-to-setup">ゲームをはじめる</button>
         <button id="btn-rules-title">ルール</button>
       </div>
@@ -266,6 +270,7 @@
         <h3>この人数での進み方</h3>
         <p class="info-line" id="setup-info"></p>
       </div>
+      <p class="info-line" id="setup-save-note" style="display:none;color:var(--gold);text-align:center;margin:0 0 12px">保存中の対局があります。新しいゲームを始めると上書きされます。</p>
       <div class="stack">
         <button class="btn-primary btn-block" id="btn-start-game">ゲームスタート</button>
         <button class="btn-ghost btn-block" id="btn-back-title">タイトルへもどる</button>
@@ -451,6 +456,9 @@
     var passPlayer = 0;    // いま確認中のプレイヤー index
     var votes = [];        // シュリケン投票 null/true/false
     var confirmCb = null;
+    var currentPhase = null; // 'pass' / 'focus' / 'play' / 'levelclear' / 'end'
+    var voteOpen = false;
+    var rewardText = '';
 
     function $(id) { return document.getElementById(id); }
     function esc(s) {
@@ -463,6 +471,142 @@
       for (var i = 0; i < screens.length; i++) screens[i].classList.remove('active');
       $(id).classList.add('active');
       window.scrollTo(0, 0);
+      if (id === 'screen-title') updateContinueButton();
+    }
+
+    /* ---------- 自動保存／つづきから ---------- */
+    var SAVE_KEY = 'bgc_save_za-maindo';
+
+    function persist() {
+      if (!G || !currentPhase || currentPhase === 'end') return;
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify({
+          v: 1,
+          phase: currentPhase,
+          G: G,
+          passQueue: passQueue,
+          passMode: passMode,
+          passPlayer: passPlayer,
+          votes: votes,
+          voteOpen: voteOpen,
+          rewardText: rewardText
+        }));
+      } catch (e) { /* 保存できない環境ではそのまま遊べる */ }
+    }
+
+    function clearSave() {
+      try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+    }
+
+    function isCardArray(a) {
+      if (!Array.isArray(a)) return false;
+      for (var i = 0; i < a.length; i++) {
+        if (!Number.isInteger(a[i]) || a[i] < 1 || a[i] > 100) return false;
+      }
+      return true;
+    }
+
+    function validateSave(d) {
+      if (!d || d.v !== 1 || !d.G) return false;
+      if (['pass', 'focus', 'play', 'levelclear'].indexOf(d.phase) < 0) return false;
+      var g = d.G;
+      if (!Array.isArray(g.players) || g.players.length < 2 || g.players.length > 4) return false;
+      if (!Number.isInteger(g.level) || g.level < 1 || g.level > FINAL_LEVEL[g.players.length]) return false;
+      if (!Number.isInteger(g.lives) || g.lives < 1 || g.lives > MAX_LIVES) return false;
+      if (!Number.isInteger(g.shurikens) || g.shurikens < 0 || g.shurikens > MAX_SHURIKENS) return false;
+      if (!isCardArray(g.pile) || !isCardArray(g.discarded)) return false;
+      if (typeof g.lastEvent !== 'string' || typeof g.lastEventKind !== 'string') return false;
+      if (!Number.isInteger(g.cleared) || g.cleared < 0 || g.cleared > g.level) return false;
+      var seen = {};
+      var total = 0;
+      var i, c;
+      for (i = 0; i < g.players.length; i++) {
+        var p = g.players[i];
+        if (!p || typeof p.name !== 'string' || !p.name || !isCardArray(p.hand)) return false;
+        if (p.hand.length > g.level) return false;
+        for (c = 0; c < p.hand.length; c++) {
+          if (seen[p.hand[c]]) return false;
+          seen[p.hand[c]] = true; total++;
+        }
+      }
+      var rest = g.pile.concat(g.discarded);
+      for (i = 0; i < rest.length; i++) {
+        if (seen[rest[i]]) return false;
+        seen[rest[i]] = true; total++;
+      }
+      if (total !== g.players.length * g.level) return false;
+      if (d.phase === 'levelclear') {
+        if (g.level >= FINAL_LEVEL[g.players.length]) return false;
+        for (i = 0; i < g.players.length; i++) if (g.players[i].hand.length !== 0) return false;
+      }
+      if (d.passMode !== 'deal' && d.passMode !== 'check') return false;
+      if (!Number.isInteger(d.passPlayer) || d.passPlayer < 0 || d.passPlayer >= g.players.length) return false;
+      if (!Array.isArray(d.passQueue)) return false;
+      var queued = {};
+      for (i = 0; i < d.passQueue.length; i++) {
+        var q = d.passQueue[i];
+        if (!Number.isInteger(q) || q < 0 || q >= g.players.length || q === d.passPlayer || queued[q]) return false;
+        queued[q] = true;
+      }
+      if (d.voteOpen) {
+        if (d.phase !== 'play' || !Array.isArray(d.votes) || d.votes.length !== g.players.length) return false;
+        for (i = 0; i < d.votes.length; i++) {
+          if (d.votes[i] !== null && d.votes[i] !== true && d.votes[i] !== false) return false;
+        }
+      }
+      if (typeof d.rewardText !== 'string') return false;
+      return true;
+    }
+
+    function loadSave() {
+      var raw = null;
+      try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { return null; }
+      if (!raw) return null;
+      var d = null;
+      try { d = JSON.parse(raw); } catch (e) { d = null; }
+      if (!validateSave(d)) { clearSave(); return null; }
+      return d;
+    }
+
+    function updateContinueButton() {
+      var btn = $('btn-continue');
+      var sum = $('continue-summary');
+      if (!btn || !sum) return;
+      var d = loadSave();
+      if (!d) { btn.style.display = 'none'; sum.style.display = 'none'; return; }
+      var phaseLabel = { pass: 'カード確認の途中', focus: 'レベル開始前', play: 'プレイ中', levelclear: 'レベルクリア後' }[d.phase];
+      btn.style.display = 'block';
+      sum.style.display = 'block';
+      sum.textContent = 'レベル ' + d.G.level + ' ・ ' + d.G.players.length + '人 ・ ライフ ' + d.G.lives +
+        ' ・ シュリケン ' + d.G.shurikens + '（' + phaseLabel + '）';
+    }
+
+    function resumeGame() {
+      var d = loadSave();
+      if (!d) { updateContinueButton(); return; }
+      G = d.G;
+      setupCount = G.players.length;
+      passQueue = d.passQueue.slice();
+      passMode = d.passMode;
+      passPlayer = d.passPlayer;
+      votes = Array.isArray(d.votes) ? d.votes.slice() : [];
+      voteOpen = !!d.voteOpen;
+      rewardText = d.rewardText;
+      currentPhase = d.phase;
+      if (d.phase === 'pass') {
+        $('pass-name').textContent = G.players[passPlayer].name + ' さん';
+        $('pass-note').innerHTML = 'スマホを渡してください。<br />他の人は画面を見ないでください。';
+        showScreen('screen-pass');
+      } else if (d.phase === 'focus') {
+        showFocus();
+      } else if (d.phase === 'levelclear') {
+        renderLevelClear();
+        showScreen('screen-levelclear');
+      } else {
+        renderPlay();
+        showScreen('screen-play');
+        if (voteOpen) { renderVote(); $('vote-overlay').classList.add('open'); }
+      }
     }
 
     /* ---------- ルール／確認ダイアログ ---------- */
@@ -492,6 +636,7 @@
       $('setup-info').innerHTML =
         '最終レベルは <b>レベル' + FINAL_LEVEL[setupCount] + '</b>。ライフは <b>' + setupCount + 'つ</b>、シュリケンは <b>1つ</b> から始まります。' +
         'レベルが上がるごとに、配られるカードが1枚ずつ増えます。';
+      $('setup-save-note').style.display = loadSave() ? 'block' : 'none';
     }
 
     function startGame() {
@@ -511,6 +656,9 @@
         lastEventKind: '',
         cleared: 0
       };
+      voteOpen = false;
+      votes = [];
+      rewardText = '';
       startLevel(1);
     }
 
@@ -547,8 +695,10 @@
     function nextPass() {
       if (passQueue.length === 0) { showFocus(); return; }
       passPlayer = passQueue.shift();
+      currentPhase = 'pass';
       $('pass-name').textContent = G.players[passPlayer].name + ' さん';
       $('pass-note').innerHTML = 'スマホを渡してください。<br />他の人は画面を見ないでください。';
+      persist();
       showScreen('screen-pass');
     }
 
@@ -561,6 +711,8 @@
       }
       $('reveal-cards').innerHTML = html;
       $('btn-reveal-done').textContent = passMode === 'deal' ? '隠して次へ' : '閉じる';
+      currentPhase = 'pass'; // 再開時は秘密が見えない受け渡し画面から
+      persist();
       showScreen('screen-reveal');
     }
 
@@ -570,6 +722,8 @@
     }
 
     function showFocus() {
+      currentPhase = 'focus';
+      persist();
       $('focus-level').textContent = 'レベル ' + G.level;
       $('focus-info').innerHTML = '全員に <b>' + G.level + '枚</b> ずつ配られました。ライフ ' + G.lives + ' ・ シュリケン ' + G.shurikens;
       showScreen('screen-focus');
@@ -639,11 +793,15 @@
       var shBtn = $('btn-shuriken');
       shBtn.textContent = 'シュリケンを使う（残り ' + G.shurikens + '）';
       shBtn.disabled = G.shurikens <= 0;
+      currentPhase = 'play';
+      persist();
     }
 
     function checkHand(i) {
       passMode = 'check';
       passPlayer = i;
+      currentPhase = 'pass';
+      persist();
       $('pass-name').textContent = G.players[i].name + ' さん';
       $('pass-note').innerHTML = 'スマホを渡してください。<br />他の人は画面を見ないでください。';
       showScreen('screen-pass');
@@ -696,6 +854,7 @@
     function openVote() {
       if (G.shurikens <= 0) return;
       votes = G.players.map(function () { return null; });
+      voteOpen = true;
       renderVote();
       $('vote-overlay').classList.add('open');
     }
@@ -712,8 +871,10 @@
       for (var a = 0; a < ys.length; a++) ys[a].addEventListener('click', function () { votes[Number(this.getAttribute('data-vote-yes'))] = true; renderVote(); });
       for (var b = 0; b < ns.length; b++) ns[b].addEventListener('click', function () { votes[Number(this.getAttribute('data-vote-no'))] = false; renderVote(); });
       $('btn-vote-decide').disabled = votes.some(function (v) { return v === null; });
+      persist();
     }
     function decideVote() {
+      voteOpen = false;
       $('vote-overlay').classList.remove('open');
       if (votes.every(function (v) { return v === true; })) {
         G.shurikens -= 1;
@@ -733,10 +894,18 @@
     }
 
     /* ---------- レベルクリア／終了 ---------- */
+    function renderLevelClear() {
+      $('clear-title').textContent = 'レベル ' + G.level + ' クリア';
+      $('clear-sub').textContent = '全員の心がそろいました。次のレベルでは ' + (G.level + 1) + ' 枚ずつ配られます。';
+      $('clear-reward').textContent = rewardText;
+      $('clear-info').innerHTML = 'ライフ <b>' + G.lives + '</b> ・ シュリケン <b>' + G.shurikens + '</b> ・ 最終レベルは レベル' + FINAL_LEVEL[G.players.length];
+    }
+
     function levelClear() {
       G.cleared = G.level;
+      voteOpen = false;
       var reward = REWARDS[G.level];
-      var rewardText = '';
+      rewardText = '';
       if (reward === 'life') {
         if (G.lives < MAX_LIVES) { G.lives += 1; rewardText = 'ごほうび：ライフ +1'; }
         else rewardText = 'ごほうび：ライフ +1（上限のため増えませんでした）';
@@ -745,14 +914,16 @@
         else rewardText = 'ごほうび：シュリケン +1（上限のため増えませんでした）';
       }
       if (G.level >= FINAL_LEVEL[G.players.length]) { gameClear(); return; }
-      $('clear-title').textContent = 'レベル ' + G.level + ' クリア';
-      $('clear-sub').textContent = '全員の心がそろいました。次のレベルでは ' + (G.level + 1) + ' 枚ずつ配られます。';
-      $('clear-reward').textContent = rewardText;
-      $('clear-info').innerHTML = 'ライフ <b>' + G.lives + '</b> ・ シュリケン <b>' + G.shurikens + '</b> ・ 最終レベルは レベル' + FINAL_LEVEL[G.players.length];
+      currentPhase = 'levelclear';
+      persist();
+      renderLevelClear();
       showScreen('screen-levelclear');
     }
 
     function gameClear() {
+      currentPhase = 'end';
+      voteOpen = false;
+      clearSave();
       $('end-title').textContent = 'ゲームクリア';
       $('end-title').style.color = 'var(--gold)';
       $('end-sub').textContent = '最終レベル ' + FINAL_LEVEL[G.players.length] + ' を突破しました。全員の完全勝利です。';
@@ -761,6 +932,9 @@
     }
 
     function gameOver() {
+      currentPhase = 'end';
+      voteOpen = false;
+      clearSave();
       $('end-title').textContent = 'ゲームオーバー';
       $('end-title').style.color = 'var(--danger)';
       $('end-sub').textContent = 'ライフがなくなりました。レベル ' + G.level + ' で力尽きました。';
@@ -769,6 +943,7 @@
     }
 
     /* ---------- イベント登録 ---------- */
+    $('btn-continue').addEventListener('click', resumeGame);
     $('btn-to-setup').addEventListener('click', function () { renderSetup(); showScreen('screen-setup'); });
     $('btn-back-title').addEventListener('click', function () { showScreen('screen-title'); });
     $('btn-rules-title').addEventListener('click', openRules);
@@ -790,13 +965,23 @@
     $('btn-reveal-done').addEventListener('click', revealDone);
     $('btn-focus-start').addEventListener('click', function () { renderPlay(); showScreen('screen-play'); });
     $('btn-shuriken').addEventListener('click', openVote);
-    $('btn-vote-cancel').addEventListener('click', function () { $('vote-overlay').classList.remove('open'); });
+    $('btn-vote-cancel').addEventListener('click', function () {
+      voteOpen = false;
+      $('vote-overlay').classList.remove('open');
+      persist();
+    });
     $('btn-vote-decide').addEventListener('click', decideVote);
     $('btn-next-level').addEventListener('click', function () { startLevel(G.level + 1); });
     $('btn-end-setup').addEventListener('click', function () { renderSetup(); showScreen('screen-setup'); });
     $('btn-end-title').addEventListener('click', function () { showScreen('screen-title'); });
     $('btn-quit').addEventListener('click', function () {
-      openConfirm('ゲームをやめますか？', '進行中のゲームは破棄されます。', function () { showScreen('screen-title'); });
+      openConfirm('ゲームをやめますか？', '進行中のゲームは破棄されます。', function () {
+        clearSave();
+        G = null;
+        currentPhase = null;
+        voteOpen = false;
+        showScreen('screen-title');
+      });
     });
     $('btn-confirm-yes').addEventListener('click', function () { var cb = confirmCb; closeConfirm(); if (cb) cb(); });
     $('btn-confirm-no').addEventListener('click', closeConfirm);
@@ -804,7 +989,7 @@
 
     showScreen('screen-title');
   </script>
-<script>window.__PAGE_KEY__="za-maindo";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+<style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -821,5 +1006,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="za-maindo";window.__PAGE_VER__="20261210-7";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
