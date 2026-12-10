@@ -65,6 +65,12 @@
       .btn:disabled{ opacity:.45; cursor:not-allowed; transform:none; }
       .row-btns{ display:flex; gap:10px; flex-wrap:wrap; margin-top:12px; }
       .row-btns .btn{ flex:1 1 140px; }
+      .resume-box{ margin:0 0 18px; background:linear-gradient(180deg,#3d3866,#2f2c52); border:2px solid var(--accent); border-radius:16px; padding:16px; }
+      .resume-box .rb-title{ font-size:18px; font-weight:800; }
+      .resume-box .rb-title span{ color:var(--accent); }
+      .btn-resume{ width:100%; margin-top:12px; background:var(--accent); color:#241a00; border:none; border-radius:999px; padding:16px 18px; font-family:inherit; font-size:19px; font-weight:800; cursor:pointer; box-shadow:0 6px 0 #a67c00; min-height:60px; }
+      .btn-resume:active{ transform:translateY(3px); box-shadow:0 3px 0 #a67c00; }
+      .btn-resume-delete{ margin-top:10px; background:transparent; border:none; color:var(--muted); font-family:inherit; font-weight:800; font-size:13px; text-decoration:underline; cursor:pointer; min-height:40px; padding:8px 12px; }
       .note{ color:var(--muted); font-size:13px; font-weight:700; line-height:1.7; }
       /* --- 主役：ひとり対CPU --- */
       .mode-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
@@ -258,6 +264,12 @@
 
         <div class="panel">
           <h2>ゲーム設定</h2>
+          <div class="resume-box hidden" id="resume-box">
+            <div class="rb-title">前回の対局が<span>保存</span>されています</div>
+            <p class="note" id="resume-info" style="color:#e8e6da;margin-top:6px;"></p>
+            <button class="btn-resume" id="btn-resume" type="button">つづきから再開する</button>
+            <div style="text-align:center;"><button class="btn-resume-delete" id="btn-resume-delete" type="button">保存を消して新しく始める</button></div>
+          </div>
           <div class="field">
             <label>遊び方を選ぶ</label>
             <div class="mode-grid" role="group" aria-label="遊び方">
@@ -432,6 +444,8 @@
         </ul>
         <h3>UNO宣言</h3>
         <p>カードを出して手札が残り1枚になるときは「UNO」と宣言しなければいけません。このゲームでは、出す前にUNOボタンを押してください。宣言し忘れるとペナルティで2枚引きます。</p>
+        <h3>自動保存と「つづきから」</h3>
+        <p>対局中は状態が変わるたびに自動で保存されます。途中で閉じても、次に開いたときに設定画面の「つづきから再開する」で中断した場面から続けられます。ワイルドやワイルド・ドロー4の色選択中に閉じても、色選択画面から再開します。みんなで遊ぶときは、手札が見えないよう受け渡し画面を経てから色選択に戻ります。新しい対局を始めると保存は上書きされ、最終結果まで進むと保存は消えます。</p>
         <h3>得点計算</h3>
         <table>
           <tr><th>残ったカード</th><th>点数</th></tr>
@@ -542,12 +556,27 @@
     var ui = { total:DEFAULT_TOTAL, humans:DEFAULT_HUMANS, mode:DEFAULT_MODE, names:[], unoArmed:false, drawnIndex:-1, phase:'setup', houseRule:'official', selected:[] };
     var timer = null, gameToken = 0;
     var handoverPending = false;
+    var colorPickCallback = null;
+    var colorPickRect = null;
+    var handoverFor = null;
+    var currentScreen = 'screen-setup';
+    /* ================= 自動保存 ================= */
+    var SAVE_KEY = 'bgc_save_uno';
+    var SAVE_VERSION = 1;
+    var suppressSave = true; /* 自己テスト中は本物の保存を触らない */
+    function lsGet(){ try{ return window.localStorage.getItem(SAVE_KEY); }catch(e){ return null; } }
+    function lsSet(v){ try{ window.localStorage.setItem(SAVE_KEY, v); return true; }catch(e){ return false; } }
+    function lsRemove(){ try{ window.localStorage.removeItem(SAVE_KEY); }catch(e){} }
+    function storageAvailable(){
+      try{ var k='__bgc_probe__'; window.localStorage.setItem(k,'1'); window.localStorage.removeItem(k); return true; }
+      catch(e){ return false; }
+    }
 
     function newState(){
       return {
         players:[], deck:[], discard:[], currentColor:null, direction:1,
         current:0, round:1, phase:'play', /* play | drawn | colorpick | challenge | stack | over */
-        pending:null, log:[], houseRule:ui.houseRule||'official', stack:null
+        pending:null, pendingColor:null, log:[], houseRule:ui.houseRule||'official', stack:null, wait:null, roundResult:null
       };
     }
     function log(msg){
@@ -636,6 +665,208 @@
       var top = S.discard.pop();
       S.deck = shuffle(S.discard);
       S.discard = [top];
+    }
+
+
+    function isValidCard(c){
+      if(!c || typeof c!=='object') return false;
+      if(['red','yellow','green','blue','wild'].indexOf(c.color)<0) return false;
+      if(['number','skip','reverse','draw2','wild','wd4'].indexOf(c.type)<0) return false;
+      if(c.type==='number') return c.color!=='wild' && typeof c.value==='number' && c.value>=0 && c.value<=9 && Math.floor(c.value)===c.value;
+      if(c.type==='wild'||c.type==='wd4') return c.color==='wild';
+      return c.color!=='wild';
+    }
+    function isValidCardArray(a){ return Array.isArray(a) && a.every(isValidCard); }
+    function isIdx(v,n){ return typeof v==='number' && Math.floor(v)===v && v>=0 && v<n; }
+    function validateSaveData(d){
+      try{
+        if(!d || typeof d!=='object' || d.v!==SAVE_VERSION) return false;
+        var st=d.S, u=d.ui;
+        if(!st || !u) return false;
+        if(!Array.isArray(st.players) || st.players.length<2 || st.players.length>6) return false;
+        var n=st.players.length, humans=0, totalCards=0;
+        for(var i=0;i<n;i++){
+          var pl=st.players[i];
+          if(!pl || typeof pl.name!=='string' || !pl.name || typeof pl.isHuman!=='boolean') return false;
+          if(!isValidCardArray(pl.hand)) return false;
+          if(typeof pl.score!=='number' || !(pl.score>=0)) return false;
+          if(pl.isHuman) humans++;
+          totalCards+=pl.hand.length;
+        }
+        if(humans<1 || u.humans!==humans || u.total!==n) return false;
+        if(u.mode!=='solo' && u.mode!=='multi') return false;
+        if(humans>1 && u.mode!=='multi') return false;
+        if(!Array.isArray(u.names) || !u.names.every(function(x){ return typeof x==='string'; })) return false;
+        if(!isValidCardArray(st.deck) || !isValidCardArray(st.discard) || st.discard.length<1) return false;
+        totalCards+=st.deck.length+st.discard.length;
+        if(totalCards>108) return false;
+        if(st.currentColor!==null && COLORS.indexOf(st.currentColor)<0) return false;
+        if(st.direction!==1 && st.direction!==-1) return false;
+        if(!isIdx(st.current,n)) return false;
+        if(typeof st.round!=='number' || st.round<1) return false;
+        if(['play','drawn','colorpick','challenge','stack','wait','over'].indexOf(st.phase)<0) return false;
+        if(!HOUSE_RULES.some(function(r){ return r.id===st.houseRule; })) return false;
+        if(!Array.isArray(st.log) || !st.log.every(function(x){ return typeof x==='string'; })) return false;
+        if(st.phase==='challenge'){
+          var pd=st.pending;
+          if(!pd || !isIdx(pd.wd4Player,n) || !isIdx(pd.target,n)) return false;
+          if(pd.colorBefore!==null && COLORS.indexOf(pd.colorBefore)<0) return false;
+        }
+        if(st.phase==='stack' || (st.phase==='colorpick' && st.pendingColor && st.pendingColor.kind==='stack')){
+          var sk=st.stack;
+          if(!sk || (sk.type!=='draw2'&&sk.type!=='wd4')) return false;
+          if(typeof sk.total!=='number' || sk.total<2 || !isIdx(sk.lastPlayer,n)) return false;
+          if(!(sk.finisher===-1 || isIdx(sk.finisher,n))) return false;
+        }
+        if(st.phase==='colorpick'){
+          /* 色選択中：誰が・どのカードで・どの保留効果の途中かを検証する */
+          var pc=st.pendingColor;
+          if(!pc || ['play','stack','initial'].indexOf(pc.kind)<0) return false;
+          if(!isIdx(pc.player,n) || pc.player!==st.current) return false;
+          if(!st.players[pc.player].isHuman) return false;
+          if(typeof pc.declaredUno!=='boolean') return false;
+          if(pc.kind==='initial'){
+            if(st.currentColor!==null) return false;
+            var top0=st.discard[st.discard.length-1];
+            if(!top0 || top0.type!=='wild') return false;
+            if(pc.cardIndex!==null && pc.cardIndex!==-1 && pc.cardIndex!==undefined) return false;
+          } else {
+            var hand0=st.players[pc.player].hand;
+            if(!isIdx(pc.cardIndex, hand0.length)) return false;
+            var targetCard=hand0[pc.cardIndex];
+            if(!pc.card || !isValidCard(pc.card) || pc.card.type!==targetCard.type) return false;
+            if(pc.kind==='play'){
+              if(targetCard.type!=='wild' && targetCard.type!=='wd4') return false;
+              if(pc.fromPhase!=='play' && pc.fromPhase!=='drawn') return false;
+              if(pc.fromPhase==='drawn' && u.drawnIndex!==pc.cardIndex) return false;
+              if(st.stack) return false;
+            } else {
+              if(targetCard.type!=='wd4') return false;
+              if(pc.fromPhase!=='stack') return false;
+              if(!st.stack || st.stack.type!=='wd4') return false;
+            }
+          }
+        } else if(st.pendingColor){
+          return false; /* 色選択中でないのに保留中の色選択がある保存は不正 */
+        }
+        if(st.phase==='wait'){
+          if(!st.wait || (st.wait.kind!=='human'&&st.wait.kind!=='cpu')) return false;
+        }
+        if(st.phase==='over'){
+          if(!st.roundResult || !isIdx(st.roundResult.winnerIdx,n)) return false;
+          if(typeof st.roundResult.gained!=='number' || st.roundResult.gained<0) return false;
+        }
+        if(typeof u.drawnIndex!=='number') return false;
+        if(st.phase==='drawn' && !isIdx(u.drawnIndex, st.players[st.current].hand.length)) return false;
+        if(!Array.isArray(u.selected) || !u.selected.every(function(x){ return isIdx(x, st.players[st.current].hand.length); })) return false;
+        if(['game','handover','round'].indexOf(d.screen)<0) return false;
+        if(d.handoverFor!==null && d.handoverFor!==undefined && !isIdx(d.handoverFor,n)) return false;
+        return true;
+      }catch(e){ return false; }
+    }
+    function loadSaveData(){
+      var raw=lsGet();
+      if(!raw) return null;
+      try{
+        var d=JSON.parse(raw);
+        if(!validateSaveData(d)) return null;
+        return d;
+      }catch(e){ return null; }
+    }
+    /* 状態が変わるたびに保存する。色選択の途中は phase:'colorpick' と pendingColor
+       （対象カード・保留中の効果）をそのまま保存し、再開時に色選択画面を復元する。
+       複数人プレイで人間の手札が見える場面は受け渡し画面から再開させる。 */
+    function saveGame(){
+      if(suppressSave || !S || !S.players || S.players.length<2) return false;
+      if(currentScreen==='screen-setup' || currentScreen==='screen-match') return false;
+      try{
+        var copy=JSON.parse(JSON.stringify(S));
+        var screen='game', hFor=null;
+        if(copy.phase==='over'){ screen='round'; }
+        else if(copy.phase==='challenge' && copy.pending && ui.humans>1 && copy.players[copy.pending.target].isHuman){
+          screen='handover'; hFor=copy.pending.target;
+        } else if(copy.phase==='colorpick' && copy.pendingColor && ui.humans>1 && copy.players[copy.pendingColor.player].isHuman){
+          screen='handover'; hFor=copy.pendingColor.player;
+        } else if(ui.humans>1 && copy.players[copy.current].isHuman){
+          screen='handover'; hFor=copy.current;
+        }
+        var data={ v:SAVE_VERSION, savedAt:Date.now(), screen:screen, handoverFor:hFor, S:copy,
+          ui:{ total:ui.total, humans:ui.humans, mode:ui.mode,
+               names:(function(){ var a=[]; for(var i=0;i<ui.total;i++) a.push(typeof ui.names[i]==='string'?ui.names[i]:''); return a; })(),
+               houseRule:S.houseRule,
+               unoArmed:!!ui.unoArmed, drawnIndex:ui.drawnIndex, selected:ui.selected.slice() } };
+        if(!validateSaveData(data)) return false;
+        return lsSet(JSON.stringify(data));
+      }catch(e){ return false; }
+    }
+    function deleteSave(){
+      lsRemove();
+      refreshResumeButton();
+    }
+    function refreshResumeButton(){
+      var box=$('resume-box'); if(!box) return;
+      var d=loadSaveData();
+      if(!d){ box.classList.add('hidden'); return; }
+      box.classList.remove('hidden');
+      var info=$('resume-info');
+      if(info){
+        var turnName = d.screen==='round' ? 'ラウンド結果' :
+          d.S.players[d.handoverFor!==null&&d.handoverFor!==undefined ? d.handoverFor : d.S.current].name+
+            (d.S.phase==='colorpick' ? 'さんの色選択中' : 'さんの手番');
+        info.textContent='ラウンド'+d.S.round+' ／ '+d.S.players.length+'人（人間'+d.ui.humans+'人） ／ '+houseRuleName(d.S.houseRule)+' ／ '+turnName;
+      }
+    }
+    function resumeGame(){
+      var d=loadSaveData();
+      if(!d){ refreshResumeButton(); return false; }
+      clearTimeout(timer); gameToken++;
+      S=d.S;
+      ui.total=d.ui.total; ui.humans=d.ui.humans; ui.mode=d.ui.mode;
+      ui.names=d.ui.names.slice(); ui.houseRule=d.S.houseRule;
+      ui.unoArmed=!!d.ui.unoArmed; ui.drawnIndex=d.ui.drawnIndex; ui.selected=d.ui.selected.slice();
+      animQueue={ fly:null, draws:{} }; lastTopKey=null; colorPickCallback=null; colorPickRect=null;
+      ['challenge-overlay','color-overlay','rules-overlay'].forEach(function(id){ $(id).classList.add('hidden'); });
+      $('round-label').textContent='ラウンド'+S.round+' ／ 目標500点 ／ '+houseRuleName(S.houseRule);
+      if(d.screen==='round'){
+        handoverPending=false;
+        renderRoundScreen();
+        showScreen('screen-round');
+        return true;
+      }
+      if(d.screen==='handover'){
+        var idx=(d.handoverFor!==null&&d.handoverFor!==undefined) ? d.handoverFor : S.current;
+        handoverFor=idx; handoverPending=true;
+        $('handover-msg').textContent=S.players[idx].name+' さんの番です';
+        var av=$('handover-avatar');
+        if(av){ av.textContent=S.players[idx].name.charAt(0)||'?'; av.style.background=AVATAR_COLORS[idx%AVATAR_COLORS.length]; }
+        showScreen('screen-handover');
+        saveGame();
+        try{ var ok=$('btn-handover-ok'); if(ok) ok.focus({preventScroll:true}); }catch(e){}
+        return true;
+      }
+      handoverPending=false;
+      proceedTurn();
+      return true;
+    }
+    function scheduleWait(){
+      var tk=gameToken;
+      clearTimeout(timer);
+      timer=setTimeout(function(){
+        if(tk!==gameToken || !S || S.phase!=='wait' || !S.wait) return;
+        var kind=S.wait.kind;
+        S.wait=null;
+        if(kind==='human'){
+          S.phase='play'; ui.drawnIndex=-1;
+          advance(1); beginTurn();
+        } else {
+          var p=S.players[S.current];
+          var idx=p.hand.length-1;
+          var card=p.hand[idx];
+          S.phase='play';
+          if(card && canPlay(card, topCard(), S.currentColor)) cpuPlayCard(idx);
+          else { advance(1); beginTurn(); }
+        }
+      }, 900);
     }
 
     /* ================= セットアップ画面 ================= */
@@ -730,7 +961,8 @@
       gameToken++;
       S.deck = shuffle(buildDeck());
       S.discard = []; S.direction = 1; S.current = 0; S.phase='play';
-      S.pending = null; S.stack = null; ui.selected = [];
+      S.pending = null; S.pendingColor = null; S.stack = null; S.wait = null; S.roundResult = null; ui.selected = [];
+      colorPickCallback = null; colorPickRect = null;
       S.log = [];
       animQueue = { fly:null, draws:{} };
       lastTopKey = null;
@@ -767,6 +999,7 @@
 
     /* ================= 画面遷移 ================= */
     function showScreen(id){
+      currentScreen=id;
       ['screen-setup','screen-handover','screen-game','screen-round','screen-match'].forEach(function(x){
         $(x).classList.toggle('hidden', x!==id);
       });
@@ -775,11 +1008,12 @@
       var p = S.players[S.current];
       ui.unoArmed=false; ui.drawnIndex=-1; ui.selected=[];
       if(p.isHuman && ui.humans>1){
-        handoverPending = true;
+        handoverPending = true; handoverFor = S.current;
         $('handover-msg').textContent = p.name+' さんの番です';
         var av=$('handover-avatar');
         if(av){ av.textContent = p.name.charAt(0) || '?'; av.style.background = AVATAR_COLORS[S.current % AVATAR_COLORS.length]; }
         showScreen('screen-handover');
+        saveGame();
         try{ var ok=$('btn-handover-ok'); if(ok) ok.focus({preventScroll:true}); }catch(e){}
         return;
       }
@@ -796,18 +1030,47 @@
     }
     function proceedTurn(){
       showScreen('screen-game');
-      render();
       var p = S.players[S.current];
+      /* スタートカードがワイルド（色未決定）も色選択中として保存できる形にする */
+      if(p.isHuman && S.phase==='play' && S.currentColor===null && !S.pendingColor){
+        S.phase='colorpick';
+        S.pendingColor={ kind:'initial', player:S.current, cardIndex:null, card:null, fromPhase:'play', declaredUno:false };
+      }
+      render();
       if(S.phase==='over') return;
-      if(!p.isHuman){
-        scheduleCpu();
-      } else if(S.currentColor===null){
-        /* スタートカードがワイルド：色選び */
-        openColorPicker(function(color){
-          S.currentColor=color;
-          log(p.name+' が色を '+COLOR_JA[color]+' に決めました。');
-          render();
-        });
+      if(S.phase==='colorpick' && S.pendingColor){
+        /* 色選択の途中から再開：色を選ぶまで他のカードを出したり引いたりできない */
+        if(p.isHuman){ openColorPicker(resolveColorPick); return; }
+        S.pendingColor=null; S.phase='play'; render();
+      }
+      if(S.phase==='challenge' && S.pending){ resolveWd4Start(); return; }
+      if(S.phase==='wait' && S.wait){ scheduleWait(); return; }
+      if(!p.isHuman) scheduleCpu();
+    }
+    /* 色選択が確定したとき：保存されていた対象カード・保留効果で処理を続ける */
+    function resolveColorPick(color){
+      var pc=S.pendingColor;
+      var rect=colorPickRect; colorPickRect=null;
+      if(!pc) return;
+      S.pendingColor=null;
+      var p=S.players[pc.player];
+      if(pc.kind==='initial'){
+        S.currentColor=color; S.phase='play';
+        log(p.name+' が色を '+COLOR_JA[color]+' に決めました。');
+        render();
+        return;
+      }
+      var card=p.hand[pc.cardIndex];
+      if(!card || !pc.card || card.type!==pc.card.type){
+        /* 想定外：対象カードが見つからなければ元の選択状態に戻す */
+        S.phase = pc.kind==='stack' ? 'stack' : (pc.fromPhase==='drawn' ? 'drawn' : 'play');
+        render();
+        return;
+      }
+      if(pc.kind==='stack'){
+        stackPlay(pc.player, pc.cardIndex, { color:color, declaredUno:pc.declaredUno, fromRect:rect });
+      } else {
+        doPlay(pc.player, pc.cardIndex, { color:color, declaredUno:pc.declaredUno, fromRect:rect });
       }
     }
 
@@ -893,6 +1156,7 @@
       renderActions();
       $('draw-pile').disabled = !(viewer && S.phase==='play');
       processAnimations();
+      saveGame();
     }
     /* 履歴の文からカードの色ドットを推定する */
     function histDotColor(m){
@@ -983,11 +1247,11 @@
       var card=p.hand[idx];
       if(!S.stack || card.type!==S.stack.type) return;
       if(card.type==='wd4'){
-        S.phase='colorpick';
+        S.pendingColor={ kind:'stack', player:S.current, cardIndex:idx,
+          card:{ color:card.color, type:card.type, value:card.value }, fromPhase:'stack', declaredUno:!!ui.unoArmed };
+        S.phase='colorpick'; colorPickRect=fromRect||null;
         render();
-        openColorPicker(function(color){
-          stackPlay(S.current, idx, { color:color, declaredUno:ui.unoArmed, fromRect:fromRect });
-        });
+        openColorPicker(resolveColorPick);
       } else {
         stackPlay(S.current, idx, { declaredUno:ui.unoArmed, fromRect:fromRect });
       }
@@ -1060,39 +1324,33 @@
         S.phase='drawn';
         render();
       } else {
+        S.phase='wait'; S.wait={ kind:'human' };
         render();
-        var tk=gameToken;
-        setTimeout(function(){
-          if(tk!==gameToken) return;
-          S.phase='play'; ui.drawnIndex=-1;
-          advance(1); beginTurn();
-        }, 900);
+        scheduleWait();
       }
     }
     function onHumanPlay(idx, fromRect){
       var p=S.players[S.current];
       var card=p.hand[idx];
       if(card.type==='wild'||card.type==='wd4'){
-        S.phase='colorpick';
+        S.pendingColor={ kind:'play', player:S.current, cardIndex:idx,
+          card:{ color:card.color, type:card.type, value:card.value }, fromPhase:S.phase, declaredUno:!!ui.unoArmed };
+        S.phase='colorpick'; colorPickRect=fromRect||null;
         render();
-        openColorPicker(function(color){
-          doPlay(S.current, idx, { color:color, declaredUno:ui.unoArmed, fromRect:fromRect });
-        });
+        openColorPicker(resolveColorPick);
       } else {
         doPlay(S.current, idx, { declaredUno:ui.unoArmed, fromRect:fromRect });
       }
     }
     function openColorPicker(cb){
-      var ov=$('color-overlay');
-      ov.classList.remove('hidden');
-      var buttons=ov.querySelectorAll('[data-color]');
-      function handler(e){
-        var color=e.currentTarget.getAttribute('data-color');
-        buttons.forEach(function(b){ b.removeEventListener('click', handler); });
-        ov.classList.add('hidden');
-        cb(color);
-      }
-      buttons.forEach(function(b){ b.addEventListener('click', handler); });
+      colorPickCallback=cb;
+      $('color-overlay').classList.remove('hidden');
+    }
+    function onColorButton(e){
+      var color=e.currentTarget.getAttribute('data-color');
+      var cb=colorPickCallback; colorPickCallback=null;
+      $('color-overlay').classList.add('hidden');
+      if(cb) cb(color);
     }
 
     /* カードを出す共通処理 */
@@ -1106,7 +1364,7 @@
       var card=p.hand.splice(cardIdx,1)[0];
       S.discard.push(card);
       queueFly(flyFrom, card);
-      S.phase='play'; ui.drawnIndex=-1;
+      S.phase='play'; S.wait=null; S.pendingColor=null; ui.drawnIndex=-1;
       if(card.color!=='wild') S.currentColor=card.color;
       else if(opts.color) S.currentColor=opts.color;
       log(p.name+' が '+cardName(card)+' を出しました。'+(card.color==='wild'?'色は '+COLOR_JA[S.currentColor]+' です。':''));
@@ -1168,7 +1426,7 @@
       indices.slice().sort(function(a,b){ return b-a; }).forEach(function(i){ p.hand.splice(i,1); });
       cards.forEach(function(c){ S.discard.push(c); });
       queueFly(flyFrom, cards[cards.length-1]);
-      S.phase='play'; ui.drawnIndex=-1; ui.selected=[];
+      S.phase='play'; S.wait=null; ui.drawnIndex=-1; ui.selected=[];
       var last=cards[cards.length-1];
       S.currentColor=last.color;
       log(p.name+' が '+cards.map(function(c){ return cardName(c); }).join('・')+' をまとめて出しました（'+cards.length+'枚）。');
@@ -1232,6 +1490,7 @@
       if(!flyFrom){ var ce=chipEl(pIdx); if(ce) flyFrom=ce.getBoundingClientRect(); }
       p.hand.splice(cardIdx,1);
       S.discard.push(card);
+      S.pendingColor=null;
       queueFly(flyFrom, card);
       st.total += st.type==='draw2' ? 2 : 4;
       st.lastPlayer=pIdx;
@@ -1298,12 +1557,12 @@
     function resolveWd4Start(){
       var pend=S.pending;
       var targetP=S.players[pend.target];
+      S.phase='challenge';
       render();
       if(targetP.isHuman){
         /* チャレンジ判断は対象本人のみ：受け渡しははさまないが手札は見せない */
         $('challenge-msg').textContent = S.players[pend.wd4Player].name+' が '+targetP.name+' にワイルド・ドロー4を出しました。';
         $('challenge-overlay').classList.remove('hidden');
-        S.phase='challenge';
       } else {
         var tk=gameToken;
         setTimeout(function(){
@@ -1342,20 +1601,29 @@
 
     /* ================= ラウンド・試合終了 ================= */
     function endRound(winnerIdx){
-      S.phase='over';
+      S.phase='over'; S.wait=null; S.pendingColor=null;
       var winner=S.players[winnerIdx];
-      var gained=0; var rows='';
-      S.players.forEach(function(p,i){
-        if(i!==winnerIdx){
-          var pts=handPoints(p.hand);
-          gained+=pts;
-          rows+='<p class="note" style="text-align:left;">'+escapeHtml(p.name)+' の残り手札 '+p.hand.length+'枚 ＝ '+pts+'点</p>';
-        }
-      });
+      var gained=0;
+      S.players.forEach(function(p,i){ if(i!==winnerIdx) gained+=handPoints(p.hand); });
       winner.score+=gained;
+      S.roundResult={ winnerIdx:winnerIdx, gained:gained };
       log(winner.name+' が上がりました。'+gained+'点獲得。');
       render();
-      $('round-winner').textContent = winner.name+' の上がり！ +'+gained+'点';
+      renderRoundScreen();
+      showScreen('screen-round');
+      saveGame();
+    }
+    /* ラウンド結果の表示（再開時も得点を二重に加算せず同じ画面を出す） */
+    function renderRoundScreen(){
+      var rr=S.roundResult || { winnerIdx:0, gained:0 };
+      var winner=S.players[rr.winnerIdx];
+      var rows='';
+      S.players.forEach(function(p,i){
+        if(i!==rr.winnerIdx){
+          rows+='<p class="note" style="text-align:left;">'+escapeHtml(p.name)+' の残り手札 '+p.hand.length+'枚 ＝ '+handPoints(p.hand)+'点</p>';
+        }
+      });
+      $('round-winner').textContent = winner.name+' の上がり！ +'+rr.gained+'点';
       $('round-detail').innerHTML = rows || '<p class="note">他の全員の手札は0点でした。</p>';
       var tbl='<tr><th>プレイヤー</th><th class="num">合計点</th></tr>';
       S.players.slice().sort(function(a,b){ return b.score-a.score; }).forEach(function(p){
@@ -1369,7 +1637,6 @@
         if(matchWinner) showMatchEnd(matchWinner);
         else { S.round++; $('round-label').textContent='ラウンド'+S.round+' ／ 目標500点 ／ '+houseRuleName(S.houseRule); startRound(); }
       };
-      showScreen('screen-round');
     }
     function showMatchEnd(winner){
       var tbl='<tr><th>プレイヤー</th><th class="num">合計点</th></tr>';
@@ -1379,6 +1646,7 @@
       $('match-scores').innerHTML=tbl;
       $('match-winner').textContent = winner.name+' の優勝！（'+winner.score+'点）';
       showScreen('screen-match');
+      deleteSave();
     }
 
     /* ================= CPU ================= */
@@ -1416,16 +1684,9 @@
         p.hand.push(card);
         queueDraw(S.current, 1);
         log(p.name+' が山札から1枚引きました。');
+        S.phase='wait'; S.wait={ kind:'cpu' };
         render();
-        var tk=gameToken;
-        setTimeout(function(){
-          if(tk!==gameToken) return;
-          if(canPlay(card, topCard(), S.currentColor)){
-            cpuPlayCard(p.hand.length-1);
-          } else {
-            advance(1); beginTurn();
-          }
-        }, 750);
+        scheduleWait();
         return;
       }
       /* まとめ出し：出せるカードと同じ数字・記号の組があればまとめて出す */
@@ -1496,7 +1757,11 @@
     var qs=$('btn-quick-solo'); if(qs) qs.addEventListener('click', startSoloQuick);
     var ms=$('mode-solo'); if(ms) ms.addEventListener('click', function(){ setMode('solo'); });
     var mm=$('mode-multi'); if(mm) mm.addEventListener('click', function(){ setMode('multi'); });
-    $('btn-again').addEventListener('click', function(){ S=null; handoverPending=false; showScreen('screen-setup'); renderSetup(); });
+    $('btn-again').addEventListener('click', function(){ S=null; handoverPending=false; deleteSave(); showScreen('screen-setup'); renderSetup(); refreshResumeButton(); });
+    $('btn-resume').addEventListener('click', function(){ resumeGame(); });
+    $('btn-resume-delete').addEventListener('click', function(){ deleteSave(); });
+    window.addEventListener('beforeunload', function(){ saveGame(); });
+    document.addEventListener('visibilitychange', function(){ if(document.visibilityState==='hidden') saveGame(); });
     /* 受け渡し：大きなボタンでも、画面のどこをタップしても1回で進む（ルールボタンだけは除外） */
     $('btn-handover-ok').addEventListener('click', function(e){ e.stopPropagation(); confirmHandover(); });
     $('screen-handover').addEventListener('click', function(e){
@@ -1510,6 +1775,7 @@
       var cur=S.players[S.current];
       if(cur && cur.isHuman && S.phase==='play') humanDraw();
     });
+    document.querySelectorAll('#color-overlay [data-color]').forEach(function(b){ b.addEventListener('click', onColorButton); });
     $('btn-challenge-yes').addEventListener('click', function(){ resolveWd4(true); });
     $('btn-challenge-no').addEventListener('click', function(){ resolveWd4(false); });
     ['btn-rules-setup','btn-rules-handover','btn-rules-game','btn-rules-match'].forEach(function(id){
@@ -1518,9 +1784,11 @@
     $('btn-rules-close').addEventListener('click', function(){ $('rules-overlay').classList.add('hidden'); });
 
     renderSetup();
+    refreshResumeButton();
 
     /* ================= 自己テスト ================= */
     function runSelfTests(){
+      suppressSave=true;
       var results=[];
       function t(name, cond){ results.push({name:name, ok:!!cond}); }
       var deck=buildDeck();
@@ -1772,6 +2040,175 @@
         ui.humans = savedH; clearTimeout(timer);
         return hiddenDuring;
       })());
+
+      /* --- 自動保存＋つづきから再開（本物の保存は退避して最後に戻す） --- */
+      (function(){
+        var backup=lsGet();
+        var savedUi={ total:ui.total, humans:ui.humans, mode:ui.mode, names:ui.names.slice(), houseRule:ui.houseRule };
+        try{
+          if(!storageAvailable()){
+            suppressSave=false;
+            t('自動保存:保存できない環境でもエラーにならない', (function(){ saveGame(); return loadSaveData()===null; })());
+            return;
+          }
+          suppressSave=false;
+          ui.total=3; ui.humans=1; ui.mode='solo'; ui.names=[]; ui.houseRule='official';
+          S={ players:[{name:'あなた',isHuman:true,hand:[N('red',5),N('blue',2)],score:120},
+                       {name:'CPU 1',isHuman:false,hand:[N('green',3)],score:40},
+                       {name:'CPU 2',isHuman:false,hand:[N('yellow',9),A('red','skip')],score:0}],
+              deck:[N('blue',7),N('green',1)], discard:[N('red',1)], currentColor:'red', direction:-1,
+              current:0, round:2, phase:'play', pending:null, log:['テスト履歴'], houseRule:'official', stack:null, wait:null, roundResult:null };
+          ui.unoArmed=false; ui.drawnIndex=-1; ui.selected=[];
+          showScreen('screen-game');
+          t('自動保存:対局途中で保存できる', saveGame()===true && !!lsGet());
+          var d=loadSaveData();
+          t('自動保存:読み直すと同じ場面（手札・山札・手番・方向・得点）',
+            !!d && d.S.players[0].hand.length===2 && d.S.players[0].hand[0].value===5 &&
+            d.S.deck.length===2 && d.S.current===0 && d.S.direction===-1 && d.S.round===2 &&
+            d.S.players[0].score===120 && d.screen==='game');
+          /* 状態を壊してから再開し、保存時点に戻ること */
+          S.current=2; S.players[0].hand.pop();
+          t('つづきから:保存した場面から再開できる',
+            resumeGame()===true && S.current===0 && S.players[0].hand.length===2 &&
+            !document.getElementById('screen-game').classList.contains('hidden'));
+          /* 複数人：人間の手番は受け渡し画面から再開し、手札画面は隠れている */
+          ui.humans=2; ui.mode='multi'; S.players[1].isHuman=true; S.players[1].name='B'; S.current=1;
+          saveGame();
+          var d2=loadSaveData();
+          t('つづきから:複数人の人間手番は受け渡しから再開する設定で保存される', !!d2 && d2.screen==='handover' && d2.handoverFor===1);
+          resumeGame();
+          t('つづきから:再開直後は受け渡し画面で手札が見えない',
+            !document.getElementById('screen-handover').classList.contains('hidden') &&
+            document.getElementById('screen-game').classList.contains('hidden'));
+          confirmHandover();
+          t('つづきから:受け渡しをタップするとその人の手番画面になる',
+            !document.getElementById('screen-game').classList.contains('hidden') && S.current===1);
+          /* ラウンド結果から再開しても得点が二重加算されない */
+          S.phase='over'; S.roundResult={ winnerIdx:0, gained:77 }; S.players[0].score=197;
+          showScreen('screen-round'); saveGame();
+          resumeGame();
+          t('つづきから:ラウンド結果から再開でき得点は二重加算されない',
+            !document.getElementById('screen-round').classList.contains('hidden') && S.players[0].score===197);
+          /* --- 色選択の途中から再開（ワイルド／ドロー4／重ね出し／複数人／スタートのワイルド） --- */
+          function pickColor(c){ document.querySelector('#color-overlay [data-color="'+c+'"]').click(); }
+          function colorOverlayShown(){ return !document.getElementById('color-overlay').classList.contains('hidden'); }
+          function simulateCloseDuringColorPick(){
+            document.getElementById('color-overlay').classList.add('hidden');
+            colorPickCallback=null; colorPickRect=null;
+          }
+          function colorPickState(hands, opts){
+            opts=opts||{};
+            return { players:hands.map(function(h,i){ return { name:opts.names?opts.names[i]:('P'+(i+1)),
+                isHuman:opts.humans?opts.humans.indexOf(i)>=0:i===0, hand:h.slice(), score:0 }; }),
+              deck:[N('blue',7),N('green',1),N('yellow',8),N('red',6)], discard:[opts.top||N('red',5)],
+              currentColor:opts.color===undefined?'red':opts.color, direction:1,
+              current:opts.current||0, round:1, phase:opts.phase||'play', pending:null, pendingColor:null,
+              log:[], houseRule:opts.houseRule||'official', stack:opts.stack||null, wait:null, roundResult:null };
+          }
+          /* ひとり対CPU：ワイルド・ドロー4の色選択中 */
+          ui.total=3; ui.humans=1; ui.mode='solo'; ui.names=[]; ui.houseRule='official';
+          S=colorPickState([[W('wd4'),N('blue',3)],[N('blue',2)],[N('blue',4)]], { names:['あなた','CPU 1','CPU 2'] });
+          ui.unoArmed=true; ui.drawnIndex=-1; ui.selected=[];
+          showScreen('screen-game'); onHumanPlay(0,null);
+          var dcp=loadSaveData();
+          t('色選択中:ドロー4は色選択中として対象カード付きで保存される',
+            !!dcp && dcp.S.phase==='colorpick' && dcp.S.pendingColor.kind==='play' &&
+            dcp.S.pendingColor.card.type==='wd4' && dcp.S.pendingColor.cardIndex===0 && dcp.screen==='game');
+          simulateCloseDuringColorPick(); resumeGame();
+          t('色選択中:再開すると色選択画面に戻り、別のカードや山札は使えない',
+            colorOverlayShown() && S.phase==='colorpick' && document.getElementById('draw-pile').disabled &&
+            document.getElementById('actions').children.length===0 &&
+            Array.prototype.every.call(document.querySelectorAll('#hand .card'), function(b){ return b.disabled; }));
+          pickColor('blue');
+          t('色選択中:色を選ぶとチャレンジ／4枚引き処理へ進む（飛ばせない）',
+            S.phase==='challenge' && !!S.pending && S.pending.target===1 && S.currentColor==='blue' && !S.pendingColor);
+          resolveWd4(false); clearTimeout(timer);
+          t('色選択中:チャレンジなしで次の人が4枚引いて休む', S.players[1].hand.length===5 && S.current===2);
+          /* ひとり対CPU：ワイルドの色選択中 */
+          S=colorPickState([[W('wild'),N('red',2)],[N('blue',2)],[N('blue',4)]], { names:['あなた','CPU 1','CPU 2'] });
+          ui.unoArmed=true; ui.drawnIndex=-1; ui.selected=[];
+          showScreen('screen-game'); onHumanPlay(0,null);
+          dcp=loadSaveData();
+          t('色選択中:ワイルドも色選択中として保存される',
+            !!dcp && dcp.S.phase==='colorpick' && dcp.S.pendingColor.card.type==='wild');
+          simulateCloseDuringColorPick(); resumeGame();
+          t('色選択中:ワイルド再開時も色選択画面が出る', colorOverlayShown() && S.phase==='colorpick');
+          pickColor('green'); clearTimeout(timer);
+          t('色選択中:ワイルドの色宣言後に手番が進む',
+            S.currentColor==='green' && S.phase==='play' && S.current===1 && !S.pendingColor);
+          /* 重ね出し：ワイルド・ドロー4を重ねる色選択中（保留中の合計枚数も保存） */
+          ui.houseRule='stack';
+          S=colorPickState([[W('wd4'),N('blue',2)],[N('green',3)],[N('yellow',4)]],
+            { names:['あなた','CPU 1','CPU 2'], top:W('wd4'), color:'blue', phase:'stack', houseRule:'stack',
+              stack:{ type:'wd4', total:4, lastPlayer:2, colorBefore:'red', finisher:-1 } });
+          ui.unoArmed=true; ui.drawnIndex=-1; ui.selected=[];
+          showScreen('screen-game'); onHumanStack(0,null);
+          dcp=loadSaveData();
+          t('色選択中:重ね出しの色選択と保留中の合計4枚が保存される',
+            !!dcp && dcp.S.phase==='colorpick' && dcp.S.pendingColor.kind==='stack' &&
+            !!dcp.S.stack && dcp.S.stack.total===4);
+          simulateCloseDuringColorPick(); resumeGame();
+          t('色選択中:重ね出し再開時も色選択画面に戻る', colorOverlayShown() && S.phase==='colorpick' && S.stack.total===4);
+          pickColor('red'); clearTimeout(timer);
+          t('色選択中:重ね出しの色宣言で合計8枚が次の人へ回る',
+            !!S.stack && S.stack.total===8 && S.phase==='stack' && S.current===1 && S.currentColor==='red');
+          /* 複数人：受け渡し画面を経て色選択から再開 */
+          ui.total=3; ui.humans=2; ui.mode='multi'; ui.names=['A','B','']; ui.houseRule='official';
+          S=colorPickState([[N('red',1),N('red',2)],[W('wd4'),N('blue',3)],[N('green',4)]],
+            { names:['A','B','CPU 1'], humans:[0,1], current:1 });
+          ui.unoArmed=true; ui.drawnIndex=-1; ui.selected=[];
+          showScreen('screen-game'); onHumanPlay(0,null);
+          dcp=loadSaveData();
+          t('色選択中:複数人では受け渡し経由で再開する設定で保存される',
+            !!dcp && dcp.S.phase==='colorpick' && dcp.screen==='handover' && dcp.handoverFor===1);
+          simulateCloseDuringColorPick(); resumeGame();
+          t('色選択中:複数人の再開直後は受け渡し画面で色選択も手札も見えない',
+            !document.getElementById('screen-handover').classList.contains('hidden') &&
+            document.getElementById('screen-game').classList.contains('hidden') && !colorOverlayShown());
+          confirmHandover();
+          t('色選択中:受け渡し後に色選択画面へ戻る',
+            !document.getElementById('screen-game').classList.contains('hidden') &&
+            colorOverlayShown() && S.phase==='colorpick' && S.current===1);
+          pickColor('yellow');
+          t('色選択中:複数人でも色宣言後にチャレンジ処理へ進む',
+            S.phase==='challenge' && !!S.pending && S.pending.target===2 && S.currentColor==='yellow');
+          resolveWd4(false); clearTimeout(timer);
+          /* スタートカードがワイルド：最初の色選択中 */
+          ui.total=3; ui.humans=1; ui.mode='solo'; ui.names=[]; ui.houseRule='official';
+          S=colorPickState([[N('red',1),N('blue',2)],[N('green',3)],[N('yellow',4)]],
+            { names:['あなた','CPU 1','CPU 2'], top:W('wild'), color:null });
+          ui.unoArmed=false; ui.drawnIndex=-1; ui.selected=[];
+          showScreen('screen-game'); proceedTurn();
+          dcp=loadSaveData();
+          t('色選択中:スタートのワイルドの色選択も保存される',
+            !!dcp && dcp.S.phase==='colorpick' && dcp.S.pendingColor.kind==='initial');
+          simulateCloseDuringColorPick(); resumeGame();
+          t('色選択中:スタートのワイルドも色選択画面から再開する', colorOverlayShown() && S.phase==='colorpick');
+          pickColor('yellow');
+          t('色選択中:スタートの色宣言後に通常の手番になる',
+            S.currentColor==='yellow' && S.phase==='play' && S.current===0 && !S.pendingColor);
+          /* 壊れた保存・古い形式は無視する */
+          lsSet('{broken json');
+          t('自動保存:壊れた保存データは無視する', loadSaveData()===null && resumeGame()===false);
+          lsSet(JSON.stringify({ v:999, S:{}, ui:{} }));
+          t('自動保存:古い形式の保存データは無視する', loadSaveData()===null);
+          refreshResumeButton();
+          t('自動保存:有効な保存がなければ「つづきから」を出さない',
+            document.getElementById('resume-box').classList.contains('hidden'));
+          /* 対局終了（最終結果）で保存が消える */
+          ui.humans=1; ui.mode='solo'; S.players[1].isHuman=false; S.current=0; S.phase='play'; S.roundResult=null;
+          showScreen('screen-game'); saveGame();
+          t('自動保存:終了前は保存がある', !!loadSaveData());
+          showMatchEnd(S.players[0]);
+          t('自動保存:最終結果まで進むと保存が消える', lsGet()===null && loadSaveData()===null);
+        } finally {
+          suppressSave=true;
+          clearTimeout(timer); gameToken++;
+          if(backup===null) lsRemove(); else lsSet(backup);
+          ui.total=savedUi.total; ui.humans=savedUi.humans; ui.mode=savedUi.mode;
+          ui.names=savedUi.names; ui.houseRule=savedUi.houseRule;
+        }
+      })();
       /* テスト用状態を破棄（タイマーが誤作動しない形で） */
       S = { players:[{name:'-',isHuman:false,hand:[],score:0}], deck:[], discard:[N('red',1)],
             currentColor:'red', direction:1, current:0, round:1, phase:'over', pending:null, log:[], houseRule:'official', stack:null };
@@ -1779,6 +2216,8 @@
       /* テストで触ったUIを初期（ひとり対CPU）に戻す：ただしユーザーが再実行した場合は現在の選択を尊重しつつ画面だけ再描画 */
       showScreen('screen-setup');
       renderSetup();
+      suppressSave=false;
+      refreshResumeButton();
 
       var passed=results.filter(function(r){ return r.ok; }).length;
       var summary='UNO self-tests: '+passed+'/'+results.length+' passed';
@@ -1793,8 +2232,10 @@
       doPlay:doPlay, doPlayGroup:doPlayGroup, stackPlay:stackPlay, stackDraw:stackDraw,
       resolveStackChallenge:resolveStackChallenge, resolveWd4:resolveWd4, buildDeck:buildDeck,
       canPlay:canPlay, cardPoints:cardPoints, handPoints:handPoints, isWd4Bluff:isWd4Bluff,
-      confirmHandover:confirmHandover, beginTurn:beginTurn, setMode:setMode, startSoloQuick:startSoloQuick,
-      isHandoverPending:function(){ return handoverPending; }
+      confirmHandover:confirmHandover, beginTurn:beginTurn, proceedTurn:proceedTurn,
+      onHumanPlay:onHumanPlay, onHumanStack:onHumanStack, resolveColorPick:resolveColorPick, setMode:setMode, startSoloQuick:startSoloQuick,
+      isHandoverPending:function(){ return handoverPending; },
+      saveGame:saveGame, loadSaveData:loadSaveData, resumeGame:resumeGame, deleteSave:deleteSave
     };
     window.__unoSelfTest = runSelfTests;
     window.__unoState = function(){ return S; };
@@ -1817,5 +2258,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="uno";window.__PAGE_VER__="20261209-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="uno";window.__PAGE_VER__="20261211-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

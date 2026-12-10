@@ -123,6 +123,16 @@
         box-shadow: 0 6px 0 #7c0a1d, 0 12px 20px rgba(0,0,0,0.25);
       }
       .big-start:active { transform: translateY(3px); box-shadow: 0 3px 0 #7c0a1d; }
+      .continue-btn {
+        display: block; width: 100%; margin-top: 16px;
+        background: var(--gold); color: var(--gold-ink);
+        border: none; border-radius: 12px;
+        font-size: 19px; font-weight: 900; letter-spacing: 0.06em;
+        padding: 14px 10px; line-height: 1.35;
+        box-shadow: 0 6px 0 #a8730f, 0 12px 20px rgba(0,0,0,0.25);
+      }
+      .continue-btn:active { transform: translateY(3px); box-shadow: 0 3px 0 #a8730f; }
+      .continue-btn small { display: block; font-size: 12.5px; font-weight: 700; letter-spacing: 0; margin-top: 2px; }
       .sub-btn {
         display: block; width: 100%; margin-top: 10px;
         background: transparent; color: var(--page-ink);
@@ -338,6 +348,7 @@
           </div>
         </div>
 
+        <button type="button" class="continue-btn hidden" id="btn-continue">つづきから再開</button>
         <button type="button" class="big-start" id="btn-start">ゲームスタート</button>
         <button type="button" class="sub-btn" id="btn-rules-title">ルールを見る</button>
         <div class="panel">
@@ -578,6 +589,67 @@
       }
 
       /* ============================================================
+         Autosave data (pure: build + validate; storage lives in UI)
+         ============================================================ */
+      var SAVE_VERSION = 1;
+      function makeSaveData(state, diff, hint, elapsedMs){
+        return {
+          v: SAVE_VERSION, savedAt: Date.now(),
+          diff: diff, hint: !!hint,
+          elapsedMs: Math.max(0, Math.round(elapsedMs || 0)),
+          state: JSON.parse(JSON.stringify(state))
+        };
+      }
+      function isValidCard(c){
+        if (!c || typeof c !== "object") return false;
+        var red = (c.suit === "♥" || c.suit === "♦");
+        var black = (c.suit === "♠" || c.suit === "♣");
+        if (!red && !black) return false;
+        if (c.color !== (red ? "red" : "black")) return false;
+        return Number.isInteger(c.rank) && c.rank >= 1 && c.rank <= 13;
+      }
+      /* Returns a detached, validated save object, or null if corrupt/old/finished. */
+      function validateSaveData(d){
+        try {
+          if (!d || typeof d !== "object" || d.v !== SAVE_VERSION) return null;
+          if (["slow","normal","fast","fastest"].indexOf(d.diff) < 0) return null;
+          if (typeof d.hint !== "boolean") return null;
+          if (!isFinite(d.elapsedMs) || d.elapsedMs < 0) return null;
+          var st = d.state;
+          if (!st || typeof st !== "object" || st.finished) return null;
+          if (!st.player || !st.cpu || !Array.isArray(st.piles) || st.piles.length !== 2) return null;
+          var seen = {}, total = 0, ok = true;
+          function checkCards(cards, color){
+            if (!Array.isArray(cards)) { ok = false; return; }
+            cards.forEach(function(c){
+              if (!isValidCard(c)) { ok = false; return; }
+              if (color && c.color !== color) ok = false;
+              var k = c.suit + ":" + c.rank;
+              if (seen[k]) ok = false;
+              seen[k] = 1; total++;
+            });
+          }
+          ["player","cpu"].forEach(function(side){
+            var color = side === "player" ? "red" : "black";
+            if (!Array.isArray(st[side].hand) || st[side].hand.length > 4) ok = false;
+            if (Array.isArray(st[side].hand) && Array.isArray(st[side].stock) &&
+                ((st[side].hand.length < 4 && st[side].stock.length > 0) ||
+                 (st[side].hand.length === 0 && st[side].stock.length === 0))) ok = false;
+            checkCards(st[side].hand, color);
+            checkCards(st[side].stock, color);
+          });
+          st.piles.forEach(function(pile){
+            if (!Array.isArray(pile) || pile.length < 1) ok = false;
+            checkCards(pile, null);
+          });
+          if (!ok || total !== 52) return null;
+          if (!st.playedCount || !Number.isInteger(st.playedCount.player) || st.playedCount.player < 0 ||
+              !Number.isInteger(st.playedCount.cpu) || st.playedCount.cpu < 0) return null;
+          return JSON.parse(JSON.stringify(d));
+        } catch (e) { return null; }
+      }
+
+      /* ============================================================
          Self tests + full-game simulation (pure logic)
          ============================================================ */
       function runSelfTests(){
@@ -672,6 +744,22 @@
                     piles:[[{rank:4,suit:"♣",color:"black"}],[{rank:3,suit:"♦",color:"red"}]],
                     playedCount:{player:0,cpu:0}, finished:false, winner:null, endReason:null };
         t("last card play wins", applyPlay(cs5,"player",0,0) && cs5.finished && cs5.winner==="player" && cs5.endReason==="empty");
+        /* autosave roundtrip: mid-game state survives save -> validate unchanged */
+        var svState = createState();
+        var svMoves = movesFor(svState, "player");
+        if (svMoves.length) applyPlay(svState, "player", svMoves[0].hand, svMoves[0].pile);
+        var svData = makeSaveData(svState, "fast", false, 75400);
+        var svBack = validateSaveData(JSON.parse(JSON.stringify(svData)));
+        t("save roundtrip restores same scene", !!svBack &&
+          JSON.stringify(svBack.state) === JSON.stringify(svState) &&
+          svBack.diff === "fast" && svBack.hint === false && svBack.elapsedMs === 75400);
+        t("corrupt save rejected", validateSaveData({ v: 99 }) === null && validateSaveData(null) === null && validateSaveData("x") === null);
+        var svDup = JSON.parse(JSON.stringify(svData));
+        svDup.state.player.hand[0] = JSON.parse(JSON.stringify(svDup.state.player.stock[0]));
+        t("save with duplicate card rejected", validateSaveData(svDup) === null);
+        var svFin = JSON.parse(JSON.stringify(svData));
+        svFin.state.finished = true;
+        t("finished-game save rejected", validateSaveData(svFin) === null);
         var passed = results.filter(function(r){return r.ok;}).length;
         return { total: results.length, passed: passed, results: results };
       }
@@ -706,7 +794,8 @@
       window.__SPEED__ = { tests: null, sims: null, api: {
         createState: createState, isPlayable: isPlayable, movesFor: movesFor,
         applyPlay: applyPlay, applyFlip: applyFlip, resolveAfterAction: resolveAfterAction,
-        isStuck: isStuck, totalCards: totalCards, runSelfTests: runSelfTests, runSimulations: runSimulations
+        isStuck: isStuck, totalCards: totalCards, runSelfTests: runSelfTests, runSimulations: runSimulations,
+        makeSaveData: makeSaveData, validateSaveData: validateSaveData
       }, getState: function(){ return ui.state; } };
       try {
         window.__SPEED__.tests = runSelfTests();
@@ -744,6 +833,55 @@
         return Math.floor(s/60) + ":" + String(s%60).padStart(2,"0");
       }
       function setMsg(html){ $("msg").innerHTML = html; }
+
+      /* ---------- Autosave (localStorage; game works without it) ---------- */
+      var SAVE_KEY = "bgc_save_supido";
+      function storageGet(){ try { return window.localStorage.getItem(SAVE_KEY); } catch (e) { return null; } }
+      function storageSet(v){ try { window.localStorage.setItem(SAVE_KEY, v); } catch (e) {} }
+      function storageRemove(){ try { window.localStorage.removeItem(SAVE_KEY); } catch (e) {} }
+      function currentElapsedMs(){
+        if (ui.paused || !ui.startAt) return ui.elapsedMs;
+        return Date.now() - ui.startAt;
+      }
+      function saveGame(){
+        if (!ui.state || ui.over || ui.state.finished) return;
+        storageSet(JSON.stringify(makeSaveData(ui.state, ui.diff, ui.hint, currentElapsedMs())));
+      }
+      function loadSave(){
+        var raw = storageGet();
+        if (!raw) return null;
+        var data = null;
+        try { data = validateSaveData(JSON.parse(raw)); } catch (e) { data = null; }
+        if (!data) storageRemove(); /* corrupt / old format: ignore and start fresh */
+        return data;
+      }
+      function clearSave(){
+        storageRemove();
+        refreshContinueBtn();
+      }
+      function refreshContinueBtn(){
+        var data = loadSave();
+        var btn = $("btn-continue");
+        if (!data) {
+          btn.classList.add("hidden");
+          $("btn-start").textContent = "ゲームスタート";
+          return;
+        }
+        var st = data.state;
+        btn.innerHTML = "つづきから再開<small>途中の対局が保存されています（残り あなた " +
+          remaining(st, "player") + "枚 / CPU " + remaining(st, "cpu") + "枚・" +
+          fmtTime(data.elapsedMs) + "・CPU " + DIFFS[data.diff].label + "）</small>";
+        btn.classList.remove("hidden");
+        $("btn-start").textContent = "最初から新しく始める";
+      }
+      function syncSettingsUI(){
+        Array.prototype.forEach.call(document.querySelectorAll(".diff-btn"), function(b){
+          b.setAttribute("aria-pressed", b.getAttribute("data-diff") === ui.diff ? "true" : "false");
+        });
+        var ht = $("hint-toggle");
+        ht.setAttribute("aria-pressed", ui.hint ? "true" : "false");
+        ht.textContent = ui.hint ? "ON" : "OFF";
+      }
 
       function render(popPile){
         var s = ui.state; if (!s) return;
@@ -804,6 +942,7 @@
           render(popPile);
           setMsg("両者とも出せるカードがありません。<strong>「スピード！」</strong>で新しい台札をめくろう。");
         }
+        saveGame();
       }
 
       function onPlayerCard(idx){
@@ -875,15 +1014,40 @@
         show("screen-game");
         render();
         setMsg("合図とともに勝負開始！ 台札と<strong>±1</strong>の手札をタップして出そう。");
-        /* Opening position may already be stuck */
+        /* Opening position may already be stuck; afterAction also autosaves (overwrites any old save) */
         afterAction();
+        startTimers();
+        $("timer").textContent = "0:00";
+      }
+      function startTimers(){
         stopTimers();
         var d = DIFFS[ui.diff];
         ui.cpuTimer = setInterval(cpuAct, d.ms);
         ui.clockTimer = setInterval(function(){
           if (!ui.paused && !ui.over){ ui.elapsedMs = Date.now() - ui.startAt; $("timer").textContent = fmtTime(ui.elapsedMs); }
         }, 300);
-        $("timer").textContent = "0:00";
+      }
+      function resumeGame(){
+        var data = loadSave();
+        if (!data) { refreshContinueBtn(); return; }
+        ui.state = data.state;
+        ui.diff = data.diff; ui.hint = data.hint;
+        syncSettingsUI();
+        ui.selected = -1; ui.over = false; ui.paused = false;
+        ui.elapsedMs = data.elapsedMs;
+        ui.startAt = Date.now() - ui.elapsedMs;
+        ui.stuckMode = isStuck(ui.state) &&
+          (ui.state.player.stock.length > 0 || ui.state.cpu.stock.length > 0);
+        if (isStuck(ui.state) && !ui.stuckMode) { afterAction(); return; } /* stuck-end: judge + clear save */
+        show("screen-game");
+        render();
+        $("timer").textContent = fmtTime(ui.elapsedMs);
+        if (ui.stuckMode) {
+          setMsg("両者とも出せるカードがありません。<strong>「スピード！」</strong>で新しい台札をめくろう。");
+        } else {
+          setMsg("つづきから再開しました。台札と<strong>±1</strong>の手札をタップして出そう。");
+        }
+        startTimers();
       }
       function stopTimers(){
         if (ui.cpuTimer) clearInterval(ui.cpuTimer);
@@ -894,6 +1058,7 @@
         var s = ui.state;
         ui.over = true; ui.stuckMode = false;
         stopTimers();
+        clearSave(); /* finished game: no continue data left behind */
         ui.elapsedMs = Date.now() - ui.startAt;
         render();
         var v = $("result-verdict"), detail = "";
@@ -970,11 +1135,34 @@
 
       /* Navigation */
       $("btn-start").addEventListener("click", startGame);
+      $("btn-continue").addEventListener("click", resumeGame);
       $("btn-again").addEventListener("click", startGame);
-      $("btn-totitle").addEventListener("click", function(){ stopTimers(); ui.state = null; show("screen-title"); });
-      $("btn-quit").addEventListener("click", function(){ stopTimers(); ui.state = null; ui.over = true; show("screen-title"); });
+      $("btn-totitle").addEventListener("click", function(){ stopTimers(); ui.state = null; show("screen-title"); refreshContinueBtn(); });
+      /* Quitting to the title keeps the autosave, so the game can be resumed later. */
+      $("btn-quit").addEventListener("click", function(){ saveGame(); stopTimers(); ui.state = null; ui.over = true; show("screen-title"); refreshContinueBtn(); });
+
+      /* Keep the saved elapsed time fresh if the page is closed mid-game. */
+      document.addEventListener("visibilitychange", function(){ if (document.hidden) saveGame(); });
+      window.addEventListener("beforeunload", saveGame);
+
+      /* Self-test: clearSave() (called when a game finishes) really removes the save.
+         Any pre-existing save is backed up and restored untouched. */
+      (function runSaveStorageTest(){
+        var backup = storageGet(), ok = false;
+        try {
+          storageSet(JSON.stringify(makeSaveData(createState(), "normal", true, 1000)));
+          var wrote = !!storageGet();
+          clearSave();
+          ok = wrote && storageGet() === null;
+        } catch (e) { ok = false; }
+        if (backup !== null) storageSet(backup); else storageRemove();
+        window.__SPEED__.saveStorageTest = ok;
+        console.log("[speed] save-clear self-test: " + (ok ? "passed" : "FAILED"));
+      })();
+
+      refreshContinueBtn();
     </script>
-  <script>window.__PAGE_KEY__="supido";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -991,5 +1179,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="supido";window.__PAGE_VER__="20261211-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

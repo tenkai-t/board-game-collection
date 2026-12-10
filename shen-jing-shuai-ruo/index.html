@@ -88,6 +88,7 @@
         border-color: rgba(230,207,126,.55); box-shadow: none;
       }
       .btn.big { font-size: 18px; padding: 14px 30px; border-radius: 10px; width: 100%; }
+      .btn.continue { background: linear-gradient(180deg, #2e7d4f, #1d5c38); border-color: var(--gold-soft); box-shadow: 0 0 0 2px rgba(201,162,39,.45), 0 4px 12px var(--shadow); }
       .btn:disabled { opacity: .45; cursor: default; }
 
       /* ---------- 設定画面 ---------- */
@@ -250,7 +251,7 @@
       <section id="screen-setup">
         <div class="setup-card">
           <h1>神経衰弱</h1>
-          <p class="setup-sub">伏せたカードを2枚めくり、同じ数字のペアをそろえる記憶の勝負です。マークは問いません。</p>
+          <p class="setup-sub">伏せたカードを2枚めくり、同じ絵柄のペアをそろえる記憶の勝負です。</p>
 
           <div class="field">
             <div class="label">対戦相手</div>
@@ -281,6 +282,7 @@
           </div>
 
           <div class="setup-actions">
+            <button type="button" class="btn big continue hidden" id="btn-continue">つづきから再開する</button>
             <button type="button" class="btn big" id="btn-start">ゲームをはじめる</button>
             <button type="button" class="btn ghost" id="btn-rules-setup" style="color:var(--ink);border-color:var(--panel-line);background:var(--paper)">ルールを見る</button>
           </div>
@@ -310,8 +312,7 @@
         <h3>遊び方</h3>
         <ul>
           <li>カードはすべて裏向きに並んでいます。自分の番では、好きなカードを2枚めくります。</li>
-          <li>2枚のカードの数字が同じなら「ペア成立」です（マークは問いません。例えば♠4と♦4でもペアです）。その2枚を自分のものにできます。ジョーカーは使いません。</li>
-          <li>52枚はジョーカーなしの全カード、40枚は10種類の数字×4マーク、26枚は13種類の数字×2マークを使います。</li>
+          <li>2枚のカードの数字とマークが両方そろえば「ペア成立」です。その2枚を自分のものにできます。</li>
           <li>そろわなければ、2枚は裏向きに戻り、次の人の番になります。めくられたカードは全員が見ているので、場所を覚えておくのが勝負の鍵です。</li>
         </ul>
         <h3>ペアがそろったとき</h3>
@@ -377,19 +378,19 @@
         return arr;
       }
 
-      // pairs ペア分のデッキを作る。本家通り、同じ数字（マーク不問）がペア。
-      // 26ペア=52枚全カード、20ペア=10ランク×4マーク、13ペア=13ランク×2マーク。
-      // key はペア判定・CPU記憶用の数字キー。
+      // pairs ペア分のデッキを作る。各カードは同種2枚。
       function buildDeck(pairs, rnd) {
-        var ranks = shuffle(RANKS.slice(), rnd);
-        var suits = shuffle(SUITS.slice(), rnd);
-        var plan = pairs >= 26 ? { rankCount: 13, suitCount: 4 }
-                 : pairs >= 20 ? { rankCount: 10, suitCount: 4 }
-                 :               { rankCount: 13, suitCount: 2 };
-        var deck = [], uid = 0;
-        for (var r = 0; r < plan.rankCount; r++)
-          for (var s = 0; s < plan.suitCount; s++)
-            deck.push({ uid: uid++, key: ranks[r], suit: suits[s].id, rank: ranks[r], taken: false, up: false });
+        var all = [];
+        for (var s = 0; s < SUITS.length; s++)
+          for (var r = 0; r < RANKS.length; r++)
+            all.push({ suit: SUITS[s].id, rank: RANKS[r], key: SUITS[s].id + "-" + RANKS[r] });
+        shuffle(all, rnd);
+        var chosen = all.slice(0, pairs);
+        var deck = [];
+        chosen.forEach(function (c, i) {
+          deck.push({ uid: i * 2,     key: c.key, suit: c.suit, rank: c.rank, taken: false, up: false });
+          deck.push({ uid: i * 2 + 1, key: c.key, suit: c.suit, rank: c.rank, taken: false, up: false });
+        });
         return shuffle(deck, rnd);
       }
 
@@ -534,6 +535,161 @@
         return pool[Math.floor(st.rng() * pool.length)];
       }
 
+      /* ================= 自動保存（シリアライズ） ================= */
+      var SAVE_KEY = "bgc_save_shen-jing-shuai-ruo";
+
+      function serializeGame(st, cfg) {
+        return {
+          v: 1,
+          savedAt: Date.now(),
+          config: { opp: cfg.opp, pairs: cfg.pairs, diff: cfg.diff },
+          deck: st.deck.map(function (c) {
+            return { key: c.key, suit: c.suit, rank: c.rank, taken: !!c.taken, up: !!c.up };
+          }),
+          players: st.players.map(function (pl) {
+            return { name: pl.name, type: pl.type, pairs: pl.pairs, moves: pl.moves };
+          }),
+          current: st.current,
+          firstPick: st.firstPick,
+          lock: !!st.lock,
+          pendingBack: st.pendingBack ? st.pendingBack.slice() : null,
+          remaining: st.remaining,
+          finished: !!st.finished,
+          memory: st.memory.map(function (mem) {
+            var arr = [];
+            mem.forEach(function (key, pos) { arr.push([pos, key]); });
+            return arr;
+          })
+        };
+      }
+
+      // 保存データを検証してゲーム状態に戻す。壊れている／古い形式なら null。
+      function deserializeGame(data) {
+        try {
+          if (!data || typeof data !== "object" || data.v !== 1) return null;
+          if (data.finished) return null;
+          var cfg = data.config;
+          if (!cfg || [0,1,2,3].indexOf(cfg.opp) === -1) return null;
+          if ([13,20,26].indexOf(cfg.pairs) === -1) return null;
+          if (!DIFFS[cfg.diff]) return null;
+          if (!Array.isArray(data.deck) || data.deck.length !== cfg.pairs * 2) return null;
+          if (!Array.isArray(data.players) || data.players.length !== cfg.opp + 1) return null;
+          if (!Number.isInteger(data.current) || data.current < 0 || data.current >= data.players.length) return null;
+          if (!Number.isInteger(data.firstPick) || data.firstPick < -1 || data.firstPick >= data.deck.length) return null;
+          if (!Number.isInteger(data.remaining) || data.remaining <= 0 || data.remaining > cfg.pairs) return null;
+          if (!Array.isArray(data.memory) || data.memory.length !== data.players.length) return null;
+
+          var suitIds = SUITS.map(function (x) { return x.id; });
+          var keyCount = {}, takenByKey = {}, takenCount = 0, upPositions = [];
+          for (var i = 0; i < data.deck.length; i++) {
+            var c = data.deck[i];
+            if (!c || suitIds.indexOf(c.suit) === -1 || RANKS.indexOf(c.rank) === -1) return null;
+            if (c.key !== c.suit + "-" + c.rank) return null;
+            if (typeof c.taken !== "boolean" || typeof c.up !== "boolean") return null;
+            if (c.taken && c.up) return null;
+            keyCount[c.key] = (keyCount[c.key] || 0) + 1;
+            if (c.taken) { takenCount++; takenByKey[c.key] = (takenByKey[c.key] || 0) + 1; }
+            if (c.up) upPositions.push(i);
+          }
+          var keys = Object.keys(keyCount);
+          if (keys.length !== cfg.pairs) return null;
+          for (var k = 0; k < keys.length; k++) {
+            if (keyCount[keys[k]] !== 2) return null;
+            var tk = takenByKey[keys[k]] || 0;
+            if (tk !== 0 && tk !== 2) return null;
+          }
+          if (takenCount % 2 !== 0) return null;
+          if (data.remaining !== cfg.pairs - takenCount / 2) return null;
+
+          var pairSum = 0;
+          for (var pi = 0; pi < data.players.length; pi++) {
+            var pl = data.players[pi];
+            if (!pl || typeof pl.name !== "string") return null;
+            if (pl.type !== (pi === 0 ? "human" : "cpu")) return null;
+            if (!Number.isInteger(pl.pairs) || pl.pairs < 0) return null;
+            if (!Number.isInteger(pl.moves) || pl.moves < 0) return null;
+            pairSum += pl.pairs;
+          }
+          if (pairSum !== takenCount / 2) return null;
+
+          // めくり途中の整合性: ロック中ははずれた2枚、それ以外は0枚か1枚目だけ表
+          var pendingBack = null;
+          if (data.lock) {
+            if (!Array.isArray(data.pendingBack) || data.pendingBack.length !== 2) return null;
+            if (data.firstPick !== -1) return null;
+            var a = data.pendingBack[0], b = data.pendingBack[1];
+            if (!Number.isInteger(a) || !Number.isInteger(b) || a === b) return null;
+            if (!data.deck[a] || !data.deck[b]) return null;
+            if (!data.deck[a].up || !data.deck[b].up || data.deck[a].taken || data.deck[b].taken) return null;
+            if (upPositions.length !== 2) return null;
+            pendingBack = [a, b];
+          } else {
+            if (data.pendingBack) return null;
+            if (data.firstPick === -1) {
+              if (upPositions.length !== 0) return null;
+            } else {
+              var fc = data.deck[data.firstPick];
+              if (!fc.up || fc.taken || upPositions.length !== 1) return null;
+            }
+          }
+
+          var memory = [];
+          for (var mi = 0; mi < data.memory.length; mi++) {
+            if (!Array.isArray(data.memory[mi])) return null;
+            var mem = new Map();
+            for (var ei = 0; ei < data.memory[mi].length; ei++) {
+              var e = data.memory[mi][ei];
+              if (!Array.isArray(e) || e.length !== 2) return null;
+              if (!Number.isInteger(e[0]) || !data.deck[e[0]] || data.deck[e[0]].key !== e[1]) return null;
+              mem.set(e[0], e[1]);
+            }
+            memory.push(mem);
+          }
+
+          return {
+            config: { opp: cfg.opp, pairs: cfg.pairs, diff: cfg.diff },
+            state: {
+              deck: data.deck.map(function (c, idx) {
+                return { uid: idx, key: c.key, suit: c.suit, rank: c.rank, taken: c.taken, up: c.up };
+              }),
+              players: data.players.map(function (pl) {
+                return { name: pl.name, type: pl.type, pairs: pl.pairs, moves: pl.moves };
+              }),
+              current: data.current,
+              firstPick: data.firstPick,
+              lock: !!data.lock,
+              pendingBack: pendingBack,
+              finished: false,
+              remaining: data.remaining,
+              diff: DIFFS[cfg.diff],
+              rng: Math.random,
+              memory: memory
+            }
+          };
+        } catch (err) { return null; }
+      }
+
+      function writeSaveTo(storage, st, cfg) {
+        if (!storage || !st) return false;
+        try {
+          if (st.finished) { storage.removeItem(SAVE_KEY); return false; }
+          storage.setItem(SAVE_KEY, JSON.stringify(serializeGame(st, cfg)));
+          return true;
+        } catch (err) { return false; }
+      }
+      function readSaveFrom(storage) {
+        if (!storage) return null;
+        try {
+          var raw = storage.getItem(SAVE_KEY);
+          if (!raw) return null;
+          return deserializeGame(JSON.parse(raw));
+        } catch (err) { return null; }
+      }
+      function clearSaveFrom(storage) {
+        if (!storage) return;
+        try { storage.removeItem(SAVE_KEY); } catch (err) {}
+      }
+
       /* ================= 自己テスト ================= */
       function runSelfTests() {
         var results = [];
@@ -546,34 +702,15 @@
             return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
           };
         }
-        // 1) デッキ構成: 同じ数字がペア（マーク不問）、同一カードの複製なし
+        // 1) デッキ構成: 各keyがちょうど2枚
         (function () {
-          function counts(d) { var c = {}; d.forEach(function (x) { c[x.key] = (c[x.key] || 0) + 1; }); return c; }
-          function uniqueCards(d) {
-            var seen = {};
-            return d.every(function (x) { var k = x.suit + "-" + x.rank; if (seen[k]) return false; seen[k] = 1; return true; });
-          }
-          var d = buildDeck(13, mulberry(1)), cnt = counts(d);
-          check("デッキ構成 13ペア=26枚・各数字2枚・複製なし",
-            d.length === 26 && Object.keys(cnt).length === 13 &&
-            Object.keys(cnt).every(function (k) { return cnt[k] === 2; }) && uniqueCards(d));
-          var d20 = buildDeck(20, mulberry(4)), c20 = counts(d20);
-          check("デッキ構成 20ペア=40枚・10数字×4マーク",
-            d20.length === 40 && Object.keys(c20).length === 10 &&
-            Object.keys(c20).every(function (k) { return c20[k] === 4; }) && uniqueCards(d20));
-          var d2 = buildDeck(26, mulberry(2)), c26 = counts(d2);
-          check("デッキ構成 26ペア=52枚・13数字×4マーク・複製なし",
-            d2.length === 52 && Object.keys(c26).length === 13 &&
-            Object.keys(c26).every(function (k) { return c26[k] === 4; }) && uniqueCards(d2));
-          // マーク違い・同じ数字でペア成立
-          var st = createGame({ pairs: 26, diff: "hard", rng: mulberry(9),
-            players: [{ name: "A", type: "cpu" }, { name: "B", type: "cpu" }] });
-          var a = 0, mate = -1;
-          st.deck.forEach(function (c, i) {
-            if (i !== a && c.rank === st.deck[a].rank && c.suit !== st.deck[a].suit && mate === -1) mate = i;
-          });
-          flip(st, a);
-          check("マーク違いでも同じ数字ならペア成立", flip(st, mate).matched === true);
+          var d = buildDeck(13, mulberry(1)), cnt = {};
+          d.forEach(function (c) { cnt[c.key] = (cnt[c.key] || 0) + 1; });
+          var ok = d.length === 26 && Object.keys(cnt).length === 13 &&
+            Object.keys(cnt).every(function (k) { return cnt[k] === 2; });
+          check("デッキ構成 13ペア=26枚・各2枚", ok);
+          var d2 = buildDeck(26, mulberry(2));
+          check("デッキ構成 26ペア=52枚", d2.length === 52);
         })();
         // 2) ペア判定と連続手番
         (function () {
@@ -618,7 +755,7 @@
           // CPUは a の相方を知らないが、a自体は覚えている。まず既知ペアはないので
           // ランダムにめくり、相方が a なら取る。ここでは記憶投入を直接確認する。
           check("CPUが公開カードを記憶している", st.memory[1].get(a) === st.deck[a].key);
-          // a と同じ数字の札も公開して既知ペアを作る
+          // a の相方も公開して既知ペアを作る
           var mate = -1;
           st.deck.forEach(function (c, i) { if (i !== a && c.key === st.deck[a].key) mate = i; });
           var other = -1;
@@ -626,7 +763,7 @@
             if (j !== a && j !== mate && j !== b && st.deck[j].key !== st.deck[a].key && st.deck[j].key !== st.deck[b].key) { other = j; break; }
           st.current = 0; flip(st, mate); flip(st, other); flipBack(st);
           var kp = knownPair(st, 1);
-          check("既知ペアを検出できる", kp && st.deck[kp[0]].rank === st.deck[kp[1]].rank);
+          check("既知ペアを検出できる", kp && kp.indexOf(a) !== -1 && kp.indexOf(mate) !== -1);
           var f = cpuFirstPick(st, 1);
           var s = cpuSecondPick(st, 1, f);
           check("CPUの2枚が既知ペアになっている", st.deck[f].key === st.deck[s].key);
@@ -670,6 +807,57 @@
           st.players[2].pairs = 9;
           check("単独優勝は1人", winners(st).length === 1 && winners(st)[0] === 2);
         })();
+        // 7) 自動保存: 途中まで進めて保存→読み直して同じ場面に戻る
+        (function () {
+          var cfg = { opp: 1, pairs: 13, diff: "hard" };
+          var st = createGame({ pairs: 13, diff: "hard", rng: mulberry(31),
+            players: [{ name: "あなた", type: "human" }, { name: "CPU 1", type: "cpu" }] });
+          flip(st, 0); // 1枚目をめくった途中
+          var loaded = deserializeGame(JSON.parse(JSON.stringify(serializeGame(st, cfg))));
+          check("保存→復元できる", !!loaded);
+          if (loaded) {
+            var r = loaded.state;
+            check("復元: 1枚目の位置と表向きが一致", r.firstPick === 0 && r.deck[0].up === true);
+            check("復元: デッキ配置が一致", r.deck.every(function (c, i) { return c.key === st.deck[i].key && c.taken === st.deck[i].taken; }));
+            check("復元: 手番・残り・得点が一致", r.current === st.current && r.remaining === st.remaining &&
+              r.players[0].pairs === st.players[0].pairs && r.players[1].moves === st.players[1].moves);
+            check("復元: CPUの記憶が一致", r.memory[1].get(0) === st.deck[0].key);
+            check("復元: 設定が一致", loaded.config.opp === 1 && loaded.config.pairs === 13 && loaded.config.diff === "hard");
+          }
+          // はずれ判定中（ロック＋裏返し待ち）も復元できる
+          var other = -1;
+          for (var i = 1; i < st.deck.length; i++)
+            if (st.deck[i].key !== st.deck[0].key) { other = i; break; }
+          flip(st, other);
+          var loaded2 = deserializeGame(JSON.parse(JSON.stringify(serializeGame(st, cfg))));
+          check("復元: はずれ判定中の状態が一致", !!loaded2 && loaded2.state.lock === true &&
+            loaded2.state.pendingBack[0] === 0 && loaded2.state.pendingBack[1] === other);
+          if (loaded2) {
+            flipBack(loaded2.state);
+            check("復元後に裏返して手番が進む", loaded2.state.current === 1 && !loaded2.state.deck[0].up);
+          }
+        })();
+        // 8) 対局終了で保存が消える／壊れた保存は無視される
+        (function () {
+          var store = {};
+          var fake = {
+            getItem: function (k) { return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
+            setItem: function (k, v) { store[k] = String(v); },
+            removeItem: function (k) { delete store[k]; }
+          };
+          var cfg = { opp: 0, pairs: 13, diff: "normal" };
+          var st = createGame({ pairs: 13, diff: "normal", rng: mulberry(41),
+            players: [{ name: "あなた", type: "human" }] });
+          writeSaveTo(fake, st, cfg);
+          check("途中保存が書き込まれる", !!fake.getItem(SAVE_KEY) && !!readSaveFrom(fake));
+          st.finished = true;
+          writeSaveTo(fake, st, cfg);
+          check("対局終了で保存が消える", fake.getItem(SAVE_KEY) === null && readSaveFrom(fake) === null);
+          fake.setItem(SAVE_KEY, "{壊れたデータ");
+          check("壊れた保存は無視される", readSaveFrom(fake) === null);
+          fake.setItem(SAVE_KEY, JSON.stringify({ v: 0, deck: [] }));
+          check("古い形式の保存は無視される", readSaveFrom(fake) === null);
+        })();
         var failed = results.filter(function (r) { return !r.ok; });
         return { total: results.length, passed: results.length - failed.length, failed: failed, results: results };
       }
@@ -678,6 +866,7 @@
       /* ================= 画面まわり ================= */
       var $ = function (id) { return document.getElementById(id); };
       var config = { opp: 1, pairs: 13, diff: "normal" };
+      var gameConfig = null; // 進行中対局の設定（設定画面の変更に影響されない保存用）
       var G = null;         // ゲーム状態
       var timers = [];
 
@@ -701,16 +890,84 @@
         return SUITS[0];
       }
 
+      function getStorage() {
+        try { return window.localStorage; } catch (e) { return null; }
+      }
+      function saveCurrent() {
+        if (!G || !gameConfig) return;
+        writeSaveTo(getStorage(), G, gameConfig);
+      }
+      function clearSave() { clearSaveFrom(getStorage()); }
+      function refreshContinueButton() {
+        var btn = $("btn-continue");
+        var storage = getStorage();
+        var loaded = readSaveFrom(storage);
+        if (!loaded) {
+          btn.classList.add("hidden");
+          // 壊れた／古い保存が残っていたら掃除して通常起動する
+          try { if (storage && storage.getItem(SAVE_KEY)) clearSave(); } catch (e) {}
+          return;
+        }
+        btn.textContent = "つづきから再開する（残り" + loaded.state.remaining + "ペア）";
+        btn.classList.remove("hidden");
+      }
+      function syncSegUI() {
+        [["seg-opp", String(config.opp)], ["seg-size", String(config.pairs)], ["seg-diff", config.diff]]
+          .forEach(function (pair) {
+            $(pair[0]).querySelectorAll("button").forEach(function (b) {
+              b.classList.toggle("on", b.dataset.v === pair[1]);
+            });
+          });
+        $("field-diff").style.display = config.opp === 0 ? "none" : "";
+      }
+      function resumeGame() {
+        var loaded = readSaveFrom(getStorage());
+        if (!loaded) { refreshContinueButton(); return; }
+        timers.forEach(clearTimeout); timers = [];
+        G = loaded.state;
+        config = { opp: loaded.config.opp, pairs: loaded.config.pairs, diff: loaded.config.diff };
+        gameConfig = { opp: config.opp, pairs: config.pairs, diff: config.diff };
+        syncSegUI();
+        $("screen-setup").classList.add("hidden");
+        $("screen-game").classList.remove("hidden");
+        $("overlay-result").classList.remove("open");
+        renderBoard();
+        renderScore();
+        window.scrollTo(0, 0);
+        if (G.lock && G.pendingBack) {
+          var a = G.pendingBack[0], b = G.pendingBack[1];
+          setStatus("残念、そろいませんでした。");
+          later(function () {
+            $("card-" + a).classList.remove("up");
+            $("card-" + b).classList.remove("up");
+            flipBack(G);
+            saveCurrent();
+            renderScore();
+            nextTurn();
+          }, 1100);
+        } else if (G.players[G.current].type === "cpu" && G.firstPick !== -1) {
+          setStatus(G.players[G.current].name + " がカードをめくりました。");
+          var idx = G.current, f = G.firstPick;
+          later(function () { cpuSecondStep(idx, f); }, 750);
+        } else if (G.players[G.current].type === "human" && G.firstPick !== -1) {
+          setStatus("もう1枚めくってください。");
+        } else {
+          nextTurn();
+        }
+      }
+
       function startGame() {
         var players = [{ name: "あなた", type: "human" }];
         for (var i = 0; i < config.opp; i++) players.push({ name: "CPU " + (i + 1), type: "cpu" });
         G = createGame({ pairs: config.pairs, diff: config.diff, players: players });
+        gameConfig = { opp: config.opp, pairs: config.pairs, diff: config.diff };
         timers.forEach(clearTimeout); timers = [];
         $("screen-setup").classList.add("hidden");
         $("screen-game").classList.remove("hidden");
         $("overlay-result").classList.remove("open");
         renderBoard();
         renderScore("あなたの番です。カードを2枚めくってください。");
+        saveCurrent();
         window.scrollTo(0, 0);
       }
 
@@ -720,11 +977,11 @@
         board.innerHTML = "";
         G.deck.forEach(function (c, pos) {
           var slot = document.createElement("div");
-          slot.className = "slot";
+          slot.className = "slot" + (c.taken ? " matched-slot" : "");
           slot.id = "slot-" + pos;
           var btn = document.createElement("button");
           btn.type = "button";
-          btn.className = "card3d";
+          btn.className = "card3d" + (c.taken || c.up ? " up" : "") + (c.taken ? " matched" : "");
           btn.id = "card-" + pos;
           btn.setAttribute("aria-label", "カード " + (pos + 1));
           var suit = suitOf(c.suit);
@@ -764,6 +1021,7 @@
         if (G.players[G.current].type !== "human") return;
         var r = flip(G, pos);
         if (!r.ok) return;
+        saveCurrent();
         $("card-" + pos).classList.add("up");
         if (r.matched === null) {
           setStatus("もう1枚めくってください。");
@@ -777,6 +1035,7 @@
             $("card-" + r.a).classList.remove("up");
             $("card-" + r.b).classList.remove("up");
             flipBack(G);
+            saveCurrent();
             renderScore();
             nextTurn();
           }, 1100);
@@ -790,6 +1049,7 @@
         });
         renderScore();
         if (r.finished) {
+          clearSave();
           setStatus("全部のペアがそろいました。");
           later(showResult, 700);
           return;
@@ -821,30 +1081,39 @@
         var f = cpuFirstPick(G, idx);
         var rf = flip(G, f);
         if (!rf.ok) return;
+        saveCurrent();
         $("card-" + f).classList.add("up");
         setStatus(G.players[idx].name + " がカードをめくりました。");
-        later(function () {
-          if (!G || G.finished) return;
-          var s = cpuSecondPick(G, idx, f);
-          var rs = flip(G, s);
-          if (!rs.ok) return;
-          $("card-" + s).classList.add("up");
-          if (rs.matched) {
-            later(function () { handleMatch(rs); }, 650);
-          } else {
-            setStatus("残念、そろいませんでした。");
-            later(function () {
-              $("card-" + rs.a).classList.remove("up");
-              $("card-" + rs.b).classList.remove("up");
-              flipBack(G);
-              renderScore();
-              nextTurn();
-            }, 1100);
-          }
-        }, 750);
+        later(function () { cpuSecondStep(idx, f); }, 750);
+      }
+
+      // CPUの2枚目（再開時にもここから続けられる）
+      function cpuSecondStep(idx, f) {
+        if (!G || G.finished || G.lock) return;
+        if (G.current !== idx || G.firstPick !== f) return;
+        var s = cpuSecondPick(G, idx, f);
+        var rs = flip(G, s);
+        if (!rs.ok) return;
+        saveCurrent();
+        $("card-" + s).classList.add("up");
+        if (rs.matched) {
+          later(function () { handleMatch(rs); }, 650);
+        } else {
+          setStatus("残念、そろいませんでした。");
+          later(function () {
+            $("card-" + rs.a).classList.remove("up");
+            $("card-" + rs.b).classList.remove("up");
+            flipBack(G);
+            saveCurrent();
+            renderScore();
+            nextTurn();
+          }, 1100);
+        }
       }
 
       function showResult() {
+        clearSave();
+        refreshContinueButton();
         var solo = G.players.length === 1;
         var w = winners(G);
         var headline, note = "";
@@ -890,19 +1159,30 @@
       $("btn-rules-close").addEventListener("click", closeRules);
       $("overlay-rules").addEventListener("click", function (e) { if (e.target === this) closeRules(); });
 
+      $("btn-continue").addEventListener("click", resumeGame);
       $("btn-start").addEventListener("click", startGame);
       $("btn-restart").addEventListener("click", startGame);
       $("btn-again").addEventListener("click", startGame);
       $("btn-quit").addEventListener("click", function () {
         timers.forEach(clearTimeout); timers = [];
+        saveCurrent();
         $("screen-game").classList.add("hidden");
         $("screen-setup").classList.remove("hidden");
+        refreshContinueButton();
       });
       $("btn-tosetup").addEventListener("click", function () {
         $("overlay-result").classList.remove("open");
         $("screen-game").classList.add("hidden");
         $("screen-setup").classList.remove("hidden");
+        refreshContinueButton();
       });
+
+      // 閉じる直前にも保存しておく（未開始のときは既存の保存を消さない）
+      window.addEventListener("beforeunload", saveCurrent);
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "hidden") saveCurrent();
+      });
+      refreshContinueButton();
 
       // 起動時に自己テストを実行（結果はコンソールへ）
       try {
@@ -913,7 +1193,7 @@
         console.error("[神経衰弱 自己テスト] 実行エラー", e);
       }
     </script>
-  <script>window.__PAGE_KEY__="shen-jing-shuai-ruo";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -930,5 +1210,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="shen-jing-shuai-ruo";window.__PAGE_VER__="20261211-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

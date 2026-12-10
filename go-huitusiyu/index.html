@@ -86,6 +86,8 @@
       .count-btn.sel{ border-color:var(--accent); background:var(--panel); box-shadow:0 0 0 3px rgba(226,72,61,.25); }
       .count-btn small{ display:block; font-weight:500; font-size:.8rem; opacity:.75; margin-top:2px; }
       .setup-actions{ display:flex; gap:12px; flex-wrap:wrap; margin-top:18px; }
+      .btn-continue{ font-size:1.08rem; padding:12px 26px; }
+      .continue-note{ margin:16px 0 0; font-weight:800; }
       /* ---------- game layout ---------- */
       .topbar{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px; flex-wrap:wrap; }
       .progress-chip{
@@ -218,7 +220,9 @@
             <button type="button" class="count-btn sel" data-n="3">3人<small>相手は2人・手札7枚</small></button>
             <button type="button" class="count-btn" data-n="4">4人<small>相手は3人・手札5枚</small></button>
           </div>
+          <p class="continue-note hidden" id="continueNote">途中の対局が保存されています。</p>
           <div class="setup-actions">
+            <button type="button" class="btn btn-accent btn-continue hidden" id="continueBtn">つづきから再開</button>
             <button type="button" class="btn btn-accent" id="startBtn">ゲームをはじめる</button>
             <button type="button" class="btn btn-ghost" id="rulesBtnSetup">ルールを見る</button>
           </div>
@@ -455,6 +459,58 @@
         return w;
       }
 
+      /* ================= 自動保存（localStorage） ================= */
+      var SAVE_KEY = "bgc_save_go-huitusiyu";
+      function storageGet(key){ try { return localStorage.getItem(key); } catch (e) { return null; } }
+      function storageSet(key, val){ try { localStorage.setItem(key, val); return true; } catch (e) { return false; } }
+      function storageRemove(key){ try { localStorage.removeItem(key); } catch (e) {} }
+      function serializeSave(g, extra){
+        extra = extra || {};
+        return JSON.stringify({
+          v: 1, G: g,
+          chosenCount: extra.chosenCount, logLines: extra.logLines || [],
+          selTarget: extra.selTarget, selRank: extra.selRank,
+          msg: extra.msg || "", msgKind: extra.msgKind || ""
+        });
+      }
+      function validCard(c){
+        return !!c && typeof c === "object" &&
+          Number.isInteger(c.rank) && c.rank >= 0 && c.rank <= 12 &&
+          Number.isInteger(c.suit) && c.suit >= 0 && c.suit <= 3;
+      }
+      /* 保存データの検証。壊れている／古い形式なら null（通常起動） */
+      function parseSave(raw){
+        if (!raw || typeof raw !== "string") return null;
+        var d;
+        try { d = JSON.parse(raw); } catch (e) { return null; }
+        if (!d || d.v !== 1 || !d.G) return null;
+        var g = d.G;
+        if (!Number.isInteger(g.n) || g.n < 2 || g.n > 4) return null;
+        if (!Array.isArray(g.players) || g.players.length !== g.n) return null;
+        if (!Array.isArray(g.pool) || !g.pool.every(validCard)) return null;
+        if (!Number.isInteger(g.turn) || g.turn < 0 || g.turn >= g.n || g.over) return null;
+        for (var i = 0; i < g.n; i++){
+          var pl = g.players[i];
+          if (!pl || !Array.isArray(pl.hand) || !pl.hand.every(validCard)) return null;
+          if (!Array.isArray(pl.books) || !pl.books.every(function(r){
+            return Number.isInteger(r) && r >= 0 && r <= 12;
+          })) return null;
+        }
+        if (totalCards(g) !== 52 || totalBooks(g) >= 13) return null;
+        /* known は無ければ空で補う（CPUの記憶だけ欠けても再開できる） */
+        if (!Array.isArray(g.known) || g.known.length !== g.n ||
+            !g.known.every(function(k){ return !!k && typeof k === "object" && !Array.isArray(k); })){
+          g.known = [];
+          for (var j = 0; j < g.n; j++) g.known.push({});
+        }
+        g.over = false;
+        if (!Array.isArray(d.logLines)) d.logLines = [];
+        d.logLines = d.logLines.filter(function(l){ return typeof l === "string"; }).slice(0, 30);
+        if (typeof d.msg !== "string") d.msg = "";
+        if (d.msgKind !== "good" && d.msgKind !== "bad") d.msgKind = "";
+        return d;
+      }
+
       /* ================= 自己テスト（コンソール出力） ================= */
       function runSelfTests(){
         var results = [];
@@ -546,6 +602,32 @@
           }
           ok("全CPUシミュレーション300戦：13ブック決着・カード保存", allOk);
         })();
+        /* 7. 自動保存：途中まで進めて保存→読み直して同じ場面に戻る／終了後は消える */
+        (function(){
+          var g = createGame(3);
+          /* 途中まで進める（CPU同士の質問を数回） */
+          for (var step = 0; step < 6 && !gameFinished(g); step++){
+            var p = step % g.n;
+            if (!startTurnDraw(g, p) || !canAsk(g, p)) continue;
+            var mv = cpuChoose(g, p);
+            if (mv) performAsk(g, p, mv.to, mv.rank);
+          }
+          g.turn = 0;
+          var raw = serializeSave(g, { chosenCount: 3, logLines: ["テスト"], selTarget: 1, selRank: null, msg: "あなたの番です。", msgKind: "" });
+          var back = parseSave(raw);
+          ok("保存→読み直しで同じ場面に戻る",
+            !!back && JSON.stringify(back.G) === JSON.stringify(g) && back.logLines[0] === "テスト");
+          ok("壊れた保存データは無視される",
+            parseSave("{こわれてる") === null && parseSave(JSON.stringify({ v: 99, G: g })) === null &&
+            parseSave(null) === null);
+          /* localStorage への書き込み・削除（テスト専用キーで本物の保存を壊さない） */
+          var testKey = SAVE_KEY + "_selftest";
+          var wrote = storageSet(testKey, raw);
+          var readBack = wrote ? parseSave(storageGet(testKey)) : null;
+          storageRemove(testKey); /* 対局終了時の削除に相当 */
+          ok("保存が書き込めて、削除後は残らない",
+            !wrote || (!!readBack && storageGet(testKey) === null));
+        })();
         var passed = results.filter(function(r){ return r.pass; }).length;
         var summary = "ゴー・フィッシュ自己テスト: " + passed + "/" + results.length + " 合格";
         if (window.console) console.log(summary, results);
@@ -563,6 +645,74 @@
       function rankName(r){ return RANKS[r]; }
       function cardLabel(c){ return rankName(c.rank) + SUITS[c.suit]; }
       function sleep(ms){ return new Promise(function(res){ setTimeout(res, ms); }); }
+
+      /* 安定した場面（自分の入力待ち／CPUの番の開始・継続）だけを保存する。
+         CPUの質問が外れた直後など、番の移り変わりの途中は保存しないので、
+         再開しても同じ質問が二重に起きたり番がずれたりしない。 */
+      function saveGame(force){
+        if (!G || G.over) return;
+        if (!force && (busy || G.turn !== 0)) return;
+        var m = $("message");
+        storageSet(SAVE_KEY, serializeSave(G, {
+          chosenCount: chosenCount, logLines: logLines,
+          selTarget: selTarget, selRank: selRank,
+          msg: m ? m.textContent : "",
+          msgKind: m && m.classList.contains("good") ? "good"
+                 : m && m.classList.contains("bad") ? "bad" : ""
+        }));
+      }
+      function clearSave(){ storageRemove(SAVE_KEY); }
+      function loadSavedGame(){ return parseSave(storageGet(SAVE_KEY)); }
+      function updateContinueBtn(){
+        var d = loadSavedGame();
+        var btn = $("continueBtn"), note = $("continueNote");
+        if (d){
+          btn.textContent = "つづきから再開（" + d.G.n + "人・ブック " + totalBooks(d.G) + " / 13）";
+          btn.classList.remove("hidden");
+          note.classList.remove("hidden");
+        } else {
+          btn.classList.add("hidden");
+          note.classList.add("hidden");
+        }
+      }
+      function resumeGame(){
+        var d = loadSavedGame();
+        if (!d){ updateContinueBtn(); return; }
+        gameSeq++;
+        G = d.G;
+        chosenCount = G.n;
+        document.querySelectorAll(".count-btn").forEach(function(x){
+          x.classList.toggle("sel", +x.getAttribute("data-n") === chosenCount);
+        });
+        busy = false;
+        logLines = d.logLines;
+        $("log").innerHTML = logLines.map(function(l){
+          return "<div>" + l.replace(/</g, "&lt;") + "</div>";
+        }).join("");
+        selTarget = Number.isInteger(d.selTarget) ? d.selTarget : -1;
+        selRank = Number.isInteger(d.selRank) ? d.selRank : null;
+        $("setupScreen").classList.add("hidden");
+        $("resultScreen").classList.add("hidden");
+        $("gameScreen").classList.remove("hidden");
+        fixSelection();
+        var seq = gameSeq;
+        if (G.turn !== 0){
+          setMessage(d.msg || (CPU_NAMES[G.turn - 1] + " の番です…"), d.msgKind);
+          render();
+          runCpuTurns(seq);
+        } else {
+          if (!startTurnDraw(G, 0) || !canAsk(G, 0)){
+            if (gameFinished(G)){ render(); finishGame(); return; }
+            setMessage(d.msg || "あなたの番です。", d.msgKind);
+            render();
+            advanceTurn(seq);
+            return;
+          }
+          fixSelection();
+          setMessage(d.msg || "あなたの番です。相手と数字を選んで聞いてください。", d.msgKind);
+          render(); /* 自分の入力待ちとして保存し直す */
+        }
+      }
 
       function addLog(text){
         logLines.unshift(text);
@@ -639,6 +789,7 @@
         $("askBtn").disabled = !(myTurn && selTarget >= 0 && selRank !== null);
         $("askBtn").textContent = selRank !== null && selTarget >= 0
           ? "「" + rankName(selRank) + " を持ってる？」と聞く" : "聞く";
+        saveGame(); /* 自分の入力待ちの場面を自動保存（それ以外は中で弾く） */
       }
 
       function fixSelection(){
@@ -694,7 +845,7 @@
         selRank = null;
         fixSelection();
         render();
-        if (G.turn !== 0) runCpuTurns(seq);
+        if (G.turn !== 0){ saveGame(true); runCpuTurns(seq); }
       }
 
       /* CPUの番を連続処理 */
@@ -708,6 +859,7 @@
             G.turn = nx0; continue;
           }
           render();
+          saveGame(true); /* CPUの番の開始を保存（再開時はここから） */
           await sleep(650);
           if (seq !== gameSeq) return;
           var keepGoing = true;
@@ -733,6 +885,7 @@
             describeBooked(p, r.booked);
             render();
             keepGoing = r.success || r.drewAsked;
+            if (keepGoing && !gameFinished(G)) saveGame(true); /* 当たって継続できる場面を保存 */
             if (keepGoing) await sleep(750);
             if (seq !== gameSeq) return;
           }
@@ -741,7 +894,7 @@
           if (nx < 0 || nx === p) break; /* nx===p は到達不能なはずだが無限ループ防止 */
           G.turn = nx;
           render();
-          if (G.turn !== 0) await sleep(350);
+          if (G.turn !== 0){ saveGame(true); await sleep(350); }
         }
         busy = false;
         if (seq !== gameSeq) return;
@@ -763,6 +916,7 @@
       function finishGame(){
         if (!G || G.over) return;
         G.over = true; busy = false;
+        clearSave(); /* 対局終了で保存を消す */
         var w = winners(G);
         var names = w.map(playerName).join(" と ");
         $("resultTitle").textContent = w.indexOf(0) >= 0
@@ -808,16 +962,20 @@
         } else {
           setMessage(CPU_NAMES[G.turn - 1] + " の番からスタート！", "");
           render();
+          saveGame(true); /* 新しい対局で保存を上書き */
           runCpuTurns(seq);
         }
       }
 
       function backToSetup(){
+        /* 途中で戻っても保存は残し、設定画面から「つづきから」で再開できる */
+        saveGame();
         gameSeq++;
         G = null; busy = false;
         $("gameScreen").classList.add("hidden");
         $("resultScreen").classList.add("hidden");
         $("setupScreen").classList.remove("hidden");
+        updateContinueBtn();
       }
 
       /* ================= イベント ================= */
@@ -828,6 +986,7 @@
           chosenCount = +b.getAttribute("data-n");
         });
       });
+      $("continueBtn").addEventListener("click", resumeGame);
       $("startBtn").addEventListener("click", startGame);
       $("againBtn").addEventListener("click", startGame);
       $("askBtn").addEventListener("click", humanAsk);
@@ -840,9 +999,15 @@
         if (e.target === $("rulesOverlay")) $("rulesOverlay").classList.remove("open");
       });
 
+      window.addEventListener("beforeunload", function(){ saveGame(); });
+      document.addEventListener("visibilitychange", function(){
+        if (document.visibilityState === "hidden") saveGame();
+      });
+
+      updateContinueBtn();
       runSelfTests();
     </script>
-  <script>window.__PAGE_KEY__="go-huitusiyu";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -859,5 +1024,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="go-huitusiyu";window.__PAGE_VER__="20261211-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

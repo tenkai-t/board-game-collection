@@ -214,6 +214,15 @@
           <p>場のカードより強いカードを出して、手札をなくす定番トランプゲーム</p>
         </div>
 
+        <div class="panel hidden" id="continue-box" style="border-color:var(--gold);">
+          <h2>途中の対局があります</h2>
+          <p class="note" id="continue-info"></p>
+          <div class="row-btns">
+            <button class="btn btn-ghost" id="btn-continue-delete" type="button">保存を消す</button>
+            <button class="btn btn-primary" id="btn-continue" type="button" style="flex:2 1 180px;">つづきから</button>
+          </div>
+        </div>
+
         <div class="panel">
           <h2>ゲーム設定</h2>
           <div class="field">
@@ -1156,11 +1165,101 @@
     var EX = null;               /* カード交換の進行状態 */
     var EF = null;               /* ローカルルール効果の進行状態 */
 
+    /* ================= 自動保存・つづきから再開 ================= */
+    var SAVE_KEY = 'bgc_save_da-fu-hao';
+    var currentScreen = 'screen-setup';
+    var inSelfTest = false;
+    function saveGame(force){
+      if(!S || (inSelfTest && !force)) return;
+      if(currentScreen==='screen-setup') return;
+      if(currentScreen==='screen-match'){ clearSave(); return; }
+      try{
+        var ex = EX ? JSON.parse(JSON.stringify(EX)) : null;
+        if(ex && ex.stage==='pick'){ ex.stage='gate'; ex.selected={}; } /* 秘密の手札画面からは再開しない */
+        var data = { v:1, savedAt:Date.now(), cfg:CFG, state:S, screen:currentScreen, ex:ex, ef:EF };
+        localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+      }catch(e){ /* 保存できない環境でもゲームは続ける */ }
+    }
+    function clearSave(){
+      try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
+      refreshContinue();
+    }
+    function validCard(c){
+      return c && typeof c.id==='number' && typeof c.joker==='boolean' &&
+        (c.joker || (c.suit>=0 && c.suit<=3 && c.rank>=3 && c.rank<=15));
+    }
+    function loadSaveData(){
+      try{
+        var raw = localStorage.getItem(SAVE_KEY);
+        if(!raw) return null;
+        var d = JSON.parse(raw);
+        if(!d || d.v!==1 || !d.cfg || !d.state) return null;
+        var cfg=d.cfg, st=d.state;
+        if(!(cfg.total>=3 && cfg.total<=6) || !(cfg.humans>=1 && cfg.humans<=cfg.total)) return null;
+        if(!(cfg.rounds>=1) || !(st.round>=1 && st.round<=cfg.rounds)) return null;
+        if(!Array.isArray(st.players) || st.players.length!==cfg.total) return null;
+        if(!(st.current>=0 && st.current<cfg.total)) return null;
+        if(st.phase!=='play' && st.phase!=='over') return null;
+        if(['screen-game','screen-handover','screen-exchange','screen-effect','screen-round'].indexOf(d.screen)<0) return null;
+        for(var i=0;i<st.players.length;i++){
+          var pl=st.players[i];
+          if(!pl || typeof pl.name!=='string' || !Array.isArray(pl.hand) || !pl.hand.every(validCard)) return null;
+        }
+        if(st.field && (!Array.isArray(st.field.cards) || !st.field.cards.every(validCard))) return null;
+        if(d.screen==='screen-exchange' && !d.ex) return null;
+        if(d.screen==='screen-effect' && !st.pending) return null;
+        return d;
+      }catch(e){ return null; }
+    }
+    function refreshContinue(){
+      var box=$('continue-box'); if(!box) return;
+      var d=loadSaveData();
+      if(!d){ box.classList.add('hidden'); return; }
+      var st=d.state;
+      var where = d.screen==='screen-exchange' ? 'カード交換' :
+                  d.screen==='screen-effect' ? '効果の処理' :
+                  d.screen==='screen-round' ? 'ラウンド結果' :
+                  (st.players[st.current] ? st.players[st.current].name+'さんの手番' : '');
+      $('continue-info').textContent = '第'+st.round+'ラウンド / 全'+d.cfg.rounds+'ラウンド・'+d.cfg.total+'人対戦（'+where+'）から再開できます。';
+      box.classList.remove('hidden');
+    }
+    function resumeGame(){
+      var d=loadSaveData();
+      if(!d){ refreshContinue(); return; }
+      CFG = Object.assign({}, CFG, d.cfg);
+      if(!Array.isArray(CFG.names)) CFG.names=['プレイヤー1'];
+      S=d.state; EX=d.ex||null; EF=d.ef||null;
+      selectedIds={}; viewingIdx = CFG.humans===1 ? 0 : -1; gameToken++;
+      /* カードIDの衝突防止 */
+      var maxId=0;
+      function scan(cards){ (cards||[]).forEach(function(c){ if(c && c.id>maxId) maxId=c.id; }); }
+      S.players.forEach(function(pl){ scan(pl.hand); });
+      if(S.field) scan(S.field.cards);
+      scan(S.discard);
+      if(maxId>=nextCardId) nextCardId=maxId+1;
+      renderSetup(); renderRulesCurrent();
+      if(d.screen==='screen-exchange' && EX){
+        if(EX.stage==='pick'){ EX.stage='gate'; EX.selected={}; }
+        if(EX.pending && EX.pending.length) EX.cur=EX.pending[0];
+        renderExchange(); showScreen('screen-exchange');
+      } else if(d.screen==='screen-effect' && S.pending){
+        if(CFG.humans>1) showHandover(S.pending.pIdx, function(){ showEffect(true); });
+        else showEffect(true);
+      } else if(d.screen==='screen-round'){
+        showRoundResult();
+      } else {
+        enterTurn(); /* 複数人間なら受け渡し画面から、CPUの手番ならCPUが動く */
+      }
+    }
+
     function $(id){ return document.getElementById(id); }
     function showScreen(id){
+      currentScreen = id;
       ['screen-setup','screen-handover','screen-exchange','screen-effect','screen-game','screen-round','screen-match'].forEach(function(s){
         $(s).classList.toggle('hidden', s!==id);
       });
+      if(id==='screen-match') clearSave();
+      else if(id!=='screen-setup') saveGame();
     }
     function renderSeg(el, values, current, cb){
       el.innerHTML = '';
@@ -1478,10 +1577,10 @@
     }
 
     /* ================= ローカルルール効果の画面 ================= */
-    function showEffect(){
+    function showEffect(keep){
       var pd = S.pending;
       var p = S.players[pd.pIdx];
-      EF = { selected:{}, declared:{}, left:pd.count };
+      if(!keep || !EF) EF = { selected:{}, declared:{}, left:pd.count };
       $('effect-name').textContent = pd.type==='bomber' ? 'クイーンボンバー' : (pd.type==='pass7' ? '7渡し' : '10捨て');
       renderEffect();
       showScreen('screen-effect');
@@ -1542,6 +1641,7 @@
         btn.textContent = isPass ? 'このカードを渡す' : 'このカードを捨てる';
         btn.disabled = false;
       }
+      saveGame();
     }
     function finishEffect(){
       var pd = S.pending;
@@ -1621,6 +1721,7 @@
         btn.disabled = false;
       }
       if(EX.stage==='gate') btn.disabled = false;
+      saveGame();
     }
     function onExchangeOk(){
       if(EX.stage==='gate'){
@@ -1643,20 +1744,24 @@
 
     /* ================= 結果 ================= */
     function showRoundResult(){
-      if(!S || S._pointsApplied) return;
-      S._pointsApplied = true;
+      if(!S) return;
       var n = S.players.length;
-      var entering = S.players.map(function(p){ return p.prevRank; });
-      var gained = {};
-      S.players.forEach(function(p, i){
-        gained[i] = n - p.rank + 1;
-        p.points += gained[i];
-        if(p.rank===1) p.wins++;
-      });
-      /* 下剋上：次のラウンドは入場時の階級を逆転させる */
-      S.players.forEach(function(p, i){
-        p.prevRank = S.gekokujo ? (n + 1 - (entering[i] || p.rank)) : p.rank;
-      });
+      var gained = S._roundGained || {};
+      if(!S._pointsApplied){
+        S._pointsApplied = true;
+        var entering = S.players.map(function(p){ return p.prevRank; });
+        gained = {};
+        S.players.forEach(function(p, i){
+          gained[i] = n - p.rank + 1;
+          p.points += gained[i];
+          if(p.rank===1) p.wins++;
+        });
+        S._roundGained = gained;
+        /* 下剋上：次のラウンドは入場時の階級を逆転させる */
+        S.players.forEach(function(p, i){
+          p.prevRank = S.gekokujo ? (n + 1 - (entering[i] || p.rank)) : p.rank;
+        });
+      }
       var winner = S.players.filter(function(p){ return p.rank===1; })[0];
       $('round-result-title').textContent = '第'+S.round+'ラウンド 結果';
       $('round-winner').textContent = '大富豪は '+winner.name+' さん！';
@@ -1682,6 +1787,8 @@
         }).join('');
       $('btn-next-round').textContent = (S.round >= CFG.rounds) ? '最終結果を見る' : '次のラウンドへ';
       showScreen('screen-round');
+      if(S.round >= CFG.rounds) clearSave(); /* 最終ラウンド終了＝対局終了 */
+      else saveGame();
     }
     function showMatchResult(){
       var rows = S.players.map(function(p,i){ return { p:p, i:i }; }).sort(function(a,b){
@@ -1726,6 +1833,7 @@
 
     /* ================= 自己テスト ================= */
     function runSelfTests(){
+      inSelfTest = true;
       var results = [];
       function t(name, cond){ results.push({ name:name, ok:!!cond }); }
       function C(suit, rank){ return { id:nextCardId++, suit:suit, rank:rank, joker:false }; }
@@ -2162,11 +2270,51 @@
         if(errCpu) results.push({ name:'  → '+errCpu, ok:false });
       })();
 
+      /* --- 自動保存・つづきから再開（既存の保存は退避して復元する） --- */
+      (function(){
+        var backup=null, hadBackup=false;
+        try{ backup=localStorage.getItem(SAVE_KEY); hadBackup=backup!==null; }catch(e){}
+        try{
+          var savedCfg2=JSON.parse(JSON.stringify(CFG));
+          CFG.total=3; CFG.humans=1; CFG.rounds=3;
+          mk([[C(2,3),C(0,7),C(1,9)],[C(0,5),C(1,6)],[C(0,10),C(1,11)]]);
+          S.players[0].isHuman=true; S.players[0].name='保存テスト';
+          S.mustDia3=true;
+          play(0,[handCard(0,function(c){ return c.suit===2 && c.rank===3; })]);
+          currentScreen='screen-game';
+          saveGame(true);
+          var loaded=loadSaveData();
+          t('保存:途中経過が保存され読み直せる', !!loaded && loaded.state.current===1 && loaded.state.field && loaded.state.field.rankVal===3);
+          t('保存:手札・場のカードが復元される', !!loaded && loaded.state.players[0].hand.length===2 && loaded.state.players[1].hand.length===2);
+          /* 読み直した状態から再開して続きが遊べる */
+          S=loaded.state; CFG=Object.assign({},CFG,loaded.cfg);
+          var rResume=play(1,[handCard(1,function(c){ return c.rank===6; })]);
+          t('保存:再開した場面からそのまま出せる', rResume.ok && S.current===2);
+          /* 対局終了（最終結果）で保存が消える */
+          currentScreen='screen-game'; saveGame(true);
+          showScreen('screen-match');
+          t('保存:対局終了で保存が消える', loadSaveData()===null);
+          /* 壊れた保存は無視される */
+          try{ localStorage.setItem(SAVE_KEY,'{broken'); }catch(e){}
+          t('保存:壊れたデータは無視される', loadSaveData()===null);
+          CFG=savedCfg2;
+        }catch(e){
+          t('保存:自己テスト実行', false);
+        } finally {
+          try{
+            if(hadBackup) localStorage.setItem(SAVE_KEY,backup);
+            else localStorage.removeItem(SAVE_KEY);
+          }catch(e){}
+        }
+      })();
+
       S = null;
       showScreen('screen-setup');
+      inSelfTest = false;
+      refreshContinue();
       var passed = results.filter(function(r){ return r.ok; }).length;
       var summary = 'Daifugo self-tests: '+passed+'/'+results.length+' passed';
-      if(passed!==results.length) console.error(summary, results.filter(function(r){ return !r.ok; }));
+      if(passed!==results.length) console.error(summary+' FAILED: '+results.filter(function(r){ return !r.ok; }).map(function(r){ return r.name; }).join(' | '));
       else console.log(summary);
       return { passed:passed, total:results.length, results:results };
     }
@@ -2182,6 +2330,9 @@
     $('btn-rules-close').addEventListener('click', closeRules);
     $('btn-rules-close-top').addEventListener('click', closeRules);
     $('btn-start').addEventListener('click', startMatch);
+    $('btn-continue').addEventListener('click', resumeGame);
+    $('btn-continue-delete').addEventListener('click', clearSave);
+    window.addEventListener('pagehide', function(){ saveGame(); });
     $('btn-handover-ok').addEventListener('click', function(){ if(handoverCb){ var cb = handoverCb; handoverCb = null; cb(); } });
     $('btn-exchange-ok').addEventListener('click', onExchangeOk);
     $('btn-effect-ok').addEventListener('click', finishEffect);
@@ -2189,9 +2340,10 @@
       if(S.round >= CFG.rounds) showMatchResult();
       else setupNextRound();
     });
-    $('btn-again').addEventListener('click', function(){ S = null; showScreen('screen-setup'); });
+    $('btn-again').addEventListener('click', function(){ S = null; showScreen('screen-setup'); refreshContinue(); });
     renderSetup();
     renderRulesCurrent();
+    refreshContinue();
 
     window.__daifugoDebug = {
       getState:function(){ return S; },
@@ -2225,5 +2377,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="da-fu-hao";window.__PAGE_VER__="20261208-6";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="da-fu-hao";window.__PAGE_VER__="20261211-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
