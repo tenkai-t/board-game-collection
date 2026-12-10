@@ -297,6 +297,15 @@
           </div>
         </div>
 
+        <div class="panel hidden" id="continue-panel" style="border:2px solid var(--gold)">
+          <h2>途中の対局があります</h2>
+          <p class="note" id="continue-info" style="margin-top:0"></p>
+          <div class="row-btns">
+            <button class="btn btn-gold btn-big" id="btn-continue" type="button">つづきから再開する</button>
+            <button class="btn" id="btn-delete-save" type="button">保存を消す</button>
+          </div>
+        </div>
+
         <div class="panel">
           <h2>ゲームの設定</h2>
           <p class="note" style="margin-top:0">プレイヤー人数（3〜6人）</p>
@@ -809,6 +818,91 @@
     var sellSelected = null;
     var timers = [];
 
+    /* ---------- 自動保存＋つづきから再開 ---------- */
+    var SAVE_KEY = "bgc_save_huoseru";
+    var SAVE_VERSION = 1;
+    /* === SAVE START === */
+    function serializeSave(g, mode, queue){
+      if (!g || (g.phase !== "buy" && g.phase !== "sell")) return null;
+      // 秘密の選択画面（sellPick）で閉じても、再開時は受け渡し画面から始める
+      var m = (mode === "sellPick") ? "sellHandover" : mode;
+      return { v: SAVE_VERSION, savedAt: Date.now(), G: g, uiMode: m, sellQueue: (queue || []).slice() };
+    }
+    function isNumArr(a){ return Array.isArray(a) && a.every(function(x){ return typeof x === "number" && isFinite(x); }); }
+    function parseSave(str){
+      try {
+        if (!str) return null;
+        var d = JSON.parse(str);
+        if (!d || d.v !== SAVE_VERSION || !d.G) return null;
+        var g = d.G;
+        if (!(g.n >= 3 && g.n <= 6) || !Array.isArray(g.seats) || g.seats.length !== g.n) return null;
+        if (g.phase !== "buy" && g.phase !== "sell") return null;
+        if (!isNumArr(g.propDeck) || !isNumArr(g.checkDeck) || !isNumArr(g.table) || !isNumArr(g.checksOnTable)) return null;
+        if (!Array.isArray(g.bids) || !Array.isArray(g.out) || !Array.isArray(g.log)) return null;
+        if (typeof g.round !== "number" || typeof g.totalRounds !== "number") return null;
+        for (var i = 0; i < g.n; i++){
+          var s = g.seats[i];
+          if (!s || typeof s.coins !== "number" || !isNumArr(s.props) || !isNumArr(s.checks)) return null;
+          if (typeof s.human !== "boolean") return null;
+        }
+        if (!g.takenBy || typeof g.takenBy !== "object") g.takenBy = {};
+        if (!g.choices || typeof g.choices !== "object") g.choices = {};
+        if (d.uiMode === "sellPick") d.uiMode = "sellHandover";
+        if (["bid","sellHandover","sellReveal","buySummary","idle"].indexOf(d.uiMode) < 0) d.uiMode = (g.phase === "buy" ? "bid" : "sellHandover");
+        if (!Array.isArray(d.sellQueue)) d.sellQueue = [];
+        d.sellQueue = d.sellQueue.filter(function(x){ return typeof x === "number" && x >= 0 && x < g.n; });
+        // 売却フェイズでキューが空なのに未選択の人間がいる場合は作り直す
+        if (g.phase === "sell" && !g.sellReveal && d.uiMode !== "sellReveal" && !d.sellQueue.length){
+          for (var j = 0; j < g.n; j++) if (g.seats[j].human && g.choices[j] === undefined) d.sellQueue.push(j);
+          if (d.sellQueue.length) d.uiMode = "sellHandover";
+        }
+        return d;
+      } catch (e){ return null; }
+    }
+    /* === SAVE END === */
+    function saveGame(){
+      try {
+        var d = serializeSave(G, uiMode, sellQueue);
+        if (!d) return;
+        localStorage.setItem(SAVE_KEY, JSON.stringify(d));
+      } catch (e){ /* 保存できない環境でも遊べる */ }
+    }
+    function clearSave(){
+      try { localStorage.removeItem(SAVE_KEY); } catch (e){}
+    }
+    function loadSave(){
+      try { return parseSave(localStorage.getItem(SAVE_KEY)); } catch (e){ return null; }
+    }
+    function updateContinue(){
+      var panel = $("continue-panel");
+      if (!panel) return;
+      var d = loadSave();
+      if (!d){ panel.classList.add("hidden"); return; }
+      var g = d.G;
+      var humans = g.seats.filter(function(s){ return s.human; }).length;
+      $("continue-info").textContent =
+        g.n + "人対戦（人間" + humans + "人）／" + (g.phase === "buy" ? "購入フェイズ" : "売却フェイズ") +
+        " ラウンド " + g.round + " / " + g.totalRounds + " の途中です。新しい対局を始めると、この保存は上書きされます。";
+      panel.classList.remove("hidden");
+    }
+    function resumeGame(){
+      var d = loadSave();
+      if (!d){ updateContinue(); return; }
+      clearTimers();
+      G = d.G;
+      setupCount = G.n;
+      for (var i = 0; i < G.n; i++){
+        setupHumans[i] = G.seats[i].human;
+        if (!G.seats[i].name) G.seats[i].name = G.seats[i].human ? ("プレイヤー" + (i + 1)) : ("CPU " + CPU_NAMES[i]);
+      }
+      uiMode = d.uiMode;
+      sellQueue = d.sellQueue.slice();
+      sellSelected = null;
+      show("screen-game");
+      renderGame();
+      driveCpu();
+    }
+
     function later(fn, ms){ timers.push(setTimeout(fn, ms)); }
     function clearTimers(){ timers.forEach(clearTimeout); timers = []; }
     function yen(n){ return n.toLocaleString("ja-JP") + ",000円"; }
@@ -846,6 +940,7 @@
         "開始コインは " + yen(fsStartCoins(setupCount)) + " ぶん。" +
         (fsRemoveCount(setupCount) > 0 ? "この人数では物件・小切手を " + fsRemoveCount(setupCount) + " 枚ずつ抜いて使います。" : "物件・小切手は全30枚を使います。") +
         (humans === 0 ? " 人間が1人以上必要です。" : "");
+      updateContinue();
     }
 
     /* ---------- 画面遷移 ---------- */
@@ -889,6 +984,7 @@
 
     function renderGame(){
       if (!G) return;
+      saveGame();
       var isBuy = G.phase === "buy";
       $("phase-badge").textContent = isBuy ? "購入フェイズ" : "売却フェイズ";
       $("phase-badge").className = "phase-badge" + (isBuy ? "" : " sell");
@@ -1106,6 +1202,7 @@
 
     /* ---------- 結果画面 ---------- */
     function renderResult(){
+      clearSave();
       show("screen-result");
       var rank = fsRanking(G);
       var top = rank[0].total;
@@ -1136,13 +1233,15 @@
 
     /* ---------- その他ボタン ---------- */
     $("btn-start").addEventListener("click", startGame);
+    $("btn-continue").addEventListener("click", resumeGame);
+    $("btn-delete-save").addEventListener("click", function(){ clearSave(); updateContinue(); });
     $("btn-again").addEventListener("click", startGame);
-    $("btn-tosetup").addEventListener("click", function(){ clearTimers(); G = null; show("screen-setup"); });
+    $("btn-tosetup").addEventListener("click", function(){ clearTimers(); G = null; show("screen-setup"); renderSetup(); });
     $("btn-quit").addEventListener("click", function(){ clearTimers(); G = null; show("screen-setup"); renderSetup(); });
 
     renderSetup();
     </script>
-  <script>window.__PAGE_KEY__="huoseru";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -1159,5 +1258,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="huoseru";window.__PAGE_VER__="20261210-9";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

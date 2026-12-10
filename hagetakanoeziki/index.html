@@ -266,6 +266,14 @@
           <h1>ハゲタカのえじき</h1>
           <div class="title-sub">砂漠の読み合いカードゲーム ／ 2〜6人</div>
         </div>
+        <div class="panel hidden" id="continue-panel">
+          <h2>つづきがあります</h2>
+          <p class="note" id="continue-note"></p>
+          <div class="btn-row">
+            <button class="btn gold" id="btn-continue" type="button">つづきから再開する</button>
+            <button class="btn sub" id="btn-discard-save" type="button">保存を消す</button>
+          </div>
+        </div>
         <div class="panel">
           <h2>プレイヤー設定</h2>
           <p class="note">人数</p>
@@ -354,7 +362,7 @@
         <div class="panel">
           <h2>順位</h2>
           <div id="rank-list"></div>
-          <p class="note" style="margin-top:10px;" id="result-note">最高点で同点の人は勝者判定から外れ、単独で一番高い点の人が勝ちです。</p>
+          <p class="note" style="margin-top:10px;">合計点が一番高い人の勝ちです。同点の場合は同順位とします。</p>
           <div class="btn-row">
             <button class="btn gold" id="btn-again" type="button">同じメンバーでもう一度</button>
             <button class="btn sub" id="btn-back-setup" type="button">設定に戻る</button>
@@ -400,8 +408,7 @@
         <h3>得点計算と勝敗</h3>
         <ul>
           <li>取った得点カードの数字をそのまま合計します（マイナスは引き算）。</li>
-          <li>15ラウンド終わった時点で、単独で合計点が一番高いプレイヤーの勝ちです。</li>
-          <li><strong>最高点で同点の人は勝者判定から外れます。</strong>たとえば30点が2人、28点が1人なら、28点の人が勝ちです。全員が同点などで単独最高点の人がいない場合は、勝者なし（引き分け）です。順位表示では同点は同じ順位として表示しますが、「優勝」は単独最高点の人だけに付きます。</li>
+          <li>15ラウンド終わった時点で合計点が一番高いプレイヤーの勝ちです。同点の場合は同順位です。</li>
         </ul>
         <h3>遊び方のコツ</h3>
         <ul>
@@ -477,6 +484,89 @@
       function show(id) { $(id).classList.remove("hidden"); }
       function hide(id) { $(id).classList.add("hidden"); }
 
+      /* ============ 自動保存（localStorage） ============ */
+      var SAVE_KEY = "bgc_save_hagetakanoeziki";
+      var currentPhase = null;   // "handoff" | "pick" | "cpu" | "reveal"
+      var revealInfo = null;     // 公開済みラウンドの再表示用 {res, verdict, displayStack}
+      var revealToken = 0;       // 古いタイマーが新しい対局に割り込まないようにする
+
+      function saveGame() {
+        if (!state || !currentPhase) return;
+        try {
+          var data = {
+            v: 1,
+            savedAt: Date.now(),
+            phase: currentPhase,
+            state: state,
+            revealInfo: currentPhase === "reveal" ? revealInfo : null
+          };
+          localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+        } catch (e) { /* 保存できない環境ではそのまま遊べる */ }
+      }
+
+      function clearSave() {
+        try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* 無視 */ }
+      }
+
+      function isNumArr(a, lo, hi) {
+        return Array.isArray(a) && a.every(function (v) {
+          return typeof v === "number" && isFinite(v) && Math.floor(v) === v && v >= lo && v <= hi && v !== 0;
+        });
+      }
+
+      // 保存データの形式チェック。壊れていたら null を返す
+      function validateSave(data) {
+        if (!data || data.v !== 1) return null;
+        if (["handoff", "pick", "cpu", "reveal"].indexOf(data.phase) < 0) return null;
+        var s = data.state;
+        if (!s || !Array.isArray(s.players) || s.players.length < 2 || s.players.length > 6) return null;
+        for (var i = 0; i < s.players.length; i++) {
+          var p = s.players[i];
+          if (!p || typeof p.name !== "string" || (p.type !== "human" && p.type !== "cpu")) return null;
+          if (typeof p.color !== "string" || typeof p.score !== "number" || !isFinite(p.score)) return null;
+          if (!isNumArr(p.hand, 1, 15) || !isNumArr(p.won, -5, 10)) return null;
+          if (new Set(p.hand).size !== p.hand.length) return null;
+        }
+        if (!isNumArr(s.deck, -5, 10) || !isNumArr(s.stack, -5, 10)) return null;
+        if (typeof s.round !== "number" || s.round < 1 || s.round > 15 || Math.floor(s.round) !== s.round) return null;
+        if (!Array.isArray(s.plays) || !Array.isArray(s.log)) return null;
+        if (typeof s.turnIdx !== "number" || s.turnIdx < 0 || s.turnIdx > s.players.length) return null;
+        if (s.plays.length !== s.turnIdx) return null;
+        for (var j = 0; j < s.plays.length; j++) {
+          var pl = s.plays[j];
+          if (!pl || typeof pl.p !== "number" || pl.p < 0 || pl.p >= s.players.length) return null;
+          if (typeof pl.v !== "number" || pl.v < 1 || pl.v > 15) return null;
+        }
+        if (!s.log.every(function (l) { return typeof l === "string"; })) return null;
+        if (data.phase === "reveal" || data.phase === "cpu") {
+          if (s.plays.length !== s.players.length) return null;
+        }
+        if (data.phase === "reveal") {
+          var ri = data.revealInfo;
+          if (!ri || !ri.res || typeof ri.verdict !== "string" || !isNumArr(ri.displayStack, -5, 10)) return null;
+          if (!(ri.res.winner === null || (typeof ri.res.winner === "number" && ri.res.winner >= 0 && ri.res.winner < s.players.length))) return null;
+          if (!Array.isArray(ri.res.cancelled) || typeof ri.res.total !== "number") return null;
+        }
+        return data;
+      }
+
+      function loadSave() {
+        try {
+          var raw = localStorage.getItem(SAVE_KEY);
+          if (!raw) return null;
+          return validateSave(JSON.parse(raw));
+        } catch (e) { return null; }
+      }
+
+      function refreshContinue() {
+        var data = loadSave();
+        if (!data) { hide("continue-panel"); return; }
+        var names = data.state.players.map(function (p) { return p.name; }).join("、");
+        $("continue-note").textContent =
+          "第" + data.state.round + "ラウンドの途中です（" + names + "）。中断した場面からそのまま再開できます。";
+        show("continue-panel");
+      }
+
       /* ============ セットアップ画面 ============ */
       function renderSetup() {
         var row = $("count-row");
@@ -544,11 +634,15 @@
           turnIdx: 0,
           log: []
         };
+        revealInfo = null;
+        currentPhase = null;
+        revealToken++;
         hide("screen-setup"); hide("screen-result"); show("screen-game");
-        nextRound();
+        nextRound(); // 進行に合わせて自動保存され、前の保存は上書きされる
       }
 
       function nextRound() {
+        revealInfo = null;
         state.round++;
         state.stack.push(state.deck.pop());
         state.plays = [];
@@ -558,10 +652,11 @@
         advanceTurn();
       }
 
-      function renderPrize() {
+      function renderPrize(stackOverride) {
+        var stack = stackOverride || state.stack;
         var box = $("prize-cards");
         box.innerHTML = "";
-        state.stack.forEach(function (v) {
+        stack.forEach(function (v) {
           var d = document.createElement("div");
           d.className = "pcard " + (v < 0 ? "neg" : "pos");
           d.textContent = (v > 0 ? "+" : "") + v;
@@ -573,8 +668,8 @@
         var rest = document.createElement("div");
         rest.className = "pcard back"; rest.textContent = "?";
         box.appendChild(rest);
-        var total = state.stack.reduce(function (s, v) { return s + v; }, 0);
-        $("prize-total").innerHTML = state.stack.length > 1
+        var total = stack.reduce(function (s, v) { return s + v; }, 0);
+        $("prize-total").innerHTML = stack.length > 1
           ? "持ち越し中： 合計 <span class=\"" + (total < 0 ? "neg" : "pos") + "\">" + (total > 0 ? "+" : "") + total + "点</span> を取り合い"
           : "このラウンドの得点： <span class=\"" + (total < 0 ? "neg" : "pos") + "\">" + (total > 0 ? "+" : "") + total + "点</span>";
         $("deck-left").textContent = "得点カードの山札 残り" + state.deck.length + "枚 ／ あと" + (15 - state.round + 1) + "ラウンド";
@@ -610,6 +705,13 @@
       function setPhase(id) {
         ["phase-handoff", "phase-pick", "phase-cpu", "phase-reveal"].forEach(function (x) { hide(x); });
         if (id) show(id);
+        currentPhase = id ? id.replace("phase-", "") : null;
+        saveGame(); // 状態が変わるたびに自動保存
+      }
+
+      function scheduleReveal() {
+        var token = ++revealToken;
+        setTimeout(function () { if (token === revealToken) reveal(); }, 500);
       }
 
       function advanceTurn() {
@@ -627,7 +729,7 @@
         }
         if (state.turnIdx >= state.players.length) {
           setPhase("phase-cpu");
-          setTimeout(reveal, 500);
+          scheduleReveal();
           return;
         }
         var cur = state.players[state.turnIdx];
@@ -679,8 +781,8 @@
       }
 
       /* ============ 公開・判定 ============ */
-      function reveal() {
-        var res = resolveRound(state.plays, state.stack);
+      // 公開画面の描画だけ（状態は変えない）。再開時の再表示にも使う
+      function renderReveal(res, verdictText, displayStack) {
         var grid = $("reveal-grid");
         grid.innerHTML = "";
         var order = state.plays.slice().sort(function (a, b) { return a.p - b.p; });
@@ -697,27 +799,68 @@
             "<div class=\"played" + (isCancel ? " cancelled" : "") + (isWin ? " winner" : "") + "\" style=\"--pc:" + p.color + "\">" + pl.v + "</div>" + stamp;
           grid.appendChild(cell);
         });
-        var verdict = $("verdict");
+        $("verdict").textContent = verdictText;
+        renderPrize(displayStack); // 判定前の場のカードを表示したままにする
+        $("btn-next").textContent = state.round >= 15 ? "結果を見る" : "次のラウンドへ";
+        renderScores(); renderLog();
+      }
+
+      function reveal() {
+        var displayStack = state.stack.slice();
+        var res = resolveRound(state.plays, state.stack);
+        var order = state.plays.slice().sort(function (a, b) { return a.p - b.p; });
         var playTxt = order.map(function (pl) { return escapeHtml(state.players[pl.p].name) + ":" + pl.v; }).join("、");
-        renderPrize(); // 判定前の場のカードを表示したままにする
+        var verdictText;
         if (res.winner != null) {
           var w = state.players[res.winner];
           w.won = w.won.concat(state.stack);
           w.score += res.total;
-          verdict.textContent = res.total < 0
+          verdictText = res.total < 0
             ? w.name + " さんが " + res.total + "点を引き取りました。"
             : w.name + " さんが " + (res.total > 0 ? "+" : "") + res.total + "点を獲得しました。";
           state.log.push("第" + state.round + "ラウンド： " + playTxt + " → " + escapeHtml(w.name) + " が " + (res.total > 0 ? "+" : "") + res.total + "点");
           state.stack = [];
         } else {
-          verdict.textContent = state.round >= 15
+          verdictText = state.round >= 15
             ? "全員バッティングで決着がつきませんでした。この得点カードは誰のものにもなりません。"
             : "全員バッティングで決着がつきませんでした。得点カードは次のラウンドへ持ち越しです。";
           state.log.push("第" + state.round + "ラウンド： " + playTxt + " → 全員バッティングで" + (state.round >= 15 ? "不成立" : "持ち越し"));
         }
-        $("btn-next").textContent = state.round >= 15 ? "結果を見る" : "次のラウンドへ";
-        renderScores(); renderLog();
-        setPhase("phase-reveal");
+        revealInfo = { res: res, verdict: verdictText, displayStack: displayStack };
+        renderReveal(res, verdictText, displayStack);
+        setPhase("phase-reveal"); // ここで自動保存（再開時は二重に判定しない）
+      }
+
+      /* ============ つづきから再開 ============ */
+      function resumeGame() {
+        var data = loadSave();
+        if (!data) { refreshContinue(); return; }
+        state = data.state;
+        revealInfo = data.revealInfo || null;
+        revealToken++;
+        selectedCard = null;
+        // 「同じメンバーでもう一度」用に設定も合わせる
+        setupCount = state.players.length;
+        state.players.forEach(function (p, i) { setupTypes[i] = p.type; setupNames[i] = p.name; });
+        renderSetup();
+        hide("screen-setup"); hide("screen-result"); show("screen-game");
+        $("round-tag").textContent = "第" + state.round + "ラウンド";
+        if (data.phase === "reveal") {
+          renderReveal(revealInfo.res, revealInfo.verdict, revealInfo.displayStack);
+          setPhase("phase-reveal");
+        } else if (data.phase === "cpu" || state.turnIdx >= state.players.length) {
+          renderPrize(); renderScores(); renderLog();
+          setPhase("phase-cpu");
+          scheduleReveal();
+        } else if (state.players[state.turnIdx].type === "cpu") {
+          renderPrize(); renderScores(); renderLog();
+          advanceTurn();
+        } else {
+          // カード選択の途中だった場合も、秘密が見えない受け渡し画面から始める
+          renderPrize(); renderScores(); renderLog();
+          $("handoff-name").textContent = state.players[state.turnIdx].name + " さんの番です";
+          setPhase("phase-handoff");
+        }
       }
 
       function onNext() {
@@ -725,21 +868,10 @@
         nextRound();
       }
 
-      // 本家方式: 最高点で同点の者は勝者判定から外れ、単独最高点の者が勝つ。
-      // 全員同点などで単独最高点がいなければ勝者なし（null）。
-      function decideWinner(players) {
-        var counts = {};
-        players.forEach(function (p) { counts[p.score] = (counts[p.score] || 0) + 1; });
-        var best = null;
-        players.forEach(function (p, i) {
-          if (counts[p.score] === 1 && (best === null || p.score > players[best].score)) best = i;
-        });
-        return best;
-      }
-
       function showResult() {
+        clearSave(); // 対局が終わったら保存は消す
+        currentPhase = null;
         hide("screen-game"); show("screen-result");
-        var winnerIdx = decideWinner(state.players);
         var ranked = state.players.map(function (p, i) { return { p: p, i: i }; })
           .sort(function (a, b) { return b.p.score - a.p.score; });
         var list = $("rank-list");
@@ -752,33 +884,36 @@
           var wonTxt = r.p.won.length ? r.p.won.map(function (v) { return (v > 0 ? "+" : "") + v; }).join(" ") : "なし";
           row.innerHTML = "<div class=\"rank-num\">" + rank + "位</div>" +
             "<div class=\"nm\"><span class=\"p-dot\" style=\"background:" + r.p.color + "\"></span>" + escapeHtml(r.p.name) +
-            (r.p.type === "cpu" ? "（CPU）" : "") + (r.i === winnerIdx ? " <span class=\"crown\">優勝</span>" : "") +
+            (r.p.type === "cpu" ? "（CPU）" : "") + (rank === 1 ? " <span class=\"crown\">優勝</span>" : "") +
             "<br><span style=\"font-weight:500;font-size:.8rem;color:var(--ink-soft)\">獲得カード: " + wonTxt + "</span></div>" +
             "<div class=\"pts\">" + r.p.score + "点</div>";
           list.appendChild(row);
         });
-        $("result-note").textContent = winnerIdx === null
-          ? "全員同点などで単独最高点の人がいないため、勝者なし（引き分け）です。"
-          : "最高点で同点の人は勝者判定から外れ、単独で一番高い点の " + state.players[winnerIdx].name + " さんの勝ちです。";
         $("log-result").innerHTML = state.log.slice().reverse().map(function (l) { return "<div>" + l + "</div>"; }).join("");
       }
 
       /* ============ イベント ============ */
       $("btn-start").addEventListener("click", startGame);
+      $("btn-continue").addEventListener("click", resumeGame);
+      $("btn-discard-save").addEventListener("click", function () { clearSave(); refreshContinue(); });
       $("btn-handoff-ok").addEventListener("click", openPick);
       $("btn-pick-ok").addEventListener("click", confirmPick);
       $("btn-next").addEventListener("click", onNext);
       $("btn-again").addEventListener("click", startGame);
-      $("btn-back-setup").addEventListener("click", function () { hide("screen-result"); show("screen-setup"); });
-      $("btn-quit").addEventListener("click", function () { hide("screen-game"); show("screen-setup"); });
+      $("btn-back-setup").addEventListener("click", function () { hide("screen-result"); show("screen-setup"); refreshContinue(); });
+      $("btn-quit").addEventListener("click", function () {
+        revealToken++; // 判定待ちタイマーを止め、保存から再開できる状態のままにする
+        hide("screen-game"); show("screen-setup"); refreshContinue();
+      });
       $("btn-rules-setup").addEventListener("click", function () { show("rules-modal"); });
       $("btn-rules-game").addEventListener("click", function () { show("rules-modal"); });
       $("btn-rules-close").addEventListener("click", function () { hide("rules-modal"); });
       $("rules-modal").addEventListener("click", function (e) { if (e.target === this) hide("rules-modal"); });
 
       renderSetup();
+      refreshContinue();
     </script>
-  <script>window.__PAGE_KEY__="hagetakanoeziki";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -795,5 +930,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="hagetakanoeziki";window.__PAGE_VER__="20261210-9";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

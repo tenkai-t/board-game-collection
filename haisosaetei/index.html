@@ -282,6 +282,8 @@
           <div class="rule-line"><span>競 り</span></div>
           <p class="title-desc">3〜5人で遊ぶ、上流階級の競りゲーム。お金を惜しみなく使って名声を集めましょう。ただし、お金を使いすぎた人は最後に脱落します。</p>
           <div class="title-btns">
+            <button class="btn hidden" id="btn-continue">つづきから再開する</button>
+            <p class="hidden" id="continue-info" style="margin:-4px 0 0;font-size:.87rem;color:var(--ink-soft);"></p>
             <button class="btn" id="btn-to-setup">ゲームをはじめる</button>
             <button class="btn sub" data-rules>ルールを見る</button>
           </div>
@@ -366,29 +368,29 @@
         <h3>災難カードの競り（逆競り）</h3>
         <ul>
           <li>「災難」が出たら、引き取りたくないので競りの仕方が逆になります。</li>
-          <li>自分の番では、通常の競りと同じく<strong>前の人の提示額より高い金額</strong>を提示して回避に努めるか、パスします。金額の条件を満たせない場合もパスすることになります。</li>
+          <li>自分の番では、お金を出して回避に努めるか、パスします。</li>
           <li><strong>最初にパスした人が災難カードを引き取ります。</strong>その人は出したお金を手札に戻せますが、他の全員は出していたお金をすべて失います（支払います）。</li>
           <li>次の競りは、災難を引き取った人から始めます。</li>
         </ul>
 
         <h3>災難カードの効果</h3>
         <ul>
-          <li><strong>スキャンダル</strong>：名声が半分になります（切り捨て）。このカードは赤カードです。</li>
-          <li><strong>借金</strong>：名声が5下がります（2倍の計算の前に引きます）。</li>
-          <li><strong>失態</strong>：自分のラグジュアリーカードを1枚選んで捨てます。持っていない場合は、次に獲得するラグジュアリーカードを捨てる義務が残ります。</li>
+          <li><strong>失態</strong>：名声が半分になります（切り捨て）。</li>
+          <li><strong>スキャンダル</strong>：自分のラグジュアリーカードを1枚選んで捨てます（持っていない場合は何も起きません）。</li>
+          <li><strong>泥棒</strong>：自分のラグジュアリーカードの中で一番高いものを1枚失います（持っていない場合は何も起きません）。</li>
         </ul>
 
         <h3>赤カードとゲームの終了</h3>
         <ul>
-          <li>16枚のうち4枚は「赤カード」（「注目」3枚と、災難「スキャンダル」）です。名声10のラグジュアリーは通常のカードです。</li>
+          <li>16枚のうち4枚は「赤カード」（「注目」3枚と名声10のラグジュアリー）です。</li>
           <li>4枚目の赤カードがめくられたら、そのカードは競りにかけず、ゲームは即座に終了します。</li>
         </ul>
 
         <h3>脱落と勝敗</h3>
         <ul>
           <li>ゲーム終了時、<strong>残ったお金が一番少ない人は脱落</strong>します。名声が高くても勝てません。同額で並んだ場合は、その全員が脱落します。</li>
-          <li>残った人の中で名声が一番高い人が勝ちです。名声が同点の場合は、残ったお金が多い方、それでも同じ場合は一番高いラグジュアリーカードを持っている方が勝ちます。すべて同じなら引き分け（同点優勝）です。</li>
-          <li>名声の計算：（ラグジュアリーの合計 −「借金」があれば5）×（「注目」1枚ごとに2倍）→「スキャンダル」があれば最後に半分（切り捨て）。</li>
+          <li>残った人の中で名声が一番高い人が勝ちです。名声が同点の場合は、残ったお金が多い方が勝ちます。それでも同じなら引き分け（同点優勝）です。</li>
+          <li>名声の計算：ラグジュアリーの合計 ×（「注目」1枚ごとに2倍）→「失態」があれば最後に半分（切り捨て）。</li>
         </ul>
 
         <div class="close-row"><button class="btn" id="btn-rules-close">閉じる</button></div>
@@ -408,11 +410,11 @@
 
       function buildDeck() {
         var deck = [];
-        for (var v = 1; v <= 10; v++) deck.push({ kind: "lux", value: v, red: false, name: LUX_NAMES[v] });
+        for (var v = 1; v <= 10; v++) deck.push({ kind: "lux", value: v, red: v === 10, name: LUX_NAMES[v] });
         for (var i = 0; i < 3; i++) deck.push({ kind: "mult", red: true, name: "社交界の注目" });
-        deck.push({ kind: "disaster", dtype: "half", red: true, name: "スキャンダル", desc: "名声が半分になります" });
-        deck.push({ kind: "disaster", dtype: "minus5", name: "借金", desc: "名声が5下がります" });
-        deck.push({ kind: "disaster", dtype: "discard", name: "失態", desc: "ラグジュアリーを1枚捨てます" });
+        deck.push({ kind: "disaster", dtype: "faux", name: "失態", desc: "名声が半分になります" });
+        deck.push({ kind: "disaster", dtype: "scandal", name: "スキャンダル", desc: "ラグジュアリーを1枚捨てます" });
+        deck.push({ kind: "disaster", dtype: "thief", name: "泥棒", desc: "一番高いラグジュアリーを失います" });
         return deck;
       }
       function shuffle(a) {
@@ -438,13 +440,84 @@
       var G = null;
       var sel = []; // 手札の選択中インデックス
 
+      /* ================= 自動保存・つづきから ================= */
+      var SAVE_KEY = "bgc_save_haisosaetei";
+      function saveGame() {
+        if (!G || G.over) return;
+        try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, G: G })); } catch (e) { /* 保存できない環境でも遊べる */ }
+      }
+      function clearSave() {
+        try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* 無視 */ }
+      }
+      function isNumArr(a) {
+        return Array.isArray(a) && a.every(function (x) { return typeof x === "number" && isFinite(x); });
+      }
+      function validSave(g) {
+        if (!g || typeof g !== "object" || g.over) return false;
+        if (!Array.isArray(g.players) || g.players.length < 3 || g.players.length > 5) return false;
+        for (var i = 0; i < g.players.length; i++) {
+          var p = g.players[i];
+          if (!p || typeof p.name !== "string" || typeof p.color !== "string") return false;
+          if (!isNumArr(p.hand) || !isNumArr(p.table) || !isNumArr(p.lux)) return false;
+          if (typeof p.mult !== "number" || typeof p.spent !== "number") return false;
+          if (!Array.isArray(p.disasters)) return false;
+        }
+        if (!Array.isArray(g.deck)) return false;
+        for (var d = 0; d < g.deck.length; d++) {
+          if (!g.deck[d] || ["lux", "mult", "disaster"].indexOf(g.deck[d].kind) < 0) return false;
+        }
+        if (["auction", "disaster", "scandal"].indexOf(g.phase) < 0) return false;
+        if (typeof g.turn !== "number" || g.turn < 0 || g.turn >= g.players.length) return false;
+        if (typeof g.startIdx !== "number" || g.startIdx < 0 || g.startIdx >= g.players.length) return false;
+        if (typeof g.red !== "number" || g.red < 0 || g.red > 3) return false;
+        if (!g.card || ["lux", "mult", "disaster"].indexOf(g.card.kind) < 0) return false;
+        if (g.phase === "scandal" &&
+            (typeof g.scandalTaker !== "number" || g.scandalTaker < 0 || g.scandalTaker >= g.players.length)) return false;
+        if (!Array.isArray(g.log)) return false;
+        return true;
+      }
+      function loadSave() {
+        try {
+          var raw = localStorage.getItem(SAVE_KEY);
+          if (!raw) return null;
+          var data = JSON.parse(raw);
+          if (!data || data.v !== 1 || !validSave(data.G)) return null;
+          return data.G;
+        } catch (e) { return null; }
+      }
+      function updateContinueBtn() {
+        var saved = loadSave();
+        var btn = document.getElementById("btn-continue");
+        var info = document.getElementById("continue-info");
+        if (saved) {
+          btn.classList.remove("hidden");
+          info.classList.remove("hidden");
+          info.textContent = "保存中の対局：" +
+            saved.players.map(function (p) { return p.name; }).join("・") +
+            "（山札 あと" + saved.deck.length + "枚）";
+        } else {
+          btn.classList.add("hidden");
+          info.classList.add("hidden");
+        }
+      }
+      function resumeGame() {
+        var saved = loadSave();
+        if (!saved) { updateContinueBtn(); return; }
+        G = saved;
+        sel = [];
+        // 手札が見える画面からは再開しない。受け渡し画面から始める
+        if (G.phase === "auction" || G.phase === "disaster") G.needHandoff = true;
+        showScreen("game");
+        render();
+      }
+
       function newGame(names) {
         G = {
           players: names.map(function (n, i) {
             return {
               name: n, color: PLAYER_COLORS[i],
               hand: MONEY.slice(), table: [], passed: false,
-              lux: [], mult: 0, faux: false, minus5: false, pendingDiscard: 0, disasters: [], spent: 0
+              lux: [], mult: 0, faux: false, disasters: [], spent: 0
             };
           }),
           deck: shuffle(buildDeck()),
@@ -461,10 +534,9 @@
       function remaining(p) { return sum(p.hand) + sum(p.table); }
       function prestige(p) {
         var base = sum(p.lux);
-        var sub = base - (p.minus5 ? 5 : 0);
-        var raw = sub * Math.pow(2, p.mult);
+        var raw = base * Math.pow(2, p.mult);
         var final = p.faux ? Math.floor(raw / 2) : raw;
-        return { base: base, minus5: p.minus5, sub: sub, mult: p.mult, raw: raw, faux: p.faux, final: final };
+        return { base: base, mult: p.mult, raw: raw, faux: p.faux, final: final };
       }
 
       function drawNext() {
@@ -511,11 +583,11 @@
           p.hand.splice(at, 1);
           p.table.push(values[k]);
         }
-        G.highBidder = idx;
         if (G.phase === "auction") {
+          G.highBidder = idx;
           log(p.name + " さんが " + sum(p.table) + " を提示。");
         } else {
-          log(p.name + " さんが回避のために " + sum(p.table) + " を提示。");
+          log(p.name + " さんが回避のために " + sum(p.table) + " を出しています。");
         }
         G.turn = nextActor(idx);
         G.needHandoff = true;
@@ -546,20 +618,9 @@
         var paid = sum(p.table);
         p.spent += paid; p.table = [];
         var card = G.card;
-        var discardedByFaux = false;
-        if (card.kind === "lux") {
-          if (p.pendingDiscard > 0) {
-            p.pendingDiscard--;
-            discardedByFaux = true;
-            var di = p.disasters.indexOf("失態");
-            if (di >= 0) p.disasters.splice(di, 1);
-          } else {
-            p.lux.push(card.value);
-          }
-        }
+        if (card.kind === "lux") p.lux.push(card.value);
         if (card.kind === "mult") p.mult++;
-        log(p.name + " さんが " + paid + " を支払い、" + cardLabel(card) + " を獲得。" +
-          (discardedByFaux ? "ただし失態の義務により、このラグジュアリーはそのまま捨てました。" : ""));
+        log(p.name + " さんが " + paid + " を支払い、" + cardLabel(card) + " を獲得。");
         G.startIdx = w;
         drawNext();
         render();
@@ -574,23 +635,23 @@
           p.table = [];
           p.hand.sort(function (a, b) { return a - b; });
         }
+        t.disasters.push(card.name);
         log(t.name + " さんがパスして、災難「" + card.name + "」を引き取りました。");
         G.startIdx = takerIdx;
-        if (card.dtype === "half") {
-          t.disasters.push(card.name);
+        if (card.dtype === "faux") {
           t.faux = true;
           log(t.name + " さんの名声は半分になります。");
           drawNext();
-        } else if (card.dtype === "minus5") {
-          t.disasters.push(card.name);
-          t.minus5 = true;
-          log(t.name + " さんの名声は5下がります。");
+        } else if (card.dtype === "thief") {
+          if (t.lux.length) {
+            var mx = Math.max.apply(null, t.lux);
+            t.lux.splice(t.lux.indexOf(mx), 1);
+            log("泥棒に " + LUX_NAMES[mx] + "（名声" + mx + "）を盗まれました。");
+          } else { log("盗まれるラグジュアリーはありませんでした。"); }
           drawNext();
-        } else if (card.dtype === "discard") {
+        } else if (card.dtype === "scandal") {
           if (t.lux.length) { G.phase = "scandal"; G.scandalTaker = takerIdx; G.needHandoff = false; sel = []; render(); return; }
-          t.disasters.push(card.name);
-          t.pendingDiscard++;
-          log("捨てるラグジュアリーがないため、次に獲得するラグジュアリーを捨てる義務が残ります。");
+          log("捨てるラグジュアリーはありませんでした。");
           drawNext();
         }
         render();
@@ -600,7 +661,7 @@
         var at = t.lux.indexOf(value);
         if (at < 0) return;
         t.lux.splice(at, 1);
-        log(t.name + " さんは失態のため " + LUX_NAMES[value] + "（名声" + value + "）を捨てました。");
+        log(t.name + " さんはスキャンダルのため " + LUX_NAMES[value] + "（名声" + value + "）を捨てました。");
         G.scandalTaker = -1;
         drawNext();
         render();
@@ -620,19 +681,11 @@
         var cand = pool.filter(function (i) { return pres[i].final === maxP; });
         var maxR = -1;
         cand.forEach(function (i) { if (rems[i] > maxR) maxR = rems[i]; });
-        cand = cand.filter(function (i) { return rems[i] === maxR; });
-        var maxLux = cand.map(function (i) {
-          return G.players[i].lux.length ? Math.max.apply(null, G.players[i].lux) : 0;
-        });
-        var bestLux = Math.max.apply(null, maxLux);
-        var winners = cand.filter(function (i, k) { return maxLux[k] === bestLux; });
+        var winners = cand.filter(function (i) { return rems[i] === maxR; });
         var order = G.players.map(function (_, i) { return i; }).sort(function (a, b) {
           if (elim[a] !== elim[b]) return elim[a] ? 1 : -1;
           if (pres[b].final !== pres[a].final) return pres[b].final - pres[a].final;
-          if (rems[b] !== rems[a]) return rems[b] - rems[a];
-          var la = G.players[a].lux.length ? Math.max.apply(null, G.players[a].lux) : 0;
-          var lb = G.players[b].lux.length ? Math.max.apply(null, G.players[b].lux) : 0;
-          return lb - la;
+          return rems[b] - rems[a];
         });
         return { rems: rems, pres: pres, elim: elim, allElim: allElim, winners: winners, order: order, minRem: minRem };
       }
@@ -640,6 +693,7 @@
         if (reason) G.endReason = reason;
         G.over = true;
         G.phase = "over";
+        clearSave(); // 対局終了で保存を消す
         G.results = determineResults();
         showScreen("result");
         renderResult();
@@ -665,6 +719,7 @@
         renderPlayers();
         renderLog();
         renderAction();
+        saveGame(); // 状態が変わるたびに自動保存
       }
       function renderAuctionZone() {
         var zone = document.getElementById("auction-zone");
@@ -688,10 +743,7 @@
             ? '<p class="bid-status">現在の最高額：<strong class="num">' + highBidTotal() + '</strong>（' + esc(G.players[G.highBidder].name) + ' さん）</p>'
             : '<p class="bid-status">まだ誰も入札していません</p>';
         } else if (G.phase === "disaster") {
-          html += '<p class="bid-status">災難カード：<strong>最初にパスした人が引き取ります</strong>' +
-            (G.highBidder >= 0
-              ? '／現在の最高額：<strong class="num">' + highBidTotal() + '</strong>（' + esc(G.players[G.highBidder].name) + ' さん）'
-              : '／まだ誰も入札していません') + '</p>';
+          html += '<p class="bid-status">災難カード：<strong>最初にパスした人が引き取ります</strong></p>';
         }
         zone.innerHTML = html;
       }
@@ -703,7 +755,7 @@
           var sorted = p.lux.slice().sort(function (a, b) { return b - a; });
           sorted.forEach(function (v) { chips += '<span class="chip">' + esc(LUX_NAMES[v]) + ' <span class="num">' + v + '</span></span>'; });
           for (var m = 0; m < p.mult; m++) chips += '<span class="chip mult">注目 ×2</span>';
-          p.disasters.forEach(function (d) { chips += '<span class="chip dis">災難：' + esc(d) + (d === "失態" && p.pendingDiscard > 0 ? "（次に獲得するラグジュアリーを捨てる）" : "") + '</span>'; });
+          p.disasters.forEach(function (d) { chips += '<span class="chip dis">災難：' + esc(d) + '</span>'; });
           if (!chips) chips = '<span class="chip none">まだ何も獲得していません</span>';
           var bidLine = "";
           if (G.phase === "auction" || G.phase === "disaster") {
@@ -732,7 +784,7 @@
           }).join("");
           area.innerHTML = '<div class="panel"><p class="sect-label">SCANDAL</p>' +
             '<div class="turn-head"><span class="who"><span class="dot" style="background:' + t.color + '"></span> ' + esc(t.name) + ' さん</span></div>' +
-            '<p>失態の効果で、ラグジュアリーカードを1枚選んで捨ててください。</p>' +
+            '<p>スキャンダルの効果で、ラグジュアリーカードを1枚選んで捨ててください。</p>' +
             '<div class="btnrow" style="flex-direction:column;">' + btns + "</div></div>";
           area.querySelectorAll("[data-scandal]").forEach(function (b) {
             b.addEventListener("click", function () { applyScandalChoice(parseInt(b.getAttribute("data-scandal"), 10)); });
@@ -752,8 +804,8 @@
         var tableSum = sum(p.table);
         var stagedSum = sel.reduce(function (s, i) { return s + p.hand[i]; }, 0);
         var total = tableSum + stagedSum;
-        var need = highBidTotal() + 1;
-        var canBid = sel.length > 0 && total >= need;
+        var need = isDis ? 0 : highBidTotal() + 1;
+        var canBid = sel.length > 0 && (isDis || total >= need);
         var html = '<div class="panel"><div class="turn-head">' +
           '<span class="who"><span class="dot" style="background:' + p.color + '"></span> ' + esc(p.name) + ' さんの番</span>' +
           '<span class="hint">残金 <span class="num">' + remaining(p) + '</span> ／ 現在の名声 <span class="num">' + prestige(p).final + '</span></span></div>';
@@ -766,10 +818,10 @@
           return '<button class="money' + (sel.indexOf(i) >= 0 ? " sel" : "") + '" data-hand="' + i + '"><span>' + v + '</span><small>お金</small></button>';
         }).join("") + "</div>";
         html += '<p style="font-size:.83rem;color:var(--ink-soft);margin:2px 0 0;">お金カードをタップで出し入れできます。' +
-          "提示額は現在の最高額（" + highBidTotal() + "）より高くしてください。" + "</p>";
-        html += '<div class="bid-need">' + (sel.length && total < need ? "あと " + (need - total) + " 足りません" : "") + "</div>";
+          (isDis ? "金額の条件はありません。" : "提示額は現在の最高額（" + highBidTotal() + "）より高くしてください。") + "</p>";
+        html += '<div class="bid-need">' + (!isDis && sel.length && total < need ? "あと " + (need - total) + " 足りません" : "") + "</div>";
         html += '<div class="action-btns">' +
-          '<button class="btn" id="btn-bid" ' + (canBid ? "" : "disabled") + '>入札する（合計 ' + total + '）</button>' +
+          '<button class="btn" id="btn-bid" ' + (canBid ? "" : "disabled") + '>' + (isDis ? "このお金を出す" : "入札する（合計 " + total + "）") + "</button>" +
           '<button class="btn ' + (isDis ? "danger" : "sub") + '" id="btn-pass">' + (isDis ? "パスして引き取る" : "パス") + "</button></div>";
         if (!isDis) html += '<p style="font-size:.83rem;color:var(--ink-soft);margin:8px 0 0;">パスすると、出していたお金はすべて手札に戻ります。</p>';
         html += "</div>";
@@ -798,9 +850,8 @@
         document.getElementById("result-list").innerHTML = r.order.map(function (i) {
           var p = G.players[i], pr = r.pres[i], isWin = r.winners.indexOf(i) >= 0, isElim = r.elim[i];
           var bd = "ラグジュアリー合計 <span class='num'>" + pr.base + "</span>";
-          if (pr.minus5) bd += " − 5（借金）";
-          if (pr.mult) bd += " × 2" + (pr.mult > 1 ? " × 2" : "") + (pr.mult > 2 ? " × 2" : "") + "（注目" + pr.mult + "枚）";
-          if (pr.faux) bd += " → スキャンダルで半分（切り捨て）";
+          if (pr.mult) bd += " × 2" + (pr.mult > 1 ? " × 2" : "") + "（注目" + pr.mult + "枚）";
+          if (pr.faux) bd += " → 失態で半分（切り捨て）";
           bd += " ／ 残金 <span class='num'>" + r.rems[i] + "</span>（使ったお金 <span class='num'>" + (MONEY_TOTAL - r.rems[i]) + "</span>）";
           var tags = "";
           if (isWin) tags = '<span class="tag win">勝者</span>';
@@ -832,8 +883,9 @@
       document.querySelectorAll("#count-row [data-count]").forEach(function (b) {
         b.addEventListener("click", function () { setupCount = parseInt(b.getAttribute("data-count"), 10); renderSetup(); });
       });
+      document.getElementById("btn-continue").addEventListener("click", resumeGame);
       document.getElementById("btn-to-setup").addEventListener("click", function () { showScreen("setup"); renderSetup(); });
-      document.getElementById("btn-back-title").addEventListener("click", function () { showScreen("title"); });
+      document.getElementById("btn-back-title").addEventListener("click", function () { showScreen("title"); updateContinueBtn(); });
       document.getElementById("btn-start").addEventListener("click", function () {
         var names = [];
         for (var i = 0; i < setupCount; i++) {
@@ -844,14 +896,14 @@
         showScreen("game");
         render();
       });
-      document.getElementById("btn-quit").addEventListener("click", function () { G = null; showScreen("title"); });
+      document.getElementById("btn-quit").addEventListener("click", function () { G = null; showScreen("title"); updateContinueBtn(); });
       document.getElementById("btn-again").addEventListener("click", function () {
         var names = G.players.map(function (p) { return p.name; });
         newGame(names);
         showScreen("game");
         render();
       });
-      document.getElementById("btn-result-title").addEventListener("click", function () { G = null; showScreen("title"); });
+      document.getElementById("btn-result-title").addEventListener("click", function () { G = null; showScreen("title"); updateContinueBtn(); });
 
       /* ================= ルールモーダル ================= */
       var modal = document.getElementById("rules-modal");
@@ -860,8 +912,10 @@
       });
       document.getElementById("btn-rules-close").addEventListener("click", function () { modal.classList.add("hidden"); });
       modal.addEventListener("click", function (e) { if (e.target === modal) modal.classList.add("hidden"); });
+
+      updateContinueBtn(); // 保存があれば「つづきから」を表示
     </script>
-  <script>window.__PAGE_KEY__="haisosaetei";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -878,5 +932,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="haisosaetei";window.__PAGE_VER__="20261210-9";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
