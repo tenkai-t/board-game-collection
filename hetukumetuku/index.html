@@ -122,6 +122,9 @@
       }
       .name-row input:focus { outline: none; border-color: var(--ember); }
       .setup-actions { display: grid; gap: 10px; margin-top: 14px; }
+      .continue-panel { border: 2px solid var(--ember); background: var(--ember-soft); }
+      .continue-panel p { margin: 0 0 12px; font-size: .92rem; font-weight: 700; line-height: 1.65; }
+      .continue-actions { display: grid; gap: 10px; }
 
       /* ---------- pass screen ---------- */
       .pass-wrap { text-align: center; padding: 34px 20px 28px; }
@@ -367,19 +370,11 @@ function takeFace(g, face) {
   g.turn.rolled = keep.length ? keep : null;
   g.turn.phase = "decide";
 }
-function allFacesTaken(g) {
-  return Object.keys(g.turn.takenFaces).length >= FACES.length;
-}
 function claimOptions(g) {
   var opts = { grill: [], steals: [] };
   if (!turnHasWorm(g)) return opts;
   var total = turnTotal(g), i, p;
-  // グリルからは、合計ぴったりのタイル、無ければ合計未満で最大のタイルに固定（選択不可）
-  var best = null;
-  for (i = 0; i < g.grill.length; i++) {
-    if (g.grill[i] <= total && (best === null || g.grill[i] > best)) best = g.grill[i];
-  }
-  if (best !== null) opts.grill.push(best);
+  for (i = 0; i < g.grill.length; i++) if (g.grill[i] <= total) opts.grill.push(g.grill[i]);
   for (i = 0; i < g.players.length; i++) {
     if (i === g.current) continue;
     p = g.players[i];
@@ -390,7 +385,6 @@ function claimOptions(g) {
   return opts;
 }
 function doClaimGrill(g, tile) {
-  if (claimOptions(g).grill.indexOf(tile) < 0) return false;
   var idx = g.grill.indexOf(tile);
   if (idx < 0) return false;
   g.grill.splice(idx, 1);
@@ -398,8 +392,6 @@ function doClaimGrill(g, tile) {
   return true;
 }
 function doSteal(g, playerIdx) {
-  var ok = claimOptions(g).steals.some(function (s) { return s.player === playerIdx; });
-  if (!ok) return false;
   var p = g.players[playerIdx];
   if (!p.stack.length) return false;
   var tile = p.stack.pop();
@@ -408,16 +400,12 @@ function doSteal(g, playerIdx) {
 }
 function doFail(g) {
   var p = g.players[g.current], returned = null, flipped = null;
-  if (!p.stack.length) {
-    // 戻すタイルが無い場合は、グリルの裏返しも行われない
-    return { returned: null, flipped: null };
+  if (p.stack.length) {
+    returned = p.stack.pop();
+    g.grill.push(returned);
+    g.grill.sort(function (a, b) { return a - b; });
   }
-  var grillMaxBefore = g.grill.length ? Math.max.apply(null, g.grill) : null;
-  returned = p.stack.pop();
-  g.grill.push(returned);
-  g.grill.sort(function (a, b) { return a - b; });
-  // 戻したタイル自体がグリル最大なら、裏返しは行われない
-  if (grillMaxBefore !== null && returned < grillMaxBefore) {
+  if (g.grill.length) {
     flipped = g.grill.pop();
     g.removed.push(flipped);
   }
@@ -465,6 +453,84 @@ var playerCount = 4;
 var names = ["", "", "", "", "", "", ""];
 var G = null;
 var ui = { view: "play", selectedFace: null, rolling: false, rollFaces: null, lastMsg: "", lastBad: false, confirmQuit: false };
+
+/* ---------- autosave (localStorage) ---------- */
+var SAVE_KEY = "bgc_save_hetukumetuku";
+function isValidFace(f) { return f === WORM || f === 1 || f === 2 || f === 3 || f === 4 || f === 5; }
+function isTile(t) { return typeof t === "number" && t % 1 === 0 && t >= 21 && t <= 36; }
+function validateSave(d) {
+  if (!d || typeof d !== "object" || d.v !== 1) return false;
+  if (d.screen !== "pass" && d.screen !== "game") return false;
+  var g = d.G;
+  if (!g || typeof g !== "object" || g.over !== false) return false;
+  if (!Array.isArray(g.players) || g.players.length < 2 || g.players.length > 7) return false;
+  if (!Array.isArray(g.grill) || !Array.isArray(g.removed) || !Array.isArray(g.log)) return false;
+  if (typeof g.current !== "number" || g.current % 1 !== 0 || g.current < 0 || g.current >= g.players.length) return false;
+  var seenTiles = {}, i, j;
+  for (i = 0; i < g.players.length; i++) {
+    var p = g.players[i];
+    if (!p || typeof p.name !== "string" || !p.name || !Array.isArray(p.stack)) return false;
+    for (j = 0; j < p.stack.length; j++) {
+      if (!isTile(p.stack[j]) || seenTiles[p.stack[j]]) return false;
+      seenTiles[p.stack[j]] = true;
+    }
+  }
+  var piles = [g.grill, g.removed];
+  for (i = 0; i < piles.length; i++) {
+    for (j = 0; j < piles[i].length; j++) {
+      if (!isTile(piles[i][j]) || seenTiles[piles[i][j]]) return false;
+      seenTiles[piles[i][j]] = true;
+    }
+  }
+  for (i = 0; i < g.log.length; i++) if (typeof g.log[i] !== "string") return false;
+  var t = g.turn;
+  if (!t || typeof t !== "object") return false;
+  if (t.phase !== "awaitRoll" && t.phase !== "choose" && t.phase !== "decide") return false;
+  if (!Array.isArray(t.taken) || t.taken.length > 8) return false;
+  for (i = 0; i < t.taken.length; i++) if (!isValidFace(t.taken[i])) return false;
+  if (t.rolled !== null) {
+    if (!Array.isArray(t.rolled) || !t.rolled.length || t.taken.length + t.rolled.length > 8) return false;
+    for (i = 0; i < t.rolled.length; i++) if (!isValidFace(t.rolled[i])) return false;
+  }
+  if (t.phase === "choose" && !t.rolled) return false;
+  if (t.phase === "awaitRoll" && (t.taken.length || t.rolled)) return false;
+  if (!t.takenFaces || typeof t.takenFaces !== "object" || Array.isArray(t.takenFaces)) return false;
+  var keys = Object.keys(t.takenFaces);
+  for (i = 0; i < keys.length; i++) {
+    var k = keys[i] === WORM ? WORM : Number(keys[i]);
+    if (!isValidFace(k) || t.takenFaces[keys[i]] !== true) return false;
+  }
+  if (!d.ui || typeof d.ui !== "object") return false;
+  if (["play", "claim", "bust", "turnEnd"].indexOf(d.ui.view) < 0) return false;
+  if (d.ui.selectedFace !== null && d.ui.selectedFace !== undefined && !isValidFace(d.ui.selectedFace)) return false;
+  if (typeof d.ui.lastMsg !== "string" || typeof d.ui.lastBad !== "boolean") return false;
+  return true;
+}
+function loadSave() {
+  try {
+    var raw = window.localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    var d = JSON.parse(raw);
+    return validateSave(d) ? d : null;
+  } catch (e) { return null; }
+}
+var saveDataCache = loadSave();
+function saveGame() {
+  if (!G || G.over || ui.rolling) return;
+  if (screen !== "pass" && screen !== "game") return;
+  try {
+    var data = {
+      v: 1, savedAt: Date.now(), screen: screen, G: G,
+      ui: { view: ui.view, selectedFace: ui.selectedFace, lastMsg: ui.lastMsg, lastBad: ui.lastBad }
+    };
+    window.localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+    saveDataCache = data;
+  } catch (e) { /* 保存できない環境でもゲームは続行 */ }
+}
+function clearSave() {
+  saveDataCache = null;
+  try { window.localStorage.removeItem(SAVE_KEY); } catch (e) {}
+}
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, function (c) {
@@ -519,6 +585,8 @@ function render() {
   else if (screen === "pass") renderPass();
   else if (screen === "game") renderGame();
   else if (screen === "result") renderResult();
+  if (screen === "result") clearSave();
+  else saveGame();
   window.scrollTo(0, 0);
 }
 
@@ -533,12 +601,24 @@ function renderSetup() {
     nameRows += '<div class="name-row"><span class="name-dot" style="background:' + PLAYER_COLORS[i] + '"></span>'
       + '<input type="text" data-name-idx="' + i + '" maxlength="10" placeholder="プレイヤー' + (i + 1) + '" value="' + esc(names[i]) + '" autocomplete="off"></div>';
   }
+  var continuePanel = "";
+  if (saveDataCache) {
+    var sg = saveDataCache.G;
+    continuePanel = '<section class="panel continue-panel"><h2 class="panel-title">' + grateSVG(18) + "途中の対戦があります</h2>"
+      + "<p>" + sg.players.map(function (p) { return esc(p.name); }).join(" ・ ")
+      + "<br>" + esc(sg.players[sg.current].name) + " さんの番 ・ グリル残り " + sg.grill.length + " 枚</p>"
+      + '<div class="continue-actions">'
+      + '<button type="button" class="btn btn-primary btn-big" data-action="continue-game">つづきから再開</button>'
+      + '<button type="button" class="btn btn-ghost" data-action="discard-save">保存を消す</button>'
+      + "</div></section>";
+  }
   app.innerHTML =
     '<section class="panel setup-hero">'
     + '<div class="worms-art">' + wormSVG(74, "#7cb350") + wormSVG(54, "#e3a008") + wormSVG(64, "#d6537f") + "</div>"
     + "<h1>ヘックメック</h1>"
     + "<p>ダイスを振って目をそろえ、グリルで焼けるミミズタイルを集めるゲーム。<br>合計ぴったりなら、相手のタイルの横取りもできます。</p>"
     + "</section>"
+    + continuePanel
     + '<section class="panel"><h2 class="panel-title">' + grateSVG(18) + "プレイヤーの人数</h2>"
     + '<div class="count-row">' + countBtns + "</div></section>"
     + '<section class="panel"><h2 class="panel-title">' + grateSVG(18) + "プレイヤーの名前</h2>"
@@ -629,7 +709,7 @@ function renderGame() {
   // banner
   var phaseLabel = { play: "", claim: "タイルを取る", bust: "失敗…", turnEnd: "番の結果" }[ui.view] || "";
   if (ui.view === "play") {
-    phaseLabel = t.phase === "awaitRoll" ? "ダイスを振る" : t.phase === "choose" ? "目を選ぶ" : (allFacesTaken(G) ? "止める" : "振る？ 止める？");
+    phaseLabel = t.phase === "awaitRoll" ? "ダイスを振る" : t.phase === "choose" ? "目を選ぶ" : "振る？ 止める？";
   }
   html += '<div class="turn-banner"><span class="turn-dot" style="background:' + PLAYER_COLORS[i] + '"></span>'
     + '<span class="turn-name">' + esc(p.name) + ' さんの番</span>'
@@ -666,15 +746,10 @@ function renderGame() {
           + (ui.selectedFace === null || ui.selectedFace === undefined ? " disabled" : "") + ">"
           + (ui.selectedFace !== null && ui.selectedFace !== undefined ? faceLabel(ui.selectedFace) + " を全部取る" : "目を選んでください") + "</button></div>";
       } else if (t.phase === "decide") {
-        if (allFacesTaken(G)) {
-          html += '<div class="message">6種類すべての目を取り置きました。もう振ることはできません。止めてタイルを取りにいきましょう。</div>';
-          html += '<div class="actions"><button type="button" class="btn btn-primary btn-big" data-action="stop">止めてタイルを取る</button></div>';
-        } else {
-          html += '<div class="message">取り置きが増えました。残りのダイスでもう一度勝負するか、ここで止めてタイルを取りにいくか選んでください。</div>';
-          html += '<div class="actions"><div class="row2">'
-            + '<button type="button" class="btn" data-action="roll">もう一度振る（残り ' + diceRemaining(G) + ' 個）</button>'
-            + '<button type="button" class="btn btn-primary" data-action="stop">止めてタイルを取る</button></div></div>';
-        }
+        html += '<div class="message">取り置きが増えました。残りのダイスでもう一度勝負するか、ここで止めてタイルを取りにいくか選んでください。</div>';
+        html += '<div class="actions"><div class="row2">'
+          + '<button type="button" class="btn" data-action="roll">もう一度振る（残り ' + diceRemaining(G) + ' 個）</button>'
+          + '<button type="button" class="btn btn-primary" data-action="stop">止めてタイルを取る</button></div></div>';
       }
     } else {
       // before first roll, or after a take with dice remaining (rolled === null, phase decide)
@@ -683,10 +758,7 @@ function renderGame() {
         html += '<div class="message">8 個のダイスを振って、この番をはじめましょう。出た目の中から 1 種類を選んで全部取ります。</div>';
         html += '<div class="actions"><button type="button" class="btn btn-primary btn-big" data-action="roll">ダイスを振る</button></div>';
       } else if (t.phase === "decide") {
-        if (allFacesTaken(G)) {
-          html += '<div class="message">6種類すべての目を取り置きました。もう振ることはできません。止めてタイルを取りにいきましょう。</div>';
-          html += '<div class="actions"><button type="button" class="btn btn-primary btn-big" data-action="stop">止めてタイルを取る</button></div>';
-        } else if (diceRemaining(G) > 0) {
+        if (diceRemaining(G) > 0) {
           html += '<div class="message">取り置きが増えました。残りのダイスでもう一度勝負するか、ここで止めてタイルを取りにいくか選んでください。</div>';
           html += '<div class="actions"><div class="row2">'
             + '<button type="button" class="btn" data-action="roll">もう一度振る（残り ' + diceRemaining(G) + ' 個）</button>'
@@ -699,10 +771,7 @@ function renderGame() {
     }
   } else if (ui.view === "claim") {
     var opts = claimOptions(G), total = turnTotal(G);
-    html += '<div class="message">合計 ' + total + " です。" + (opts.steals.length && opts.grill.length
-      ? "グリルから取るタイルは決まっています。横取りするか選んでください。"
-      : opts.steals.length ? "相手のタイルを横取りできます。"
-      : "グリルから取るタイルは、合計ぴったり（無ければ合計未満で一番大きい）タイルに決まっています。") + "</div>";
+    html += '<div class="message">合計 ' + total + " で取れるタイルがあります。グリルのタイルか、横取りのどちらか 1 つを選んでください。</div>";
     html += '<div class="claim-list">';
     opts.grill.forEach(function (tile) {
       html += '<button type="button" class="claim-btn" data-action="claim-grill" data-tile="' + tile + '">'
@@ -725,6 +794,7 @@ function renderGame() {
       + G.log.map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("") + "</ul></section>";
   }
   app.innerHTML = html;
+  saveGame();
 }
 
 /* ---------- result ---------- */
@@ -767,13 +837,13 @@ function openRules() {
     + "<h3>自分の番の流れ</h3>"
     + "<ol><li>残っているダイスを全部振ります（最初は 8 個）。</li><li>出た目の中から 1 種類を選んで、その目を全部取り置きます。</li><li>残りのダイスを「もう一度振る」か、「止めてタイルを取る」か選びます。振る場合は 2 に戻ります。</li></ol>"
     + "<h3>ダイスの取り方のルール</h3>"
-    + "<ul><li>一度取った目は、その番では二度と取れません。</li><li>振ったとき、出た目が全部「取り済みの目」だけだったら、その場で失敗になります（合計でタイルが取れる状態でも失敗です）。</li><li>6種類すべての目を取り置いたら、もう振ることはできず、止めるだけになります。ダイスを全部取り置いた場合も同じです。</li></ul>"
+    + "<ul><li>一度取った目は、その番では二度と取れません。</li><li>振ったとき、出た目が全部「取り済みの目」だけだったら、その場で失敗になります（合計でタイルが取れる状態でも失敗です）。</li><li>ダイスを全部取り置いたら、自動的に止めることになります。</li></ul>"
     + "<h3>タイルを取る（止めたとき）</h3>"
-    + "<ul><li>合計の中に <strong>ミミズの目が 1 個以上</strong> ないと、タイルは取れません。</li><li>グリルからは、合計とぴったり同じ数字のタイルを取ります。ぴったりのタイルが無ければ、合計未満で一番大きい数字のタイルを取ります（好きなタイルは選べません）。</li><li>取ったタイルは、自分のタイルの山の一番上に重ねます。見えているのは一番上のタイルだけです。</li></ul>"
+    + "<ul><li>合計の中に <strong>ミミズの目が 1 個以上</strong> ないと、タイルは取れません。</li><li>合計以下の数字のタイルを、グリルから 1 枚取れます（合計ぴったりでなくても大丈夫です）。</li><li>取ったタイルは、自分のタイルの山の一番上に重ねます。見えているのは一番上のタイルだけです。</li></ul>"
     + "<h3>横取り</h3>"
     + "<ul><li>合計が、相手の山の一番上のタイルの数字と <strong>ぴったり同じ</strong> なら、グリルのタイルの代わりにそのタイルを横取りできます。</li><li>横取りにもミミズの目が 1 個以上必要です。</li></ul>"
     + "<h3>失敗したとき</h3>"
-    + "<ul><li>止めたのに取れるタイルがない場合と、振った目が全部取り済みだった場合は失敗です。</li><li>失敗したら、自分の山の一番上のタイルを 1 枚グリルに戻します。</li><li>戻したタイルがグリルで一番大きい数字でなければ、グリルで一番大きい数字のタイルを 1 枚裏返して取り除きます。戻したタイル自体が一番大きければ、裏返しは行われません。</li><li>自分の山が空っぽのときは、戻すタイルがなく、裏返しも行われません。</li></ul>"
+    + "<ul><li>止めたのに取れるタイルがない場合と、振った目が全部取り済みだった場合は失敗です。</li><li>失敗したら、自分の山の一番上のタイルを 1 枚グリルに戻します。</li><li>さらに、グリルで一番大きい数字のタイルを 1 枚裏返して取り除きます（戻したタイルが一番大きければ、それが裏返ります）。</li><li>自分の山が空っぽのときは、戻すタイルなしで、グリルの一番大きいタイルだけが裏返ります。</li></ul>"
     + "<h3>ゲームの終わりと勝敗</h3>"
     + "<ul><li>グリルのタイルが全部なくなったらゲーム終了です。</li><li>タイルのミミズの合計が多い人の勝ちです。同点のときは、持っている一番大きい数字のタイルが大きい人の勝ちです。</li></ul>"
     + "<h3>タイルのミミズの数</h3>"
@@ -815,7 +885,23 @@ app.addEventListener("click", function (e) {
   if (!el || el.disabled) return;
   var action = el.getAttribute("data-action");
 
-  if (action === "set-count") {
+  if (action === "continue-game") {
+    var data = loadSave();
+    if (!data) { saveDataCache = null; renderSetup(); return; }
+    G = data.G;
+    playerCount = G.players.length;
+    names = ["", "", "", "", "", "", ""];
+    G.players.forEach(function (p, idx) { names[idx] = p.name; });
+    ui.view = data.ui.view;
+    ui.selectedFace = (data.ui.selectedFace === undefined ? null : data.ui.selectedFace);
+    ui.lastMsg = data.ui.lastMsg; ui.lastBad = data.ui.lastBad;
+    ui.rolling = false; ui.rollFaces = null; ui.confirmQuit = false;
+    screen = data.screen; // 受け渡し画面で閉じていたら受け渡し画面から再開
+    render();
+  } else if (action === "discard-save") {
+    clearSave();
+    renderSetup();
+  } else if (action === "set-count") {
     playerCount = Number(el.getAttribute("data-n"));
     renderSetup();
   } else if (action === "start-game") {
@@ -838,7 +924,6 @@ app.addEventListener("click", function (e) {
     if (ui.rolling || !G.turn) return;
     if (G.turn.phase !== "awaitRoll" && G.turn.phase !== "decide") return;
     if (diceRemaining(G) <= 0) return;
-    if (G.turn.phase === "decide" && allFacesTaken(G)) return;
     ui.rolling = true; ui.selectedFace = null;
     var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var ticks = reduced ? 1 : 6, count = 0;
@@ -896,14 +981,14 @@ app.addEventListener("click", function (e) {
     screen = "pass";
     render();
   } else if (action === "to-setup") {
-    G = null; screen = "setup";
+    G = null; screen = "setup"; clearSave();
     render();
   } else if (action === "quit-ask") {
     ui.confirmQuit = true; renderGame();
   } else if (action === "quit-no") {
     ui.confirmQuit = false; renderGame();
   } else if (action === "quit-yes") {
-    G = null; ui.confirmQuit = false; screen = "setup";
+    G = null; ui.confirmQuit = false; screen = "setup"; clearSave();
     render();
   }
 });
@@ -917,7 +1002,7 @@ overlayRoot.addEventListener("click", function (e) {
 
 render();
 </script>
-  <script>window.__PAGE_KEY__="hetukumetuku";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -934,5 +1019,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="hetukumetuku";window.__PAGE_VER__="20261210-14";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

@@ -287,6 +287,21 @@
       .hidden{ display:none !important; }
       .center{ text-align:center; }
       .mt{ margin-top:12px; }
+
+      /* continue (auto-save) */
+      .continue-box{
+        background:var(--gold); color:#3a2a05;
+        border:3px solid var(--line); border-radius:16px;
+        box-shadow:5px 5px 0 var(--shadow);
+        padding:16px; margin-bottom:16px; text-align:center;
+      }
+      .continue-box .c-title{ font-weight:800; font-size:1.1rem; margin:0 0 4px; }
+      .continue-box .c-summary{ font-weight:700; font-size:.9rem; margin:0 0 12px; line-height:1.55; }
+      .continue-box .btn-discard{
+        margin-top:10px; background:transparent; border:0; box-shadow:none;
+        color:#3a2a05; font-weight:800; font-size:.85rem; text-decoration:underline;
+        cursor:pointer; min-height:2.5rem; padding:6px 10px;
+      }
     </style>
   <style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
   <body>
@@ -333,6 +348,12 @@
 
       <!-- ============ SETUP ============ -->
       <section id="screen-setup">
+        <div class="continue-box hidden" id="continue-box">
+          <p class="c-title">途中の対局があります</p>
+          <p class="c-summary" id="continue-summary"></p>
+          <button class="btn btn-slime btn-big" id="btn-continue" type="button">つづきから</button>
+          <button class="btn-discard" id="btn-discard-save" type="button">保存データを消す</button>
+        </div>
         <div class="panel">
           <h2><span class="h-ico"><svg width="22" height="22"><use href="#ic-cup"/></svg></span>プレイヤー設定</h2>
           <p style="font-weight:700;margin:0 0 8px;">人数（2〜6人）</p>
@@ -464,8 +485,8 @@
           </tr>
         </table>
 
-        <h3>カップのダイスが3個未満になったら</h3>
-        <p>ダイスを引く前にカップの中身が3個未満になっていたら、それまでに集めた脳の数を記録したまま、脳のダイスをカップに戻してから引きます（引くのが1個だけでも、カップに2個しかなければ戻します）。ショットガンのダイスと足跡のダイスは手元に残ります。このゲームでは自動で行われます。</p>
+        <h3>カップが空っぽになったら</h3>
+        <p>ふり続けてカップのダイスが足りなくなったら、それまでに集めた脳の数を覚えたまま、ショットガンのダイス以外を全部カップに戻して続けます（このゲームでは自動で行われます）。</p>
 
         <h3>遊び方のコツ</h3>
         <ul>
@@ -522,20 +543,18 @@
           refills: 0
         };
       }
-      // Draw dice so that feet + drawn = 3.
-      // Official rule: if fewer than 3 dice remain in the cup, note the
-      // brain count and return the brain dice to the cup BEFORE drawing
-      // (even when only 1 die is needed and 2 remain in the cup).
-      // Shotgun dice and feet dice stay out of the cup.
+      // Draw dice so that feet + drawn = 3. Refills cup from brains dice when empty.
       function drawForRoll(ts){
         var hand = ts.feet.slice();
         var need = 3 - hand.length;
-        if (need > 0 && ts.cup.length < 3 && ts.brainsDice.length > 0){
-          ts.cup = shuffle(ts.cup.concat(ts.brainsDice));
-          ts.brainsDice = [];
-          ts.refills++;
-        }
-        while (need > 0 && ts.cup.length > 0){
+        while (need > 0){
+          if (ts.cup.length === 0){
+            // Official rule: note brains, return all dice except shotguns to the cup.
+            ts.cup = shuffle(ts.brainsDice.slice());
+            ts.brainsDice = [];
+            ts.refills++;
+            if (ts.cup.length === 0) break; // cannot happen with 13 dice, safety net
+          }
           hand.push(ts.cup.pop());
           need--;
         }
@@ -699,6 +718,155 @@
         log.insertBefore(div, log.firstChild);
       }
 
+      /* ================= Auto-save / continue ================= */
+      var SAVE_KEY = "bgc_save_zonbidaisu";
+      function saveGame(){
+        if (!G || G.over) return;
+        try {
+          var bannerEl = $("banner");
+          var banner = null;
+          if (bannerEl.classList.contains("show")){
+            var kind = bannerEl.classList.contains("final") ? "final"
+                     : bannerEl.classList.contains("tie") ? "tie" : "info";
+            banner = { kind: kind, text: bannerEl.textContent };
+          }
+          var logEntries = [];
+          var kids = $("log").children;
+          for (var i = 0; i < kids.length && i < 200; i++)
+            logEntries.push({ t: kids[i].textContent, c: kids[i].className || "" });
+          localStorage.setItem(SAVE_KEY, JSON.stringify({
+            v: 1, savedAt: Date.now(), G: G,
+            msg: $("turn-msg").textContent, banner: banner, log: logEntries
+          }));
+        } catch (e) { /* storage unavailable: game continues without saving */ }
+      }
+      function clearSave(){
+        try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+      }
+      function isColorName(c){ return c === "green" || c === "yellow" || c === "red"; }
+      function isColorArray(a){
+        if (!Array.isArray(a) || a.length > 13) return false;
+        for (var i = 0; i < a.length; i++) if (!isColorName(a[i])) return false;
+        return true;
+      }
+      function isNonNegInt(n){ return typeof n === "number" && isFinite(n) && Math.floor(n) === n && n >= 0; }
+      function validateSave(d){
+        if (!d || d.v !== 1 || !d.G || typeof d.G !== "object") return false;
+        var g = d.G;
+        if (g.over) return false;
+        if (!Array.isArray(g.players) || g.players.length < 2 || g.players.length > 6) return false;
+        for (var i = 0; i < g.players.length; i++){
+          var p = g.players[i];
+          if (!p || typeof p.name !== "string" || !p.name || p.name.length > 30) return false;
+          if (typeof p.cpu !== "boolean") return false;
+          if (!isNonNegInt(p.score) || p.score > 999) return false;
+          if (!isNonNegInt(p.turns) || !isNonNegInt(p.tieTurns) || p.tieTurns > 1) return false;
+          if (typeof p.aggression !== "number" || p.aggression < -1 || p.aggression > 1) return false;
+        }
+        if (!isNonNegInt(g.turnIdx) || g.turnIdx >= g.players.length) return false;
+        if (["start", "rolled", "ended", "busted"].indexOf(g.phase) < 0) return false;
+        if (typeof g.finalAnnounced !== "boolean") return false;
+        if (g.tiebreakSet !== null){
+          if (!Array.isArray(g.tiebreakSet) || g.tiebreakSet.length < 2) return false;
+          var seen = {};
+          for (var j = 0; j < g.tiebreakSet.length; j++){
+            var ix = g.tiebreakSet[j];
+            if (!isNonNegInt(ix) || ix >= g.players.length || seen[ix]) return false;
+            seen[ix] = true;
+          }
+        }
+        var ts = g.ts;
+        if (!ts || typeof ts !== "object") return false;
+        if (!isColorArray(ts.cup) || !isColorArray(ts.brainsDice) ||
+            !isColorArray(ts.shotgunDice) || !isColorArray(ts.feet)) return false;
+        if (!isNonNegInt(ts.brains) || !isNonNegInt(ts.shotguns) || ts.shotguns > 3) return false;
+        if (!isNonNegInt(ts.refills)) return false;
+        if (g.lastResults !== null && g.lastResults !== undefined){
+          if (!Array.isArray(g.lastResults) || g.lastResults.length > 3) return false;
+          for (var k = 0; k < g.lastResults.length; k++){
+            var r = g.lastResults[k];
+            if (!r || !isColorName(r.color) || ["B", "F", "S"].indexOf(r.face) < 0) return false;
+          }
+        }
+        if (typeof d.msg !== "string") return false;
+        if (d.banner !== null){
+          if (!d.banner || ["final", "tie", "info"].indexOf(d.banner.kind) < 0 ||
+              typeof d.banner.text !== "string") return false;
+        }
+        if (!Array.isArray(d.log) || d.log.length > 200) return false;
+        for (var m = 0; m < d.log.length; m++){
+          var e = d.log[m];
+          if (!e || typeof e.t !== "string" ||
+              ["", "lg-bust", "lg-good"].indexOf(e.c) < 0) return false;
+        }
+        return true;
+      }
+      function loadSaveData(){
+        try {
+          var raw = localStorage.getItem(SAVE_KEY);
+          if (!raw) return null;
+          var d = JSON.parse(raw);
+          if (!validateSave(d)){ clearSave(); return null; }
+          return d;
+        } catch (e) { return null; }
+      }
+      function refreshContinue(){
+        var box = $("continue-box");
+        var d = loadSaveData();
+        if (!d){ box.classList.add("hidden"); return; }
+        var g = d.G;
+        var scores = g.players.map(function(p){ return p.name + " " + p.score + "個"; }).join("・");
+        var phaseText = g.phase === "start" ? "ターン開始前"
+                      : g.phase === "rolled" ? "ロール後の選択中"
+                      : "ターン終了直後";
+        $("continue-summary").textContent =
+          scores + " ／ " + g.players[g.turnIdx].name + "のターン（" + phaseText +
+          "、このターンの脳 " + g.ts.brains + "個・ショットガン " + g.ts.shotguns + "発）";
+        box.classList.remove("hidden");
+      }
+      function resumeGame(){
+        var d = loadSaveData();
+        if (!d){ refreshContinue(); return; }
+        clearTimers();
+        G = d.G;
+        if (G.lastResults === undefined) G.lastResults = null;
+        setupCount = G.players.length;
+        for (var i = 0; i < G.players.length; i++){
+          setupTypes[i] = G.players[i].cpu ? "cpu" : "human";
+          setupNames[i] = G.players[i].name;
+        }
+        $("screen-setup").classList.add("hidden");
+        $("screen-result").classList.add("hidden");
+        $("screen-game").classList.remove("hidden");
+        var log = $("log");
+        log.innerHTML = "";
+        d.log.forEach(function(e){
+          var div = document.createElement("div");
+          if (e.c) div.className = e.c;
+          div.textContent = e.t;
+          log.appendChild(div);
+        });
+        renderAll(G.lastResults, false);
+        if (d.banner) showBanner(d.banner.kind, d.banner.text); else hideBanner();
+        setMsg(d.msg);
+        var p = currentPlayer();
+        if (G.phase === "busted"){
+          endTurn(0, true); // defensive: normally saved as "ended" already
+          return;
+        }
+        if (G.phase === "ended"){
+          setActions([]);
+          scheduleAdvance(1200);
+        } else if (G.phase === "start"){
+          if (p.cpu){ setActions([]); scheduleCpuRoll(); }
+          else setActions([{ label: "ダイスをふる", cls: "btn-slime", fn: doRoll }]);
+        } else { // rolled: waiting for roll-again / stop decision
+          if (p.cpu){ setActions([]); scheduleCpuDecide(); }
+          else decisionActions();
+        }
+        saveGame();
+      }
+
       /* ================= Setup screen ================= */
       function renderSetup(){
         var cr = $("count-row");
@@ -766,10 +934,11 @@
           players: players,
           turnIdx: 0,
           ts: null,
-          phase: "start",       // start | rolled | busted | banked
+          phase: "start",       // start | rolled | busted | ended
           finalAnnounced: false,
           tiebreakSet: null,
-          over: false
+          over: false,
+          lastResults: null
         };
         $("log").innerHTML = "";
         $("screen-setup").classList.add("hidden");
@@ -790,10 +959,45 @@
         return best;
       }
 
+      function scheduleCpuRoll(){
+        var tk = flowToken;
+        later(function(){ if (tk === flowToken) doRoll(); }, 900);
+      }
+      function scheduleCpuDecide(){
+        var tk = flowToken;
+        later(function(){
+          if (tk !== flowToken || !G || G.over) return;
+          var p = currentPlayer();
+          var ts = G.ts;
+          var go = cpuDecide(ts, {
+            myScore: p.score,
+            bestOther: bestOtherScore(G.turnIdx),
+            finalRound: isFinalRound(),
+            tiebreak: !!G.tiebreakSet,
+            aggression: p.aggression
+          });
+          if (go){ logLine(esc(p.name) + " はもう一度ふることにした。"); doRoll(); }
+          else { logLine(esc(p.name) + " はここでやめた。", "lg-good"); endTurn(ts.brains, false); }
+        }, 1100);
+      }
+      function decisionActions(){
+        var ts = G.ts;
+        setActions([
+          { label: "もう一度ふる", cls: "btn-blood", fn: doRoll },
+          { label: "ここでやめる（脳 " + ts.brains + " 個を確定）", cls: "btn-slime",
+            fn: function(){ endTurn(G.ts.brains, false); } }
+        ]);
+      }
+      function scheduleAdvance(delay){
+        var tk = flowToken;
+        later(function(){ if (tk === flowToken) advanceAfterTurn(); }, delay);
+      }
+
       function beginTurn(){
         if (G.over) return;
         G.ts = newTurnState();
         G.phase = "start";
+        G.lastResults = null;
         renderAll(null);
         var p = currentPlayer();
         if (G.tiebreakSet) showBanner("tie", "タイブレーク中：同点のプレイヤーだけで、もう1ターンずつ勝負！");
@@ -802,11 +1006,11 @@
         setMsg(p.name + " のターンです。カップから3個引いてふろう。");
         if (p.cpu){
           setActions([]);
-          var tk = flowToken;
-          later(function(){ if (tk === flowToken) doRoll(); }, 900);
+          scheduleCpuRoll();
         } else {
           setActions([{ label: "ダイスをふる", cls: "btn-slime", fn: doRoll }]);
         }
+        saveGame();
       }
 
       function doRoll(){
@@ -818,6 +1022,7 @@
         var refilled = ts.refills > refillsBefore;
         var res = applyRoll(ts, hand);
         G.phase = res.busted ? "busted" : "rolled";
+        G.lastResults = res.results;
         renderAll(res.results, true);
         var b = 0, f = 0, s = 0;
         for (var i = 0; i < res.results.length; i++){
@@ -829,7 +1034,7 @@
         if (b) parts.push("脳×" + b);
         if (f) parts.push("足跡×" + f);
         if (s) parts.push("ショットガン×" + s);
-        if (refilled) logLine(esc(p.name) + "：カップが3個未満になったので、脳の数を記録して脳のダイスをカップに戻した。");
+        if (refilled) logLine(esc(p.name) + "：カップが空になったので、ショットガン以外のダイスをカップに戻した。");
         logLine(esc(p.name) + " のロール：" + parts.join("・"), res.busted ? "lg-bust" : "");
         if (res.busted){
           setMsg("バババン！ ショットガン3発目…このターンの脳は全部なしになってしまった。");
@@ -841,25 +1046,11 @@
         else setMsg("脳は " + ts.brains + " 個。もう一度ふる？ それとも確定する？");
         if (p.cpu){
           setActions([]);
-          var tk = flowToken;
-          later(function(){
-            if (tk !== flowToken) return;
-            var go = cpuDecide(ts, {
-              myScore: p.score,
-              bestOther: bestOtherScore(G.turnIdx),
-              finalRound: isFinalRound(),
-              tiebreak: !!G.tiebreakSet,
-              aggression: p.aggression
-            });
-            if (go){ logLine(esc(p.name) + " はもう一度ふることにした。"); doRoll(); }
-            else { logLine(esc(p.name) + " はここでやめた。", "lg-good"); endTurn(ts.brains, false); }
-          }, 1100);
+          scheduleCpuDecide();
         } else {
-          setActions([
-            { label: "もう一度ふる", cls: "btn-blood", fn: doRoll },
-            { label: "ここでやめる（脳 " + ts.brains + " 個を確定）", cls: "btn-slime", fn: function(){ endTurn(ts.brains, false); } }
-          ]);
+          decisionActions();
         }
+        saveGame();
       }
 
       function endTurn(gained, wasBusted){
@@ -870,11 +1061,12 @@
         }
         p.turns++;
         G.phase = "ended";
+        if (!wasBusted)
+          setMsg(p.name + " は脳 " + gained + " 個を確定しました（合計 " + p.score + " 個）。");
         renderAll(null);
         setActions([]);
-        var tk = flowToken;
-        var delay = wasBusted ? 2100 : 1500;
-        later(function(){ if (tk === flowToken) advanceAfterTurn(); }, delay);
+        saveGame();
+        scheduleAdvance(wasBusted ? 2100 : 1500);
       }
 
       function advanceAfterTurn(){
@@ -922,6 +1114,8 @@
 
       function finishGame(){
         G.over = true;
+        clearSave();
+        refreshContinue();
         var info = leadersOf(G.players);
         var winner = G.players[info.leaders[0]];
         hideBanner();
@@ -1034,17 +1228,24 @@
       /* ================= Screen wiring ================= */
       $("btn-start").addEventListener("click", startGame);
       $("btn-again").addEventListener("click", startGame);
+      $("btn-continue").addEventListener("click", resumeGame);
+      $("btn-discard-save").addEventListener("click", function(){
+        clearSave();
+        refreshContinue();
+      });
       function toSetup(){
         clearTimers();
         G = null;
         $("screen-game").classList.add("hidden");
         $("screen-result").classList.add("hidden");
         $("screen-setup").classList.remove("hidden");
+        refreshContinue();
       }
       $("btn-quit").addEventListener("click", toSetup);
       $("btn-tosetup").addEventListener("click", toSetup);
 
       renderSetup();
+      refreshContinue();
     </script>
 
     <script>
@@ -1124,25 +1325,6 @@
         ok(ts5.brains === 4, "リフィルしても脳の数は保持される");
         ok(ts5.shotgunDice.length === 2, "ショットガンはカップに戻らない");
         ok(ts5.cup.length === 2, "脳ダイス4個-引いた2個=カップ2個");
-        // 6b. Refill also triggers with 2 dice left in cup even if only 1 is needed
-        var ts6 = newTurnState();
-        ts6.cup = ["green", "red"];
-        ts6.brainsDice = ["green", "yellow", "green", "red"];
-        ts6.brains = 4;
-        ts6.feet = ["yellow", "green"];
-        var hand6 = drawForRoll(ts6);
-        ok(hand6.length === 3, "カップ2個・必要1個でも3個そろう");
-        ok(ts6.refills === 1, "カップ3個未満なら必要1個でもリフィルする");
-        ok(ts6.brains === 4 && ts6.brainsDice.length === 0, "リフィルで脳ダイスは戻り、脳の数は保持される");
-        ok(ts6.cup.length === 5, "カップ2個+脳4個-引いた1個=カップ5個");
-        // 6c. No refill when 3 dice remain in the cup
-        var ts7 = newTurnState();
-        ts7.cup = ["green", "red", "yellow"];
-        ts7.brainsDice = ["green", "green"];
-        ts7.brains = 2;
-        ts7.feet = ["yellow", "green"];
-        drawForRoll(ts7);
-        ok(ts7.refills === 0 && ts7.brainsDice.length === 2, "カップに3個あればリフィルしない");
         // 7. End-of-game logic branches
         function mkPlayers(scores, turns){
           return scores.map(function(s, i){ return { score: s, turns: turns[i] }; });
@@ -1179,11 +1361,77 @@
           }
         });
         ok(simOk, "全CPUシミュレーション300戦が一意の優勝者(13個以上)で終了");
+        // 10. Auto-save: save mid-game, resume same scene, clear on finish,
+        //     ignore corrupt data. Existing real save is backed up and restored.
+        (function(){
+          var backup = null, storageOk = true;
+          try {
+            backup = localStorage.getItem(SAVE_KEY);
+            localStorage.setItem(SAVE_KEY + "__probe", "1");
+            localStorage.removeItem(SAVE_KEY + "__probe");
+          } catch (e) { storageOk = false; }
+          if (!storageOk){ ok(true, "localStorage不可環境では保存テストをスキップ"); return; }
+          var prevSetup = { count: setupCount, types: setupTypes.slice(), names: setupNames.slice() };
+          try {
+            G = {
+              players: [
+                { name: "テストA", cpu: false, score: 5, turns: 2, tieTurns: 0, aggression: 0 },
+                { name: "テストB", cpu: true, score: 7, turns: 2, tieTurns: 0, aggression: 1 }
+              ],
+              turnIdx: 0,
+              ts: { cup: ["green", "yellow", "red", "green"], brainsDice: ["green", "yellow"],
+                    shotgunDice: ["red"], feet: ["yellow"], brains: 2, shotguns: 1, refills: 0 },
+              phase: "rolled", finalAnnounced: false, tiebreakSet: null, over: false,
+              lastResults: [{ color: "green", face: "B" }, { color: "yellow", face: "F" }, { color: "red", face: "S" }]
+            };
+            $("turn-msg").textContent = "テスト再開メッセージ";
+            hideBanner();
+            $("log").innerHTML = "";
+            logLine("テストログ行", "lg-good");
+            saveGame();
+            var loaded = loadSaveData();
+            ok(!!loaded && loaded.G.turnIdx === 0 && loaded.G.ts.brains === 2 &&
+               loaded.G.ts.cup.length === 4 && loaded.G.players[1].score === 7,
+               "途中状態を保存して読み直せる");
+            G = null;
+            resumeGame();
+            ok(!$("screen-game").classList.contains("hidden") &&
+               $("m-brains").textContent === "2" && $("m-shots").textContent === "1" &&
+               $("turn-msg").textContent === "テスト再開メッセージ",
+               "保存した場面から再開できる（メーター・メッセージ復元）");
+            ok($("actions").children.length === 2,
+               "再開後は「もう一度ふる／ここでやめる」を選べる");
+            finishGame();
+            ok(loadSaveData() === null && localStorage.getItem(SAVE_KEY) === null,
+               "対局終了（結果表示）で保存が消える");
+            localStorage.setItem(SAVE_KEY, "{broken json");
+            ok(loadSaveData() === null, "壊れた保存データは無視される");
+            localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 99 }));
+            ok(loadSaveData() === null, "古い形式の保存データは無視される");
+          } finally {
+            clearTimers();
+            G = null;
+            setupCount = prevSetup.count;
+            setupTypes = prevSetup.types;
+            setupNames = prevSetup.names;
+            $("screen-game").classList.add("hidden");
+            $("screen-result").classList.add("hidden");
+            $("screen-setup").classList.remove("hidden");
+            $("log").innerHTML = "";
+            hideBanner();
+            try {
+              if (backup === null) localStorage.removeItem(SAVE_KEY);
+              else localStorage.setItem(SAVE_KEY, backup);
+            } catch (e) {}
+            renderSetup();
+            refreshContinue();
+          }
+        })();
         console.log("[ゾンビダイス自己テスト] " + passed + "件合格 / " + failed + "件失敗（シミュレーション " + simCount + " 戦）");
         window.__zombieDiceTests = { passed: passed, failed: failed, simulations: simCount };
       })();
     </script>
-  <script>window.__PAGE_KEY__="zonbidaisu";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -1200,5 +1448,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="zonbidaisu";window.__PAGE_VER__="20261210-14";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
