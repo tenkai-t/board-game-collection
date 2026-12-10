@@ -107,6 +107,9 @@
       .seat-name{ font-weight:700; flex:1; text-align:left; }
       .seat-row .seg button{ padding:6px 14px; min-height:38px; font-size:.9rem; }
       .setup-actions{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:22px; }
+      .continue-box{ margin-top:20px; }
+      .continue-box .btn{ font-size:1.12rem; padding:12px 34px; }
+      .continue-info{ color:var(--ink-soft); font-size:.86rem; margin-top:7px; }
 
       /* ---------- game layout ---------- */
       .topbar{
@@ -286,6 +289,11 @@
           <div class="setup-sec">参加者（人間 / CPU）</div>
           <div class="seats" id="seats"></div>
 
+          <div class="continue-box hidden" id="continue-box">
+            <button type="button" class="btn gold" id="btn-continue">つづきから</button>
+            <div class="continue-info" id="continue-info"></div>
+          </div>
+
           <div class="setup-actions">
             <button type="button" class="btn" id="btn-start">ゲーム開始</button>
             <button type="button" class="btn ghost" id="btn-rules-setup">ルールを見る</button>
@@ -356,7 +364,7 @@
 
         <h3>4. 床ラインのマイナス</h3>
         <ul>
-          <li>床ラインは<b>7マス</b>までです。置かれたタイル（先手マーカーを含む）は、左から順に <b>−1、−1、−2、−2、−2、−3、−3</b> 点（最大−14点）。床ラインがいっぱいのときにあふれたタイルは箱（捨て札）へ行き、追加のマイナスはありません。</li>
+          <li>床ラインに置かれたタイル（先手マーカーを含む）は、左から順に <b>−1、−1、−2、−2、−2、−3、−3</b> 点。8枚目以降は1枚につき−3点です。</li>
           <li>壁面の得点から床のマイナスを引いた分が、そのラウンドの増減になります（合計スコアが0未満になることはありません）。床のタイルは捨て札になり、先手マーカーは中央に戻ります。</li>
         </ul>
 
@@ -399,7 +407,8 @@ function colorAt(row, col) { return (((col - row) % 5) + 5) % 5; }
 function floorPenalty(n) {
   var p = 0, i;
   for (i = 0; i < Math.min(n, 7); i++) p += FLOOR_PEN[i];
-  return p; // floor line has 7 spaces; excess tiles go to the box, no extra penalty
+  if (n > 7) p += -3 * (n - 7);
+  return p;
 }
 
 function shuffle(arr, rnd) {
@@ -507,10 +516,7 @@ function applyMove(state, pIdx, source, color, dest) {
     for (i = 0; i < placed; i++) player.pattern[dest].push(color);
     overflow = taken.length - placed;
   }
-  for (i = 0; i < overflow; i++) {
-    if (player.floor.length < 7) player.floor.push(color);
-    else state.discard.push(color); // floor full: excess tiles go to the box
-  }
+  for (i = 0; i < overflow; i++) player.floor.push(color);
   return { taken: taken.length, placed: placed, overflow: overflow };
 }
 
@@ -735,6 +741,94 @@ var G = null;       // game state
 var sel = null;     // {source, color, count}
 var busy = false;   // CPU turn / modal in progress
 
+/* ---------- auto-save / resume ---------- */
+var SAVE_KEY = "bgc_save_azuru";
+function saveGame(phase, extra) {
+  if (!G) return;
+  try {
+    var st = {};
+    for (var k in G) if (k !== "rnd") st[k] = G[k];
+    var data = { v: 1, phase: phase || "playing", state: st, log: $("log").innerHTML };
+    if (extra) for (var e in extra) data[e] = extra[e];
+    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+  } catch (err) { /* storage unavailable: play on without saving */ }
+}
+function clearSave() {
+  try { localStorage.removeItem(SAVE_KEY); } catch (err) {}
+}
+function isTileArr(a, allowToken) {
+  if (!Array.isArray(a)) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (!Number.isInteger(a[i])) return false;
+    if (a[i] < (allowToken ? -1 : 0) || a[i] > 4) return false;
+  }
+  return true;
+}
+function validSave(d) {
+  if (!d || d.v !== 1 || (d.phase !== "playing" && d.phase !== "score")) return false;
+  var s = d.state;
+  if (!s || [2, 3, 4].indexOf(s.numPlayers) < 0) return false;
+  if (!Array.isArray(s.players) || s.players.length !== s.numPlayers) return false;
+  if (!isTileArr(s.bag) || !isTileArr(s.discard) || !isTileArr(s.center)) return false;
+  if (!Array.isArray(s.factories) || s.factories.length !== FACTORY_COUNT[s.numPlayers]) return false;
+  for (var i = 0; i < s.factories.length; i++) if (!isTileArr(s.factories[i]) || s.factories[i].length > 4) return false;
+  if (typeof s.centerToken !== "boolean" || s.gameOver) return false;
+  if (!Number.isInteger(s.current) || s.current < 0 || s.current >= s.numPlayers) return false;
+  if (!Number.isInteger(s.tokenHolder) || s.tokenHolder < 0 || s.tokenHolder >= s.numPlayers) return false;
+  if (!Number.isInteger(s.round) || s.round < 1) return false;
+  for (var p = 0; p < s.players.length; p++) {
+    var pl = s.players[p];
+    if (!pl || typeof pl.name !== "string" || typeof pl.isCPU !== "boolean") return false;
+    if (typeof pl.score !== "number" || !(pl.score >= 0)) return false;
+    if (!Array.isArray(pl.pattern) || pl.pattern.length !== 5) return false;
+    if (!Array.isArray(pl.wall) || pl.wall.length !== 5) return false;
+    if (!isTileArr(pl.floor, true)) return false;
+    for (var r = 0; r < 5; r++) {
+      if (!isTileArr(pl.pattern[r]) || pl.pattern[r].length > r + 1) return false;
+      for (var j = 1; j < pl.pattern[r].length; j++) if (pl.pattern[r][j] !== pl.pattern[r][0]) return false;
+      if (!Array.isArray(pl.wall[r]) || pl.wall[r].length !== 5) return false;
+      for (var c = 0; c < 5; c++) if (typeof pl.wall[r][c] !== "boolean") return false;
+    }
+  }
+  if (totalTiles(s) !== 100) return false;
+  if (d.phase === "score" && (!Array.isArray(d.details) || d.details.length !== s.numPlayers)) return false;
+  return true;
+}
+function loadSave() {
+  try {
+    var raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    var d = JSON.parse(raw);
+    return validSave(d) ? d : null;
+  } catch (err) { return null; }
+}
+function refreshContinue() {
+  var d = loadSave();
+  var box = $("continue-box");
+  if (!d) { box.classList.add("hidden"); return; }
+  box.classList.remove("hidden");
+  $("continue-info").textContent = "保存中の対局：第" + d.state.round + "ラウンド・" + d.state.numPlayers + "人" +
+    (d.phase === "score" ? "（ラウンド結果）" : "・" + d.state.players[d.state.current].name + "の番");
+}
+function resumeGame() {
+  var d = loadSave();
+  if (!d) { refreshContinue(); return; }
+  G = d.state;
+  G.rnd = Math.random;
+  sel = null; busy = false;
+  $("screen-setup").classList.add("hidden");
+  $("screen-game").classList.remove("hidden");
+  $("log").innerHTML = (typeof d.log === "string") ? d.log : "";
+  if (d.phase === "score") {
+    busy = true;
+    showScoreModal(d.details, false, null);
+  } else {
+    renderAll();
+    maybeCPU();
+  }
+}
+$("btn-continue").addEventListener("click", resumeGame);
+
 function logMsg(html) {
   var el = $("log");
   var div = document.createElement("div");
@@ -795,14 +889,16 @@ $("btn-start").addEventListener("click", function () {
   $("screen-game").classList.remove("hidden");
   $("log").innerHTML = "";
   logMsg("ゲーム開始。第1ラウンド、<b>" + G.players[0].name + "</b>から始まります。");
+  saveGame();
   renderAll();
   maybeCPU();
 });
 
 $("btn-quit").addEventListener("click", function () {
-  G = null; sel = null;
+  G = null; sel = null; busy = false;
   $("screen-game").classList.add("hidden");
   $("screen-setup").classList.remove("hidden");
+  refreshContinue();
 });
 
 /* ---------- rules modal ---------- */
@@ -942,7 +1038,7 @@ function renderBoards() {
         if (pl.floor[f] === -1) html += '<span class="token-tile">1</span>';
         else html += '<span class="tile">' + tileSVG(pl.floor[f]) + "</span>";
       }
-      html += '</span><span class="pen">' + (f < 7 ? FLOOR_PEN[f] : 0) + "</span></span>";
+      html += '</span><span class="pen">' + (f < 7 ? FLOOR_PEN[f] : -3) + "</span></span>";
     }
     html += "</div>";
     if (isCurrent && sel && !pl.isCPU) {
@@ -1022,6 +1118,7 @@ function doMove(pIdx, source, color, dest) {
     return;
   }
   G.current = (G.current + 1) % G.numPlayers;
+  saveGame();
   renderAll();
   maybeCPU();
 }
@@ -1032,7 +1129,9 @@ function maybeCPU() {
   if (!p.isCPU || busy) return;
   busy = true;
   renderAll();
+  var scheduledGame = G;
   setTimeout(function () {
+    if (G !== scheduledGame) return; // quit/resumed meanwhile; the new game schedules its own
     busy = false;
     if (!G) return;
     var mv = cpuChooseMove(G, G.current);
@@ -1047,7 +1146,8 @@ function finishRound() {
   var details = endRound(G);
   var wasFinal = G.gameOver;
   var bonuses = null;
-  if (wasFinal) bonuses = applyFinalBonuses(G);
+  if (wasFinal) { bonuses = applyFinalBonuses(G); clearSave(); }
+  else saveGame("score", { details: details });
   showScoreModal(details, wasFinal, bonuses);
 }
 
@@ -1096,13 +1196,16 @@ $("btn-score-next").addEventListener("click", function () {
   if (!G) return;
   if (G.gameOver) {
     G = null; sel = null;
+    clearSave();
     $("screen-game").classList.add("hidden");
     $("screen-setup").classList.remove("hidden");
+    refreshContinue();
     return;
   }
   G.round++;
   setupRound(G, G.tokenHolder);
   logMsg("第" + G.round + "ラウンド開始。<b>" + G.players[G.current].name + "</b>から。");
+  saveGame();
   renderAll();
   maybeCPU();
 });
@@ -1110,8 +1213,9 @@ $("btn-score-next").addEventListener("click", function () {
 /* ---------- init ---------- */
 buildBand();
 renderSeats();
+refreshContinue();
 </script>
-  <script>window.__PAGE_KEY__="azuru";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -1128,5 +1232,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="azuru";window.__PAGE_VER__="20261210-11";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
