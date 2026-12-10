@@ -302,6 +302,10 @@
           <p class="note">CPUと組み合わせて1人でも遊べます。全員CPUにすると自動対局の観戦もできます。</p>
         </div>
 
+        <div class="start-area hidden" id="continue-area">
+          <button class="btn green" id="btn-continue" style="font-size:1.15rem;padding:14px 42px;">つづきから再開</button>
+          <p class="note" id="continue-note" style="margin-top:8px;"></p>
+        </div>
         <div class="start-area">
           <button class="btn primary" id="btn-start">クッキング開始！</button>
         </div>
@@ -383,7 +387,7 @@
     <div class="overlay hidden" id="ov-confirm">
       <div class="sheet">
         <h2>タイトルに戻りますか？</h2>
-        <p>今の対局は終わってしまいます。</p>
+        <p>途中経過は自動保存されているので、タイトル画面の「つづきから再開」で続きを遊べます。</p>
         <div class="row">
           <button class="btn primary" id="btn-confirm-yes">戻る</button>
           <button class="btn" id="btn-confirm-no">対局をつづける</button>
@@ -399,8 +403,8 @@
         <h3>準備</h3>
         <ul>
           <li>各プレイヤーはメニューカードを1枚引きます（8種類の中から重ならないように配られます）。</li>
-          <li>具材カードは全部で48枚です（よく使う具材は複数枚、1枚しか入っていない具材もあります）。1人6枚ずつ配り、残りは山札にします。</li>
-          <li>配られた時点でメニューに必要な具材は、キッチンカウンターに置きます。集めた具材は裏向きで、他の人には何を集めたか分かりません。ただしメニューの何番目の位置が埋まったかは全員に見えます。</li>
+          <li>具材カードを1人6枚ずつ配り、残りは山札にします。</li>
+          <li>配られた時点でメニューに必要な具材は、キッチンカウンターに置きます。集めた具材は裏向きで、他の人には何を集めたか分かりません（集めた数だけ見えます）。</li>
         </ul>
         <h3>自分の手番</h3>
         <ol>
@@ -418,7 +422,7 @@
         <h3>スマホ版の簡略化点</h3>
         <ul>
           <li>メニューと手札は、受け渡し画面のあと本人だけに表示されます。</li>
-          <li>カウンターの具材は裏向き表示で、メニューの並び位置のどこが埋まったかだけが全員に見えます（具材そのものは秘密です）。</li>
+          <li>カウンターの具材は裏向き表示で、集めた数だけ全員に見えます。</li>
           <li>「レシピ！」の確認は、捨てられた直後に必要な人へ順番に受け渡し画面をはさんで聞きます。</li>
           <li>配られた時点で必要な具材は、自動でカウンターに置かれます。</li>
         </ul>
@@ -560,16 +564,13 @@
       p.hand.push(id);
       return "hand";
     }
-    /* 本家に合わせた48枚構成: 全34種を1枚ずつ + よく使う具材を追加
-       （たまねぎ5枚、たまご4枚、ケチャップ3枚、2つのメニューで使う具材各2枚、
-         残りの26種は1枚だけ。希少具材を取り逃がす緊張感が出る） */
     function buildDeck() {
       var freq = {};
       Object.keys(ING).forEach(function (id) { freq[id] = 0; });
       MENUS.forEach(function (m) { m.ings.forEach(function (id) { freq[id]++; }); });
       var deck = [];
       Object.keys(ING).forEach(function (id) {
-        var c = freq[id] >= 2 ? freq[id] : 1;
+        var c = freq[id] >= 4 ? 6 : freq[id] === 3 ? 5 : freq[id] === 2 ? 4 : 3;
         for (var i = 0; i < c; i++) deck.push(id);
       });
       return shuffle(deck);
@@ -664,6 +665,89 @@
       { name: "プレイヤー4", isCPU: true }
     ];
 
+    /* ================= 自動保存 ================= */
+    var SAVE_KEY = "bgc_save_resipi";
+    var saveKey = SAVE_KEY;
+    var pending = null; // 再開位置 {type:"turn"|"claims"|"claimerDiscard"|"draw", ...}
+    var gen = 0;        // 対局の世代（タイトルへ戻ったあとの古い非同期処理を止める）
+    function storageGet() { try { return window.localStorage.getItem(saveKey); } catch (e) { return null; } }
+    function storageSet(v) { try { window.localStorage.setItem(saveKey, v); } catch (e) {} }
+    function storageRemove() { try { window.localStorage.removeItem(saveKey); } catch (e) {} }
+    function serializeSave(state, pend) {
+      return JSON.stringify({ v: 1, savedAt: Date.now(), S: {
+        players: state.players, deck: state.deck, sink: state.sink,
+        turn: state.turn, winner: state.winner, turns: state.turns,
+        logArr: state.logArr || [], phase: state.phase || "discard"
+      }, pending: pend });
+    }
+    function validCardId(id) { return typeof id === "string" && Object.prototype.hasOwnProperty.call(ING, id); }
+    function validCardArr(a) { return Array.isArray(a) && a.every(validCardId); }
+    function parseSave(str) {
+      if (!str) return null;
+      var d;
+      try { d = JSON.parse(str); } catch (e) { return null; }
+      if (!d || d.v !== 1 || !d.S || !d.pending) return null;
+      var st = d.S, pend = d.pending;
+      if (!Array.isArray(st.players) || st.players.length < 2 || st.players.length > 4) return null;
+      var n = st.players.length, menus = {}, total = 0;
+      for (var i = 0; i < n; i++) {
+        var pl = st.players[i];
+        if (!pl || typeof pl.name !== "string" || typeof pl.isCPU !== "boolean") return null;
+        if (!(pl.menuIdx >= 0 && pl.menuIdx < MENUS.length) || menus[pl.menuIdx]) return null;
+        menus[pl.menuIdx] = 1;
+        if (!validCardArr(pl.hand) || !validCardArr(pl.counter)) return null;
+        if (pl.counter.length > 6 || pl.hand.length + pl.counter.length < 5 || pl.hand.length + pl.counter.length > 7) return null;
+        var seen = {};
+        for (var k = 0; k < pl.counter.length; k++) {
+          if (MENUS[pl.menuIdx].ings.indexOf(pl.counter[k]) < 0 || seen[pl.counter[k]]) return null;
+          seen[pl.counter[k]] = 1;
+        }
+        pl.gohan = !!pl.gohan;
+        total += pl.hand.length + pl.counter.length;
+      }
+      if (!validCardArr(st.deck) || !validCardArr(st.sink)) return null;
+      total += st.deck.length + st.sink.length;
+      if (total !== buildDeck().length) return null;
+      if (!(st.turn >= 0 && st.turn < n) || st.winner !== -1) return null;
+      if (typeof st.turns !== "number" || st.turns < 0) return null;
+      if (!Array.isArray(st.logArr) || !st.logArr.every(function (m) { return typeof m === "string"; })) return null;
+      function idxOk(x) { return typeof x === "number" && x >= 0 && x < n && Math.floor(x) === x; }
+      if (pend.type === "turn") { /* turn は検証済み */ }
+      else if (pend.type === "claims") {
+        if (!idxOk(pend.root) || !idxOk(pend.discarder) || !validCardId(pend.card)) return null;
+        if (!(pend.lastClaimer === -1 || idxOk(pend.lastClaimer))) return null;
+        if (!Array.isArray(pend.queue) || !pend.queue.every(idxOk)) return null;
+        if (st.sink[st.sink.length - 1] !== pend.card) return null;
+      } else if (pend.type === "claimerDiscard") {
+        if (!idxOk(pend.root) || !idxOk(pend.claimer)) return null;
+        if (st.players[pend.claimer].hand.length === 0) return null;
+      } else if (pend.type === "draw") {
+        if (!idxOk(pend.root) || !(pend.lastClaimer === -1 || idxOk(pend.lastClaimer))) return null;
+      } else return null;
+      return d;
+    }
+    function saveGame() {
+      if (!S || S.winner >= 0 || !pending) return;
+      storageSet(serializeSave(S, pending));
+    }
+    function clearSave() { storageRemove(); }
+    function loadSave() {
+      var raw = storageGet();
+      if (!raw) return null;
+      var d = parseSave(raw);
+      if (!d) storageRemove(); // 壊れた／古い形式の保存は捨てて通常起動
+      return d;
+    }
+    function setPending(p) { pending = p; saveGame(); }
+    function refreshContinue() {
+      var d = loadSave();
+      var area = $("continue-area");
+      if (!d) { area.classList.add("hidden"); return; }
+      var names = d.S.players.map(function (pl) { return pl.name; }).join("・");
+      $("continue-note").textContent = d.S.players.length + "人対局（" + names + "）・" + d.S.turns + "手まで進行中";
+      area.classList.remove("hidden");
+    }
+
     function cardHTML(id, asButton, pickable) {
       var ing = ING[id];
       var inner = '<div class="band" style="background:' + ing.color + '"></div>' +
@@ -695,7 +779,7 @@
       var html = "";
       S.players.forEach(function (p, i) {
         var backs = "";
-        for (var k = 0; k < 6; k++) backs += '<span class="miniback' + (p.counter.indexOf(menuOf(p).ings[k]) >= 0 ? "" : " empty") + '" title="メニューの' + (k + 1) + '番目"></span>';
+        for (var k = 0; k < 6; k++) backs += '<span class="miniback' + (k < p.counter.length ? "" : " empty") + '"></span>';
         html += '<div class="pchip' + (S.turn === i && S.winner < 0 ? " turn" : "") + '">' +
           '<div class="nm"><span class="dot" style="background:' + PCOLORS[i] + '"></span>' + esc(p.name) +
           (p.isCPU ? ' <span style="color:var(--ink-soft);font-size:.75rem;">CPU</span>' : "") + "</div>" +
@@ -708,7 +792,8 @@
     function renderMine() {
       var area = $("myarea");
       if (!S || S.winner >= 0) { area.innerHTML = ""; return; }
-      var activeIdx = (S.phase === "claimDiscard" && pendingDiscard) ? pendingDiscard.player : S.turn;
+      var activeIdx = (pending && pending.type === "claimerDiscard") ? pending.claimer
+        : (S.phase === "claimDiscard" && pendingDiscard) ? pendingDiscard.player : S.turn;
       var active = S.players[activeIdx];
       if (active.isCPU) {
         area.innerHTML = '<div class="masked">' + esc(active.name) + "（CPU）の番です。考え中…</div>";
@@ -725,8 +810,8 @@
       }).join("");
       var slots = "";
       for (var k = 0; k < 6; k++) {
-        if (p.counter.indexOf(m.ings[k]) >= 0) slots += '<div class="slot"><span>' + ING[m.ings[k]].name + "</span></div>";
-        else slots += '<div class="slot empty"><span>' + (k + 1) + "番目</span></div>";
+        if (k < p.counter.length) slots += '<div class="slot"><span>' + ING[p.counter[k]].name + "</span></div>";
+        else slots += '<div class="slot empty"><span>あと' + "" + "</span></div>";
       }
       var canDiscard = (!busy && S.phase === "discard" && viewer === S.turn) || S.phase === "claimDiscard";
       var hand = p.hand.map(function (id) { return cardHTML(id, true, canDiscard); }).join("");
@@ -740,7 +825,7 @@
           '<div class="mt"><span class="dish">' + m.name + "</span></div>" +
           '<div class="ings">' + chips + "</div>" +
         "</div>" +
-        '<div class="secttl">キッチンカウンター <span class="sub">集めた具材（他の人には裏向き・埋まった位置だけ見える）</span></div>' +
+        '<div class="secttl">キッチンカウンター <span class="sub">集めた具材（他の人には裏向き）</span></div>' +
         '<div class="slots">' + slots + "</div>" +
         '<div class="secttl">手札 <span class="sub">' + p.hand.length + " 枚</span></div>" +
         '<div class="hand">' + (hand || '<p class="note">手札はありません</p>') + "</div>" +
@@ -820,43 +905,65 @@
       });
     }
     /* 宣言した人がカウンターに置いたあと手札から1枚捨て、その捨て札への宣言も解決する。
-       戻り値: 連鎖の中で最後に宣言した人のindex（宣言が続かなければ自分自身） */
-    async function claimerDiscard(ci) {
-      var cp = S.players[ci];
-      if (S.winner >= 0 || cp.hand.length === 0) return ci;
+       進行位置は pending に保存されるので、途中で閉じても同じ場面から再開できる */
+    async function doClaimerDiscard() {
+      var g = gen;
+      var ci = pending.claimer, cp = S.players[ci];
+      S.phase = "claimDiscard";
+      if (S.winner >= 0 || cp.hand.length === 0) {
+        setPending({ type: "draw", root: pending.root, lastClaimer: ci });
+        await doDrawAndNext();
+        return;
+      }
       var nc;
       if (cp.isCPU) {
+        render();
         await wait(550);
+        if (g !== gen) return;
         nc = cp.hand.splice(cpuPickDiscard(cp), 1)[0];
       } else {
+        if (viewer !== ci) {
+          await passScreen(ci, "手札から捨てるカードを選んでください");
+          if (g !== gen) return;
+        }
         var id = await waitHumanDiscard(ci);
+        if (g !== gen) return;
         var ix = cp.hand.indexOf(id);
-        if (ix < 0) return ci;
+        if (ix < 0) return;
         nc = cp.hand.splice(ix, 1)[0];
       }
       S.sink.push(nc);
       log(cp.name + " が " + ING[nc].name + " をシンクに捨てた");
       banner(cp.name + " が " + ING[nc].name + " を捨てた", false);
+      S.phase = "claim";
+      setPending({ type: "claims", root: pending.root, discarder: ci, card: nc,
+                   queue: claimCandidates(S, ci, nc), lastClaimer: ci });
       render();
       await wait(400);
-      var sub = await resolveClaims(ci, nc);
-      return sub >= 0 ? sub : ci;
+      if (g !== gen) return;
+      await processClaims();
     }
-    /* 捨て札への宣言を手番順に解決する。戻り値: 最後に宣言した人のindex（いなければ -1） */
-    async function resolveClaims(discarderIdx, cardId) {
-      var cands = claimCandidates(S, discarderIdx, cardId);
-      for (var i = 0; i < cands.length; i++) {
-        var ci = cands[i], cp = S.players[ci];
+    /* 捨て札への宣言を手番順に解決する（pending.queue の先頭から順に確認） */
+    async function processClaims() {
+      var g = gen;
+      S.phase = "claim";
+      while (pending && pending.type === "claims" && pending.queue.length > 0) {
+        var ci = pending.queue[0], cp = S.players[ci], cardId = pending.card;
         var yes;
         if (cp.isCPU) {
           await wait(650);
+          if (g !== gen) return;
           yes = true;
         } else {
           yes = await askClaim(ci, cardId);
+          if (g !== gen) return;
         }
         if (!yes) {
+          pending.queue.shift();
           log(cp.name + " は「レシピ！」しなかった");
-          viewer = -1; render();
+          viewer = -1;
+          saveGame();
+          render();
           continue;
         }
         S.sink.pop();
@@ -865,15 +972,25 @@
         banner(cp.name + "「レシピ！」", true);
         render();
         await wait(650);
-        if (announcePlace(ci, checkAfterPlace(S, ci))) return ci;
-        return await claimerDiscard(ci);
+        if (g !== gen) return;
+        var res = checkAfterPlace(S, ci);
+        if (announcePlace(ci, res)) return; // 完成なら finishGame が保存を消す
+        if (cp.hand.length === 0) setPending({ type: "draw", root: pending.root, lastClaimer: ci });
+        else setPending({ type: "claimerDiscard", root: pending.root, claimer: ci });
+        if (pending.type === "draw") await doDrawAndNext();
+        else await doClaimerDiscard();
+        return;
       }
-      return -1;
+      if (!pending || pending.type !== "claims") return;
+      setPending({ type: "draw", root: pending.root, lastClaimer: pending.lastClaimer });
+      await doDrawAndNext();
     }
     async function doDrawPhase(pIdx) {
+      var g = gen;
       var p = S.players[pIdx];
       if (!p.isCPU && viewer !== pIdx) {
         await passScreen(pIdx, "山札からカードを引きます");
+        if (g !== gen) return;
       }
       var d = drawFromDeck(S);
       if (d === null) { log("引けるカードがありません"); return; }
@@ -885,22 +1002,26 @@
       } else {
         log(p.name + " が山札から1枚引いた" + (placed === "counter" ? "（カウンターに置いた）" : ""));
         await wait(550);
+        if (g !== gen) return;
       }
       if (announcePlace(pIdx, res)) return;
       render();
     }
-    /* 捨て札の宣言を解決し、捨てた人が山札から1枚引いて手番を終える（全員つねに合計6枚） */
-    async function afterDiscard(di, card) {
-      var claimer = await resolveClaims(di, card);
-      if (S.winner >= 0) return;
-      await doDrawPhase(di);
-      if (S.winner >= 0) return;
-      S.turn = (claimer >= 0 ? claimer + 1 : di + 1) % S.players.length;
+    /* 捨てた人が山札から1枚引いて手番を終える（全員つねに合計6枚） */
+    async function doDrawAndNext() {
+      var g = gen;
+      var root = pending.root, lastClaimer = pending.lastClaimer;
+      S.phase = "draw";
+      await doDrawPhase(root);
+      if (g !== gen || S.winner >= 0) return;
+      S.turn = (lastClaimer >= 0 ? lastClaimer + 1 : root + 1) % S.players.length;
       S.turns++;
       busy = false;
+      setPending({ type: "turn" });
       nextTurn();
     }
     async function humanDiscard(idx) {
+      var g = gen;
       busy = true;
       var di = S.turn, p = S.players[di];
       var card = p.hand.splice(idx, 1)[0];
@@ -908,25 +1029,40 @@
       S.phase = "claim";
       log(p.name + " が " + ING[card].name + " をシンクに捨てた");
       banner(p.name + " が " + ING[card].name + " を捨てた", false);
+      setPending({ type: "claims", root: di, discarder: di, card: card,
+                   queue: claimCandidates(S, di, card), lastClaimer: -1 });
       render();
-      await afterDiscard(di, card);
+      await processClaims();
+      if (g !== gen) return;
     }
     async function cpuTurn() {
+      var g = gen;
       busy = true;
       var di = S.turn, p = S.players[di];
       render();
       await wait(800);
-      if (p.hand.length === 0) { S.turn = (di + 1) % S.players.length; busy = false; nextTurn(); return; }
+      if (g !== gen) return;
+      if (p.hand.length === 0) {
+        S.turn = (di + 1) % S.players.length;
+        busy = false;
+        setPending({ type: "turn" });
+        nextTurn();
+        return;
+      }
       var card = p.hand.splice(cpuPickDiscard(p), 1)[0];
       S.sink.push(card);
       S.phase = "claim";
       log(p.name + " が " + ING[card].name + " をシンクに捨てた");
       banner(p.name + " が " + ING[card].name + " を捨てた", false);
+      setPending({ type: "claims", root: di, discarder: di, card: card,
+                   queue: claimCandidates(S, di, card), lastClaimer: -1 });
       render();
       await wait(500);
-      await afterDiscard(di, card);
+      if (g !== gen) return;
+      await processClaims();
     }
     async function nextTurn() {
+      var g = gen;
       if (!S || S.winner >= 0) return;
       render();
       var p = S.players[S.turn];
@@ -935,13 +1071,52 @@
       if (viewer !== S.turn) {
         busy = true;
         await passScreen(S.turn, "あなたの番です");
+        if (g !== gen) return;
         busy = false;
       }
       banner(p.name + " の番です", false);
       render();
     }
+    /* 保存された pending から対局を再開する（秘密画面は受け渡し画面から） */
+    function drivePending() {
+      if (!S || !pending) return;
+      viewer = -1;
+      busy = true;
+      render();
+      if (pending.type === "turn") { busy = false; nextTurn(); }
+      else if (pending.type === "claims") {
+        banner("「レシピ！」の確認をつづけます", false);
+        processClaims();
+      } else if (pending.type === "claimerDiscard") {
+        banner(S.players[pending.claimer].name + " は手札から1枚捨てます", false);
+        doClaimerDiscard();
+      } else if (pending.type === "draw") {
+        banner(S.players[pending.root].name + " が山札から1枚引きます", false);
+        doDrawAndNext();
+      }
+    }
+    function resumeGame() {
+      var d = loadSave();
+      if (!d) { refreshContinue(); return; }
+      gen++;
+      S = d.S;
+      pending = d.pending;
+      pendingDiscard = null;
+      viewer = -1;
+      busy = false;
+      hideOverlay("ov-win");
+      $("scr-setup").classList.add("hidden");
+      $("scr-game").classList.remove("hidden");
+      $("logbox").innerHTML = S.logArr.map(function (m) { return "<div>" + esc(m) + "</div>"; }).join("");
+      $("logbox").scrollTop = $("logbox").scrollHeight;
+      banner("つづきから再開します", true);
+      render();
+      drivePending();
+    }
     function finishGame(wIdx) {
       S.winner = wIdx;
+      pending = null;
+      clearSave(); // 対局が終わったら保存は消す
       busy = false;
       render();
       var p = S.players[wIdx], m = menuOf(p);
@@ -950,7 +1125,8 @@
       var ings = m.ings.map(function (id) { return cardHTML(id, false); }).join("");
       $("win-dish").innerHTML = '<div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;">' + ings + "</div>";
       $("win-text").innerHTML = "<b>" + esc(p.name) + "</b> さんが <b>" + m.name + "</b> の具材6種類をそろえて優勝！<br>（" + S.turns + " 手で決着）";
-      setTimeout(function () { showOverlay("ov-win"); }, 600);
+      var g = gen;
+      setTimeout(function () { if (g === gen) showOverlay("ov-win"); }, 600);
     }
 
     /* ---------- 設定画面 ---------- */
@@ -983,6 +1159,8 @@
     }
     function startGame() {
       var cfgs = configs.slice(0, playerCount).map(function (c) { return { name: c.name, isCPU: c.isCPU }; });
+      gen++;
+      pendingDiscard = null;
       S = createState(cfgs);
       S.logArr = [];
       S.phase = "discard";
@@ -999,16 +1177,19 @@
         if (p.counter.length === 5) log(p.name + " がいきなり「ごはんですよ～」（あと1枚）");
       });
       banner("さあ、クッキング開始！", true);
+      setPending({ type: "turn" }); // 新しい対局で保存を上書き
       render();
       var first = S.players[0];
       if (first.counter.length === 5) banner(first.name + " がいきなり「ごはんですよ～」", true);
       nextTurn();
     }
     function toTitle() {
-      S = null; viewer = -1; busy = false;
-      hideOverlay("ov-win"); hideOverlay("ov-confirm");
+      gen++; // 進行中の非同期処理を止める（保存は残して「つづきから」で再開できる）
+      S = null; pending = null; pendingDiscard = null; viewer = -1; busy = false;
+      ["ov-win", "ov-confirm", "ov-pass", "ov-claim", "ov-draw"].forEach(hideOverlay);
       $("scr-game").classList.add("hidden");
       $("scr-setup").classList.remove("hidden");
+      refreshContinue();
     }
 
     /* ---------- 自己テスト ---------- */
@@ -1020,7 +1201,7 @@
       var counts = {};
       deck.forEach(function (id) { counts[id] = (counts[id] || 0) + 1; });
       var allIng = Object.keys(ING);
-      t("デッキは48枚で、1枚だけの具材がある", deck.length === 48 && allIng.every(function (id) { return counts[id] >= 1; }) && allIng.some(function (id) { return counts[id] === 1; }), "デッキ総数 " + deck.length + " 枚");
+      t("デッキに全具材が3枚以上ある", allIng.every(function (id) { return counts[id] >= 3; }), "デッキ総数 " + deck.length + " 枚");
       t("メニューは8種類・各6具材", MENUS.length === 8 && MENUS.every(function (m) { return m.ings.length === 6; }), "");
       /* 2. 配布 */
       var st = createState([{ name: "A", isCPU: true }, { name: "B", isCPU: true }, { name: "C", isCPU: false }, { name: "D", isCPU: true }]);
@@ -1095,6 +1276,51 @@
         }
       }
       t("対局中、全員の手札+カウンターは常に6枚", midBad === 0, "");
+      /* 6. 自動保存＋つづきから再開 */
+      var sv = createState([{ name: "A", isCPU: false }, { name: "B", isCPU: true }, { name: "C", isCPU: true }]);
+      sv.logArr = ["テストログ"]; sv.phase = "discard";
+      for (var svT = 0; svT < 8 && sv.winner < 0; svT++) simTurn(sv);
+      sv.winner = -1; // 保存対象は対局中の場面（完成時は保存が消える）
+      var svPend = { type: "turn" };
+      var svBack = parseSave(serializeSave(sv, svPend));
+      t("保存→読み直しで同じ場面に戻る（手札・カウンター・山札・手番）",
+        !!svBack && JSON.stringify(svBack.S.players) === JSON.stringify(sv.players) &&
+        JSON.stringify(svBack.S.deck) === JSON.stringify(sv.deck) &&
+        JSON.stringify(svBack.S.sink) === JSON.stringify(sv.sink) &&
+        svBack.S.turn === sv.turn && svBack.S.turns === sv.turns &&
+        svBack.pending.type === "turn",
+        sv.turns + "手目で保存");
+      /* 宣言確認の途中（受け渡し画面から再開する場面）も保存できる */
+      var sv2 = createState([{ name: "A", isCPU: false }, { name: "B", isCPU: false }]);
+      sv2.logArr = []; sv2.phase = "claim";
+      var svDi = sv2.players[0].hand.length > 0 ? 0 : 1;
+      var svCard = sv2.players[svDi].hand.splice(0, 1)[0];
+      sv2.sink.push(svCard);
+      var svPend2 = { type: "claims", root: svDi, discarder: svDi, card: svCard,
+                      queue: claimCandidates(sv2, svDi, svCard), lastClaimer: -1 };
+      var svBack2 = parseSave(serializeSave(sv2, svPend2));
+      t("宣言確認の途中でも保存→再開できる（確認待ちの順番も保持）",
+        !!svBack2 && svBack2.pending.type === "claims" &&
+        JSON.stringify(svBack2.pending.queue) === JSON.stringify(svPend2.queue), "");
+      t("壊れた保存データは無視される", parseSave("{壊れたJSON") === null && parseSave("") === null, "");
+      t("古い形式の保存データは無視される",
+        parseSave(JSON.stringify({ v: 0, S: sv, pending: svPend })) === null, "");
+      /* localStorage への保存と、対局終了時の削除（本物の保存は触らないようテスト用キーを使う） */
+      var keepKey = saveKey, keepS = S, keepPending = pending, lsOk = false, lsDetail = "";
+      try {
+        saveKey = SAVE_KEY + "_test";
+        storageRemove();
+        S = sv; pending = svPend; saveGame();
+        var rawSaved = storageGet();
+        var reloaded = rawSaved ? parseSave(rawSaved) : null;
+        var savedOk = !!reloaded && reloaded.S.turn === sv.turn;
+        clearSave(); // finishGame と同じ削除
+        var clearedOk = storageGet() === null;
+        lsOk = savedOk && clearedOk;
+        lsDetail = savedOk ? (clearedOk ? "保存・削除とも確認" : "削除できていない") : "保存できていない";
+      } catch (e) { lsDetail = "localStorage利用不可の環境"; lsOk = true; }
+      saveKey = keepKey; S = keepS; pending = keepPending;
+      t("localStorageへ自動保存でき、対局終了で保存が消える", lsOk, lsDetail);
       return out;
     }
     function showTests() {
@@ -1115,6 +1341,8 @@
       });
     });
     renderSetupRows();
+    refreshContinue();
+    $("btn-continue").addEventListener("click", resumeGame);
     $("btn-start").addEventListener("click", startGame);
     $("btn-again").addEventListener("click", function () { hideOverlay("ov-win"); startGame(); });
     $("btn-totitle").addEventListener("click", toTitle);
@@ -1144,7 +1372,7 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="resipi";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="resipi";window.__PAGE_VER__="20261211-7";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
     </script>
 </body>
 </html>
