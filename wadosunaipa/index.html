@@ -142,13 +142,6 @@
   .judgeword{ text-align:center; font-size:30px; font-weight:900; letter-spacing:.04em; margin:10px 0 2px; word-break:break-all; }
   .judgecond{ text-align:center; font-size:13px; color:var(--sub); font-weight:700; line-height:1.7; }
   .judge-btns{ display:grid; grid-template-columns:1fr; gap:10px; margin-top:14px; }
-  .fieldletters{ display:flex; gap:8px; flex-wrap:wrap; margin-top:4px; }
-  .fieldletter{ background:var(--yellow); color:#17171a; border:2.5px solid var(--yellow-d); border-radius:10px; padding:6px 12px; font-weight:900; font-size:26px; position:relative; }
-  .fieldletter small{ font-size:12px; font-weight:800; margin-left:4px; }
-  .fieldletter.none{ background:none; border:none; color:var(--sub); font-size:13px; padding-left:0; }
-  .matchbtns{ display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
-  .matchbtns button{ border:2.5px solid var(--line); background:var(--paper); color:var(--ink); border-radius:10px; padding:8px 14px; font-weight:900; font-size:20px; cursor:pointer; }
-  .matchbtns button.on{ border-color:var(--red); background:var(--yellow); color:#17171a; }
 </style>
 <style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
 <body>
@@ -164,7 +157,13 @@
     <div class="hero">
       <div class="cardlabel">早押しことばカードゲーム</div>
       <h1 class="title">狙え、最初の一文字。</h1>
-      <p class="lead">カードは表がお題・裏が文字の両面カード50枚。山札をめくると文字が場に出て、山札の一番上がお題になります。その文字で始まってお題に合う言葉をいちばん早く言えた人が、文字カード（1・3・5点）をゲットします。</p>
+      <p class="lead">「お題カード」と「文字カード」を同時にめくり、その文字で始まってお題に合う言葉を、いちばん早く言えた人がカードをゲット。キビキビした早押し勝負の言葉ゲームです。</p>
+    </div>
+
+    <div id="continueBox" class="hidden" style="margin-top:12px">
+      <button class="btn yellow big" id="btnContinue">つづきから再開する</button>
+      <p class="hint" id="continueInfo" style="text-align:center"></p>
+      <div style="text-align:center"><button class="btn ghost small" id="btnDeleteSave">保存データを消す</button></div>
     </div>
 
     <div class="panel">
@@ -179,8 +178,13 @@
     </div>
 
     <div class="panel">
-      <h2>遊び方（本家方式）</h2>
-      <p class="hint" style="font-size:13px">両面カード50枚の山札が尽きるまで遊びます。言えないときはもう1枚めくり、文字カードは場に残ります（場のどの文字で答えてもOKで、それぞれ別々に獲得できます）。お手つきしても脱落しません。最後に獲得した文字カードの点数（1・3・5点、2文字カードは5点）の合計が多い人の勝ちです。</p>
+      <h2>ラウンド数（使うカードの組数）</h2>
+      <div class="seg" id="segRound">
+        <button data-v="10">10ラウンド</button>
+        <button data-v="15" class="on">15ラウンド</button>
+        <button data-v="20">20ラウンド</button>
+      </div>
+      <p class="hint">1ラウンドにつき、お題カード1枚と文字カード1枚を使います。正解した人がその2枚をゲット（2点）します。</p>
     </div>
 
     <button class="btn primary big" id="btnStart" style="margin-top:14px">ゲームスタート</button>
@@ -190,7 +194,7 @@
   <!-- ============ GAME ============ -->
   <section id="scrGame" class="hidden">
     <div class="hud">
-      <div class="round" id="hudRound">山札 50枚</div>
+      <div class="round" id="hudRound">第1ラウンド</div>
       <div class="deck" id="hudDeck"></div>
     </div>
 
@@ -211,7 +215,7 @@
           <div class="dlabel">文字カード</div>
         </div>
         <div class="face up letter">
-          <div class="flabel">めくった文字</div>
+          <div class="flabel">さいしょの文字</div>
           <div class="fkana" id="letterKana">あ</div>
         </div>
       </div></div>
@@ -219,20 +223,15 @@
 
     <div class="statusline" id="statusLine">カードをめくってください</div>
 
-    <button class="btn yellow big" id="btnFlip">最初のカードをめくる</button>
+    <button class="btn yellow big" id="btnFlip">カードをめくる</button>
 
     <div id="buzzArea" class="hidden">
       <div class="buzzgrid" id="buzzGrid"></div>
-      <button class="passbtn" id="btnPass">だれも言えない（もう1枚めくる）</button>
-    </div>
-
-    <div class="panel" id="panelField">
-      <h2>場の文字カード（どれで答えてもOK）</h2>
-      <div class="fieldletters" id="fieldLetters"><span class="fieldletter none">まだありません</span></div>
+      <button class="passbtn" id="btnPass">だれも言えない（このラウンドは流す）</button>
     </div>
 
     <div class="panel" id="panelMissed">
-      <h2>このお題で出た言葉（不正解・お手つきOK）</h2>
+      <h2>このラウンドで出た言葉（不正解）</h2>
       <div class="usedwords" id="missedWords"><span class="none">まだありません</span></div>
     </div>
 
@@ -274,7 +273,7 @@
     <h2 id="judgeTitle">○○さんが押しました</h2>
 
     <div id="judgeStepInput">
-      <p>言った言葉を入力してください。場の文字カードのどれかで始まっているか、自動でチェックします。</p>
+      <p>言った言葉を入力してください。先頭の文字が文字カードと合っているか、自動でチェックします。</p>
       <div class="sayrow">
         <input id="judgeWord" type="text" placeholder="言った言葉" autocomplete="off" />
         <button class="btn primary" id="btnJudgeCheck">判定へ</button>
@@ -287,18 +286,17 @@
       <div class="judgeword" id="ngWord">ことば</div>
       <p class="judgecond" id="ngNote">先頭の文字が合いません</p>
       <div class="judge-btns">
-        <button class="btn primary big" id="btnNgBack">早押しに戻る（お手つきOK・脱落しません）</button>
+        <button class="btn primary big" id="btnNgBack">早押しに戻る（この人はこのラウンド参加不可）</button>
       </div>
     </div>
 
     <div id="judgeStepJudge" class="hidden">
       <div class="judgeword" id="okWord">ことば</div>
       <p class="judgecond" id="okNote">文字は合っています</p>
-      <p style="margin-top:10px">獲得する文字カードを選んで、みんなで確認してください。この言葉はお題に合っていますか？</p>
-      <div class="matchbtns" id="matchBtns"></div>
+      <p style="margin-top:10px">みんなで確認してください。この言葉はお題に合っていますか？</p>
       <div class="judge-btns">
-        <button class="btn primary big" id="btnJudgeOk">正解！文字カードをゲット</button>
-        <button class="btn big" id="btnJudgeNg">お題に合っていない（お手つきOK）</button>
+        <button class="btn primary big" id="btnJudgeOk">正解！カードをゲット</button>
+        <button class="btn big" id="btnJudgeNg">お題に合っていない（このラウンド参加不可）</button>
       </div>
     </div>
   </div>
@@ -309,27 +307,29 @@
   <div class="sheet">
     <h2>ルール：ワードスナイパー</h2>
     <h3>ゲームの目的</h3>
-    <p>表がお題・裏が文字の両面カード50枚を使います。場の文字で始まってお題に合う言葉を誰よりも早く言い、文字カードを集める早押し言葉ゲームです。山札が尽きたら終了し、獲得した文字カードの点数の合計がいちばん多い人の勝ちです。</p>
+    <p>お題と最初の文字の両方に合う言葉を、誰よりも早く言ってカードを集める早押し言葉ゲームです。最後にいちばん多くカードを持っていた人の勝ちです。</p>
     <h3>遊び方</h3>
     <ul>
-      <li>山札の一番上のカードをめくると、その裏の「文字」が場に出ます。山札の新しい一番上が「お題」です（例：お題「あかいもの」、文字「り」→「りんご」）。</li>
-      <li>全員同時に考え、場の文字で始まってお題に合う言葉を声に出して言います。言えた人はすぐに自分の名前の「言えた！」ボタンを押してください。最初に押した人だけが判定に進めます（早押し）。</li>
-      <li>判定では言った言葉を入力します。場の文字カードのどれかで始まっているか自動でチェックし、合っていれば「お題に合っているか」をみんなで確認します。正解なら、その文字カードだけを獲得し（お題カードは獲得しません）、山札から次の1枚をめくって続けます。</li>
-      <li>誰も言えないときは「もう1枚めくる」を押します。文字カードは場に残り、お題が新しいものに変わります。場に複数の文字があるときは、どの文字で答えてもよく、それぞれ別々に獲得できます。</li>
-      <li>お手つきOKです。文字が違う・お題に合っていない言葉を言っても脱落せず、何度でも挑戦できます。</li>
-      <li>2文字のカード（例：「しゃ」）は、その2文字で始まる言葉でなければなりません。点数は5点です。</li>
+      <li>「カードをめくる」を押すと、お題カード（例：「あかいもの」）と文字カード（例：「り」）が同時にめくられます。</li>
+      <li>全員同時に考え、その文字で始まってお題に合う言葉（例：「りんご」）を声に出して言います。</li>
+      <li>言えた人は、すぐに自分の名前の「言えた！」ボタンを押してください。最初に押した人だけが判定に進めます（早押し）。</li>
+      <li>判定では、言った言葉を入力します。先頭の文字が文字カードと合っているか自動でチェックし、合っていれば「お題に合っているか」をみんなで確認します。正解なら、その人がお題カードと文字カードの2枚をゲット（2点）してラウンド終了です。</li>
+      <li>文字が違った人、お題に合っていなかった人は、そのラウンドにはもう参加できません。残りの人で早押しを続けます。</li>
+      <li>全員が参加できなくなった場合や、誰も言えないときは「だれも言えない」ボタンでラウンドを流します。その2枚は誰のものにもなりません。</li>
     </ul>
     <h3>得点と勝敗</h3>
     <ul>
-      <li>文字カードには点数（1点・3点・5点）が書かれています。難しい文字ほど高得点で、2文字カードは5点です。</li>
-      <li>山札50枚が尽きたらゲーム終了です（場に残った文字カードは誰のものにもなりません）。点数の合計がいちばん多い人の優勝です。同点の場合は同点優勝です。</li>
+      <li>正解1回につき2枚（2点）です。</li>
+      <li>決めたラウンド数が終わったらゲーム終了。カードの枚数がいちばん多い人の優勝です。同点の場合は同点優勝です。</li>
     </ul>
     <h3>文字チェックの決まり（このアプリの判定）</h3>
     <ul>
-      <li>濁点・半濁点は同じ文字として扱います（「が」は「か」、「ぱ」は「は」でOK）。カタカナの言葉は、ひらがなに直して判定します（「リンゴ」は「り」）。</li>
+      <li>濁点・半濁点は同じ文字として扱います（「が」は「か」、「ぱ」は「は」でOK）。小さい文字も同じです（「ゃ」は「や」、「っ」は「つ」）。</li>
+      <li>カタカナの言葉は、ひらがなに直して判定します（「リンゴ」は「り」）。</li>
       <li>漢字で始まる言葉は自動チェックができないので、先頭の読みが合っているかをみんなで確認してください。</li>
+      <li>言葉の重複チェックはしませんが、同じラウンドで一度出た言葉は言わないのがおすすめです。</li>
     </ul>
-    <div class="note-box">本家は声の速さそのもので競いますが、このアプリでは「言えたら自分のボタンを押す」早押し方式に置き換えています。言わずにボタンだけ押した場合は、判定画面の「取り消し」を使ってください。お題・文字・点数の組み合わせはこのアプリ用に作ったものです。公式バリエーション（リバース／マルチターゲット）は未実装です。</div>
+    <div class="note-box">本家は声の速さそのもので競いますが、このアプリでは「言えたら自分のボタンを押す」早押し方式に置き換えています。言わずにボタンだけ押した場合は、判定画面の「取り消し」を使ってください。</div>
     <button class="btn primary big" id="btnRulesClose" style="margin-top:16px">閉じる</button>
   </div>
 </div>
@@ -337,10 +337,6 @@
 <script>
 (function(){
   "use strict";
-  /* 本家方式: 表=お題・裏=文字の両面カード50枚。
-     めくったカードの文字が場に出て、山札トップがお題。
-     正解者は文字カードだけを獲得（1/3/5点、2文字カードは5点）。
-     言えないときはもう1枚めくり、文字は場に残る。山札が尽きたら終了。 */
   var THEMES = [
     "あかいもの","あおいもの","まるいもの","しかくいもの","ながいもの","おもいもの",
     "かるいもの","やわらかいもの","かたいもの","あまいもの","からいもの","すっぱいもの",
@@ -349,10 +345,8 @@
     "お菓子","乗りもの","楽器","スポーツ","職業","学校にあるもの",
     "家にあるもの","台所にあるもの","お風呂にあるもの","公園にあるもの","海の生きもの","空を飛ぶもの",
     "虫","花","色の名前","国の名前","都道府県","体の一部",
-    "服やぼうし","文房具","冬に使うもの","夏に使うもの","雨の日に使うもの","かわいいもの",
-    "黒いもの","細長いもの"
+    "服やぼうし","文房具","冬に使うもの","夏に使うもの","雨の日に使うもの","かわいいもの"
   ];
-  /* 1文字44枚（難しい文字は3点）＋2文字6枚（5点）＝50枚 */
   var LETTERS = [
     "あ","い","う","え","お","か","き","く","け","こ",
     "さ","し","す","せ","そ","た","ち","つ","て","と",
@@ -360,50 +354,105 @@
     "ま","み","む","め","も","や","ゆ","よ","ら","り",
     "る","れ","ろ","わ"
   ];
-  var HARD = { "え":1,"ぬ":1,"ね":1,"へ":1,"む":1,"ゆ":1,"よ":1,"る":1,"れ":1,"ろ":1,"わ":1,"お":1 };
-  var TWO = ["しゃ","ちゃ","にゃ","ひゃ","みゃ","りゃ"];
   var COLORS = ["#e8372a","#2563eb","#1f9d55","#f08c00","#0e9594","#d6336c"];
 
-  var SMALL = {"ぁ":"あ","ぃ":"い","ぅ":"う","ぇ":"え","ぉ":"お","ゎ":"わ","っ":"つ","ゕ":"か","ゖ":"け"};
+  var SMALL = {"ぁ":"あ","ぃ":"い","ぅ":"う","ぇ":"え","ぉ":"お","ゃ":"や","ゅ":"ゆ","ょ":"よ","ゎ":"わ","っ":"つ","ゕ":"か","ゖ":"け"};
   var DAKU = {"が":"か","ぎ":"き","ぐ":"く","げ":"け","ご":"こ","ざ":"さ","じ":"し","ず":"す","ぜ":"せ","ぞ":"そ","だ":"た","ぢ":"ち","づ":"つ","で":"て","ど":"と","ば":"は","び":"ひ","ぶ":"ふ","べ":"へ","ぼ":"ほ","ぱ":"は","ぴ":"ひ","ぷ":"ふ","ぺ":"へ","ぽ":"ほ","ゔ":"う"};
 
-  /* 言葉をひらがな・清音に正規化（小さい「ゃゅょ」は2文字カード判定のため残す）。
-     かなで始まらない言葉は null（自動判定不可）。 */
-  function normalizeWord(word){
+  // 先頭文字を正規化して返す。かな以外の文字（漢字など）は null（自動判定不可）
+  function firstKanaBase(word){
     var w = (word || "").trim();
-    if(!w) return undefined;
-    var out = "";
-    for(var i=0;i<w.length;i++){
-      var c = w.charAt(i), code = c.charCodeAt(0);
-      if(code >= 0x30A1 && code <= 0x30F6) c = String.fromCharCode(code - 0x60);
-      if(SMALL[c]) c = SMALL[c];
-      if(DAKU[c]) c = DAKU[c];
-      out += c;
-    }
-    if(!/^[ぁ-ん]/.test(out)) return null;
-    return out;
+    if(!w) return undefined; // 空
+    var c = w.charAt(0);
+    var code = c.charCodeAt(0);
+    if(code >= 0x30A1 && code <= 0x30F6){ c = String.fromCharCode(code - 0x60); } // カタカナ→ひらがな
+    if(SMALL[c]) c = SMALL[c];
+    if(DAKU[c]) c = DAKU[c];
+    if(/^[ぁ-ん]$/.test(c)) return c;
+    return null;
   }
 
   var state = {
-    players: [],          // {name, points, cards}
-    deck: [],             // 両面カード {theme, letter, pts}
-    field: [],            // 場の文字カード
-    theme: "",
-    phase: "ready",       // ready | buzz | judge | end
-    missed: [],           // このお題で不正解だった言葉
+    players: [], // {name, cards}
+    totalRounds: 15,
+    themes: [], letters: [],
+    round: 0, theme: "", letter: "",
+    phase: "ready", // ready | buzz | judge | end
+    out: [],        // このラウンド参加不可
+    missed: [],     // このラウンドで不正解だった言葉
     judgePlayer: -1,
-    judgeMatches: [],     // field のインデックス配列
-    judgeSel: -1,         // 選択中の field インデックス
-    lastMsg: ""
+    screen: "setup", // setup | game | roundEnd | result
+    endInfo: null,   // {winnerIdx, reason, word}
+    judgeStep: "judgeStepInput",
+    judgeWordVal: ""
   };
 
   function $(id){ return document.getElementById(id); }
   function show(id){
     ["scrSetup","scrGame","scrRoundEnd","scrResult"].forEach(function(s){ $(s).classList.toggle("hidden", s!==id); });
+    state.screen = id === "scrGame" ? "game" : id === "scrRoundEnd" ? "roundEnd" : id === "scrResult" ? "result" : "setup";
     window.scrollTo(0,0);
   }
   function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t; } return a; }
   function escapeHtml(s){ return String(s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+
+  /* ---------- auto save / continue ---------- */
+  var SAVE_KEY = "bgc_save_wadosunaipa";
+  function saveGame(){
+    try{
+      if(!state.players.length) return;
+      if(state.screen !== "game" && state.screen !== "roundEnd") return;
+      var data = { v: 1, savedAt: Date.now(), state: {
+        players: state.players, totalRounds: state.totalRounds,
+        themes: state.themes, letters: state.letters,
+        round: state.round, theme: state.theme, letter: state.letter,
+        phase: state.phase === "flipping" ? "buzz" : state.phase,
+        out: state.out, missed: state.missed, judgePlayer: state.judgePlayer,
+        screen: state.screen, endInfo: state.endInfo,
+        judgeStep: state.judgeStep, judgeWordVal: state.judgeWordVal
+      }};
+      localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+    }catch(e){}
+  }
+  function clearSave(){ try{ localStorage.removeItem(SAVE_KEY); }catch(e){} }
+  function loadSave(){
+    try{
+      var raw = localStorage.getItem(SAVE_KEY);
+      if(!raw) return null;
+      var d = JSON.parse(raw);
+      if(!d || d.v !== 1 || !d.state) return null;
+      var t = d.state;
+      if(!Array.isArray(t.players) || t.players.length < 2 || t.players.length > 6) return null;
+      for(var i=0;i<t.players.length;i++){
+        if(!t.players[i] || typeof t.players[i].name !== "string" || typeof t.players[i].cards !== "number") return null;
+      }
+      if([10,15,20].indexOf(t.totalRounds) < 0) return null;
+      if(!Array.isArray(t.themes) || !Array.isArray(t.letters)) return null;
+      if(t.themes.length < t.totalRounds || t.letters.length < t.totalRounds) return null;
+      if(!t.themes.every(function(x){ return typeof x === "string"; })) return null;
+      if(!t.letters.every(function(x){ return typeof x === "string"; })) return null;
+      if(typeof t.round !== "number" || t.round < 0 || t.round >= t.totalRounds || Math.floor(t.round) !== t.round) return null;
+      if(typeof t.theme !== "string" || typeof t.letter !== "string") return null;
+      if(["ready","buzz","judge","end"].indexOf(t.phase) < 0) return null;
+      if(t.screen !== "game" && t.screen !== "roundEnd") return null;
+      if(!Array.isArray(t.out) || t.out.length !== t.players.length) return null;
+      if(!Array.isArray(t.missed) || !t.missed.every(function(x){ return typeof x === "string"; })) return null;
+      if(typeof t.judgePlayer !== "number") return null;
+      if(t.phase === "judge" && (t.judgePlayer < 0 || t.judgePlayer >= t.players.length)) return null;
+      if(t.screen === "roundEnd"){
+        if(!t.endInfo || ["win","pass","allout"].indexOf(t.endInfo.reason) < 0) return null;
+        if(t.endInfo.reason === "win" && (typeof t.endInfo.winnerIdx !== "number" || t.endInfo.winnerIdx < 0 || t.endInfo.winnerIdx >= t.players.length)) return null;
+      }
+      return t;
+    }catch(e){ return null; }
+  }
+  function refreshContinue(){
+    var t = loadSave();
+    if(!t){ $("continueBox").classList.add("hidden"); return; }
+    $("continueBox").classList.remove("hidden");
+    $("continueInfo").textContent = "途中の対局があります：第" + (t.round+1) + "ラウンド / 全" + t.totalRounds + "（" +
+      t.players.map(function(pl){ return pl.name + " " + pl.cards + "枚"; }).join("・") + "）";
+  }
 
   /* ---------- setup ---------- */
   var pCount = 4;
@@ -419,241 +468,308 @@
   }
   $("pMinus").onclick = function(){ if(pCount>2){ pCount--; $("pCount").textContent=pCount; renderNames(); } };
   $("pPlus").onclick = function(){ if(pCount<6){ pCount++; $("pCount").textContent=pCount; renderNames(); } };
+  $("segRound").addEventListener("click", function(e){
+    var b = e.target.closest("button"); if(!b) return;
+    $("segRound").querySelectorAll("button").forEach(function(x){ x.classList.remove("on"); });
+    b.classList.add("on"); state.totalRounds = parseInt(b.dataset.v,10);
+  });
   renderNames();
+  refreshContinue();
 
   $("btnStart").onclick = function(){
     state.players = [];
     for(var i=0;i<pCount;i++){
       var nm = ($("name"+i).value || "").trim() || ((i+1)+"人目");
-      state.players.push({ name: nm, points: 0, cards: 0 });
+      state.players.push({ name: nm, cards: 0 });
     }
     startGame();
   };
 
-  function buildDeck(){
-    var themes = shuffle(THEMES.slice());
-    var letters = LETTERS.map(function(l){ return { letter:l, pts: HARD[l] ? 3 : 1 }; })
-      .concat(TWO.map(function(l){ return { letter:l, pts:5 }; }));
-    shuffle(letters);
-    return themes.map(function(t,i){ return { theme:t, letter:letters[i].letter, pts:letters[i].pts }; });
+  function startGame(){
+    state.themes = shuffle(THEMES.slice()).slice(0, state.totalRounds);
+    state.letters = shuffle(LETTERS.slice()).slice(0, state.totalRounds);
+    state.players.forEach(function(p){ p.cards = 0; });
+    state.round = 0;
+    startRound();
   }
 
-  function startGame(){
-    state.deck = buildDeck();
-    state.field = [];
-    state.theme = "";
+  /* ---------- score bar ---------- */
+  function scoreHTML(el){
+    el.innerHTML = state.players.map(function(p,i){
+      var isOut = state.out[i] && !$("scrGame").classList.contains("hidden") && state.phase !== "ready";
+      return '<div class="pchip' + (isOut ? " out":"") + '"><span class="dot" style="background:' + COLORS[i % COLORS.length] + '"></span>' +
+        escapeHtml(p.name) + '<span class="pts">' + p.cards + '<small> 枚</small>' + (isOut ? ' <small style="color:var(--red)">参加不可</small>' : '') + '</span></div>';
+    }).join("");
+  }
+
+  /* ---------- round flow ---------- */
+  function startRound(){
+    state.theme = state.themes[state.round];
+    state.letter = state.letters[state.round];
+    state.out = state.players.map(function(){ return false; });
     state.missed = [];
     state.phase = "ready";
-    state.lastMsg = "";
-    state.players.forEach(function(p){ p.points = 0; p.cards = 0; });
+    state.endInfo = null; state.judgePlayer = -1; state.judgeWordVal = ""; state.judgeStep = "judgeStepInput";
+    $("hudRound").textContent = "第" + (state.round+1) + "ラウンド / 全" + state.totalRounds;
+    $("hudDeck").textContent = "残り " + (state.totalRounds - state.round) + " 組";
+    $("themeWord").textContent = state.theme;
+    $("letterKana").textContent = state.letter;
     ["flipTheme","flipLetter"].forEach(function(id){
       var el = $(id);
       el.classList.add("noanim"); el.classList.remove("flipped");
       void el.offsetWidth;
       el.classList.remove("noanim");
     });
+    $("statusLine").innerHTML = "カードをめくってください";
     $("btnFlip").classList.remove("hidden");
     $("buzzArea").classList.add("hidden");
-    renderGame();
-    show("scrGame");
-  }
-
-  /* ---------- rendering ---------- */
-  function scoreHTML(el){
-    el.innerHTML = state.players.map(function(p,i){
-      return '<div class="pchip"><span class="dot" style="background:' + COLORS[i % COLORS.length] + '"></span>' +
-        escapeHtml(p.name) + '<span class="pts">' + p.points + '<small> 点（' + p.cards + '枚）</small></span></div>';
-    }).join("");
-  }
-  function renderField(){
-    var el = $("fieldLetters");
-    if(state.field.length===0){ el.innerHTML = '<span class="fieldletter none">まだありません</span>'; return; }
-    el.innerHTML = state.field.map(function(c){
-      return '<span class="fieldletter">' + escapeHtml(c.letter) + '<small>' + c.pts + '点</small></span>';
-    }).join("");
-  }
-  function renderMissed(){
-    var el = $("missedWords");
-    if(state.missed.length===0){ el.innerHTML = '<span class="none">まだありません</span>'; return; }
-    el.innerHTML = state.missed.map(function(w){ return "<span>" + escapeHtml(w) + "</span>"; }).join("");
-  }
-  function renderGame(){
-    $("hudRound").textContent = "山札 残り " + state.deck.length + "枚";
-    $("hudDeck").textContent = "場の文字 " + state.field.length + "枚";
-    if(state.theme){
-      $("themeWord").textContent = state.theme;
-      $("flipTheme").classList.add("flipped");
-    }
-    if(state.field.length){
-      var last = state.field[state.field.length-1];
-      $("letterKana").textContent = last.letter;
-      $("letterKana").style.fontSize = last.letter.length > 1 ? "56px" : "88px";
-      $("flipLetter").classList.add("flipped");
-    }
-    if(state.phase === "ready"){
-      $("statusLine").innerHTML = "カードをめくってください";
-    } else if(state.phase === "buzz"){
-      $("statusLine").innerHTML = (state.lastMsg ? escapeHtml(state.lastMsg) + "<br>" : "") +
-        "お題「" + escapeHtml(state.theme) + "」― 場の文字で始まる言葉を言おう！";
-    }
-    renderField();
     renderMissed();
     scoreHTML($("scorebarGame"));
+    show("scrGame");
+    saveGame();
   }
+
+  $("btnFlip").onclick = function(){
+    if(state.phase !== "ready") return;
+    state.phase = "flipping";
+    $("btnFlip").classList.add("hidden");
+    $("flipTheme").classList.add("flipped");
+    $("flipLetter").classList.add("flipped");
+    $("statusLine").innerHTML = "狙え、<span class='accent'>「" + escapeHtml(state.letter) + "」</span>で始まる言葉！";
+    saveGame();
+    setTimeout(function(){
+      state.phase = "buzz";
+      renderBuzz();
+      $("buzzArea").classList.remove("hidden");
+      saveGame();
+    }, 480);
+  };
+
   function renderBuzz(){
     var g = $("buzzGrid"); g.innerHTML = "";
     state.players.forEach(function(p,i){
       var b = document.createElement("button");
       b.className = "buzz";
+      b.disabled = !!state.out[i];
       b.innerHTML = '<span class="bar" style="background:' + COLORS[i % COLORS.length] + '"></span>' +
         '<span class="bname">' + escapeHtml(p.name) + '</span>' +
-        '<span class="bsay">言えた！</span>';
+        '<span class="bsay">' + (state.out[i] ? "参加不可" : "言えた！") + '</span>';
       b.onclick = function(){ onBuzz(i); };
       g.appendChild(b);
     });
+    scoreHTML($("scorebarGame"));
   }
 
-  /* ---------- flip ---------- */
-  /* 山札トップをめくって文字を場に出し、新しいトップをお題にする。
-     山札が尽きたらゲーム終了（場の文字は誰のものにもならない）。 */
-  function flipNext(){
-    if(state.deck.length === 0){ finishGame(); return false; }
-    var card = state.deck.shift();
-    state.field.push(card);
-    state.missed = [];
-    if(state.deck.length === 0){ finishGame(); return false; }
-    state.theme = state.deck[0].theme;
-    state.phase = "buzz";
-    renderBuzz();
-    $("buzzArea").classList.remove("hidden");
-    renderGame();
-    return true;
+  function renderMissed(){
+    var el = $("missedWords");
+    if(state.missed.length===0){ el.innerHTML = '<span class="none">まだありません</span>'; return; }
+    el.innerHTML = state.missed.map(function(w){ return "<span>" + escapeHtml(w) + "</span>"; }).join("");
   }
-  $("btnFlip").onclick = function(){
-    if(state.phase !== "ready") return;
-    $("btnFlip").classList.add("hidden");
-    state.lastMsg = "";
-    flipNext();
-  };
+
   $("btnPass").onclick = function(){
     if(state.phase !== "buzz") return;
-    state.lastMsg = "もう1枚めくりました。お題が変わります。";
-    flipNext();
+    endRound(null, "pass");
   };
 
   /* ---------- buzz & judge ---------- */
   function onBuzz(i){
-    if(state.phase !== "buzz") return;
+    if(state.phase !== "buzz" || state.out[i]) return;
     state.phase = "judge";
     state.judgePlayer = i;
+    state.judgeWordVal = "";
     $("judgeTitle").textContent = state.players[i].name + " さんが押しました";
     $("judgeWord").value = "";
     $("judgeMsg").textContent = "";
     showJudgeStep("judgeStepInput");
     $("judgeModal").classList.remove("hidden");
+    saveGame();
     setTimeout(function(){ $("judgeWord").focus(); }, 60);
   }
   function showJudgeStep(id){
+    state.judgeStep = id;
     ["judgeStepInput","judgeStepLetterNg","judgeStepJudge"].forEach(function(s){ $(s).classList.toggle("hidden", s!==id); });
   }
-  function renderMatchBtns(){
-    var el = $("matchBtns"); el.innerHTML = "";
-    state.judgeMatches.forEach(function(fi){
-      var c = state.field[fi];
-      var b = document.createElement("button");
-      b.type = "button";
-      b.className = state.judgeSel === fi ? "on" : "";
-      b.textContent = c.letter + "（" + c.pts + "点）";
-      b.onclick = function(){ state.judgeSel = fi; renderMatchBtns(); };
-      el.appendChild(b);
-    });
-  }
+
   function doJudgeCheck(){
     var w = ($("judgeWord").value || "").trim();
+    state.judgeWordVal = w;
     if(!w){ $("judgeMsg").textContent = "言った言葉を入力してください"; return; }
-    var norm = normalizeWord(w);
-    if(norm === undefined){ $("judgeMsg").textContent = "言った言葉を入力してください"; return; }
-    if(norm === null){
-      /* 漢字始まり: 読みはみんなで確認。場の全カードが候補 */
-      state.judgeMatches = state.field.map(function(_,i){ return i; });
-      $("okWord").textContent = w;
-      $("okNote").textContent = "漢字で始まる言葉のため、先頭の読みが選んだ文字と合っているかは、みんなで確認してください";
-    } else {
-      state.judgeMatches = [];
-      state.field.forEach(function(c,i){ if(norm.indexOf(c.letter) === 0) state.judgeMatches.push(i); });
-      if(state.judgeMatches.length === 0){
-        $("ngWord").textContent = w;
-        $("ngNote").textContent = "場の文字（" + state.field.map(function(c){ return c.letter; }).join("・") + "）のどれでも始まっていません。お手つきOKです。";
-        showJudgeStep("judgeStepLetterNg");
-        return;
-      }
-      $("okWord").textContent = w;
-      $("okNote").textContent = "文字は合っています（お題「" + state.theme + "」）";
+    var base = firstKanaBase(w);
+    if(base === undefined){ $("judgeMsg").textContent = "言った言葉を入力してください"; return; }
+    if(base !== null && base !== state.letter){
+      $("ngWord").textContent = w;
+      $("ngNote").textContent = "先頭は「" + base + "」です。文字カードの「" + state.letter + "」で始まっていません。";
+      showJudgeStep("judgeStepLetterNg");
+      saveGame();
+      return;
     }
-    /* 既定は最も点数の高いカード */
-    state.judgeSel = state.judgeMatches.slice().sort(function(a,b){ return state.field[b].pts - state.field[a].pts; })[0];
-    renderMatchBtns();
+    $("okWord").textContent = w;
+    $("okNote").textContent = base === null
+      ? "漢字で始まる言葉のため、先頭の読みが「" + state.letter + "」かどうかは、みんなで確認してください"
+      : "先頭の文字「" + state.letter + "」は合っています";
     showJudgeStep("judgeStepJudge");
+    saveGame();
   }
   $("btnJudgeCheck").onclick = doJudgeCheck;
+  $("judgeWord").addEventListener("input", function(){ state.judgeWordVal = $("judgeWord").value; saveGame(); });
   $("judgeWord").addEventListener("keydown", function(e){ if(e.key === "Enter"){ e.preventDefault(); doJudgeCheck(); } });
 
-  /* お手つき: 脱落なしで早押しに戻る */
-  function judgeMiss(word){
+  // 判定で外れた人をラウンドから外し、早押しに戻る（全員外れたらラウンド終了）
+  function judgeOut(word){
+    var i = state.judgePlayer;
+    state.out[i] = true;
     if(word) state.missed.push(word);
     $("judgeModal").classList.add("hidden");
+    if(state.out.every(function(o){ return o; })){
+      endRound(null, "allout");
+      return;
+    }
     state.phase = "buzz";
-    state.lastMsg = "お手つきOK！ まだまだ言えます。";
+    state.judgeWordVal = ""; state.judgeStep = "judgeStepInput";
     renderBuzz();
-    renderGame();
+    renderMissed();
+    saveGame();
   }
-  $("btnNgBack").onclick = function(){ judgeMiss(($("judgeWord").value || "").trim()); };
-  $("btnJudgeNg").onclick = function(){ judgeMiss(($("judgeWord").value || "").trim()); };
+  $("btnNgBack").onclick = function(){ judgeOut(($("judgeWord").value || "").trim()); };
+  $("btnJudgeNg").onclick = function(){ judgeOut(($("judgeWord").value || "").trim()); };
   $("btnJudgeGiveup").onclick = function(){
+    // 言わずに押してしまった取り消し：ペナルティなしで早押しに戻る
     $("judgeModal").classList.add("hidden");
     state.phase = "buzz";
+    state.judgeWordVal = ""; state.judgeStep = "judgeStepInput";
     renderBuzz();
-    renderGame();
+    saveGame();
   };
   $("btnJudgeOk").onclick = function(){
     var i = state.judgePlayer;
     var w = ($("judgeWord").value || "").trim();
-    var card = state.field[state.judgeSel];
-    state.field.splice(state.judgeSel, 1);
-    state.players[i].points += card.pts;
-    state.players[i].cards += 1;
+    state.players[i].cards += 2;
     $("judgeModal").classList.add("hidden");
-    state.lastMsg = state.players[i].name + " さんが「" + w + "」で「" + card.letter + "」" + card.pts + "点をゲット！";
-    flipNext();
+    endRound(i, "win", w);
+  };
+
+  /* ---------- round end ---------- */
+  function endRound(winnerIdx, reason, word){
+    state.phase = "end";
+    state.endInfo = { winnerIdx: winnerIdx, reason: reason, word: word || "" };
+    state.judgeWordVal = ""; state.judgeStep = "judgeStepInput";
+    var stamp = $("reStamp"), title = $("reTitle"), body = $("reBody");
+    $("reCards").innerHTML =
+      '<span class="minicard">お題：' + escapeHtml(state.theme) + '</span>' +
+      '<span class="minicard kana">' + escapeHtml(state.letter) + '</span>';
+    if(reason === "win"){
+      stamp.textContent = "ゲット！"; stamp.classList.remove("miss");
+      title.textContent = state.players[winnerIdx].name + " さんがゲット！";
+      body.textContent = "「" + word + "」で正解。" + state.players[winnerIdx].name + " さんは2枚ゲット（+2点）です。";
+    } else if(reason === "pass"){
+      stamp.textContent = "流れ"; stamp.classList.add("miss");
+      title.textContent = "だれも言えませんでした";
+      body.textContent = "この2枚は誰のものにもなりません。";
+    } else {
+      stamp.textContent = "流れ"; stamp.classList.add("miss");
+      title.textContent = "全員が参加できなくなりました";
+      body.textContent = "この2枚は誰のものにもなりません。";
+    }
+    $("btnNextRound").textContent = (state.round + 1 >= state.totalRounds) ? "結果を見る" : "次のラウンドへ";
+    show("scrRoundEnd");
+    scoreHTML($("scorebarEnd"));
+    saveGame();
+  }
+  $("btnNextRound").onclick = function(){
+    state.round += 1;
+    if(state.round >= state.totalRounds){ finishGame(); }
+    else { startRound(); }
   };
 
   /* ---------- finish ---------- */
   function finishGame(){
-    state.phase = "end";
-    var ranked = state.players.map(function(p,i){ return { p: p, i: i }; })
-      .sort(function(a,b){ return b.p.points - a.p.points || b.p.cards - a.p.cards; });
-    var top = ranked[0].p.points;
-    var winners = ranked.filter(function(r){ return r.p.points === top; });
+    clearSave();
+    var ranked = state.players.map(function(p,i){ return { p: p, i: i }; }).sort(function(a,b){ return b.p.cards - a.p.cards; });
+    var topCards = ranked[0].p.cards;
+    var winners = ranked.filter(function(r){ return r.p.cards === topCards; });
     if(winners.length === 1){
       $("winnerText").textContent = "優勝は " + winners[0].p.name + " さん！";
     } else {
       $("winnerText").textContent = winners.map(function(r){ return r.p.name; }).join(" さんと ") + " さんの同点優勝！";
     }
-    $("resultSub").textContent = "山札50枚が尽きました。" +
-      (state.field.length ? "場に残った文字カード" + state.field.length + "枚は誰のものにもなりません。" : "") +
-      "おつかれさまでした。";
+    $("resultSub").textContent = "全" + state.totalRounds + "ラウンドが終了しました。おつかれさまでした。";
     var rank = 0, prev = null;
     $("rankList").innerHTML = ranked.map(function(r,idx){
-      if(r.p.points !== prev){ rank = idx + 1; prev = r.p.points; }
+      if(r.p.cards !== prev){ rank = idx + 1; prev = r.p.cards; }
       return '<div class="rankrow' + (rank===1 ? " first":"") + '"><div class="ranknum">' + rank + '</div>' +
         '<span class="dot" style="background:' + COLORS[r.i % COLORS.length] + '"></span><div>' + escapeHtml(r.p.name) + '</div>' +
-        '<div class="pts">' + r.p.points + ' 点（' + r.p.cards + '枚）</div></div>';
+        '<div class="pts">' + r.p.cards + ' 枚</div></div>';
     }).join("");
     show("scrResult");
+    refreshContinue();
   }
   $("btnAgain").onclick = function(){ startGame(); };
-  $("btnBackTitle").onclick = function(){ show("scrSetup"); };
-  $("btnQuit").onclick = function(){ $("judgeModal").classList.add("hidden"); show("scrSetup"); };
+  $("btnBackTitle").onclick = function(){ show("scrSetup"); refreshContinue(); };
+  $("btnQuit").onclick = function(){ $("judgeModal").classList.add("hidden"); show("scrSetup"); refreshContinue(); };
+
+  /* ---------- continue / restore ---------- */
+  function restoreGame(){
+    var t = loadSave();
+    if(!t){ refreshContinue(); return; }
+    state.players = t.players; state.totalRounds = t.totalRounds;
+    state.themes = t.themes; state.letters = t.letters;
+    state.round = t.round; state.theme = t.theme; state.letter = t.letter;
+    state.phase = t.phase; state.out = t.out; state.missed = t.missed;
+    state.judgePlayer = t.judgePlayer; state.endInfo = t.endInfo || null;
+    state.judgeStep = t.judgeStep || "judgeStepInput";
+    state.judgeWordVal = t.judgeWordVal || "";
+    pCount = state.players.length;
+    $("pCount").textContent = pCount;
+    renderNames();
+    state.players.forEach(function(pl,i){ if($("name"+i)) $("name"+i).value = pl.name; });
+    $("segRound").querySelectorAll("button").forEach(function(b){
+      b.classList.toggle("on", parseInt(b.dataset.v,10) === state.totalRounds);
+    });
+    if(t.screen === "roundEnd" && state.endInfo){
+      $("judgeModal").classList.add("hidden");
+      endRound(state.endInfo.winnerIdx, state.endInfo.reason, state.endInfo.word);
+      return;
+    }
+    $("hudRound").textContent = "第" + (state.round+1) + "ラウンド / 全" + state.totalRounds;
+    $("hudDeck").textContent = "残り " + (state.totalRounds - state.round) + " 組";
+    $("themeWord").textContent = state.theme;
+    $("letterKana").textContent = state.letter;
+    var flipped = (state.phase === "buzz" || state.phase === "judge");
+    ["flipTheme","flipLetter"].forEach(function(id){
+      var el = $(id);
+      el.classList.add("noanim");
+      el.classList.toggle("flipped", flipped);
+      void el.offsetWidth;
+      el.classList.remove("noanim");
+    });
+    if(flipped){
+      $("statusLine").innerHTML = "狙え、<span class='accent'>「" + escapeHtml(state.letter) + "」</span>で始まる言葉！";
+      $("btnFlip").classList.add("hidden");
+      $("buzzArea").classList.remove("hidden");
+    } else {
+      state.phase = "ready";
+      $("statusLine").innerHTML = "カードをめくってください";
+      $("btnFlip").classList.remove("hidden");
+      $("buzzArea").classList.add("hidden");
+    }
+    show("scrGame");
+    renderMissed();
+    if(flipped) renderBuzz(); else scoreHTML($("scorebarGame"));
+    if(state.phase === "judge"){
+      $("judgeTitle").textContent = state.players[state.judgePlayer].name + " さんが押しました";
+      $("judgeWord").value = state.judgeWordVal;
+      $("judgeMsg").textContent = "";
+      $("judgeModal").classList.remove("hidden");
+      if(state.judgeStep !== "judgeStepInput" && state.judgeWordVal.trim()) doJudgeCheck();
+      else showJudgeStep("judgeStepInput");
+    } else {
+      $("judgeModal").classList.add("hidden");
+    }
+    saveGame();
+  }
+  $("btnContinue").onclick = restoreGame;
+  $("btnDeleteSave").onclick = function(){ clearSave(); refreshContinue(); };
+  window.addEventListener("beforeunload", saveGame);
 
   /* ---------- rules modal ---------- */
   function openRules(){ $("rulesModal").classList.remove("hidden"); }
@@ -664,7 +780,7 @@
   $("rulesModal").addEventListener("click", function(e){ if(e.target === this) closeRules(); });
 })();
 </script>
-<script>window.__PAGE_KEY__="wadosunaipa";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+<style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -681,5 +797,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="wadosunaipa";window.__PAGE_VER__="20261210-6";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
