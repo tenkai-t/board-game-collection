@@ -360,6 +360,146 @@ function claimChip(phaseIdx, playerIdx, val){
   S.chips[phaseIdx][playerIdx]=val;
 }
 
+/* ---------------- auto save / resume (localStorage) ----------------
+   対局中は状態が変わるたびに保存し、次回起動時に設定画面から
+   「つづきから」で再開できる。秘密画面（手札確認・チップ選択・
+   手札の個別確認）の途中では、受け渡し画面（または手札確認の
+   入口）として保存し、秘密が丸見えの画面からは再開しない。
+   最終結果画面まで進んだら保存を消す。保存できない環境や
+   壊れた保存データでは、無視して通常通り起動する。 */
+var SAVE_KEY = "bgc_save_za-giyangu";
+var SAVE_VERSION = 1;
+function storageGet(key){ try{ return window.localStorage.getItem(key); }catch(e){ return null; } }
+function storageSet(key,val){ try{ window.localStorage.setItem(key,val); return true; }catch(e){ return false; } }
+function storageRemove(key){ try{ window.localStorage.removeItem(key); }catch(e){} }
+function clearSave(){ storageRemove(SAVE_KEY); }
+
+/* 現在の状態を、秘密画面を安全な入口に置き換えた保存用コピーにする */
+function snapshotState(){
+  var st = {
+    screen:S.screen, playerCount:S.playerCount, names:S.names.slice(0,S.playerCount),
+    vault:S.vault, alarm:S.alarm, heistNo:S.heistNo, phase:S.phase,
+    deck:S.deck||[], hands:S.hands, community:S.community, chips:S.chips,
+    gateFor:S.gateFor, gateNext:S.gateNext, claimFor:S.claimFor, viewFor:S.viewFor,
+    lastResult:S.lastResult, campaignEnd:S.campaignEnd, justRevealed:false,
+    tourIdx:S.tourIdx||0, __tourDone:!!S.__tourDone, __tourViewFor:-1
+  };
+  if(st.screen==="claim"){ st.screen="gate"; st.gateFor=S.claimFor; st.gateNext="claim"; }
+  else if(st.screen==="private"){ st.screen="gate"; st.gateFor=S.viewFor; st.gateNext="private"; }
+  else if(st.screen==="gateTour"){ st.screen="tour"; }
+  else if(st.screen==="gate" && st.gateNext==="tourView"){ st.screen="tour"; }
+  return JSON.parse(JSON.stringify(st));
+}
+function saveGame(){
+  if(!S) return;
+  if(S.screen==="setup") return; /* 設定画面では既存の保存を上書き・削除しない */
+  if(S.screen==="campaignEnd"){ clearSave(); return; } /* 最終結果まで進んだら消す */
+  var snap;
+  try{ snap = snapshotState(); }catch(e){ return; }
+  if(!validateState(snap)) return; /* 不完全な状態で良い保存を潰さない */
+  storageSet(SAVE_KEY, JSON.stringify({v:SAVE_VERSION, savedAt:Date.now(), state:snap}));
+}
+function isIntIn(v,lo,hi){ return typeof v==="number" && isFinite(v) && Math.floor(v)===v && v>=lo && v<=hi; }
+function validCard(c){
+  return !!c && SUITS.indexOf(c.s)>=0 && isIntIn(c.r,2,14);
+}
+/* 保存データを検証し、使える形に整えて返す。壊れていれば null */
+function validateState(st){
+  if(!st || typeof st!=="object") return null;
+  st = JSON.parse(JSON.stringify(st));
+  /* 念のため、秘密画面がそのまま入っていても入口画面に寄せる */
+  if(st.screen==="claim"){ st.screen="gate"; st.gateFor=st.claimFor; st.gateNext="claim"; }
+  else if(st.screen==="private"){ st.screen="gate"; st.gateFor=st.viewFor; st.gateNext="private"; }
+  else if(st.screen==="gateTour"){ st.screen="tour"; }
+  if(["tour","gate","table","showdown"].indexOf(st.screen)<0) return null;
+  if(!isIntIn(st.playerCount,3,6)) return null;
+  var pc = st.playerCount;
+  if(!Array.isArray(st.names) || st.names.length<pc) return null;
+  for(var i=0;i<pc;i++) if(typeof st.names[i]!=="string" || !st.names[i]) return null;
+  if(!isIntIn(st.vault,0,VAULT_GOAL) || !isIntIn(st.alarm,0,ALARM_LIMIT)) return null;
+  if(!isIntIn(st.heistNo,1,999) || !isIntIn(st.phase,0,PHASES.length-1)) return null;
+  if(st.campaignEnd!==null && st.campaignEnd!=="win" && st.campaignEnd!=="lose") return null;
+  if(!isIntIn(st.tourIdx||0,0,pc)) return null;
+  /* 手札・共通カード */
+  if(!Array.isArray(st.hands) || st.hands.length!==pc) return null;
+  if(!Array.isArray(st.community) || st.community.length!==5) return null;
+  var seen={};
+  for(var h=0;h<pc;h++){
+    if(!Array.isArray(st.hands[h]) || st.hands[h].length!==2) return null;
+    for(var k=0;k<2;k++){
+      if(!validCard(st.hands[h][k])) return null;
+      var key=st.hands[h][k].s+st.hands[h][k].r;
+      if(seen[key]) return null; seen[key]=1;
+    }
+  }
+  for(var c=0;c<5;c++){
+    if(!validCard(st.community[c])) return null;
+    var ck=st.community[c].s+st.community[c].r;
+    if(seen[ck]) return null; seen[ck]=1;
+  }
+  if(st.deck!==undefined && st.deck!==null){
+    if(!Array.isArray(st.deck)) return null;
+    for(var d=0;d<st.deck.length;d++) if(!validCard(st.deck[d])) return null;
+  } else st.deck=[];
+  /* チップ: 4色 × 人数、0=未取得、それ以外は色ごとに重複なし */
+  if(!Array.isArray(st.chips) || st.chips.length!==PHASES.length) return null;
+  for(var p=0;p<PHASES.length;p++){
+    if(!Array.isArray(st.chips[p]) || st.chips[p].length!==pc) return null;
+    var used={};
+    for(var q=0;q<pc;q++){
+      var v=st.chips[p][q];
+      if(!isIntIn(v,0,pc)) return null;
+      if(v>0){ if(used[v]) return null; used[v]=1; }
+    }
+  }
+  if(st.screen==="gate"){
+    if(!isIntIn(st.gateFor,0,pc-1)) return null;
+    if(["tour","claim","private"].indexOf(st.gateNext)<0) return null;
+  }
+  if(st.screen==="showdown"){
+    var R=st.lastResult;
+    if(!R || typeof R.success!=="boolean" || !Array.isArray(R.sorted) || R.sorted.length!==pc) return null;
+    for(var r=0;r<pc;r++){
+      var e=R.sorted[r];
+      if(!e || !isIntIn(e.i,0,pc-1) || !isIntIn(e.chip,1,pc)) return null;
+      if(!Array.isArray(e.handScore) || !e.ev || typeof e.ev.name!=="string" || !Array.isArray(e.ev.cards)) return null;
+      if(typeof e.ok!=="boolean" || typeof e.rankDisp!=="string") return null;
+    }
+  }
+  st.names = st.names.slice(0,pc);
+  st.justRevealed = false;
+  st.__tourViewFor = -1;
+  st.__tourDone = !!st.__tourDone;
+  st.tourIdx = st.tourIdx||0;
+  if(!isIntIn(st.gateFor,-1,pc-1)) st.gateFor=-1;
+  if(!isIntIn(st.claimFor,-1,pc-1)) st.claimFor=-1;
+  if(!isIntIn(st.viewFor,-1,pc-1)) st.viewFor=-1;
+  if(typeof st.gateNext!=="string") st.gateNext="";
+  return st;
+}
+function loadSave(){
+  var raw = storageGet(SAVE_KEY);
+  if(!raw) return null;
+  var data;
+  try{ data = JSON.parse(raw); }catch(e){ return null; }
+  if(!data || data.v!==SAVE_VERSION) return null;
+  return validateState(data.state);
+}
+function resumeGame(){
+  var st = loadSave();
+  if(!st){ render(); return; }
+  S = st;
+  render();
+}
+function discardSave(){ clearSave(); render(); }
+function saveSceneLabel(st){
+  if(st.screen==="tour") return "手札の確認中";
+  if(st.screen==="gate") return "受け渡し画面（"+st.names[st.gateFor]+" さんの番）";
+  if(st.screen==="table") return PHASES[st.phase].label+"の番";
+  if(st.screen==="showdown") return "仕事 第"+st.heistNo+"件の結果発表";
+  return "";
+}
+
 /* ---------------- SVG art (all original) ---------------- */
 function suitSVG(suit, cls){
   var fill = (suit==="h"||suit==="d") ? "#b3372c" : "#20242a";
@@ -447,6 +587,7 @@ function render(){
   else if(S.screen==="private") renderPrivate();
   else if(S.screen==="showdown") renderShowdown();
   else if(S.screen==="campaignEnd") renderCampaignEnd();
+  saveGame();
   window.scrollTo(0,0);
 }
 
@@ -476,7 +617,16 @@ function renderSetup(){
   }
   h += '</div>';
   h += '<div class="noteBox mt">金庫を'+VAULT_GOAL+'つ開ければチームの勝利、アラームが'+ALARM_LIMIT+'回鳴れば逮捕され敗北です。手札は受け渡し画面のあと、本人のみが確認できます。</div>';
-  h += '<div class="mt"><button class="btn gold big" onclick="startGame()">強盗をはじめる</button></div>';
+  var saved = loadSave();
+  if(saved){
+    h += '<div class="noteBox mt"><b>途中の仕事が自動保存されています</b><br>'
+      + '仕事 第'+saved.heistNo+'件・金庫 '+saved.vault+' / '+VAULT_GOAL+'・アラーム '+saved.alarm+' / '+ALARM_LIMIT
+      + '（'+esc(saveSceneLabel(saved))+'）<br>'
+      + '<span class="small">'+saved.names.map(esc).join("、")+'</span>'
+      + '<div class="mt"><button class="btn primary big" onclick="resumeGame()">つづきから再開する</button></div>'
+      + '<div class="mt center"><button class="btn small" onclick="discardSave()">保存を消す</button></div></div>';
+  }
+  h += '<div class="mt"><button class="btn gold big" onclick="startGame()">'+(saved?"新しく強盗をはじめる":"強盗をはじめる")+'</button></div>';
   h += '<div class="mt"><button class="btn big" onclick="openRules()">ルールを確認する</button></div>';
   h += '</div>';
   app.innerHTML = h;
@@ -494,7 +644,7 @@ function startGame(){
   render();
 }
 function confirmQuit(){
-  if(window.__quitConfirm){ S = newCampaign(S.names.slice(0,S.playerCount)); S.playerCount = Math.max(3,Math.min(6,S.names.length)); render(); window.__quitConfirm=false; return; }
+  if(window.__quitConfirm){ clearSave(); S = newCampaign(S.names.slice(0,S.playerCount)); S.playerCount = Math.max(3,Math.min(6,S.names.length)); render(); window.__quitConfirm=false; return; }
   window.__quitConfirm = true;
   msgBox("進行中の仕事を破棄してタイトルに戻りますか？もう一度「タイトルへ」を押すと戻ります。");
   setTimeout(function(){ window.__quitConfirm=false; }, 3500);
@@ -547,14 +697,14 @@ function renderTourView(i){
   var h = topbarHTML();
   h += '<div class="panel center"><h2>'+esc(S.names[i])+' さんの手札</h2>'
     + '<div class="handRow mb">'+S.hands[i].map(function(c){return cardHTML(c,{lg:true});}).join("")+'</div>'
-    + '<p class="small">覚えたら「隠して次へ」を押してください。自分の手札について、数字やスートはもちろん「強そう／弱そう」といった強さの感触も、示す・言う・ほのめかすのは禁止です。伝える手段はチップだけです。</p>'
+    + '<p class="small">覚えたら「隠して次へ」を押してください。数字やスートを口に出すのは禁止です（強さの感触を話すのはOK）。</p>'
     + '<button class="btn primary big" onclick="tourNext()" style="max-width:420px;margin:0 auto;display:block">隠して次へ</button></div>';
   app.innerHTML = h;
 }
 /* override goGate for tour viewing */
 var __origGoGate = goGate;
 goGate = function(playerIdx, next){
-  if(next==="tourView"){ S.__tourViewFor = playerIdx; S.gateFor=playerIdx; S.gateNext="tourView"; S.screen="gateTour"; renderGateTour(); return; }
+  if(next==="tourView"){ S.__tourViewFor = playerIdx; S.gateFor=playerIdx; S.gateNext="tourView"; S.screen="gateTour"; renderGateTour(); saveGame(); return; }
   __origGoGate(playerIdx, next);
 };
 function renderGateTour(){
@@ -566,7 +716,7 @@ function renderGateTour(){
     + '<button class="btn gold big" onclick="passGateTour()">私は '+esc(name)+' です</button></div>';
   app.innerHTML = h;
 }
-function passGateTour(){ var i=S.__tourViewFor; S.screen="tour"; renderTourView(i); }
+function passGateTour(){ var i=S.__tourViewFor; S.screen="tour"; renderTourView(i); saveGame(); }
 function tourNext(){
   S.__tourViewFor = -1; S.tourIdx++;
   if(S.tourIdx>=S.playerCount){ S.__tourDone=true; S.screen="table"; }
@@ -619,7 +769,7 @@ function renderTable(){
   h += '<div class="mt"><button class="btn primary big" '+(ready?"":"disabled")+' onclick="advancePhase()">'
     + (ready ? (isLast ? "全員の銅チップがそろった ― 結果発表へ" : "全員そろった ― 次のカードを公開する") : "全員が"+ph.label+"を持つと次へ進めます")
     + '</button></div>';
-  h += '<p class="small center mt">自分の手札について示す・言う・ほのめかすのは禁止です（「強そう／弱そう」もダメ）。全員に見える共通カードをもとに、他人の手札を推測して話すのはOKです。自分の強さの伝達はチップのみで行います。</p>';
+  h += '<p class="small center mt">話し合いでは「強そう／弱そう」という感触だけを伝えます。手札の数字やスートを具体的に言うのは禁止です。</p>';
   h += '</div>';
   app.innerHTML = h;
 }
@@ -676,6 +826,7 @@ function renderClaim(){
 function pickChip(v){
   claimChip(S.phase, S.claimFor, v);
   renderClaim();
+  saveGame(); /* 秘密画面のため、受け渡し画面として保存される */
 }
 
 /* ---------- showdown ---------- */
@@ -807,8 +958,7 @@ function openRules(){
   + '</ul>'
   + '<h3>話し合いのルール</h3>'
   + '<ul>'
-  + '<li>自分の手札について<b>示す・言う・ほのめかすのは禁止</b>です。数字やスートだけでなく、「かなり強そう」「微妙」といった強さの感触も伝えてはいけません。自分の手札の強さを伝える手段は<b>チップだけ</b>です。</li>'
-  + '<li>全員に見える共通カードなど、公開情報にもとづいて<b>他人の手札を推測して話すのはOK</b>です。</li>'
+  + '<li>自分の手札の<b>数字やスートを具体的に言うのは禁止</b>です。「かなり強そう」「微妙」といった感触だけを伝えてください。</li>'
   + '<li>自分の手札を見せてはいけません。この画面でも、手札は受け渡し確認のあと本人のみ表示されます。</li>'
   + '</ul>'
   + '<h3>ポーカーの役（強い順）</h3><div class="handList">'+handRows+'</div>'
@@ -894,6 +1044,57 @@ function runSelfTests(){
     var uniq2={}; d.forEach(function(c){ var k=c.s+"-"+c.r; if(uniq2[k]) simOk=false; uniq2[k]=1; });
   }
   T("シミュレーション300回: 配布と評価が破綻しない", simOk);
+  /* ---- auto save / resume (専用キーを使い、本物の保存には触れない) ---- */
+  var realKey = SAVE_KEY;
+  SAVE_KEY = realKey + "_selftest";
+  try{
+    clearSave();
+    S = newCampaign(["A","B","C","D"]); S.playerCount=4;
+    S.vault=1; S.alarm=1; S.heistNo=2; S.phase=1; S.screen="table";
+    S.tourIdx=4; S.__tourDone=true;
+    S.hands=[[{s:"s",r:14},{s:"h",r:13}],[{s:"d",r:12},{s:"c",r:11}],
+             [{s:"s",r:10},{s:"h",r:9}],[{s:"d",r:8},{s:"c",r:7}]];
+    S.community=[{s:"s",r:2},{s:"h",r:3},{s:"d",r:4},{s:"c",r:5},{s:"s",r:6}];
+    S.chips=[[1,2,3,4],[2,0,1,0],[0,0,0,0],[0,0,0,0]];
+    saveGame();
+    T("自動保存: 対局途中の状態が保存される", !!storageGet(SAVE_KEY));
+    S = newCampaign(["X","Y","Z"]); /* 閉じて開き直した想定 */
+    resumeGame();
+    T("つづきから: 同じ場面（金チップの番）から再開できる",
+      S.screen==="table" && S.phase===1 && S.heistNo===2 && S.vault===1 && S.alarm===1);
+    T("つづきから: 名前・手札・共通カード・チップが復元される",
+      S.names.join(",")==="A,B,C,D" && S.hands[0][0].r===14 && S.community[4].r===6
+      && S.chips[0].join(",")==="1,2,3,4" && S.chips[1].join(",")==="2,0,1,0");
+    /* 秘密画面の途中では受け渡し画面として保存される */
+    S.screen="claim"; S.claimFor=2; saveGame();
+    var stClaim = loadSave();
+    T("秘密画面: チップ選択中は受け渡し画面から再開する",
+      !!stClaim && stClaim.screen==="gate" && stClaim.gateFor===2 && stClaim.gateNext==="claim");
+    S.screen="private"; S.viewFor=1; saveGame();
+    var stPriv = loadSave();
+    T("秘密画面: 手札確認中は受け渡し画面から再開する",
+      !!stPriv && stPriv.screen==="gate" && stPriv.gateFor===1 && stPriv.gateNext==="private");
+    S.screen="tour"; S.tourIdx=1; S.__tourViewFor=1; saveGame();
+    var stTour = loadSave();
+    T("秘密画面: 手札ツアー表示中は確認の入口から再開する",
+      !!stTour && stTour.screen==="tour" && stTour.tourIdx===1 && stTour.__tourViewFor===-1);
+    /* 設定画面の描画で既存の保存を消さない */
+    S = newCampaign(["X","Y","Z"]); saveGame();
+    T("自動保存: 設定画面では保存を上書き・削除しない", !!loadSave());
+    /* 最終結果まで進んだら保存は消える */
+    S = loadSave(); S.screen="campaignEnd"; S.campaignEnd="win"; saveGame();
+    T("自動保存: 最終結果表示で保存が消える", loadSave()===null && storageGet(SAVE_KEY)===null);
+    /* 壊れた保存・古い形式は無視して通常起動 */
+    storageSet(SAVE_KEY, "{broken json");
+    T("自動保存: 壊れた保存データは無視される", loadSave()===null);
+    storageSet(SAVE_KEY, JSON.stringify({v:99, state:{screen:"table"}}));
+    T("自動保存: 古い形式の保存データは無視される", loadSave()===null);
+    storageSet(SAVE_KEY, JSON.stringify({v:SAVE_VERSION, state:{screen:"table", playerCount:9}}));
+    T("自動保存: 不正な中身の保存データは無視される", loadSave()===null);
+  } finally {
+    clearSave();
+    SAVE_KEY = realKey;
+  }
   S = savedS;
   var passed = results.filter(function(r){return r.pass;}).length;
   window.__GANG_TESTS__ = {total:results.length, passed:passed, results:results};
@@ -903,7 +1104,7 @@ function runSelfTests(){
 runSelfTests();
 render();
 </script>
-<script>window.__PAGE_KEY__="za-giyangu";window.__PAGE_VER__="20261208-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script><style id="bgc-topband">body{padding-top:52px !important}</style>
+<style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
@@ -920,5 +1121,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script></body>
+</script><script>window.__PAGE_KEY__="za-giyangu";window.__PAGE_VER__="20261211-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
