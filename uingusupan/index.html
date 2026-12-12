@@ -1,0 +1,1481 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:,">
+<title>ウイングスパン</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@600;800&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{touch-action:manipulation}
+body{margin:0;font-family:"Zen Maru Gothic","Hiragino Maru Gothic ProN",sans-serif;background:#e9e2cf;color:#2e2a20;padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+button{font-family:inherit;cursor:pointer;min-height:40px}
+button:disabled{opacity:.42;cursor:not-allowed}
+#app{max-width:1020px;margin:0 auto;padding:10px 10px 40px}
+h1,h2,h3{font-family:"Shippori Mincho",serif;margin:0}
+.panel{background:#fbf7ea;border:1px solid #d8cba6;border-radius:16px;padding:14px;box-shadow:0 2px 8px rgba(80,64,30,.10)}
+.btn{background:#3d6b4f;color:#fff;border:none;border-radius:12px;padding:10px 18px;font-weight:900;font-size:16px}
+.btn.sub{background:#efe6cd;color:#4a3f24;border:1px solid #cbbd92}
+.btn.warn{background:#a34a2e}
+.btn:active{transform:translateY(1px)}
+.small{font-size:12px;color:#6d6248}
+.tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:900;color:#fff}
+.tag.forest{background:#3d6b4f}.tag.grass{background:#a8842c}.tag.wetland{background:#3a6b8a}
+.tag.gray{background:#8a7f63}
+/* setup */
+.hero{position:relative;overflow:hidden;border-radius:20px;background:linear-gradient(180deg,#bfe0ea 0%,#e8f0d8 55%,#cfe0b4 100%);border:1px solid #b9c99a;padding:22px 18px 14px;text-align:center}
+.hero h1{font-size:clamp(34px,8vw,56px);letter-spacing:.08em;color:#2f4a38}
+.hero .sub{font-weight:700;color:#51603f;margin-top:2px}
+.hero svg{width:100%;max-width:640px;height:auto;display:block;margin:6px auto 0}
+.setup-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+@media(max-width:560px){.setup-grid{grid-template-columns:1fr}}
+.stepper{display:flex;align-items:center;gap:10px;justify-content:center;margin:8px 0}
+.stepper button{width:46px;height:46px;border-radius:50%;border:1px solid #cbbd92;background:#fff8e6;font-size:22px;font-weight:900}
+.stepper .num{font-size:30px;font-weight:900;min-width:44px;text-align:center}
+.name-input{width:100%;padding:10px;border:1px solid #cbbd92;border-radius:10px;font-family:inherit;font-size:16px;margin:4px 0;background:#fffdf4}
+.big-actions{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.big-actions .btn{padding:15px;font-size:18px}
+/* header */
+.topbar{position:sticky;top:0;z-index:30;background:#f4ecd4f2;backdrop-filter:blur(4px);border:1px solid #d8cba6;border-radius:14px;padding:8px 12px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin-bottom:10px}
+.topbar .round{font-family:"Shippori Mincho",serif;font-weight:800;font-size:18px}
+.topbar .spacer{flex:1}
+.cubes{display:inline-flex;gap:3px;vertical-align:middle}
+.cube{width:14px;height:14px;border-radius:3px;background:#b5462e;display:inline-block}
+.cube.used{background:#d9cfb2}
+.goal-chip{background:#fff3d6;border:1px dashed #b98f2e;border-radius:10px;padding:3px 10px;font-weight:900;font-size:13px}
+/* players strip */
+.players{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.pchip{flex:1 1 120px;text-align:left;background:#fbf7ea;border:2px solid #ddd0ac;border-radius:12px;padding:7px 10px;font-size:13px}
+.pchip.cur{border-color:#b5462e;background:#fff2e2}
+.pchip.viewing{outline:2px solid #3a6b8a;outline-offset:1px}
+.pchip b{font-size:15px}
+/* board */
+.board{border-radius:16px;overflow:hidden;border:1px solid #c9b98d;margin-bottom:12px}
+.row{padding:8px 10px 10px}
+.row.forest{background:linear-gradient(180deg,#dcebd2,#cfe3c2)}
+.row.grass{background:linear-gradient(180deg,#f3e7bd,#eddcab)}
+.row.wetland{background:linear-gradient(180deg,#d3e6ef,#c2dcea)}
+.row+.row{border-top:1px solid #ffffff88}
+.row-head{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;margin-bottom:6px}
+.row-head .hab{font-family:"Shippori Mincho",serif;font-weight:800;font-size:18px}
+.row-head .act{font-size:13px;font-weight:700;color:#4c4430}
+.slots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.slot{min-height:104px;border-radius:10px;background:#ffffff66;border:1.5px dashed #9a8c64;padding:4px;position:relative;text-align:center}
+.slot.filled{background:#fffdf4;border:1.5px solid #b6a678;box-shadow:0 1px 4px rgba(80,64,30,.15)}
+.slot.next{border-color:#b5462e;border-width:2.5px;background:#fff8ea}
+.slot.clickable{cursor:pointer}
+.slot.clickable:active{transform:scale(.97)}
+.slot .empty-note{font-size:10.5px;white-space:nowrap;color:#7a6d4c;font-weight:700;margin-top:22px;line-height:1.5}
+.slot svg.bird{width:100%;max-width:74px;height:auto;display:block;margin:0 auto}
+.slot .bname{font-size:11px;font-weight:900;line-height:1.25;word-break:break-all}
+.slot .bmeta{font-size:10.5px;color:#5c5138;line-height:1.45}
+.eggs{display:inline-flex;gap:2px;vertical-align:middle}
+.egg{width:9px;height:12px;border-radius:50% 50% 50% 50%/58% 58% 42% 42%;background:#f3e3c2;border:1px solid #b98f5e;display:inline-block}
+.egg.on{background:#c97b4a;border-color:#9a5a30}
+.alloc-badge{position:absolute;top:-7px;right:-4px;background:#b5462e;color:#fff;font-weight:900;border-radius:999px;min-width:24px;height:24px;line-height:24px;font-size:13px;z-index:2}
+/* action panel */
+.actions{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+@media(max-width:640px){.actions{grid-template-columns:1fr 1fr}}
+.action-btn{border-radius:14px;border:2px solid #c9b98d;background:#fbf7ea;padding:10px 6px;font-weight:900;font-size:15px;line-height:1.35}
+.action-btn.sub2{display:block;font-size:12px;color:#6d6248;font-weight:700}
+.action-btn.sel{border-color:#b5462e;background:#fff0dd}
+/* pending */
+.pending{background:#fff3d6;border:2px solid #b98f2e;border-radius:16px;padding:12px 14px;margin-bottom:12px}
+.pending h3{font-size:18px;margin-bottom:4px}
+.pending .rowbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+/* food & dice */
+.foodbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.food{display:inline-flex;align-items:center;gap:5px;background:#fffdf4;border:1px solid #d8cba6;border-radius:999px;padding:4px 11px 4px 6px;font-weight:900}
+.food svg{width:22px;height:22px}
+.dice{display:flex;gap:8px;flex-wrap:wrap}
+.die{width:58px;height:58px;border-radius:12px;background:#fffdf4;border:2px solid #b6a678;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:2px}
+.die svg{width:26px;height:26px}
+.die .dl{font-size:10px;font-weight:900;color:#5c5138}
+button.die{cursor:pointer}
+button.die:active{transform:scale(.95)}
+/* hand cards */
+.hand{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:10px}
+@media(max-width:420px){.hand{grid-template-columns:1fr 1fr}}
+.card{background:#fffdf4;border:2px solid #c9b98d;border-radius:14px;padding:9px;text-align:left;width:100%}
+.card.sel{border-color:#b5462e;box-shadow:0 0 0 3px #f3c9a8}
+.card svg.bird{width:100%;height:auto;display:block;background:linear-gradient(180deg,#eaf3f7,#f4eed8);border-radius:9px}
+.card .cname{font-weight:900;font-size:16px;margin-top:5px}
+.card .vp{float:right;background:#3d6b4f;color:#fff;border-radius:999px;padding:1px 9px;font-weight:900;font-size:13px}
+.card .line{font-size:12.5px;color:#4c4430;margin-top:3px;line-height:1.55}
+.card .ability{background:#f4ecd4;border-radius:8px;padding:5px 7px;font-size:12.5px;margin-top:6px;line-height:1.5}
+.cost-tok{display:inline-flex;align-items:center;gap:2px;background:#efe6cd;border-radius:999px;padding:1px 7px 1px 3px;font-weight:900;font-size:12px;margin-right:3px}
+.cost-tok svg{width:17px;height:17px}
+.cost-tok.lack{background:#f6d5c8;color:#8c3a20}
+.tray{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+@media(max-width:560px){.tray{grid-template-columns:1fr 1fr 1fr}}
+.tray .card{padding:6px}
+.tray .cname{font-size:13px}
+.tray .ability{display:none}
+.tray .line{font-size:11px}
+/* log, modal, misc */
+.log{background:#3a3628;color:#efe8d2;border-radius:14px;padding:10px 14px;font-size:13px;line-height:1.7;max-height:170px;overflow:auto}
+.log .latest{color:#ffd98a;font-weight:700}
+.overlay{position:fixed;inset:0;background:rgba(46,42,32,.55);z-index:60;display:flex;align-items:flex-start;justify-content:center;padding:16px 10px;overflow:auto}
+.sheet{background:#fbf7ea;border-radius:18px;max-width:680px;width:100%;padding:20px;margin:auto}
+.sheet h2{font-size:24px;margin-bottom:8px}
+.sheet h3{margin:16px 0 4px;font-size:17px}
+.sheet p,.sheet li{line-height:1.75;font-size:14.5px}
+.sheet ul{padding-left:20px;margin:4px 0}
+table.score{width:100%;border-collapse:collapse;font-size:14px}
+table.score th,table.score td{border-bottom:1px solid #ddd0ac;padding:6px 4px;text-align:center}
+table.score th:first-child,table.score td:first-child{text-align:left}
+.pass{text-align:center;padding:44px 18px}
+.pass .who{font-size:clamp(26px,7vw,40px);font-family:"Shippori Mincho",serif;font-weight:800;margin:10px 0}
+.bonus-card{background:#fdf3d8;border:2px dashed #b98f2e;border-radius:14px;padding:12px;text-align:left;width:100%}
+.bonus-card b{font-size:16px}
+.section-title{font-family:"Shippori Mincho",serif;font-weight:800;font-size:18px;margin:16px 0 8px}
+.flex{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.mt{margin-top:12px}
+.winner{font-size:clamp(22px,6vw,34px);text-align:center;font-family:"Shippori Mincho",serif;font-weight:800;color:#8c5a10;margin:8px 0}
+</style>
+<style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
+<body>
+<div id="app"></div>
+<script>
+"use strict";
+/* ============ データ ============ */
+var FOODS=["insect","seed","fish","fruit","mouse"];
+var FOOD_NAME={insect:"虫",seed:"種",fish:"魚",fruit:"果物",mouse:"ねずみ"};
+var HABS=["forest","grass","wetland"];
+var HAB_NAME={forest:"森",grass:"草原",wetland:"湿地"};
+var NEST_NAME={cup:"椀型",cavity:"洞窟型",platform:"台型",ground:"地面型",star:"星型"};
+var EGG_COST=[0,0,1,1,2];
+var STRENGTH={forest:[1,1,2,2,3,3],grass:[2,2,3,3,4,4],wetland:[1,1,2,2,3,3]};
+var CUBES_PER_ROUND=[8,7,6,5];
+var GOAL_POINTS={2:[5,2],3:[5,3,1],4:[5,3,2,1],5:[5,3,2,1,0]};
+
+/* 名前, 大きさ(0小1中2大), 主な餌, くちばし(point/cone/hook/long/flat) */
+var BIRD_SRC={
+forest:[["フクロウ",1,"mouse","hook"],["アカゲラ",1,"insect","point"],["ヤマガラ",0,"seed","cone"],["シジュウカラ",0,"insect","point"],["メジロ",0,"fruit","point"],["エナガ",0,"insect","point"],["コゲラ",0,"insect","point"],["ルリビタキ",0,"insect","point"],["オオルリ",0,"insect","point"],["キビタキ",0,"insect","point"],["サンコウチョウ",0,"insect","point"],["カケス",1,"seed","cone"],["アオゲラ",1,"insect","point"],["トラツグミ",1,"insect","point"],["ヒヨドリ",1,"fruit","point"],["ウグイス",0,"insect","point"],["コマドリ",0,"insect","point"],["ミソサザイ",0,"insect","point"],["キクイタダキ",0,"insect","point"],["オオタカ",2,"mouse","hook"]],
+grass:[["ヒバリ",0,"seed","cone"],["ハクセキレイ",0,"insect","point"],["モズ",0,"insect","hook"],["キジ",2,"seed","cone"],["ウズラ",0,"seed","cone"],["スズメ",0,"seed","cone"],["ムクドリ",1,"insect","point"],["ツバメ",0,"insect","point"],["トビ",2,"mouse","hook"],["ノスリ",2,"mouse","hook"],["チョウゲンボウ",1,"mouse","hook"],["ハシボソガラス",1,"seed","cone"],["ドバト",1,"seed","cone"],["キジバト",1,"seed","cone"],["アオジ",0,"seed","cone"],["ホオジロ",0,"seed","cone"],["カワラヒワ",0,"seed","cone"],["ベニマシコ",0,"seed","cone"],["シロフクロウ",2,"mouse","hook"],["ヤツガシラ",1,"insect","long"]],
+wetland:[["カルガモ",1,"seed","flat"],["マガモ",1,"seed","flat"],["オシドリ",1,"seed","flat"],["コサギ",1,"fish","long"],["アオサギ",2,"fish","long"],["カワセミ",0,"fish","long"],["バン",1,"insect","point"],["オオバン",1,"seed","flat"],["カイツブリ",0,"fish","point"],["オオハクチョウ",2,"seed","flat"],["マガン",2,"seed","flat"],["ウミネコ",1,"fish","point"],["アジサシ",0,"fish","point"],["モモイロペリカン",2,"fish","long"],["フラミンゴ",2,"insect","flat"],["フンボルトペンギン",1,"fish","point"],["カワウ",2,"fish","hook"],["ミサゴ",2,"fish","hook"],["タンチョウ",2,"fish","long"],["イソシギ",0,"insect","long"]]
+};
+var PALETTES=[
+["#7a5a3a","#5a4028","#e8dcc2"],["#3a6b8a","#2a4f68","#eaf2f6"],["#b5462e","#8c3420","#f6e3d2"],
+["#d9a441","#b07f28","#fdf3d8"],["#4a7a4f","#33573a","#e2efdc"],["#8a7f9e","#655c7a","#efeaf4"],
+["#c97b9e","#a35578","#fbeef3"],["#4f4f57","#33333a","#e6e6ea"],["#e8e2d2","#c9bfa4","#fffdf4"],
+["#2e6b6b","#1f4d4d","#dcf0ee"],["#a3642e","#7a4820","#f3e2cc"],["#5a7ab5","#3f5a8c","#e2eaf6"]
+];
+function buildCards(){
+var cards=[],id=0;
+HABS.forEach(function(hab,hi){
+BIRD_SRC[hab].forEach(function(src,p){
+var name=src[0],size=src[1],diet=src[2],beak=src[3];
+var habitats=[hab];
+if(p%4===1)habitats.push(HABS[(hi+1)%3]);
+else if(p%7===3)habitats.push(HABS[(hi+2)%3]);
+var total=Math.max(1,Math.min(3,size+1+((p*7)%3)-1));
+var secondary=hab==="forest"?(p%2?"fruit":"seed"):hab==="grass"?(p%2?"seed":"insect"):(p%2?"insect":"fish");
+if(secondary===diet)secondary=(diet==="seed"?"insect":"seed");
+var third=FOODS[(id*3+1)%5]; if(third===diet||third===secondary)third=(secondary==="fruit"?"insect":"fruit");
+var cost={};
+if(total===1)cost[diet]=1;
+else if(total===2){ if(p%3===0)cost[diet]=2; else{cost[diet]=1;cost[secondary]=1;}}
+else{ if(p%2===0){cost[diet]=2;cost[secondary]=1;} else{cost[diet]=1;cost[secondary]=1;cost[third]=1;}}
+var nestList=hab==="forest"?["cup","cavity","cup","platform"]:hab==="grass"?["ground","cup","ground","cup"]:["platform","ground","platform","cup"];
+var nest=(p%10===5)?"star":nestList[p%4];
+var eggCap=1+((p*3+size)%5); if(p%9===0)eggCap=6;
+var wing=size===0?16+((p*5)%20):size===1?42+((p*7)%38):92+((p*11)%86);
+var pat=p%12,ability=null;
+if(pat===0)ability={timing:"activate",type:"gainFood",food:diet,n:1};
+else if(pat===1)ability={timing:"activate",type:"laySelf",n:1};
+else if(pat===2)ability={timing:"activate",type:"draw",n:1};
+else if(pat===3)ability={timing:"play",type:"gainFood",food:diet,n:2};
+else if(pat===4)ability={timing:"activate",type:hab==="forest"?"allGain":hab==="grass"?"allLay":"allDraw",food:secondary};
+else if(pat===5)ability={timing:"activate",type:"tuckHand"};
+else if(pat===6)ability=wing>=60?{timing:"activate",type:"predator"}:{timing:"activate",type:"cache",food:diet};
+else if(pat===7)ability={timing:"activate",type:"cache",food:diet};
+else if(pat===8){
+var rt=["gainFood","laySelf","draw","cache","tuckDeck"][(hi+p)%5];
+ability={timing:"roundEnd",type:rt,food:diet,n:1};
+}
+else if(pat===9){
+var gt=["perEgg","perTucked","perCached","perHabitat","perNest"][(hi*2+p)%5];
+ability={timing:"gameEnd",type:gt};
+}
+else if(pat===10)ability=hab==="grass"?{timing:"play",type:"layAny",n:2}:{timing:"play",type:"draw",n:2};
+else ability=null;
+var vp=total*2+size+(p%4)-1;
+if(!ability)vp+=2;
+if(ability&&ability.timing==="gameEnd")vp-=1;
+vp=Math.max(1,Math.min(9,vp));
+cards.push({id:id,name:name,habitats:habitats,cost:cost,vp:vp,eggCap:eggCap,nest:nest,wing:wing,
+ability:ability,palette:PALETTES[(id*5+p)%PALETTES.length],beak:beak,size:size,diet:diet,pattern:p%3});
+id++;
+});
+});
+return cards;
+}
+var CARDS=buildCards();
+function cardById(id){return CARDS[id];}
+function abilityText(card){
+var a=card.ability; if(!a)return "能力なし。その分、勝利点が高い。";
+var when={play:"出したとき：",activate:"活性化：",roundEnd:"ラウンド終了時：",gameEnd:"ゲーム終了時："}[a.timing];
+var body="";
+if(a.type==="gainFood")body=FOOD_NAME[a.food]+"を"+a.n+"個得る。";
+else if(a.type==="laySelf")body="この鳥に卵を"+a.n+"個産む。";
+else if(a.type==="layAny")body="好きな鳥に卵を"+a.n+"個産む。";
+else if(a.type==="draw")body="山札からカードを"+a.n+"枚引く。";
+else if(a.type==="allGain")body="全員が"+FOOD_NAME[a.food]+"を1個得る。";
+else if(a.type==="allLay")body="全員が自分の鳥に卵を1個産む（自動で置く）。";
+else if(a.type==="allDraw")body="全員が山札からカードを1枚引く。";
+else if(a.type==="tuckHand")body="手札を1枚、この鳥の下に差し込む（1点になる）。";
+else if(a.type==="tuckDeck")body="山札の上のカードをこの鳥の下に差し込む。";
+else if(a.type==="cache")body=FOOD_NAME[a.food]+"を1個、この鳥に貯める（1点になる）。";
+else if(a.type==="predator")body="山札の上を見て、翼長65cm未満ならこの鳥の下に差し込む。";
+else if(a.type==="perEgg")body="この鳥の卵1個につき追加1点。";
+else if(a.type==="perTucked")body="差し込んだカード1枚につき追加1点。";
+else if(a.type==="perCached")body="貯めた餌1個につき追加1点。";
+else if(a.type==="perHabitat")body="同じエリアの鳥2羽ごとに追加1点。";
+else if(a.type==="perNest")body="同じ巣の種類の鳥1羽ごとに追加1点（この鳥を含む）。";
+return when+body;
+}
+var BONUS=[
+{id:0,name:"虫好き",desc:"餌コストに虫を含む鳥",kind:"costFood",food:"insect",t1:2,p1:3,t2:4,p2:6},
+{id:1,name:"種あつめ",desc:"餌コストに種を含む鳥",kind:"costFood",food:"seed",t1:2,p1:3,t2:4,p2:6},
+{id:2,name:"魚とり",desc:"餌コストに魚を含む鳥",kind:"costFood",food:"fish",t1:2,p1:4,t2:3,p2:7},
+{id:3,name:"果物好き",desc:"餌コストに果物を含む鳥",kind:"costFood",food:"fruit",t1:1,p1:3,t2:3,p2:6},
+{id:4,name:"ねずみハンター",desc:"餌コストにねずみを含む鳥",kind:"costFood",food:"mouse",t1:1,p1:3,t2:3,p2:7},
+{id:5,name:"椀の巣づくり",desc:"椀型の巣の鳥",kind:"nest",nest:"cup",t1:3,p1:3,t2:5,p2:6},
+{id:6,name:"洞窟の住人",desc:"洞窟型の巣の鳥",kind:"nest",nest:"cavity",t1:2,p1:3,t2:4,p2:6},
+{id:7,name:"地面の巣",desc:"地面型の巣の鳥",kind:"nest",nest:"ground",t1:2,p1:3,t2:4,p2:6},
+{id:8,name:"台の巣",desc:"台型の巣の鳥",kind:"nest",nest:"platform",t1:2,p1:3,t2:4,p2:6},
+{id:9,name:"ちいさな鳥たち",desc:"翼長40cm未満の鳥",kind:"wingSmall",t1:3,p1:3,t2:5,p2:6},
+{id:10,name:"おおきな鳥たち",desc:"翼長90cm以上の鳥",kind:"wingLarge",t1:2,p1:4,t2:4,p2:7},
+{id:11,name:"卵の名人",desc:"卵の上限が4個以上の鳥",kind:"eggCap",t1:3,p1:3,t2:5,p2:6}
+];
+var GOALS=[
+{id:0,name:"森の鳥の数",kind:"habBirds",hab:"forest"},
+{id:1,name:"草原の鳥の数",kind:"habBirds",hab:"grass"},
+{id:2,name:"湿地の鳥の数",kind:"habBirds",hab:"wetland"},
+{id:3,name:"卵の合計数",kind:"eggs"},
+{id:4,name:"森の鳥の卵の数",kind:"habEggs",hab:"forest"},
+{id:5,name:"草原の鳥の卵の数",kind:"habEggs",hab:"grass"},
+{id:6,name:"鳥の合計数",kind:"birds"},
+{id:7,name:"差し込んだカードの数",kind:"tucked"},
+{id:8,name:"貯めた餌の数",kind:"cached"},
+{id:9,name:"巣の種類の数",kind:"nestKinds"}
+];
+/* ============ ゲームロジック ============ */
+function rand(s){s.seed=(s.seed+0x6D2B79F5)>>>0;var t=s.seed;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;}
+function shuffle(s,arr){for(var i=arr.length-1;i>0;i--){var j=Math.floor(rand(s)*(i+1));var t=arr[i];arr[i]=arr[j];arr[j]=t;}return arr;}
+var DIE_FACES=["insect","seed","fish","fruit","mouse","choice"];
+function rollDice(s){s.dice=[];for(var i=0;i<5;i++)s.dice.push(DIE_FACES[Math.floor(rand(s)*6)]);}
+function emptyFood(){var f={};FOODS.forEach(function(x){f[x]=0;});return f;}
+function addLog(s,msg){s.log.push(msg);if(s.log.length>60)s.log=s.log.slice(-60);}
+function drawFromDeck(s){
+  if(s.deck.length===0){if(s.discard.length===0)return null;s.deck=shuffle(s,s.discard);s.discard=[];addLog(s,"捨て札を混ぜて山札に戻した。");}
+  return s.deck.pop();
+}
+function refillTray(s){for(var i=0;i<3;i++){if(s.tray[i]===null||s.tray[i]===undefined)s.tray[i]=drawFromDeck(s);}}
+function newGame(humans,cpus,names,seed){
+  var s={v:1,seed:(seed===undefined?Math.floor(Math.random()*1e9):seed)>>>0,
+    screen:"game",phase:"setupBonus",players:[],deck:[],discard:[],tray:[null,null,null],dice:[],
+    round:1,current:0,firstPlayer:0,goals:[],queue:[],pending:null,log:[],lastHuman:-1,passFor:-1,
+    setupIdx:0,roundSummary:null,final:null,nextUid:1,turnCount:0};
+  var totalPlayers=humans+cpus;
+  var ids=CARDS.map(function(c){return c.id;});
+  if(totalPlayers===3)ids=ids.concat(shuffle(s,ids.slice()).slice(0,30));
+  else if(totalPlayers>=4)ids=ids.concat(ids.slice());
+  s.deck=shuffle(s,ids);
+  var goalIds=shuffle(s,GOALS.map(function(g){return g.id;}));
+  s.goals=goalIds.slice(0,4);
+  var bonusIds=shuffle(s,BONUS.map(function(b){return b.id;}));
+  var total=humans+cpus;
+  for(var i=0;i<total;i++){
+    var isCpu=i>=humans;
+    var p={name:isCpu?("CPU"+(i-humans+1)):((names&&names[i])||("プレイヤー"+(i+1))),
+      isCpu:isCpu,food:emptyFood(),hand:[],bonusOptions:[bonusIds[i*2],bonusIds[i*2+1]],bonus:null,
+      board:{forest:[null,null,null,null,null],grass:[null,null,null,null,null],wetland:[null,null,null,null,null]},
+      cubes:CUBES_PER_ROUND[0],goalPoints:[],goalTotal:0};
+    FOODS.forEach(function(f){p.food[f]=1;});
+    for(var k=0;k<5;k++)p.hand.push(drawFromDeck(s));
+    s.players.push(p);
+  }
+  refillTray(s);rollDice(s);
+  s.players.forEach(function(p){if(p.isCpu)p.bonus=chooseBonusCpu(s,p);});
+  addLog(s,"ゲーム開始。ボーナスカードを選んでください。");
+  advanceSetup(s,true);
+  return s;
+}
+function bonusCount(p,bonus){
+  var n=0;
+  allBirds(p).forEach(function(e){
+    var c=e.card;
+    if(bonus.kind==="costFood"&&c.cost[bonus.food])n++;
+    else if(bonus.kind==="nest"&&c.nest===bonus.nest)n++;
+    else if(bonus.kind==="wingSmall"&&c.wing<40)n++;
+    else if(bonus.kind==="wingLarge"&&c.wing>=90)n++;
+    else if(bonus.kind==="eggCap"&&c.eggCap>=4)n++;
+  });
+  return n;
+}
+function bonusPoints(p){
+  if(p.bonus===null||p.bonus===undefined)return 0;
+  var b=BONUS[p.bonus],n=bonusCount(p,b);
+  return n>=b.t2?b.p2:(n>=b.t1?b.p1:0);
+}
+function chooseBonusCpu(s,p){
+  var best=p.bonusOptions[0],bestScore=-1;
+  p.bonusOptions.forEach(function(bid){
+    var b=BONUS[bid],score=0;
+    p.hand.forEach(function(cid){
+      var c=cardById(cid),fake={board:{forest:[{uid:0,card:cid,eggs:0,tucked:0,cached:0}],grass:[],wetland:[]}};
+      if(bonusCount(fake,b)>0)score++;
+    });
+    score=score*2+b.p2*0.1+rand(s)*0.5;
+    if(score>bestScore){bestScore=score;best=bid;}
+  });
+  return best;
+}
+function advanceSetup(s,first){
+  var idx=-1;
+  for(var i=0;i<s.players.length;i++){if(!s.players[i].isCpu&&s.players[i].bonus===null){idx=i;break;}}
+  if(idx===-1){
+    s.phase="action";s.current=s.firstPlayer;s.setupIdx=-1;
+    addLog(s,"ラウンド1開始。"+s.players[s.current].name+"の手番。");
+    maybePass(s,s.current,false);
+  }else{
+    s.setupIdx=idx;s.current=idx;
+    if(!first)maybePass(s,idx,false);else{s.screen="game";s.lastHuman=idx;}
+  }
+}
+function chooseBonus(s,playerIdx,bonusId){
+  var p=s.players[playerIdx];
+  if(p.bonus!==null)return false;
+  p.bonus=bonusId;s.lastHuman=playerIdx;
+  addLog(s,p.name+"がボーナスカードを選んだ。");
+  advanceSetup(s,false);
+  return true;
+}
+function maybePass(s,playerIdx,force){
+  var p=s.players[playerIdx];
+  if(p&&!p.isCpu&&(force||(s.lastHuman!==-1&&s.lastHuman!==playerIdx))){
+    s.screen="pass";s.passFor=playerIdx;
+  }else{
+    s.screen="game";
+    if(p&&!p.isCpu)s.lastHuman=playerIdx;
+  }
+}
+function confirmPass(s){s.screen="game";if(s.passFor>=0)s.lastHuman=s.passFor;s.passFor=-1;}
+function allBirds(p){
+  var out=[];
+  HABS.forEach(function(hab){p.board[hab].forEach(function(inst,slot){if(inst)out.push({hab:hab,slot:slot,inst:inst,card:cardById(inst.card)});});});
+  return out;
+}
+function birdCount(p,hab){return p.board[hab].filter(Boolean).length;}
+function totalEggs(p){return allBirds(p).reduce(function(a,e){return a+e.inst.eggs;},0);}
+function eggSpace(p){return allBirds(p).reduce(function(a,e){return a+(e.card.eggCap-e.inst.eggs);},0);}
+function foodTotal(p){return FOODS.reduce(function(a,f){return a+p.food[f];},0);}
+function nextSlot(p,hab){for(var i=0;i<5;i++)if(!p.board[hab][i])return i;return -1;}
+function actionStrength(p,hab){return STRENGTH[hab][birdCount(p,hab)];}
+function canAfford(p,card){return FOODS.every(function(f){return p.food[f]>=(card.cost[f]||0);});}
+function playCheck(s,pi,cardId,hab){
+  var p=s.players[pi],card=cardById(cardId);
+  if(p.hand.indexOf(cardId)===-1)return{ok:false,reason:"手札にない"};
+  if(card.habitats.indexOf(hab)===-1)return{ok:false,reason:"このエリアには出せない"};
+  var slot=nextSlot(p,hab);
+  if(slot===-1)return{ok:false,reason:"エリアが満員"};
+  if(!canAfford(p,card))return{ok:false,reason:"餌が足りない"};
+  var ec=EGG_COST[slot];
+  if(totalEggs(p)<ec)return{ok:false,reason:"卵が足りない（"+ec+"個必要）"};
+  return{ok:true,slot:slot,eggCost:ec};
+}
+function goalValue(p,goal){
+  if(goal.kind==="habBirds")return birdCount(p,goal.hab);
+  if(goal.kind==="eggs")return totalEggs(p);
+  if(goal.kind==="habEggs")return allBirds(p).filter(function(e){return e.hab===goal.hab;}).reduce(function(a,e){return a+e.inst.eggs;},0);
+  if(goal.kind==="birds")return allBirds(p).length;
+  if(goal.kind==="tucked")return allBirds(p).reduce(function(a,e){return a+e.inst.tucked;},0);
+  if(goal.kind==="cached")return allBirds(p).reduce(function(a,e){return a+e.inst.cached;},0);
+  if(goal.kind==="nestKinds"){var set={};allBirds(p).forEach(function(e){set[e.card.nest]=1;});return Object.keys(set).length;}
+  return 0;
+}
+function goalScoring(values){
+  var n=values.length;
+  if(n===1)return[Math.min(values[0],5)];
+  var table=GOAL_POINTS[n],pts=new Array(n).fill(0);
+  var order=values.map(function(v,i){return{v:v,i:i};}).sort(function(a,b){return b.v-a.v;});
+  var i=0;
+  while(i<n){
+    var j=i;while(j<n&&order[j].v===order[i].v)j++;
+    var sum=0;for(var k=i;k<j;k++)sum+=table[k]||0;
+    var each=Math.floor(sum/(j-i));
+    for(var m=i;m<j;m++)pts[order[m].i]=each;
+    i=j;
+  }
+  return pts;
+}
+function gameEndAbilityPoints(p){
+  var total=0,details=[];
+  allBirds(p).forEach(function(e){
+    var a=e.card.ability;if(!a||a.timing!=="gameEnd")return;
+    var pts=0;
+    if(a.type==="perEgg")pts=e.inst.eggs;
+    else if(a.type==="perTucked")pts=e.inst.tucked;
+    else if(a.type==="perCached")pts=e.inst.cached;
+    else if(a.type==="perHabitat")pts=Math.floor(birdCount(p,e.hab)/2);
+    else if(a.type==="perNest")pts=allBirds(p).filter(function(x){return x.card.nest===e.card.nest;}).length;
+    if(pts>0)details.push(e.card.name+" +"+pts);
+    total+=pts;
+  });
+  return{total:total,details:details};
+}
+function scoreBreakdown(p){
+  var birds=allBirds(p);
+  var ge=gameEndAbilityPoints(p);
+  var b={birdVP:birds.reduce(function(a,e){return a+e.card.vp;},0),
+    eggs:totalEggs(p),
+    tucked:birds.reduce(function(a,e){return a+e.inst.tucked;},0),
+    cached:birds.reduce(function(a,e){return a+e.inst.cached;},0),
+    bonus:bonusPoints(p),goals:p.goalTotal,gameEnd:ge.total,gameEndDetails:ge.details};
+  b.total=b.birdVP+b.eggs+b.tucked+b.cached+b.bonus+b.goals+b.gameEnd;
+  return b;
+}
+/* ---- 効果の実行 ---- */
+function findInst(p,uid){
+  var found=null;
+  allBirds(p).forEach(function(e){if(e.inst.uid===uid)found=e;});
+  return found;
+}
+function layEggsAuto(s,p,n,preferHab){
+  var laid=0,guard=0;
+  while(laid<n&&guard++<50){
+    var cands=allBirds(p).filter(function(e){return e.inst.eggs<e.card.eggCap;});
+    if(cands.length===0)break;
+    cands.sort(function(a,b){
+      var pa=(preferHab&&a.hab===preferHab)?0:1,pb=(preferHab&&b.hab===preferHab)?0:1;
+      if(pa!==pb)return pa-pb;
+      return (b.card.eggCap-b.inst.eggs)-(a.card.eggCap-a.inst.eggs);
+    });
+    cands[0].inst.eggs++;laid++;
+  }
+  return laid;
+}
+function payEggsAuto(p,n){
+  var paid=0,guard=0;
+  while(paid<n&&guard++<50){
+    var cands=allBirds(p).filter(function(e){return e.inst.eggs>0;});
+    if(cands.length===0)break;
+    cands.sort(function(a,b){return b.inst.eggs-a.inst.eggs;});
+    cands[0].inst.eggs--;paid++;
+  }
+  return paid;
+}
+function neededFood(p){
+  var need=emptyFood();
+  p.hand.forEach(function(cid){var c=cardById(cid);FOODS.forEach(function(f){need[f]+=Math.max(0,(c.cost[f]||0)-p.food[f]);});});
+  return need;
+}
+function cpuPickDie(s,p){
+  var need=neededFood(p),best=0,bestScore=-1;
+  s.dice.forEach(function(face,i){
+    var score=0;
+    if(face==="choice")score=Math.max(need.insect,need.seed)*2+0.6;
+    else score=need[face]*2+(face==="seed"||face==="insect"?0.5:0.2);
+    score+=rand(s)*0.3;
+    if(score>bestScore){bestScore=score;best=i;}
+  });
+  var face=s.dice[best];
+  var food=face==="choice"?(need.insect>=need.seed?"insect":"seed"):face;
+  return{index:best,food:food};
+}
+function takeDie(s,pi,index,food){
+  var p=s.players[pi],face=s.dice[index];
+  if(face===undefined)return false;
+  var gain=face==="choice"?(food==="seed"?"seed":"insect"):face;
+  s.dice.splice(index,1);
+  p.food[gain]++;
+  addLog(s,p.name+"が"+FOOD_NAME[gain]+"を得た。");
+  return true;
+}
+function allDiceSame(s){return s.dice.length>0&&s.dice.every(function(f){return f===s.dice[0];});}
+function abilityEffect(pi,entry){
+  var a=entry.card.ability;if(!a)return null;
+  var base={player:pi,uid:entry.inst.uid,source:entry.card.name};
+  if(a.type==="gainFood")return Object.assign(base,{kind:"gainFood",food:a.food,n:a.n});
+  if(a.type==="laySelf")return Object.assign(base,{kind:"laySelf",n:a.n});
+  if(a.type==="layAny")return Object.assign(base,{kind:"layAny",n:a.n});
+  if(a.type==="draw")return Object.assign(base,{kind:"drawDeck",n:a.n});
+  if(a.type==="allGain")return Object.assign(base,{kind:"allGain",food:a.food});
+  if(a.type==="allLay")return Object.assign(base,{kind:"allLay"});
+  if(a.type==="allDraw")return Object.assign(base,{kind:"allDraw"});
+  if(a.type==="tuckHand")return Object.assign(base,{kind:"tuckHand"});
+  if(a.type==="tuckDeck")return Object.assign(base,{kind:"tuckDeck"});
+  if(a.type==="cache")return Object.assign(base,{kind:"cache",food:a.food});
+  if(a.type==="predator")return Object.assign(base,{kind:"predator"});
+  return null;
+}
+function brownEffects(s,pi,hab){
+  var p=s.players[pi],effects=[];
+  for(var slot=4;slot>=0;slot--){
+    var inst=p.board[hab][slot];
+    if(inst){var card=cardById(inst.card);
+      if(card.ability&&card.ability.timing==="activate"){
+        var eff=abilityEffect(pi,{hab:hab,slot:slot,inst:inst,card:card});
+        if(eff)effects.push(eff);
+      }}
+  }
+  return effects;
+}
+function resolveEffect(s,eff){
+  var p=s.players[eff.player];
+  var src=eff.source?("（"+eff.source+"）"):"";
+  if(eff.kind==="gainFood"){p.food[eff.food]+=eff.n;addLog(s,p.name+"が"+FOOD_NAME[eff.food]+"を"+eff.n+"個得た"+src+"。");return false;}
+  if(eff.kind==="allGain"){s.players.forEach(function(q){q.food[eff.food]++;});addLog(s,"全員が"+FOOD_NAME[eff.food]+"を1個得た"+src+"。");return false;}
+  if(eff.kind==="allDraw"){s.players.forEach(function(q){var c=drawFromDeck(s);if(c!==null)q.hand.push(c);});addLog(s,"全員がカードを1枚引いた"+src+"。");return false;}
+  if(eff.kind==="allLay"){s.players.forEach(function(q){layEggsAuto(s,q,1,null);});addLog(s,"全員が卵を1個産んだ"+src+"。");return false;}
+  if(eff.kind==="laySelf"){
+    var e=findInst(p,eff.uid);
+    if(e){var can=Math.min(eff.n,e.card.eggCap-e.inst.eggs);e.inst.eggs+=can;
+      addLog(s,p.name+"の"+e.card.name+"が卵を"+can+"個産んだ。");}
+    return false;
+  }
+  if(eff.kind==="drawDeck"){
+    var got=0;for(var i=0;i<eff.n;i++){var c=drawFromDeck(s);if(c!==null){p.hand.push(c);got++;}}
+    addLog(s,p.name+"がカードを"+got+"枚引いた"+src+"。");return false;
+  }
+  if(eff.kind==="cache"){
+    var e2=findInst(p,eff.uid);
+    if(e2){e2.inst.cached++;addLog(s,p.name+"の"+e2.card.name+"が"+FOOD_NAME[eff.food]+"を貯めた。");}
+    return false;
+  }
+  if(eff.kind==="tuckDeck"){
+    var e3=findInst(p,eff.uid),c3=drawFromDeck(s);
+    if(e3&&c3!==null){e3.inst.tucked++;addLog(s,p.name+"の"+e3.card.name+"の下にカードを差し込んだ。");}
+    return false;
+  }
+  if(eff.kind==="predator"){
+    var e4=findInst(p,eff.uid),c4=drawFromDeck(s);
+    if(e4&&c4!==null){
+      var prey=cardById(c4);
+      if(prey.wing<65){e4.inst.tucked++;addLog(s,p.name+"の"+e4.card.name+"が"+prey.name+"（翼長"+prey.wing+"cm）を捕まえて差し込んだ。");}
+      else{s.discard.push(c4);addLog(s,p.name+"の"+e4.card.name+"は"+prey.name+"（翼長"+prey.wing+"cm）を捕まえられなかった。");}
+    }
+    return false;
+  }
+  if(eff.kind==="gainDice"){
+    if(p.isCpu){
+      for(var d=0;d<eff.n;d++){
+        if(s.dice.length===0)rollDice(s);
+        var pick=cpuPickDie(s,p);takeDie(s,eff.player,pick.index,pick.food);
+      }
+      if(s.dice.length===0)rollDice(s);
+      return false;
+    }
+    if(s.dice.length===0)rollDice(s);
+    s.pending={kind:"dice",player:eff.player,remaining:eff.n,rerolled:false};
+    return true;
+  }
+  if(eff.kind==="layAny"||eff.kind==="layAction"){
+    var canDiscard=eff.kind==="layAction";
+    if(eggSpace(p)===0&&!canDiscard){addLog(s,p.name+"は卵を産む場所がなかった。");return false;}
+    if(p.isCpu){
+      var n=eff.n;
+      if(canDiscard&&eggSpace(p)>n&&foodTotal(p)>=3&&s.round===4){
+        var least=FOODS.slice().sort(function(a,b){return p.food[b]-p.food[a];})[0];
+        p.food[least]--;n++;addLog(s,p.name+"が"+FOOD_NAME[least]+"を捨てて卵を1個多く産む。");
+      }
+      var laid=layEggsAuto(s,p,Math.min(n,eggSpace(p)),currentGoalHab(s));
+      addLog(s,p.name+"が卵を"+laid+"個産んだ"+src+"。");
+      return false;
+    }
+    s.pending={kind:"lay",player:eff.player,remaining:eff.n,alloc:{},canDiscardFood:canDiscard,usedDiscard:false,source:eff.source||null};
+    return true;
+  }
+  if(eff.kind==="drawAction"){
+    if(s.deck.length===0&&s.discard.length===0&&s.tray.every(function(c){return c===null;})){
+      addLog(s,p.name+"は引けるカードがなかった。");return false;
+    }
+    if(p.isCpu){
+      var dn=eff.n;
+      if(totalEggs(p)>=3&&p.hand.length<=2&&s.round<4){payEggsAuto(p,1);dn++;addLog(s,p.name+"が卵を1個捨ててカードを1枚多く引く。");}
+      for(var di=0;di<dn;di++)cpuDrawOne(s,eff.player);
+      refillTray(s);
+      return false;
+    }
+    s.pending={kind:"draw",player:eff.player,remaining:eff.n,usedDiscardEgg:false};
+    return true;
+  }
+  if(eff.kind==="tuckHand"){
+    if(p.hand.length===0){addLog(s,p.name+"は差し込む手札がなかった"+src+"。");return false;}
+    if(p.isCpu){
+      var sorted=p.hand.slice().sort(function(a,b){return cardById(a).vp-cardById(b).vp;});
+      var lowest=sorted[0];
+      if(cardById(lowest).vp<=5||p.hand.length>3){
+        p.hand.splice(p.hand.indexOf(lowest),1);
+        var e5=findInst(p,eff.uid);if(e5)e5.inst.tucked++;
+        addLog(s,p.name+"が手札を1枚差し込んだ"+src+"。");
+      }else addLog(s,p.name+"は差し込みを見送った"+src+"。");
+      return false;
+    }
+    s.pending={kind:"tuck",player:eff.player,uid:eff.uid,source:eff.source||null};
+    return true;
+  }
+  return false;
+}
+function currentGoalHab(s){
+  var g=GOALS[s.goals[s.round-1]];
+  return g&&g.hab?g.hab:null;
+}
+function cpuDrawOne(s,pi){
+  var p=s.players[pi],bestIdx=-1,bestScore=3.2;
+  s.tray.forEach(function(cid,i){
+    if(cid===null)return;
+    var c=cardById(cid);
+    var score=c.vp*0.7+(canAfford(p,c)?1.5:0)+(c.ability?0.8:0);
+    if(score>bestScore){bestScore=score;bestIdx=i;}
+  });
+  if(bestIdx>=0){p.hand.push(s.tray[bestIdx]);addLog(s,p.name+"が場の"+cardById(s.tray[bestIdx]).name+"を引いた。");s.tray[bestIdx]=null;}
+  else{var c=drawFromDeck(s);if(c!==null){p.hand.push(c);addLog(s,p.name+"が山札からカードを引いた。");}}
+}
+function processQueue(s){
+  var guard=0;
+  while(s.queue.length>0&&!s.pending&&guard++<500){
+    var eff=s.queue.shift();
+    resolveEffect(s,eff);
+  }
+  if(!s.pending&&s.queue.length===0){
+    if(s.phase==="resolving")endTurn(s);
+    else if(s.phase==="roundEnd")finishRound(s);
+  }
+}
+/* ---- アクション ---- */
+function chooseAction(s,pi,hab){
+  var p=s.players[pi];
+  if(s.phase!=="action"||s.current!==pi||p.cubes<=0)return false;
+  p.cubes--;s.phase="resolving";s.turnCount++;
+  var str=actionStrength(p,hab);
+  var main=null;
+  if(hab==="forest"){addLog(s,p.name+"は餌を得る（"+str+"個）。");main={kind:"gainDice",player:pi,n:str};}
+  else if(hab==="grass"){addLog(s,p.name+"は卵を産む（"+str+"個）。");main={kind:"layAction",player:pi,n:str};}
+  else{addLog(s,p.name+"はカードを引く（"+str+"枚）。");main={kind:"drawAction",player:pi,n:str};}
+  s.queue=[main].concat(brownEffects(s,pi,hab));
+  processQueue(s);
+  return true;
+}
+function choosePlay(s,pi,cardId,hab){
+  var p=s.players[pi];
+  if(s.phase!=="action"||s.current!==pi||p.cubes<=0)return{ok:false,reason:"今は出せない"};
+  var chk=playCheck(s,pi,cardId,hab);
+  if(!chk.ok)return chk;
+  if(chk.eggCost>0&&!p.isCpu){
+    s.pending={kind:"payEggs",player:pi,cardId:cardId,hab:hab,eggCost:chk.eggCost,alloc:{}};
+    return{ok:true,pending:true};
+  }
+  doPlayBird(s,pi,cardId,hab,null);
+  return{ok:true};
+}
+function doPlayBird(s,pi,cardId,hab,alloc){
+  var p=s.players[pi],card=cardById(cardId);
+  var slot=nextSlot(p,hab),ec=EGG_COST[slot];
+  FOODS.forEach(function(f){p.food[f]-=(card.cost[f]||0);});
+  if(ec>0){
+    if(alloc){Object.keys(alloc).forEach(function(uid){var e=findInst(p,Number(uid));if(e)e.inst.eggs-=alloc[uid];});}
+    else payEggsAuto(p,ec);
+  }
+  p.hand.splice(p.hand.indexOf(cardId),1);
+  var inst={uid:s.nextUid++,card:cardId,eggs:0,tucked:0,cached:0};
+  p.board[hab][slot]=inst;
+  p.cubes--;s.phase="resolving";s.turnCount++;
+  addLog(s,p.name+"が"+HAB_NAME[hab]+"に"+card.name+"（"+card.vp+"点）を出した。");
+  s.queue=[];
+  if(card.ability&&card.ability.timing==="play"){
+    var eff=abilityEffect(pi,{hab:hab,slot:slot,inst:inst,card:card});
+    if(eff)s.queue.push(eff);
+  }
+  processQueue(s);
+}
+/* ---- 人間の選択（pending） ---- */
+function pendingDicePick(s,index,food){
+  var pd=s.pending;if(!pd||pd.kind!=="dice")return false;
+  if(!takeDie(s,pd.player,index,food))return false;
+  pd.remaining--;
+  if(pd.remaining<=0){s.pending=null;if(s.dice.length===0)rollDice(s);processQueue(s);}
+  else if(s.dice.length===0){rollDice(s);addLog(s,"餌ダイスを振り直した。");}
+  return true;
+}
+function pendingReroll(s){
+  var pd=s.pending;if(!pd||pd.kind!=="dice"||pd.rerolled||!allDiceSame(s))return false;
+  rollDice(s);pd.rerolled=true;addLog(s,"トレイの餌が全部同じ面だったので振り直した。");
+  return true;
+}
+function allocTotal(alloc){return Object.keys(alloc).reduce(function(a,k){return a+alloc[k];},0);}
+function pendingLayToggle(s,uid){
+  var pd=s.pending;if(!pd||(pd.kind!=="lay"&&pd.kind!=="payEggs"))return false;
+  var p=s.players[pd.player],e=findInst(p,uid);if(!e)return false;
+  var cur=pd.alloc[uid]||0;
+  var limit=pd.kind==="lay"?Math.min(e.card.eggCap-e.inst.eggs,pd.remaining):e.inst.eggs;
+  if(cur>=limit||allocTotal(pd.alloc)>=(pd.kind==="lay"?pd.remaining:pd.eggCost)){
+    if(cur>0)pd.alloc[uid]=cur-1;
+  }else pd.alloc[uid]=cur+1;
+  if(pd.alloc[uid]===0)delete pd.alloc[uid];
+  return true;
+}
+function pendingLayDiscardFood(s,food){
+  var pd=s.pending;if(!pd||pd.kind!=="lay"||!pd.canDiscardFood||pd.usedDiscard)return false;
+  var p=s.players[pd.player];
+  if(p.food[food]<=0)return false;
+  p.food[food]--;pd.remaining++;pd.usedDiscard=true;
+  addLog(s,p.name+"が"+FOOD_NAME[food]+"を捨てて卵を1個多く産む。");
+  return true;
+}
+function pendingLayConfirm(s){
+  var pd=s.pending;if(!pd||pd.kind!=="lay")return false;
+  var p=s.players[pd.player],laid=0;
+  Object.keys(pd.alloc).forEach(function(uid){var e=findInst(p,Number(uid));if(e){e.inst.eggs+=pd.alloc[uid];laid+=pd.alloc[uid];}});
+  addLog(s,p.name+"が卵を"+laid+"個産んだ。");
+  s.pending=null;processQueue(s);
+  return true;
+}
+function pendingPayEggsConfirm(s){
+  var pd=s.pending;if(!pd||pd.kind!=="payEggs")return false;
+  if(allocTotal(pd.alloc)!==pd.eggCost)return false;
+  var alloc=pd.alloc,pi=pd.player,cardId=pd.cardId,hab=pd.hab;
+  s.pending=null;
+  doPlayBird(s,pi,cardId,hab,alloc);
+  return true;
+}
+function pendingCancelPay(s){
+  if(s.pending&&s.pending.kind==="payEggs"){s.pending=null;return true;}
+  return false;
+}
+function pendingDrawPick(s,source){
+  var pd=s.pending;if(!pd||pd.kind!=="draw")return false;
+  var p=s.players[pd.player];
+  if(source==="deck"){
+    var c=drawFromDeck(s);if(c===null)return false;
+    p.hand.push(c);addLog(s,p.name+"が山札からカードを引いた。");
+  }else{
+    var cid=s.tray[source];if(cid===null||cid===undefined)return false;
+    p.hand.push(cid);addLog(s,p.name+"が場の"+cardById(cid).name+"を引いた。");s.tray[source]=null;
+  }
+  pd.remaining--;
+  var available=s.deck.length+s.discard.length+s.tray.filter(function(c){return c!==null;}).length;
+  if(pd.remaining<=0||available===0){
+    if(pd.remaining>0)addLog(s,"引けるカードがなくなった。");
+    s.pending=null;refillTray(s);processQueue(s);
+  }
+  return true;
+}
+function pendingDrawDiscardEgg(s){
+  var pd=s.pending;if(!pd||pd.kind!=="draw"||pd.usedDiscardEgg)return false;
+  var p=s.players[pd.player];
+  if(totalEggs(p)<=0)return false;
+  payEggsAuto(p,1);pd.remaining++;pd.usedDiscardEgg=true;
+  addLog(s,p.name+"が卵を1個捨ててカードを1枚多く引く。");
+  return true;
+}
+function pendingTuckPick(s,cardId){
+  var pd=s.pending;if(!pd||pd.kind!=="tuck")return false;
+  var p=s.players[pd.player];
+  if(cardId!==null&&cardId!==undefined){
+    var idx=p.hand.indexOf(cardId);if(idx===-1)return false;
+    p.hand.splice(idx,1);
+    var e=findInst(p,pd.uid);if(e)e.inst.tucked++;
+    addLog(s,p.name+"が手札を1枚差し込んだ。");
+  }else addLog(s,p.name+"は差し込みを見送った。");
+  s.pending=null;processQueue(s);
+  return true;
+}
+/* ---- ターン／ラウンド進行 ---- */
+function endTurn(s){
+  refillTray(s);
+  var n=s.players.length,next=-1;
+  for(var i=1;i<=n;i++){var idx=(s.current+i)%n;if(s.players[idx].cubes>0){next=idx;break;}}
+  if(next===-1){startRoundEnd(s);return;}
+  s.current=next;s.phase="action";
+  maybePass(s,next,false);
+}
+function startRoundEnd(s){
+  s.phase="roundEnd";s.screen="game";s.queue=[];
+  addLog(s,"ラウンド"+s.round+"終了。ラウンド終了時の能力を解決する。");
+  for(var i=0;i<s.players.length;i++){
+    var pi=(s.firstPlayer+i)%s.players.length,p=s.players[pi];
+    allBirds(p).forEach(function(e){
+      if(e.card.ability&&e.card.ability.timing==="roundEnd"){
+        var eff=abilityEffect(pi,e);if(eff)s.queue.push(eff);
+      }
+    });
+  }
+  processQueue(s);
+}
+function finishRound(s){
+  var goal=GOALS[s.goals[s.round-1]];
+  var values=s.players.map(function(p){return goalValue(p,goal);});
+  var pts=goalScoring(values);
+  s.players.forEach(function(p,i){p.goalPoints.push(pts[i]);p.goalTotal+=pts[i];});
+  s.roundSummary={round:s.round,goalName:goal.name,values:values,points:pts};
+  s.screen="roundSummary";
+  addLog(s,"ラウンド目標「"+goal.name+"」の得点が入った。");
+}
+function nextRound(s){
+  if(s.round>=4){finishGame(s);return;}
+  s.round++;
+  s.players.forEach(function(p){p.cubes=CUBES_PER_ROUND[s.round-1];});
+  s.firstPlayer=(s.firstPlayer+1)%s.players.length;
+  s.current=s.firstPlayer;s.phase="action";s.roundSummary=null;
+  s.tray.forEach(function(cid){if(cid!==null)s.discard.push(cid);});
+  s.tray=[null,null,null];refillTray(s);rollDice(s);
+  addLog(s,"ラウンド"+s.round+"開始。アクションキューブは"+CUBES_PER_ROUND[s.round-1]+"個。目標は「"+GOALS[s.goals[s.round-1]].name+"」。");
+  maybePass(s,s.current,false);
+}
+function finishGame(s){
+  var breakdowns=s.players.map(function(p){return scoreBreakdown(p);});
+  var best=-1;s.players.forEach(function(p,i){
+    var key=breakdowns[i].total*1000+foodTotal(p);
+    if(key>best)best=key;
+  });
+  var winners=[];
+  s.players.forEach(function(p,i){if(breakdowns[i].total*1000+foodTotal(p)===best)winners.push(i);});
+  s.final={breakdowns:breakdowns,winners:winners};
+  s.phase="finished";s.screen="result";s.roundSummary=null;
+  addLog(s,"ゲーム終了。");
+}
+/* ---- CPU ---- */
+function brownValue(p,hab){
+  var v=0;
+  p.board[hab].forEach(function(inst){if(inst){var a=cardById(inst.card).ability;
+    if(a&&a.timing==="activate")v+=a.type==="tuckHand"?0.7:0.9;}});
+  return v;
+}
+function cpuTakeTurn(s){
+  var pi=s.current,p=s.players[pi];
+  if(s.phase!=="action"||!p.isCpu||p.cubes<=0)return false;
+  var late=s.round===4,lastCubes=p.cubes<=2;
+  var bestPlay=null,bestPlayScore=-99;
+  p.hand.forEach(function(cid){
+    var c=cardById(cid);
+    c.habitats.forEach(function(hab){
+      var chk=playCheck(s,pi,cid,hab);
+      if(!chk.ok)return;
+      var score=c.vp*1.15-chk.eggCost*1.4+(c.ability?1.2:0);
+      if(c.ability&&c.ability.timing==="activate")score+=(4-s.round)*0.55;
+      if(c.ability&&c.ability.timing==="gameEnd")score+=1.0;
+      if(birdCount(p,hab)===0)score+=0.4;
+      score+=rand(s)*0.4;
+      if(score>bestPlayScore){bestPlayScore=score;bestPlay={cardId:cid,hab:hab};}
+    });
+  });
+  var need=neededFood(p),needTotal=FOODS.reduce(function(a,f){return a+need[f];},0);
+  var playableSoon=p.hand.some(function(cid){return cardById(cid).habitats.some(function(h){return playCheck(s,pi,cid,h).ok;});});
+  var foodScore=actionStrength(p,"forest")*(needTotal>0?2.0:0.55)+brownValue(p,"forest")+rand(s)*0.4;
+  if(p.hand.length===0)foodScore-=2;
+  var capLeft=eggSpace(p);
+  var eggScore=Math.min(actionStrength(p,"grass"),capLeft)*1.15+brownValue(p,"grass")+rand(s)*0.4;
+  if(totalEggs(p)===0&&p.hand.length>0)eggScore+=1.2;
+  if(late&&lastCubes)eggScore+=2.2;
+  if(capLeft===0)eggScore=-9;
+  var drawScore=actionStrength(p,"wetland")*(p.hand.length<=1?2.5:p.hand.length<=3?1.5:0.65)+brownValue(p,"wetland")+rand(s)*0.4;
+  if(late&&lastCubes)drawScore-=2.5;
+  if(!playableSoon&&p.hand.length>0&&needTotal>0)foodScore+=1.0;
+  var options=[
+    {type:"play",score:bestPlay?bestPlayScore:-99},
+    {type:"forest",score:foodScore},
+    {type:"grass",score:eggScore},
+    {type:"wetland",score:drawScore}
+  ].sort(function(a,b){return b.score-a.score;});
+  var choice=options[0];
+  if(choice.type==="play"&&bestPlay)choosePlay(s,pi,bestPlay.cardId,bestPlay.hab);
+  else chooseAction(s,pi,choice.type==="play"?"wetland":choice.type);
+  return true;
+}
+/* ---- 保存 ---- */
+var SAVE_KEY="bgc_save_uingusupan";
+function saveGame(s){
+  try{
+    if(!s||s.phase==="finished"){localStorage.removeItem(SAVE_KEY);return;}
+    localStorage.setItem(SAVE_KEY,JSON.stringify(s));
+  }catch(e){}
+}
+function parseSave(text){
+  try{
+    var s=JSON.parse(text);
+    if(!s||s.v!==1||!Array.isArray(s.players)||s.players.length<1||s.players.length>5)return null;
+    if(!Array.isArray(s.deck)||!Array.isArray(s.goals)||s.goals.length!==4)return null;
+    if(s.phase==="finished")return null;
+    for(var i=0;i<s.players.length;i++){
+      var p=s.players[i];
+      if(!p.board||!p.food||!Array.isArray(p.hand))return null;
+    }
+    return s;
+  }catch(e){return null;}
+}
+function loadSave(){
+  try{return parseSave(localStorage.getItem(SAVE_KEY));}catch(e){return null;}
+}
+function clearSave(){try{localStorage.removeItem(SAVE_KEY);}catch(e){}}
+function resumeState(s){
+  /* 秘密情報（手札）がある場面は受け渡し画面から再開 */
+  if(s.screen==="roundSummary")return s;
+  var pi=s.phase==="setupBonus"?s.setupIdx:s.current;
+  var p=s.players[pi];
+  if(p&&!p.isCpu&&(s.phase==="setupBonus"||s.phase==="action"||s.phase==="resolving")){
+    s.screen="pass";s.passFor=pi;
+  }else if(s.screen==="pass"){
+    /* そのまま */
+  }else s.screen="game";
+  return s;
+}
+/* ============ 描画 ============ */
+function esc(t){return String(t).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function foodIcon(food){
+  if(food==="insect")return '<svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="14" rx="4.5" ry="6" fill="#5a4028"/><circle cx="12" cy="7" r="3" fill="#3a2a18"/><ellipse cx="6.5" cy="11" rx="4" ry="2.4" fill="#bcd8e8" transform="rotate(-30 6.5 11)"/><ellipse cx="17.5" cy="11" rx="4" ry="2.4" fill="#bcd8e8" transform="rotate(30 17.5 11)"/><path d="M8 18 L4 21 M16 18 L20 21 M8 13 L3.5 13 M16 13 L20.5 13" stroke="#3a2a18" stroke-width="1.6" fill="none"/></svg>';
+  if(food==="seed")return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 C17 8 19 12 19 16 a7 6.5 0 1 1 -14 0 C5 12 7 8 12 2Z" fill="#d9a441"/><path d="M12 6 C13.5 10 14 14 13.5 19" stroke="#a87a28" stroke-width="1.6" fill="none"/></svg>';
+  if(food==="fish")return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12 C7 6 13 4.5 18 7 L22 3.5 L21 12 L22 20.5 L18 17 C13 19.5 7 18 2 12Z" fill="#5a8ab5"/><circle cx="7" cy="11" r="1.6" fill="#fff"/><path d="M11 7.5 C12.5 10 12.5 14 11 16.5" stroke="#3f6a94" stroke-width="1.5" fill="none"/></svg>';
+  if(food==="fruit")return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="15" r="6" fill="#b5462e"/><circle cx="16" cy="17" r="5" fill="#c95a3e"/><path d="M11 10 C12 6 15 4 18 4 C18 8 15 10 11 10Z" fill="#4a7a4f"/><path d="M11 10 C11 7 12 5 13 3.5" stroke="#5a4028" stroke-width="1.6" fill="none"/></svg>';
+  return '<svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="11" cy="15" rx="7.5" ry="5" fill="#9a958c"/><circle cx="6" cy="10.5" r="3" fill="#9a958c"/><circle cx="6" cy="10.5" r="1.6" fill="#e8c8c8"/><circle cx="4.2" cy="14.5" r="1.1" fill="#333"/><path d="M18 16 C21 16 22.5 13.5 22 10" stroke="#c9a0a0" stroke-width="1.8" fill="none"/></svg>';
+}
+function birdSVG(card){
+  var pal=card.palette,body=pal[0],wing=pal[1],belly=pal[2];
+  var rx=26+card.size*5,ry=17+card.size*3;
+  var beak="";
+  if(card.beak==="point")beak='<polygon points="88,30 104,35 88,40" fill="#e0a83e"/>';
+  else if(card.beak==="cone")beak='<polygon points="87,29 100,35 87,42" fill="#c97b4a"/>';
+  else if(card.beak==="hook")beak='<path d="M87 29 L102 33 C100 40 94 43 89 41 L92 36 L87 37Z" fill="#e0a83e"/>';
+  else if(card.beak==="long")beak='<polygon points="88,32 114,37 88,39" fill="#d98a4a"/>';
+  else beak='<ellipse cx="95" cy="36" rx="9" ry="4.5" fill="#e0a83e"/>';
+  var pattern="";
+  if(card.pattern===1)pattern='<path d="M48 44 L62 58 M56 40 L70 54 M64 38 L76 50" stroke="'+belly+'" stroke-width="2.4" opacity=".65"/>';
+  else if(card.pattern===2)pattern='<circle cx="54" cy="48" r="2.6" fill="'+belly+'" opacity=".8"/><circle cx="64" cy="54" r="2.2" fill="'+belly+'" opacity=".8"/><circle cx="70" cy="44" r="2" fill="'+belly+'" opacity=".8"/>';
+  var crest=(card.id%5===0)?'<path d="M72 16 C70 8 64 4 58 4 C63 9 66 13 67 18Z" fill="'+wing+'"/>':"";
+  var tailLen=card.id%4===0?34:22;
+  return '<svg class="bird" viewBox="0 0 120 84" role="img" aria-label="'+esc(card.name)+'のイラスト">'
+    +'<polygon points="'+(46-tailLen)+',58 48,44 52,62" fill="'+wing+'"/>'
+    +'<ellipse cx="58" cy="50" rx="'+rx+'" ry="'+ry+'" fill="'+body+'" transform="rotate(-12 58 50)"/>'
+    +'<ellipse cx="66" cy="57" rx="'+(rx*0.62)+'" ry="'+(ry*0.62)+'" fill="'+belly+'" transform="rotate(-12 66 57)"/>'
+    +'<ellipse cx="54" cy="48" rx="'+(rx*0.58)+'" ry="'+(ry*0.55)+'" fill="'+wing+'" transform="rotate(-24 54 48)"/>'
+    +pattern+crest
+    +'<circle cx="80" cy="33" r="14" fill="'+body+'"/>'
+    +'<circle cx="84" cy="38" r="7" fill="'+belly+'" opacity=".85"/>'
+    +beak
+    +'<circle cx="83" cy="31" r="2.6" fill="#26221a"/><circle cx="84" cy="30" r="0.9" fill="#fff"/>'
+    +'<path d="M58 68 L58 78 M68 68 L68 78" stroke="#8a6a3a" stroke-width="2.2"/><path d="M52 79 L64 79 M62 79 L74 79" stroke="#8a6a3a" stroke-width="2.2"/>'
+    +'</svg>';
+}
+function costHTML(card,p){
+  var parts=FOODS.filter(function(f){return card.cost[f];}).map(function(f){
+    var lack=p&&p.food[f]<card.cost[f];
+    return '<span class="cost-tok'+(lack?" lack":"")+'">'+foodIcon(f)+FOOD_NAME[f]+"×"+card.cost[f]+"</span>";
+  });
+  return parts.join("")||'<span class="cost-tok">餌なし</span>';
+}
+function habTags(card){
+  return card.habitats.map(function(h){return '<span class="tag '+h+'">'+HAB_NAME[h]+"</span>";}).join(" ");
+}
+function cardHTML(cardId,opts){
+  opts=opts||{};
+  var card=cardById(cardId);
+  var inner=birdSVG(card)
+    +'<div><span class="vp">'+card.vp+'点</span><span class="cname">'+esc(card.name)+'</span></div>'
+    +'<div class="line">'+habTags(card)+' 翼長'+card.wing+'cm</div>'
+    +'<div class="line">餌 '+costHTML(card,opts.player)+'</div>'
+    +'<div class="line">巣 '+NEST_NAME[card.nest]+'・卵上限'+card.eggCap+'個</div>'
+    +(opts.hideAbility?"":'<div class="ability">'+esc(abilityText(card))+'</div>');
+  if(opts.act)return '<button type="button" class="card'+(opts.selected?" sel":"")+'" data-act="'+opts.act+'" data-id="'+cardId+'">'+inner+'</button>';
+  return '<div class="card'+(opts.selected?" sel":"")+'">'+inner+'</div>';
+}
+function eggsHTML(inst,card){
+  var out='<span class="eggs">';
+  for(var i=0;i<card.eggCap;i++)out+='<span class="egg'+(i<inst.eggs?" on":"")+'"></span>';
+  return out+"</span>";
+}
+var TIMING_SHORT={play:"出したとき",activate:"活性化",roundEnd:"ラウンド終了",gameEnd:"終了時得点"};
+function boardHTML(s,pi,clickable){
+  var p=s.players[pi];
+  var html='<div class="board">';
+  HABS.forEach(function(hab){
+    var str=actionStrength(p,hab),birds=birdCount(p,hab);
+    var actDesc=hab==="forest"?"餌ダイスを"+str+"個取る":hab==="grass"?"卵を"+str+"個産む":"カードを"+str+"枚引く";
+    var brown=p.board[hab].filter(function(inst){return inst&&cardById(inst.card).ability&&cardById(inst.card).ability.timing==="activate";}).length;
+    html+='<div class="row '+hab+'"><div class="row-head"><span class="hab">'+HAB_NAME[hab]+'</span>'
+      +'<span class="act">'+actDesc+(brown?"・活性化する鳥"+brown+"羽":"")+'</span>'
+      +'<span class="small">鳥'+birds+'羽</span></div><div class="slots">';
+    var ns=nextSlot(p,hab);
+    p.board[hab].forEach(function(inst,slot){
+      if(!inst){
+        html+='<div class="slot'+(slot===ns?" next":"")+'"><div class="empty-note">'
+          +(slot===ns?"次はここ<br>":"")+"卵コスト"+EGG_COST[slot]+"個</div></div>";
+      }else{
+        var card=cardById(inst.card);
+        var allocBadge="";
+        if(clickable&&s.pending&&s.pending.alloc&&s.pending.alloc[inst.uid])
+          allocBadge='<span class="alloc-badge">'+s.pending.alloc[inst.uid]+'</span>';
+        var meta=card.vp+"点 "+eggsHTML(inst,card);
+        if(inst.tucked)meta+="<br>差し込み"+inst.tucked+"枚";
+        if(inst.cached)meta+="<br>貯めた餌"+inst.cached+"個";
+        if(card.ability)meta+='<br><span class="tag gray">'+TIMING_SHORT[card.ability.timing]+"</span>";
+        var tag=clickable?"button":"div";
+        html+='<'+tag+' type="button" class="slot filled'+(clickable?" clickable":"")+'"'
+          +(clickable?' data-act="slot" data-uid="'+inst.uid+'"':"")+">"
+          +allocBadge+birdSVG(card)
+          +'<div class="bname">'+esc(card.name)+'</div><div class="bmeta">'+meta+"</div></"+tag+">";
+      }
+    });
+    html+="</div></div>";
+  });
+  return html+"</div>";
+}
+function foodBarHTML(p){
+  return '<div class="foodbar">'+FOODS.map(function(f){
+    return '<span class="food">'+foodIcon(f)+FOOD_NAME[f]+" "+p.food[f]+"</span>";
+  }).join("")+'</div>';
+}
+function diceHTML(s,clickable){
+  return '<div class="dice">'+s.dice.map(function(face,i){
+    var inner=face==="choice"
+      ?foodIcon("insect")+'<span class="dl">虫／種</span>'
+      :foodIcon(face)+'<span class="dl">'+FOOD_NAME[face]+"</span>";
+    if(clickable)return '<button type="button" class="die" data-act="die" data-index="'+i+'" aria-label="餌ダイス '+(face==="choice"?"虫か種":FOOD_NAME[face])+'">'+inner+"</button>";
+    return '<div class="die">'+inner+"</div>";
+  }).join("")+"</div>";
+}
+function logHTML(s){
+  var items=s.log.slice(-14);
+  return '<div class="section-title">記録</div><div class="log">'
+    +items.map(function(m,i){return '<div'+(i===items.length-1?' class="latest"':"")+">"+esc(m)+"</div>";}).join("")
+    +"</div>";
+}
+var G=null;
+var ui={humans:1,cpus:1,names:[],showRules:false,viewPlayer:-1,selectedCard:null,choiceDie:-1,confirmQuit:false,cpuTimer:null};
+function heroSVG(){
+  return '<svg viewBox="0 0 640 170" aria-hidden="true">'
+    +'<circle cx="560" cy="42" r="26" fill="#f2c94c"/>'
+    +'<path d="M0 150 C120 105 220 135 340 118 C460 100 560 128 640 112 L640 170 L0 170Z" fill="#a8c686"/>'
+    +'<path d="M0 162 C160 132 330 152 640 138 L640 170 L0 170Z" fill="#7fae5f"/>'
+    +'<path d="M70 150 L84 88 L98 150Z" fill="#3d6b4f"/><path d="M96 152 L112 78 L128 152Z" fill="#2f5740"/>'
+    +'<path d="M500 148 L514 92 L528 148Z" fill="#3d6b4f"/>'
+    +'<path d="M150 96 C260 78 400 82 500 66" stroke="#6b4a2a" stroke-width="7" fill="none" stroke-linecap="round"/>'
+    +'<g transform="translate(215,18) scale(0.85)"><ellipse cx="58" cy="50" rx="30" ry="19" fill="#3a6b8a" transform="rotate(-12 58 50)"/><ellipse cx="54" cy="48" rx="17" ry="10" fill="#2a4f68" transform="rotate(-24 54 48)"/><circle cx="80" cy="33" r="14" fill="#3a6b8a"/><polygon points="88,30 104,35 88,40" fill="#e0a83e"/><circle cx="83" cy="31" r="2.6" fill="#26221a"/><polygon points="14,58 48,44 52,62" fill="#2a4f68"/></g>'
+    +'<g transform="translate(320,8) scale(0.95)"><ellipse cx="58" cy="50" rx="30" ry="19" fill="#b5462e" transform="rotate(-12 58 50)"/><ellipse cx="54" cy="48" rx="17" ry="10" fill="#8c3420" transform="rotate(-24 54 48)"/><circle cx="80" cy="33" r="14" fill="#b5462e"/><polygon points="87,29 100,35 87,42" fill="#c97b4a"/><circle cx="83" cy="31" r="2.6" fill="#26221a"/><polygon points="14,58 48,44 52,62" fill="#8c3420"/></g>'
+    +'<g transform="translate(425,20) scale(0.8)"><ellipse cx="58" cy="50" rx="30" ry="19" fill="#d9a441" transform="rotate(-12 58 50)"/><ellipse cx="54" cy="48" rx="17" ry="10" fill="#b07f28" transform="rotate(-24 54 48)"/><circle cx="80" cy="33" r="14" fill="#d9a441"/><polygon points="88,30 104,35 88,40" fill="#e0a83e"/><circle cx="83" cy="31" r="2.6" fill="#26221a"/><polygon points="14,58 48,44 52,62" fill="#b07f28"/></g>'
+    +"</svg>";
+}
+function setupHTML(){
+  var total=ui.humans+ui.cpus,valid=ui.humans>=1&&total>=1&&total<=5;
+  var saved=loadSave();
+  var names="";
+  for(var i=0;i<ui.humans;i++){
+    names+='<input class="name-input" data-name-index="'+i+'" maxlength="12" placeholder="プレイヤー'+(i+1)+'の名前" value="'+esc(ui.names[i]||"")+'">';
+  }
+  return '<div class="hero"><h1>ウイングスパン</h1><div class="sub">鳥を集めて、卵を産んで、自然保護区を育てよう（1〜5人）</div>'+heroSVG()+"</div>"
+    +(saved?'<div class="big-actions"><button type="button" class="btn" data-act="continue">つづきから再開する</button></div>':"")
+    +'<div class="setup-grid">'
+    +'<div class="panel"><h3>人間プレイヤー</h3><div class="stepper"><button type="button" data-act="humans-minus" aria-label="人間を減らす">−</button><span class="num">'+ui.humans+'</span><button type="button" data-act="humans-plus" aria-label="人間を増やす">＋</button></div>'
+    +'<div class="small">1台を回して遊びます。手番ごとに受け渡し画面が入ります。</div>'+names+"</div>"
+    +'<div class="panel"><h3>CPUプレイヤー</h3><div class="stepper"><button type="button" data-act="cpus-minus" aria-label="CPUを減らす">−</button><span class="num">'+ui.cpus+'</span><button type="button" data-act="cpus-plus" aria-label="CPUを増やす">＋</button></div>'
+    +'<div class="small">合計1〜5人。人間1人＋CPU0人なら、1人で点数を競う遊び方になります。</div>'
+    +'<div class="mt"><b>合計 '+total+'人</b>'+(valid?"":' <span style="color:#a34a2e;font-weight:900">合計は1〜5人にしてください</span>')+"</div></div>"
+    +"</div>"
+    +'<div class="big-actions"><button type="button" class="btn" data-act="start"'+(valid?"":" disabled")+'>新しいゲームを始める</button>'
+    +'<button type="button" class="btn sub" data-act="rules">ルールを見る</button></div>';
+}
+function topbarHTML(s){
+  var cur=s.players[s.current];
+  var cubes="";
+  var totalCubes=CUBES_PER_ROUND[s.round-1];
+  for(var i=0;i<totalCubes;i++)cubes+='<span class="cube'+(i<cur.cubes?"":" used")+'"></span>';
+  var goal=GOALS[s.goals[s.round-1]];
+  return '<div class="topbar"><span class="round">ラウンド'+s.round+"／4</span>"
+    +'<span><b>'+esc(cur.name)+'</b>の手番</span>'
+    +'<span class="cubes" aria-label="残りアクション">'+cubes+"</span>"
+    +'<span class="goal-chip">目標：'+esc(goal.name)+"</span>"
+    +'<span class="spacer"></span>'
+    +'<button type="button" class="btn sub" data-act="rules">ルール</button>'
+    +(ui.confirmQuit
+      ?'<button type="button" class="btn warn" data-act="quit-yes">タイトルへ戻る</button><button type="button" class="btn sub" data-act="quit-no">やめる</button>'
+      :'<button type="button" class="btn sub" data-act="quit">タイトル</button>')
+    +"</div>";
+}
+function playersHTML(s,viewIdx){
+  return '<div class="players">'+s.players.map(function(p,i){
+    var b=scoreBreakdown(p);
+    return '<button type="button" class="pchip'+(i===s.current?" cur":"")+(i===viewIdx?" viewing":"")+'" data-act="view-player" data-index="'+i+'">'
+      +"<b>"+esc(p.name)+"</b>"+(p.isCpu?' <span class="tag gray">CPU</span>':"")
+      +"<br>鳥"+allBirds(p).length+"羽・卵"+totalEggs(p)+"個・手札"+p.hand.length+"枚"
+      +"<br>餌"+foodTotal(p)+"個・キューブ残り"+p.cubes+"・目安"+(b.total-b.bonus)+"点"
+      +"</button>";
+  }).join("")+"</div>";
+}
+function pendingHTML(s){
+  var pd=s.pending;if(!pd)return "";
+  var p=s.players[pd.player];
+  var h='<div class="pending">';
+  if(pd.kind==="dice"){
+    h+="<h3>餌ダイスをあと"+pd.remaining+"個選んでください</h3>"
+      +'<div class="small">トレイのダイスをタップすると、その餌を得ます。「虫／種」の面はどちらか選べます。</div>'
+      +'<div class="mt">'+diceHTML(s,true)+"</div>";
+    if(ui.choiceDie>=0&&s.dice[ui.choiceDie]==="choice"){
+      h+='<div class="rowbtns"><button type="button" class="btn" data-act="die-choice" data-food="insect">虫を得る</button>'
+        +'<button type="button" class="btn" data-act="die-choice" data-food="seed">種を得る</button></div>';
+    }
+    if(!pd.rerolled&&allDiceSame(s)){
+      h+='<div class="rowbtns"><button type="button" class="btn sub" data-act="reroll">全部同じ面なので振り直す</button></div>';
+    }
+  }else if(pd.kind==="lay"){
+    var placed=allocTotal(pd.alloc);
+    h+="<h3>卵を産む鳥をタップしてください（"+placed+"／"+pd.remaining+"個）</h3>"
+      +'<div class="small">自分のボードの鳥をタップすると卵が増え、上限まで置くとタップで減らせます。置ききれない分は無効です。</div>';
+    if(pd.canDiscardFood&&!pd.usedDiscard&&foodTotal(p)>0){
+      h+='<div class="rowbtns"><span class="small">餌を1個捨てて卵+1：</span>'+FOODS.filter(function(f){return p.food[f]>0;}).map(function(f){
+        return '<button type="button" class="btn sub" data-act="lay-discard" data-food="'+f+'">'+FOOD_NAME[f]+"を捨てる</button>";
+      }).join("")+"</div>";
+    }
+    h+='<div class="rowbtns"><button type="button" class="btn" data-act="lay-confirm">この置き方で決定</button>'
+      +'<button type="button" class="btn sub" data-act="alloc-reset">置き直す</button></div>';
+  }else if(pd.kind==="payEggs"){
+    var paid=allocTotal(pd.alloc),card=cardById(pd.cardId);
+    h+="<h3>"+esc(card.name)+"を出すための卵コスト"+pd.eggCost+"個を払ってください（"+paid+"／"+pd.eggCost+"個）</h3>"
+      +'<div class="small">卵を取り除く鳥をタップしてください。</div>'
+      +'<div class="rowbtns"><button type="button" class="btn" data-act="pay-confirm"'+(paid===pd.eggCost?"":" disabled")+">卵を払って出す</button>"
+      +'<button type="button" class="btn sub" data-act="pay-cancel">やめる</button></div>';
+  }else if(pd.kind==="draw"){
+    h+="<h3>カードをあと"+pd.remaining+"枚引いてください</h3>"
+      +'<div class="small">場の3枚か、山札（残り'+s.deck.length+'枚）から選べます。</div>'
+      +'<div class="tray mt">'+s.tray.map(function(cid,i){
+          return cid===null?'<div class="card"><div class="small">空き</div></div>'
+            :cardHTML(cid,{act:"draw-tray",hideAbility:true}).replace('data-id="'+cid+'"','data-index="'+i+'"');
+        }).join("")+"</div>"
+      +'<div class="rowbtns"><button type="button" class="btn" data-act="draw-deck"'+(s.deck.length===0&&s.discard.length===0?" disabled":"")+'>山札から引く</button>';
+    if(!pd.usedDiscardEgg&&totalEggs(p)>0)
+      h+='<button type="button" class="btn sub" data-act="draw-discard-egg">卵を1個捨てて+1枚引く</button>';
+    h+="</div>";
+  }else if(pd.kind==="tuck"){
+    h+="<h3>差し込む手札を選んでください</h3>"
+      +'<div class="small">差し込んだカードは1点になります。見送ることもできます。</div>'
+      +'<div class="rowbtns">'+p.hand.map(function(cid){
+          var c=cardById(cid);
+          return '<button type="button" class="btn sub" data-act="tuck-pick" data-id="'+cid+'">'+esc(c.name)+"（"+c.vp+"点）</button>";
+        }).join("")
+      +'<button type="button" class="btn warn" data-act="tuck-skip">見送る</button></div>';
+  }
+  return h+"</div>";
+}
+function actionPanelHTML(s){
+  var p=s.players[s.current];
+  function btn(hab,label){
+    var str=actionStrength(p,hab);
+    var sub=hab==="forest"?"餌ダイス"+str+"個":hab==="grass"?"卵"+str+"個":"カード"+str+"枚";
+    var brown=brownValue(p,hab)>0;
+    return '<button type="button" class="action-btn" data-act="action" data-hab="'+hab+'">'+label
+      +'<span class="sub2">'+sub+(brown?"＋活性化":"")+"</span></button>";
+  }
+  return '<div class="actions">'
+    +'<button type="button" class="action-btn'+(ui.selectedCard!==null?" sel":"")+'" data-act="play-hint">鳥を出す<span class="sub2">下の手札から選ぶ</span></button>'
+    +btn("forest","森：餌を得る")+btn("grass","草原：卵を産む")+btn("wetland","湿地：カードを引く")
+    +"</div>";
+}
+function selectedDetailHTML(s){
+  if(ui.selectedCard===null)return "";
+  var p=s.players[s.current];
+  if(p.hand.indexOf(ui.selectedCard)===-1)return "";
+  var card=cardById(ui.selectedCard);
+  var btns=card.habitats.map(function(hab){
+    var chk=playCheck(s,s.current,card.id,hab);
+    var label=HAB_NAME[hab]+"に出す";
+    if(chk.ok)label+="（卵コスト"+chk.eggCost+"個）";
+    else label+="："+chk.reason;
+    return '<button type="button" class="btn" data-act="play-bird" data-hab="'+hab+'"'+(chk.ok?"":" disabled")+">"+label+"</button>";
+  }).join("");
+  return '<div class="pending" id="selected-detail"><h3>'+esc(card.name)+"（"+card.vp+"点）</h3>"
+    +'<div class="line">餌 '+costHTML(card,p)+"　巣 "+NEST_NAME[card.nest]+"・卵上限"+card.eggCap+"個・翼長"+card.wing+"cm</div>"
+    +'<div class="small mt">'+esc(abilityText(card))+"</div>"
+    +'<div class="rowbtns">'+btns+'<button type="button" class="btn sub" data-act="deselect">選択を解除</button></div></div>';
+}
+function gameHTML(s){
+  var cur=s.players[s.current];
+  var viewIdx=ui.viewPlayer>=0?ui.viewPlayer:s.current;
+  var view=s.players[viewIdx];
+  var h=topbarHTML(s)+playersHTML(s,viewIdx);
+  if(viewIdx!==s.current){
+    h+='<div class="panel" style="margin-bottom:10px"><b>'+esc(view.name)+'のボード</b>を見ています（手札とボーナスは非公開）。'
+      +' <button type="button" class="btn sub" data-act="view-player" data-index="'+s.current+'">手番のボードに戻る</button></div>';
+  }
+  h+=boardHTML(s,viewIdx,!!(s.pending&&(s.pending.kind==="lay"||s.pending.kind==="payEggs")&&viewIdx===s.pending.player));
+  h+='<div class="panel" style="margin-bottom:12px"><b>'+esc(view.name)+'の餌</b><div class="mt">'+foodBarHTML(view)+"</div>";
+  if(viewIdx===s.current&&!cur.isCpu&&cur.bonus!==null){
+    var b=BONUS[cur.bonus];
+    h+='<div class="small mt">ボーナス「'+esc(b.name)+"」："+esc(b.desc)+"が"+b.t1+"〜"+(b.t2-1)+"で"+b.p1+"点、"+b.t2+"以上で"+b.p2+"点（現在"+bonusCount(cur,b)+"）</div>";
+  }
+  h+="</div>";
+  if(cur.isCpu){
+    h+='<div class="pending"><h3>'+esc(cur.name)+"の手番です</h3><div class=\"small\">考え中…</div></div>";
+  }else{
+    h+=pendingHTML(s);
+    if(s.phase==="action"&&!s.pending)h+=actionPanelHTML(s);
+  }
+  h+='<div class="section-title">餌ダイスのトレイ</div><div class="panel">'+diceHTML(s,false)
+    +'<div class="small mt">山札 '+s.deck.length+'枚・捨て札 '+s.discard.length+"枚</div></div>";
+  h+='<div class="section-title">場の鳥カード</div><div class="tray">'
+    +s.tray.map(function(cid){return cid===null?'<div class="card"><div class="small">空き</div></div>':cardHTML(cid,{});}).join("")
+    +"</div>";
+  if(!cur.isCpu){
+    h+='<div class="section-title">'+esc(cur.name)+'の手札（'+cur.hand.length+"枚）</div>";
+    if(s.phase==="action"&&!s.pending)h+=selectedDetailHTML(s);
+    if(cur.hand.length===0)h+='<div class="panel small">手札がありません。湿地でカードを引きましょう。</div>';
+    else h+='<div class="hand">'+cur.hand.map(function(cid){
+      return cardHTML(cid,{act:s.phase==="action"&&!s.pending?"select-card":null,selected:ui.selectedCard===cid,player:cur});
+    }).join("")+"</div>";
+  }
+  h+=logHTML(s);
+  return h;
+}
+function setupBonusHTML(s){
+  var p=s.players[s.setupIdx];
+  return topbarHTML(s)
+    +'<div class="panel"><h2>'+esc(p.name)+"のボーナスカード選び</h2>"
+    +'<p class="small">2枚から1枚を選んでください。ゲーム終了時に、条件を満たす鳥の数で得点します。他のプレイヤーには見せません。</p>'
+    +'<div class="setup-grid">'+p.bonusOptions.map(function(bid){
+        var b=BONUS[bid];
+        return '<button type="button" class="bonus-card" data-act="choose-bonus" data-id="'+bid+'"><b>'+esc(b.name)+"</b><br>"
+          +esc(b.desc)+"が"+b.t1+"〜"+(b.t2-1)+"で"+b.p1+"点、"+b.t2+"以上で"+b.p2+"点</button>";
+      }).join("")+"</div></div>"
+    +'<div class="section-title">最初の手札（'+p.hand.length+"枚）と餌</div>"
+    +'<div class="panel" style="margin-bottom:10px">'+foodBarHTML(p)+"</div>"
+    +'<div class="hand">'+p.hand.map(function(cid){return cardHTML(cid,{player:p});}).join("")+"</div>";
+}
+function passHTML(s){
+  var p=s.players[s.passFor];
+  var what=s.phase==="setupBonus"?"ボーナスカードを選ぶ番です":"あなたの手番です";
+  return '<div class="panel pass"><div class="small">スマホを渡してください</div>'
+    +'<div class="who">'+esc(p?p.name:"")+"さん</div>"
+    +'<div>'+what+"。手札は本人だけが見てください。</div>"
+    +'<div class="big-actions"><button type="button" class="btn" data-act="confirm-pass">準備できました</button>'
+    +'<button type="button" class="btn sub" data-act="rules">ルールを見る</button></div></div>';
+}
+function roundSummaryHTML(s){
+  var rs=s.roundSummary,goal=GOALS[s.goals[rs.round-1]];
+  var rows=s.players.map(function(p,i){
+    return "<tr><td>"+esc(p.name)+"</td><td>"+rs.values[i]+"</td><td>+"+rs.points[i]+"点</td><td>"+p.goalTotal+"点</td></tr>";
+  }).join("");
+  var future=s.goals.slice(rs.round).map(function(gid,i){
+    return "ラウンド"+(rs.round+1+i)+"："+GOALS[gid].name;
+  }).join("／");
+  return '<div class="overlay"><div class="sheet"><h2>ラウンド'+rs.round+"終了</h2>"
+    +'<p>ラウンド目標「<b>'+esc(goal.name)+'</b>」の結果です。</p>'
+    +'<table class="score"><tr><th>プレイヤー</th><th>目標の数</th><th>今回</th><th>目標合計</th></tr>'+rows+"</table>"
+    +(future?'<p class="small">この先の目標：'+esc(future)+"</p>":"")
+    +'<div class="big-actions"><button type="button" class="btn" data-act="next-round">'
+    +(rs.round>=4?"最終結果を見る":"ラウンド"+(rs.round+1)+"へ")+"</button></div>"
+    +logHTML(s)+"</div></div>";
+}
+function resultHTML(s){
+  var f=s.final;
+  var winnerNames=f.winners.map(function(i){return s.players[i].name;}).join("・");
+  var head="<tr><th>内訳</th>"+s.players.map(function(p){return "<th>"+esc(p.name)+"</th>";}).join("")+"</tr>";
+  function row(label,key){
+    return "<tr><td>"+label+"</td>"+f.breakdowns.map(function(b){return "<td>"+b[key]+"</td>";}).join("")+"</tr>";
+  }
+  var bonusRow="<tr><td>ボーナス</td>"+s.players.map(function(p,i){
+    var b=p.bonus!==null?BONUS[p.bonus]:null;
+    return "<td>"+f.breakdowns[i].bonus+(b?"<br><span class=\"small\">"+esc(b.name)+" "+bonusCount(p,b)+"</span>":"")+"</td>";
+  }).join("")+"</tr>";
+  var totalRow="<tr><td><b>合計</b></td>"+f.breakdowns.map(function(b){return "<td><b>"+b.total+"点</b></td>";}).join("")+"</tr>";
+  var geDetails=s.players.map(function(p,i){
+    var d=f.breakdowns[i].gameEndDetails;
+    return d.length?esc(p.name)+"："+esc(d.join("、")):"";
+  }).filter(Boolean).join("<br>");
+  return '<div class="hero"><h1>結果発表</h1>'+heroSVG()+"</div>"
+    +'<div class="winner">'+esc(winnerNames)+"の勝ち</div>"
+    +'<div class="panel"><table class="score">'+head
+    +row("鳥カードの点","birdVP")+row("卵（1個1点）","eggs")+row("差し込んだカード","tucked")
+    +row("貯めた餌","cached")+bonusRow+row("ラウンド目標","goals")+row("終了時能力","gameEnd")
+    +totalRow+"</table>"
+    +(geDetails?'<p class="small">終了時能力の内訳：<br>'+geDetails+"</p>":"")
+    +'<p class="small">同点の場合は、残った餌が多い方が勝ちです。</p></div>'
+    +'<div class="big-actions"><button type="button" class="btn" data-act="to-setup">もう一度遊ぶ</button>'
+    +'<button type="button" class="btn sub" data-act="rules">ルールを見る</button></div>'
+    +logHTML(s);
+}
+function rulesHTML(){
+  return '<div class="overlay"><div class="sheet"><h2>ルール</h2>'
+    +"<h3>目的</h3><p>4ラウンドかけて鳥を集め、卵を産み、点数を競います。鳥カードの点＋卵＋差し込んだカード＋貯めた餌＋ボーナス＋ラウンド目標の合計が一番多い人の勝ちです。同点なら残った餌が多い方が勝ち、それも同じなら同点優勝です。</p>"
+    +"<h3>準備</h3><p>各自、手札5枚と餌5種を1個ずつ、ボーナスカード2枚から1枚を選びます。場には鳥カード3枚と餌ダイス5個が公開されます。4ラウンド分の目標も最初から公開されます。</p>"
+    +"<h3>手番（アクションを1つ選ぶ）</h3><ul>"
+    +"<li><b>鳥を出す</b>：手札の鳥を、カードに書かれたエリア（森・草原・湿地）の空きマスに出します。餌コストを払い、右のマスほど卵コストが増えます（1・2マス目0個、3・4マス目1個、5マス目2個）。「出したとき」の能力があればその場で使います。</li>"
+    +"<li><b>森：餌を得る</b>：森の鳥の数で取れる餌ダイスが増えます（鳥0〜1羽で1個、2〜3羽で2個、4〜5羽で3個）。ダイスの面は虫・種・魚・果物・ねずみ・「虫／種」の選択面です。トレイのダイスが全部同じ面なら、取る前に1回振り直せます。トレイが空になったら振り直します。</li>"
+    +"<li><b>草原：卵を産む</b>：草原の鳥の数で産める卵が増えます（2・2・3・3・4・4個）。卵は鳥ごとの上限まで置けます。餌を1個捨てると卵を1個多く産めます。</li>"
+    +"<li><b>湿地：カードを引く</b>：湿地の鳥の数で引ける枚数が増えます（1・1・2・2・3・3枚）。場の3枚か山札から選べます。卵を1個捨てると1枚多く引けます。</li></ul>"
+    +"<p>森・草原・湿地のアクションのあとは、そのエリアの「活性化」能力を持つ鳥が右から左の順に発動します。</p>"
+    +"<h3>能力のタイミング</h3><ul>"
+    +"<li>【出したとき】出した直後に1回だけ。</li>"
+    +"<li>【活性化】そのエリアのアクションをするたびに。</li>"
+    +"<li>【ラウンド終了時】各ラウンドの終わりに自動で。</li>"
+    +"<li>【ゲーム終了時】最後の得点計算で追加点。</li></ul>"
+    +"<p>差し込んだカードと貯めた餌は、それぞれ1点になります。捕食は山札の上を見て翼長65cm未満なら差し込みます。</p>"
+    +"<h3>ラウンドと目標</h3><p>アクションキューブはラウンドごとに8→7→6→5個です。全員が使い切ったらラウンド終了で、そのラウンドの目標（森の鳥の数、卵の数など）の順位で得点します。1位5点から順に下がり、同順位は点数を分けて切り捨てます。1人プレイのときは、目標の数そのまま（最大5点）が入ります。</p>"
+    +"<h3>得点</h3><p>鳥カードの点、卵1個1点、差し込んだカード1枚1点、貯めた餌1個1点、ボーナスカード、ラウンド目標、終了時能力の合計です。</p>"
+    +"<h3>スマホ版の簡略化</h3><ul>"
+    +"<li>鳥カードはオリジナル60種で、能力は定型化しています（公式のカードは使っていません）。3人以上では山札を増やすため、同じ鳥が複数枚入ることがあります。</li>"
+    +"<li>「全員が卵を産む」能力は、置く場所を自動で決めます。</li>"
+    +"<li>能力でカードを引くときは山札から引きます（場のカードは湿地アクションでのみ選べます）。場のカードの補充は手番の終わりにまとめて行います。</li>"
+    +"<li>開始時の手札と餌の取捨選択はなく、手札5枚＋餌5種1個ずつで固定です。ボーナスカードだけ2枚から選びます。</li>"
+    +"<li>対局は自動保存され、途中で閉じても「つづきから」で再開できます。手札がある場面では受け渡し画面から再開します。</li></ul>"
+    +'<div class="big-actions"><button type="button" class="btn" data-act="close-rules">閉じる</button></div>'
+    +"</div></div>";
+}
+function render(){
+  var app=document.getElementById("app");
+  var html="";
+  if(!G)html=setupHTML();
+  else if(G.screen==="pass")html=passHTML(G);
+  else if(G.screen==="result")html=resultHTML(G);
+  else if(G.phase==="setupBonus")html=setupBonusHTML(G);
+  else html=gameHTML(G);
+  if(G&&G.screen==="roundSummary")html=gameHTML(G)+roundSummaryHTML(G);
+  if(ui.showRules)html+=rulesHTML();
+  app.innerHTML=html;
+}
+function commit(){
+  if(G)saveGame(G);
+  render();
+  scheduleCpu();
+}
+function scheduleCpu(){
+  if(ui.cpuTimer)clearTimeout(ui.cpuTimer);
+  if(G&&G.screen==="game"&&G.phase==="action"&&G.players[G.current].isCpu){
+    ui.cpuTimer=setTimeout(function(){
+      if(!G||G.screen!=="game"||G.phase!=="action"||!G.players[G.current].isCpu)return;
+      cpuTakeTurn(G);
+      ui.selectedCard=null;ui.choiceDie=-1;ui.viewPlayer=-1;
+      commit();
+    },850);
+  }
+}
+function afterHumanAction(){
+  ui.choiceDie=-1;
+  if(!G.pending)ui.selectedCard=null;
+  ui.viewPlayer=-1;
+  commit();
+}
+/* ============ 操作 ============ */
+function onClick(e){
+  var el=e.target.closest?e.target.closest("[data-act]"):null;
+  if(!el||el.disabled)return;
+  var act=el.getAttribute("data-act");
+  if(act==="rules"){ui.showRules=true;render();return;}
+  if(act==="close-rules"){ui.showRules=false;render();return;}
+  if(act==="humans-plus"){ui.humans=Math.min(5,ui.humans+1);render();return;}
+  if(act==="humans-minus"){ui.humans=Math.max(1,ui.humans-1);render();return;}
+  if(act==="cpus-plus"){ui.cpus=Math.min(4,ui.cpus+1);render();return;}
+  if(act==="cpus-minus"){ui.cpus=Math.max(0,ui.cpus-1);render();return;}
+  if(act==="start"){
+    var names=[];
+    for(var i=0;i<ui.humans;i++)names.push((ui.names[i]||"").trim()||("プレイヤー"+(i+1)));
+    G=newGame(ui.humans,ui.cpus,names);
+    ui.selectedCard=null;ui.viewPlayer=-1;ui.confirmQuit=false;
+    commit();return;
+  }
+  if(act==="continue"){
+    var saved=loadSave();
+    if(saved){G=resumeState(saved);ui.selectedCard=null;ui.viewPlayer=-1;commit();}
+    return;
+  }
+  if(!G)return;
+  if(act==="confirm-pass"){confirmPass(G);commit();return;}
+  if(act==="choose-bonus"){chooseBonus(G,G.setupIdx,Number(el.getAttribute("data-id")));commit();return;}
+  if(act==="quit"){ui.confirmQuit=true;render();return;}
+  if(act==="quit-no"){ui.confirmQuit=false;render();return;}
+  if(act==="quit-yes"){saveGame(G);G=null;ui.confirmQuit=false;render();return;}
+  if(act==="to-setup"){G=null;render();return;}
+  if(act==="next-round"){nextRound(G);ui.selectedCard=null;ui.viewPlayer=-1;commit();return;}
+  if(act==="view-player"){
+    var idx=Number(el.getAttribute("data-index"));
+    ui.viewPlayer=idx===G.current?-1:idx;render();return;
+  }
+  if(act==="play-hint"){
+    var handEl=document.querySelector(".hand");
+    if(handEl)handEl.scrollIntoView({behavior:"smooth",block:"start"});
+    return;
+  }
+  if(act==="select-card"){
+    var cid=Number(el.getAttribute("data-id"));
+    ui.selectedCard=ui.selectedCard===cid?null:cid;render();
+    var detail=document.getElementById("selected-detail");
+    if(detail)detail.scrollIntoView({behavior:"smooth",block:"center"});
+    return;
+  }
+  if(act==="deselect"){ui.selectedCard=null;render();return;}
+  if(act==="play-bird"){
+    if(ui.selectedCard!==null){
+      var res=choosePlay(G,G.current,ui.selectedCard,el.getAttribute("data-hab"));
+      if(res.ok)afterHumanAction();
+    }
+    return;
+  }
+  if(act==="action"){chooseAction(G,G.current,el.getAttribute("data-hab"));afterHumanAction();return;}
+  if(act==="die"){
+    var di=Number(el.getAttribute("data-index"));
+    if(G.dice[di]==="choice"){ui.choiceDie=di;render();}
+    else{pendingDicePick(G,di,null);afterHumanAction();}
+    return;
+  }
+  if(act==="die-choice"){
+    if(ui.choiceDie>=0)pendingDicePick(G,ui.choiceDie,el.getAttribute("data-food"));
+    afterHumanAction();return;
+  }
+  if(act==="reroll"){pendingReroll(G);ui.choiceDie=-1;commit();return;}
+  if(act==="slot"){pendingLayToggle(G,Number(el.getAttribute("data-uid")));commit();return;}
+  if(act==="alloc-reset"){if(G.pending)G.pending.alloc={};commit();return;}
+  if(act==="lay-discard"){pendingLayDiscardFood(G,el.getAttribute("data-food"));commit();return;}
+  if(act==="lay-confirm"){pendingLayConfirm(G);afterHumanAction();return;}
+  if(act==="pay-confirm"){pendingPayEggsConfirm(G);afterHumanAction();return;}
+  if(act==="pay-cancel"){pendingCancelPay(G);commit();return;}
+  if(act==="draw-tray"){pendingDrawPick(G,Number(el.getAttribute("data-index")));afterHumanAction();return;}
+  if(act==="draw-deck"){pendingDrawPick(G,"deck");afterHumanAction();return;}
+  if(act==="draw-discard-egg"){pendingDrawDiscardEgg(G);commit();return;}
+  if(act==="tuck-pick"){pendingTuckPick(G,Number(el.getAttribute("data-id")));afterHumanAction();return;}
+  if(act==="tuck-skip"){pendingTuckPick(G,null);afterHumanAction();return;}
+}
+function onInput(e){
+  var el=e.target;
+  if(el.getAttribute&&el.getAttribute("data-name-index")!==null){
+    ui.names[Number(el.getAttribute("data-name-index"))]=el.value;
+  }
+}
+if(typeof document!=="undefined"&&document.getElementById("app")){
+  document.addEventListener("click",onClick);
+  document.addEventListener("input",onInput);
+  render();
+}
+if(typeof globalThis!=="undefined"){
+  globalThis.__WS={CARDS:CARDS,BONUS:BONUS,GOALS:GOALS,newGame:newGame,chooseBonus:chooseBonus,
+    chooseAction:chooseAction,choosePlay:choosePlay,cpuTakeTurn:cpuTakeTurn,
+    pendingDicePick:pendingDicePick,pendingReroll:pendingReroll,pendingLayToggle:pendingLayToggle,
+    pendingLayConfirm:pendingLayConfirm,pendingLayDiscardFood:pendingLayDiscardFood,
+    pendingPayEggsConfirm:pendingPayEggsConfirm,pendingDrawPick:pendingDrawPick,
+    pendingDrawDiscardEgg:pendingDrawDiscardEgg,pendingTuckPick:pendingTuckPick,
+    nextRound:nextRound,playCheck:playCheck,goalScoring:goalScoring,goalValue:goalValue,
+    bonusPoints:bonusPoints,bonusCount:bonusCount,scoreBreakdown:scoreBreakdown,
+    parseSave:parseSave,resumeState:resumeState,allBirds:allBirds,totalEggs:totalEggs,
+    actionStrength:actionStrength,cardById:cardById,allDiceSame:allDiceSame,confirmPass:confirmPass,
+    EGG_COST:EGG_COST,CUBES_PER_ROUND:CUBES_PER_ROUND};
+}
+</script>
+<style id="bgc-topband">body{padding-top:52px !important}</style>
+<a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
+(function(){
+var KEY="bgc_sound_on";
+function on(){try{return localStorage.getItem(KEY)!=="0"}catch(e){return true}}
+var ctx=null,bgmTimer=null,started=false;
+function ac(){if(!ctx){try{ctx=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ctx&&ctx.state==="suspended")ctx.resume();return ctx}
+function blip(f,t,d,type,g){if(!on()||!ac())return;var o=ctx.createOscillator(),gn=ctx.createGain();o.type=type||"sine";o.frequency.value=f;gn.gain.setValueAtTime(g||0.06,ctx.currentTime);gn.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+(d||0.09));o.connect(gn);gn.connect(ctx.destination);o.start();o.stop(ctx.currentTime+(d||0.09))}
+var NOTES=[262,294,330,392,440,392,330,294,262,294,330,294,262,220,262,0];
+var step=0;
+function bgmTick(){if(!on()||!ac())return;var f=NOTES[step%NOTES.length];step++;if(f)blip(f,0,0.42,"triangle",0.028);if(step%4===0)blip(131,0,0.5,"sine",0.02)}
+function startBgm(){if(started)return;started=true;bgmTimer=setInterval(bgmTick,430);bgmTick()}
+document.addEventListener("pointerdown",function(e){if(!on())return;ac();startBgm();var t=e.target;if(t&&t.closest&&t.closest("button,a,[role=button],input,select,label"))blip(660,0,0.07,"sine",0.05)},true);
+var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=on()?"♪ 音あり":"♪ 音なし";btn.setAttribute("style","position:fixed;top:8px;right:8px;z-index:99999;padding:7px 12px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 12px/1 sans-serif;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:pointer");
+btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
+document.body.appendChild(btn);
+})();
+</script><script>window.__PAGE_KEY__="uingusupan";window.__PAGE_VER__="20261212-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</html>

@@ -1,0 +1,1575 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>囲碁</title>
+<style>
+  :root{
+    --bg:#dfe5d8; --bg2:#cdd8c2; --panel:#f7f5ec; --panel2:#efe9d8;
+    --ink:#26302a; --sub:#5d6a5f; --line:#b9c2ab;
+    --accent:#2e5e43; --accent-ink:#ffffff; --accent-soft:#dce8d8;
+    --danger:#a33b2e; --warn:#8a5a12;
+    --shadow:0 10px 28px rgba(38,48,42,.18);
+    --radius:16px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#17211b; --bg2:#101812; --panel:#222e26; --panel2:#1b261f;
+      --ink:#eef2e8; --sub:#aebba9; --line:#3c4c40;
+      --accent:#7fb98f; --accent-ink:#122016; --accent-soft:#2c4232;
+      --danger:#e08a7c; --warn:#e3b96a;
+      --shadow:0 10px 28px rgba(0,0,0,.45);
+    }
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html{touch-action:manipulation;}
+  body{
+    margin:0; color:var(--ink);
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif;
+    background:linear-gradient(160deg,var(--bg),var(--bg2));
+    min-height:100dvh;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  button{font:inherit; cursor:pointer; min-height:44px; touch-action:manipulation;}
+  button:disabled{opacity:.45; cursor:default;}
+  main{max-width:1020px; margin:0 auto; padding:14px 14px 28px;}
+  h1,h2{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif; margin:0;}
+  .hidden{display:none !important;}
+
+  /* ---------- 設定画面 ---------- */
+  .settings{max-width:640px; margin:0 auto;}
+  .head{display:flex; align-items:center; gap:14px; padding:10px 2px 4px;}
+  .stones-art{position:relative; width:64px; height:48px; flex:0 0 auto;}
+  .stones-art span{position:absolute; width:40px; height:40px; border-radius:50%; box-shadow:0 3px 6px rgba(0,0,0,.35);}
+  .stones-art .b{left:0; top:6px; background:radial-gradient(circle at 32% 28%,#6a6a6a,#111 62%);}
+  .stones-art .w{right:0; top:0; background:radial-gradient(circle at 32% 28%,#ffffff,#c9c9c2 70%); border:1px solid #a9a99e;}
+  .head h1{font-size:34px; letter-spacing:.18em;}
+  .head p{margin:2px 0 0; color:var(--sub); font-size:13px;}
+  .head .spacer{flex:1;}
+  .head .ghost{white-space:nowrap; flex:0 0 auto;}
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); padding:16px; margin-top:14px;}
+  .continue-card{border:2px solid var(--accent); background:var(--accent-soft);}
+  .continue-card h2{font-size:19px; margin-bottom:4px;}
+  .continue-card p{margin:0 0 12px; color:var(--sub); font-size:14px;}
+  .group{margin-bottom:18px;}
+  .group:last-child{margin-bottom:4px;}
+  .group-label{font-weight:700; font-size:15px; margin-bottom:8px;}
+  .group-note{color:var(--sub); font-size:12.5px; margin-top:6px; line-height:1.55;}
+  .seg{display:flex; flex-wrap:wrap; gap:8px;}
+  .seg button{
+    flex:1 1 auto; min-width:64px; padding:9px 12px; border-radius:999px;
+    border:1.5px solid var(--line); background:var(--panel2); color:var(--ink); font-weight:600;
+  }
+  .seg button[aria-pressed="true"]{background:var(--accent); color:var(--accent-ink); border-color:var(--accent);}
+  .seg button.small{min-width:48px; flex:0 1 auto;}
+  .primary{
+    width:100%; padding:14px; border:none; border-radius:14px; font-size:18px; font-weight:800;
+    background:var(--accent); color:var(--accent-ink); box-shadow:var(--shadow); letter-spacing:.06em;
+  }
+  .ghost{
+    padding:9px 16px; border-radius:999px; border:1.5px solid var(--line);
+    background:var(--panel); color:var(--ink); font-weight:700;
+  }
+  .mini-how{color:var(--sub); font-size:13.5px; line-height:1.8; margin:12px 2px 0; text-align:center;}
+
+  /* ---------- 対局画面 ---------- */
+  .game-layout{display:grid; gap:12px; grid-template-columns:1fr; max-width:640px; margin:0 auto;}
+  @media (min-width:900px){
+    .game-layout{max-width:1020px; grid-template-columns:minmax(0,1fr) 320px; align-items:start;}
+    .board-col{grid-row:1 / span 3;}
+  }
+  .topbar{display:flex; align-items:center; gap:8px; flex-wrap:wrap;}
+  .topbar .info{font-weight:700; font-size:14px; color:var(--sub);}
+  .topbar .spacer{flex:1;}
+  .small-btn{padding:7px 14px; min-height:40px; border-radius:999px; border:1.5px solid var(--line); background:var(--panel); color:var(--ink); font-weight:700; font-size:14px;}
+  .players{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+  .player{
+    background:var(--panel); border:2px solid var(--line); border-radius:14px; padding:10px 12px;
+    display:flex; align-items:center; gap:10px; transition:border-color .2s, box-shadow .2s;
+  }
+  .player.turn{border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft);}
+  .stone-ico{width:30px; height:30px; border-radius:50%; flex:0 0 auto; box-shadow:0 2px 4px rgba(0,0,0,.35);}
+  .stone-ico.black{background:radial-gradient(circle at 32% 28%,#6a6a6a,#111 62%);}
+  .stone-ico.white{background:radial-gradient(circle at 32% 28%,#ffffff,#c9c9c2 70%); border:1px solid #a9a99e;}
+  .player .name{font-weight:800; font-size:15px; line-height:1.25;}
+  .player .sub{color:var(--sub); font-size:12.5px; line-height:1.35;}
+  .message{
+    min-height:26px; text-align:center; font-weight:700; font-size:15px; padding:2px 6px;
+  }
+  .message.alert{color:var(--danger);}
+  .board-wrap{
+    background:linear-gradient(150deg,#e8c07c,#cfa15c 55%,#bd8c44);
+    border-radius:10px; padding:6px; box-shadow:var(--shadow);
+    border:1px solid #9a7434;
+  }
+  canvas#board{display:block; width:100%; aspect-ratio:1/1; touch-action:none; border-radius:6px; outline:none;}
+  canvas#board:focus-visible{box-shadow:0 0 0 3px var(--accent);}
+  .confirm-bar{
+    height:56px; display:flex; align-items:center; justify-content:center; gap:10px; margin-top:8px;
+  }
+  .confirm-bar .coord{font-weight:800; font-size:16px; min-width:74px; text-align:center;}
+  .confirm-bar .hint{color:var(--sub); font-size:13px; text-align:center;}
+  .place-btn{
+    padding:10px 26px; border:none; border-radius:999px; font-weight:800; font-size:16px;
+    background:var(--accent); color:var(--accent-ink);
+  }
+  .actions{display:grid; grid-template-columns:repeat(4,1fr); gap:8px;}
+  @media (max-width:420px){ .actions{grid-template-columns:repeat(2,1fr);} }
+  .actions button{
+    padding:11px 6px; border-radius:12px; border:1.5px solid var(--line);
+    background:var(--panel); color:var(--ink); font-weight:800; font-size:15px;
+  }
+  .actions button.danger{color:var(--danger);}
+  .panel-box{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:16px; box-shadow:var(--shadow);}
+  .panel-box h2{font-size:20px; margin-bottom:8px;}
+  .panel-box p{line-height:1.75; font-size:14.5px; margin:6px 0;}
+  .score-line{display:flex; justify-content:space-between; gap:10px; padding:7px 2px; border-bottom:1px dashed var(--line); font-size:15px;}
+  .score-line b{font-variant-numeric:tabular-nums;}
+  .btn-row{display:flex; gap:10px; margin-top:14px; flex-wrap:wrap;}
+  .btn-row .primary{flex:1; width:auto;}
+  .btn-row .ghost{flex:1;}
+
+  /* ---------- モーダル ---------- */
+  .overlay{
+    position:fixed; inset:0; background:rgba(20,28,22,.55); z-index:50;
+    display:flex; align-items:flex-end; justify-content:center; padding:0;
+  }
+  @media (min-width:700px){ .overlay{align-items:center; padding:20px;} }
+  .sheet{
+    background:var(--panel); color:var(--ink); width:100%; max-width:640px;
+    max-height:88dvh; overflow-y:auto; border-radius:20px 20px 0 0; padding:20px 20px calc(20px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    box-shadow:var(--shadow);
+  }
+  @media (min-width:700px){ .sheet{border-radius:20px; padding-bottom:20px;} }
+  .sheet h2{font-size:23px; margin-bottom:6px;}
+  .sheet h3{font-size:16.5px; margin:20px 0 6px; color:var(--accent);}
+  .sheet p, .sheet li{line-height:1.85; font-size:14.5px;}
+  .sheet ul{margin:4px 0; padding-left:1.3em;}
+  .sheet .close-row{display:flex; gap:10px; margin-top:22px;}
+  .sheet .close-row .primary{flex:1; width:auto;}
+  .result-big{text-align:center; font-size:27px; font-weight:800; margin:10px 0 4px; font-family:"Hiragino Mincho ProN","Yu Mincho",serif;}
+  .result-sub{text-align:center; color:var(--sub); margin:0 0 12px;}
+</style>
+<style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
+<body>
+<main>
+
+  <!-- 設定画面 -->
+  <section id="settingsScreen" class="settings">
+    <div class="head">
+      <div class="stones-art" aria-hidden="true"><span class="b"></span><span class="w"></span></div>
+      <div>
+        <h1>囲碁</h1>
+        <p>石で地を囲む盤上ゲーム</p>
+      </div>
+      <div class="spacer"></div>
+      <button type="button" class="ghost" data-open-rules>ルール</button>
+    </div>
+
+    <div id="continueCard" class="card continue-card hidden">
+      <h2>途中の対局があります</h2>
+      <p id="continueSummary"></p>
+      <button type="button" id="continueBtn" class="primary">つづきから</button>
+    </div>
+
+    <div class="card">
+      <div class="group">
+        <div class="group-label">対戦相手</div>
+        <div class="seg" id="segMode">
+          <button type="button" data-value="cpu">CPUと対戦</button>
+          <button type="button" data-value="2p">2人で対戦</button>
+        </div>
+        <div class="group-note">2人で対戦は、1台を交代でタップして遊びます。</div>
+      </div>
+
+      <div class="group" id="groupColor">
+        <div class="group-label">あなたの石</div>
+        <div class="seg" id="segColor">
+          <button type="button" data-value="1">黒（先手）</button>
+          <button type="button" data-value="2">白（後手）</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-label">盤の大きさ</div>
+        <div class="seg" id="segSize">
+          <button type="button" data-value="9">9路盤</button>
+          <button type="button" data-value="13">13路盤</button>
+          <button type="button" data-value="19">19路盤</button>
+        </div>
+        <div class="group-note">初めてなら9路盤がおすすめです。1局が短く終わります。</div>
+      </div>
+
+      <div class="group">
+        <div class="group-label">置き石（ハンデ）</div>
+        <div class="seg" id="segHandicap"></div>
+        <div class="group-note">黒の石を最初から置いて始めます。力の差があるときに使うと互角に近づきます。置き石ありのときは白が先に打ち、コミは0.5目になります。</div>
+      </div>
+
+      <div class="group" id="groupDifficulty">
+        <div class="group-label">CPUの強さ</div>
+        <div class="seg" id="segDifficulty">
+          <button type="button" data-value="weak">よわい</button>
+          <button type="button" data-value="normal">ふつう</button>
+        </div>
+        <div class="group-note">CPUはどちらも弱めです。とくに19路盤ではかなり弱いので、練習相手として使ってください。</div>
+      </div>
+
+      <div class="group">
+        <div class="group-label">置く前の確認</div>
+        <div class="seg" id="segConfirm">
+          <button type="button" data-value="1">確認して置く</button>
+          <button type="button" data-value="0">タップですぐ置く</button>
+        </div>
+        <div class="group-note">「確認して置く」では、タップした場所に石の影が出て、もう一度タップするか「ここに置く」で確定します。19路盤での押し間違い防止におすすめです。</div>
+      </div>
+    </div>
+
+    <div style="margin-top:16px;">
+      <button type="button" id="startBtn" class="primary">対局をはじめる</button>
+    </div>
+    <p class="mini-how">黒と白が交互に石を置き、自分の石で囲んだ地の広さを競います。<br>相手の石を囲めば取ることもできます。</p>
+  </section>
+
+  <!-- 対局画面 -->
+  <section id="gameScreen" class="hidden">
+    <div class="game-layout">
+      <div class="board-col">
+        <div class="board-wrap">
+          <canvas id="board" tabindex="0" role="img" aria-label="碁盤。タップした交点に石を置きます。キーボードでは矢印キーで場所を選び、Enterで置けます。"></canvas>
+        </div>
+        <div class="confirm-bar" id="confirmBar">
+          <span class="hint" id="confirmHint">置きたい交点をタップしてください</span>
+          <span class="coord hidden" id="confirmCoord"></span>
+          <button type="button" id="placeBtn" class="place-btn hidden">ここに置く</button>
+          <button type="button" id="cancelPendingBtn" class="small-btn hidden">やめる</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="topbar">
+          <button type="button" id="backBtn" class="small-btn">設定画面へ</button>
+          <span class="info" id="gameInfo"></span>
+          <span class="spacer"></span>
+          <button type="button" class="small-btn" data-open-rules>ルール</button>
+        </div>
+        <div class="players" style="margin-top:10px;">
+          <div class="player" id="playerBlack">
+            <span class="stone-ico black"></span>
+            <div>
+              <div class="name" id="nameBlack">黒</div>
+              <div class="sub" id="subBlack">取った石 0</div>
+            </div>
+          </div>
+          <div class="player" id="playerWhite">
+            <span class="stone-ico white"></span>
+            <div>
+              <div class="name" id="nameWhite">白</div>
+              <div class="sub" id="subWhite">取った石 0</div>
+            </div>
+          </div>
+        </div>
+        <div class="message" id="message" aria-live="polite"></div>
+
+        <div class="actions" id="actionRow">
+          <button type="button" id="passBtn">パス</button>
+          <button type="button" id="undoBtn">待った</button>
+          <button type="button" id="resignBtn" class="danger">投了</button>
+          <button type="button" id="confirmToggleBtn">確認: する</button>
+        </div>
+
+        <div class="panel-box hidden" id="scoringPanel" style="margin-top:12px;">
+          <h2>終局 — 死に石の確認</h2>
+          <p>両者がパスしたので対局を終わります。盤上の×印が「死に石」（相手の地の中で生きていない石）の自動判定です。判定が違う石は、タップして直してください。地の印は、黒地が黒い四角、白地が白い四角です。</p>
+          <div id="scorePreview"></div>
+          <div class="btn-row">
+            <button type="button" id="resumeBtn" class="ghost">対局に戻る</button>
+            <button type="button" id="finalizeBtn" class="primary">結果を見る</button>
+          </div>
+        </div>
+
+        <div class="panel-box hidden" id="finishedPanel" style="margin-top:12px;">
+          <h2 id="finishedTitle">対局終了</h2>
+          <div id="finishedScore"></div>
+          <div class="btn-row">
+            <button type="button" id="againBtn" class="primary">もう一局</button>
+            <button type="button" id="toSettingsBtn" class="ghost">設定画面へ</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ルール -->
+<div class="overlay hidden" id="rulesOverlay" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+  <div class="sheet">
+    <h2 id="rulesTitle">囲碁のルール</h2>
+    <p>黒と白が交互に、盤の線が交わる点（交点）に石を1つずつ置きます。最後に、自分の石と自分の囲んだ地を合わせた広さが大きい方の勝ちです。</p>
+
+    <h3>石の「呼吸点」と、石を取る</h3>
+    <p>石の上下左右にある空き点を「呼吸点」といいます（斜めは数えません）。つながった石はひとまとまりで呼吸点を数えます。相手の石の呼吸点をすべてふさぐと、その石を盤から取り除けます。取った石の数は画面の「取った石」に表示されます。</p>
+
+    <h3>置けない場所</h3>
+    <ul>
+      <li>すでに石がある交点。</li>
+      <li>置いた瞬間に自分の石の呼吸点が0になる場所（自殺手）。ただし、相手の石を取れる場合は置けます。</li>
+      <li>直前に取られた石を取り返して、盤面がまったく同じ形に戻る手（コウ）。このアプリでは、過去に出た盤面とまったく同じ形になる手はすべて禁止です（全局同形の禁止）。</li>
+    </ul>
+
+    <h3>パスと終局</h3>
+    <p>置く場所がなくなったら「パス」できます。両者が続けてパスすると終局です。勝ち目がないときは「投了」で負けを認めて終わらせることもできます。</p>
+
+    <h3>点の数え方（中国ルール）</h3>
+    <p>盤上に残った自分の石の数と、自分の石で囲んだ空き点（地）の数を合計します。白は後手の不利を補うため「コミ」7.5目が加わります（置き石ありの対局では0.5目）。合計が多い方の勝ちで、0.5目の差で決まるので引き分けはありません。</p>
+    <p>相手の地の中で生きていない石（死に石）は、終局時に自動で判定して取り除いてから数えます。判定が間違っていたら、終局画面でその石をタップして直せます。</p>
+
+    <h3>置き石（ハンデ）</h3>
+    <p>設定で選ぶと、黒の石が最初から盤の決まった位置に置かれ、白から打ち始めます。力の差がある相手との対局で使います。</p>
+
+    <h3>操作方法</h3>
+    <ul>
+      <li>交点をタップすると石を置けます。「確認して置く」の設定では、石の影が表示され、もう一度同じ場所をタップするか「ここに置く」で確定します。指でなぞると影が指の少し上に出るので、位置を確かめながら選べます。</li>
+      <li>「待った」で手を戻せます（CPU対戦では自分の手とCPUの手を合わせて2手戻ります）。</li>
+      <li>対局は自動で保存され、途中で閉じても「つづきから」で再開できます。</li>
+      <li>キーボードでは、盤を選んで矢印キーで場所を選び、Enterで置けます。</li>
+    </ul>
+
+    <h3>このアプリで簡略化した点</h3>
+    <ul>
+      <li>CPUは弱めです。とくに19路盤ではかなり弱いので、本格的な対局相手ではなく練習用と考えてください。</li>
+      <li>死に石の自動判定は簡易な判定です。複雑な形では間違えることがあるので、その場合は終局画面でタップして直してください。</li>
+      <li>持ち時間の制限はありません。</li>
+      <li>置き石の位置は決まった配置に固定しています。</li>
+    </ul>
+
+    <div class="close-row">
+      <button type="button" class="primary" data-close-rules>閉じる</button>
+    </div>
+  </div>
+</div>
+
+<!-- 確認ダイアログ -->
+<div class="overlay hidden" id="confirmOverlay" role="dialog" aria-modal="true">
+  <div class="sheet">
+    <h2 id="confirmTitle">確認</h2>
+    <p id="confirmText"></p>
+    <div class="close-row">
+      <button type="button" class="ghost" id="confirmNo">やめる</button>
+      <button type="button" class="primary" id="confirmYes">はい</button>
+    </div>
+  </div>
+</div>
+
+<!-- 結果 -->
+<div class="overlay hidden" id="resultOverlay" role="dialog" aria-modal="true">
+  <div class="sheet">
+    <div class="result-big" id="resultTitle"></div>
+    <p class="result-sub" id="resultSub"></p>
+    <div id="resultScore"></div>
+    <div class="close-row">
+      <button type="button" class="ghost" id="resultCloseBtn">盤を見る</button>
+      <button type="button" class="primary" id="resultAgainBtn">もう一局</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ================= 囲碁のコアロジック（純粋関数） ================= */
+var BLACK = 1, WHITE = 2;
+function opponent(c){ return c === BLACK ? WHITE : BLACK; }
+function idx(size,x,y){ return y*size+x; }
+function inBoard(size,x,y){ return x>=0 && y>=0 && x<size && y<size; }
+var DIRS = [[1,0],[-1,0],[0,1],[0,-1]];
+
+function groupAndLiberties(board,size,x,y){
+  var color = board[idx(size,x,y)];
+  var stones = [], libs = {}, seen = {}, stack = [[x,y]];
+  seen[idx(size,x,y)] = true;
+  while(stack.length){
+    var cur = stack.pop(), cx = cur[0], cy = cur[1];
+    stones.push(idx(size,cx,cy));
+    for(var i=0;i<4;i++){
+      var nx = cx+DIRS[i][0], ny = cy+DIRS[i][1];
+      if(!inBoard(size,nx,ny)) continue;
+      var ni = idx(size,nx,ny);
+      if(board[ni] === 0){ libs[ni] = true; }
+      else if(board[ni] === color && !seen[ni]){ seen[ni] = true; stack.push([nx,ny]); }
+    }
+  }
+  return { color:color, stones:stones, liberties:Object.keys(libs).map(Number) };
+}
+
+/* 石を置く。合法なら {board,captured:[indices]}、違法なら {error:'occupied'|'suicide'|'ko'} */
+function tryMove(board,size,x,y,color,hashSet){
+  if(!inBoard(size,x,y)) return { error:"outside" };
+  if(board[idx(size,x,y)] !== 0) return { error:"occupied" };
+  var next = board.slice();
+  next[idx(size,x,y)] = color;
+  var opp = opponent(color), captured = [], checked = {};
+  for(var i=0;i<4;i++){
+    var nx = x+DIRS[i][0], ny = y+DIRS[i][1];
+    if(!inBoard(size,nx,ny)) continue;
+    var ni = idx(size,nx,ny);
+    if(next[ni] !== opp || checked[ni]) continue;
+    var g = groupAndLiberties(next,size,nx,ny);
+    g.stones.forEach(function(s){ checked[s] = true; });
+    if(g.liberties.length === 0){
+      g.stones.forEach(function(s){ captured.push(s); next[s] = 0; });
+    }
+  }
+  var own = groupAndLiberties(next,size,x,y);
+  if(own.liberties.length === 0) return { error:"suicide" };
+  if(hashSet && hashSet.has(next.join(""))) return { error:"ko" };
+  return { board:next, captured:captured };
+}
+
+function allGroups(board,size){
+  var seen = {}, groups = [];
+  for(var y=0;y<size;y++) for(var x=0;x<size;x++){
+    var i = idx(size,x,y);
+    if(board[i] === 0 || seen[i]) continue;
+    var g = groupAndLiberties(board,size,x,y);
+    g.stones.forEach(function(s){ seen[s] = true; });
+    g.id = groups.length;
+    groups.push(g);
+  }
+  return groups;
+}
+
+/* 空き点の領域一覧。各領域: {points, borderColors:{1,2}, borderGroups:[groupId]} */
+function emptyRegions(board,size,groups){
+  var groupIdOf = {};
+  if(groups) groups.forEach(function(g){ g.stones.forEach(function(s){ groupIdOf[s] = g.id; }); });
+  var seen = {}, regions = [];
+  for(var y=0;y<size;y++) for(var x=0;x<size;x++){
+    var i = idx(size,x,y);
+    if(board[i] !== 0 || seen[i]) continue;
+    var points = [], borderColors = {}, borderGroups = {}, stack = [[x,y]];
+    seen[i] = true;
+    while(stack.length){
+      var cur = stack.pop(), cx = cur[0], cy = cur[1];
+      points.push(idx(size,cx,cy));
+      for(var d=0;d<4;d++){
+        var nx = cx+DIRS[d][0], ny = cy+DIRS[d][1];
+        if(!inBoard(size,nx,ny)) continue;
+        var ni = idx(size,nx,ny);
+        if(board[ni] === 0){ if(!seen[ni]){ seen[ni] = true; stack.push([nx,ny]); } }
+        else {
+          borderColors[board[ni]] = true;
+          if(groupIdOf[ni] !== undefined) borderGroups[groupIdOf[ni]] = true;
+        }
+      }
+    }
+    regions.push({ points:points, borderColors:borderColors,
+                   borderGroups:Object.keys(borderGroups).map(Number) });
+  }
+  return regions;
+}
+
+/* 中国ルール（数子法）で数える。deadSet は死に石のindex集合 */
+function scoreBoard(board,size,deadSet,komi){
+  var eff = board.slice();
+  if(deadSet) deadSet.forEach(function(i){ eff[i] = 0; });
+  var blackStones = 0, whiteStones = 0;
+  eff.forEach(function(v){ if(v===BLACK) blackStones++; else if(v===WHITE) whiteStones++; });
+  var territory = new Array(size*size).fill(0);
+  var blackTerr = 0, whiteTerr = 0;
+  emptyRegions(eff,size,null).forEach(function(r){
+    var colors = Object.keys(r.borderColors);
+    if(colors.length === 1){
+      var c = Number(colors[0]);
+      r.points.forEach(function(p){ territory[p] = c; });
+      if(c === BLACK) blackTerr += r.points.length; else whiteTerr += r.points.length;
+    }
+  });
+  var blackTotal = blackStones + blackTerr;
+  var whiteArea = whiteStones + whiteTerr;
+  var whiteTotal = whiteArea + komi;
+  return {
+    blackStones:blackStones, whiteStones:whiteStones,
+    blackTerritory:blackTerr, whiteTerritory:whiteTerr,
+    blackTotal:blackTotal, whiteArea:whiteArea, whiteTotal:whiteTotal,
+    komi:komi, diff:blackTotal - whiteTotal,
+    winner: blackTotal > whiteTotal ? BLACK : WHITE,
+    territory:territory
+  };
+}
+
+/* 死に石の簡易自動判定。
+   自分の地（自分の色だけに接する空き点）や2眼を持つ石は生き石とみなす。
+   空き領域は、接している石の数が多い方の地とみなし、その中で地を持たない石や、
+   呼吸点が少なく囲まれた石を死に石とみなす。複雑な形では間違えることがあるため、
+   終局画面でタップして直せるようにしてある。 */
+function autoDeadStones(board,size){
+  var dead = new Set();
+  var smallLimit = Math.max(12, Math.floor(size*size*0.12));
+  for(var iter=0; iter<300; iter++){
+    var eff = board.slice();
+    dead.forEach(function(i){ eff[i] = 0; });
+    var groups = allGroups(eff,size);
+    if(groups.length === 0) break;
+    var regions = emptyRegions(eff,size,groups);
+
+    /* 各空き領域がどちらの地か（接する石の数で判定） */
+    regions.forEach(function(r){
+      var contacts = {1:0, 2:0};
+      r.points.forEach(function(p){
+        var x = p % size, y = Math.floor(p/size);
+        for(var d=0;d<4;d++){
+          var nx = x+DIRS[d][0], ny = y+DIRS[d][1];
+          if(!inBoard(size,nx,ny)) continue;
+          var v = eff[idx(size,nx,ny)];
+          if(v !== 0) contacts[v]++;
+        }
+      });
+      r.contacts = contacts;
+      if(contacts[BLACK] >= 3 && contacts[BLACK] >= contacts[WHITE]*1.5) r.majority = BLACK;
+      else if(contacts[WHITE] >= 3 && contacts[WHITE] >= contacts[BLACK]*1.5) r.majority = WHITE;
+      else r.majority = 0;
+    });
+
+    /* グループごとの情報 */
+    var info = groups.map(function(g){
+      return { group:g, ownMonoPoints:0, eyeCount:0, ownMajorityPoints:0, adjRegions:[] };
+    });
+    regions.forEach(function(r){
+      var colors = Object.keys(r.borderColors);
+      r.borderGroups.forEach(function(gid){
+        var inf = info[gid], g = groups[gid];
+        inf.adjRegions.push(r);
+        if(colors.length === 1){
+          inf.ownMonoPoints += r.points.length;
+          if(r.points.length <= 2) inf.eyeCount++;
+        }
+        if(r.majority === g.color) inf.ownMajorityPoints += r.points.length;
+      });
+    });
+    function isProtected(inf){
+      return inf.eyeCount >= 2 || inf.ownMonoPoints >= 3 || inf.ownMajorityPoints >= 3;
+    }
+    /* 隣接する相手グループの最小呼吸点 */
+    var groupIdOf = {};
+    groups.forEach(function(g){ g.stones.forEach(function(s){ groupIdOf[s] = g.id; }); });
+    function neighborOppMinLibs(g){
+      var seen = {}, min = Infinity, found = false;
+      g.stones.forEach(function(s){
+        var x = s % size, y = Math.floor(s/size);
+        for(var d=0;d<4;d++){
+          var nx = x+DIRS[d][0], ny = y+DIRS[d][1];
+          if(!inBoard(size,nx,ny)) continue;
+          var ni = idx(size,nx,ny);
+          if(eff[ni] !== 0 && eff[ni] !== g.color && !seen[groupIdOf[ni]]){
+            seen[groupIdOf[ni]] = true; found = true;
+            min = Math.min(min, groups[groupIdOf[ni]].liberties.length);
+          }
+        }
+      });
+      return found ? min : null;
+    }
+    /* 囲まれた領域の大きさ（空き点＋自分の色、相手の石で仕切る） */
+    function enclosedSize(g){
+      var seen = {}, stack = [], count = 0;
+      g.stones.forEach(function(s){ seen[s] = true; stack.push(s); });
+      while(stack.length){
+        var s = stack.pop(); count++;
+        var x = s % size, y = Math.floor(s/size);
+        for(var d=0;d<4;d++){
+          var nx = x+DIRS[d][0], ny = y+DIRS[d][1];
+          if(!inBoard(size,nx,ny)) continue;
+          var ni = idx(size,nx,ny);
+          if(seen[ni] || eff[ni] === opponent(g.color)) continue;
+          seen[ni] = true; stack.push(ni);
+        }
+      }
+      return count;
+    }
+
+    var best = null;
+    info.forEach(function(inf){
+      var g = inf.group;
+      if(g.liberties.length === 0){
+        if(!best) best = { group:g, rank:-1 };
+        return;
+      }
+      if(inf.eyeCount >= 2) return;
+      var oppMinLibs = neighborOppMinLibs(g);
+      var hasOpponent = groups.some(function(o){ return o.color !== g.color; });
+      if(!hasOpponent) return;
+      var libs = g.liberties.length;
+      var enc = enclosedSize(g);
+      var priority = -1;
+      if(libs <= 1 && oppMinLibs !== null && oppMinLibs > libs) priority = 0;
+      else if(libs <= 2 && oppMinLibs !== null && oppMinLibs > libs + 1 && enc <= smallLimit*2) priority = 1;
+      else if(!isProtected(inf) && inf.adjRegions.length > 0 &&
+              inf.adjRegions.every(function(r){ return r.majority === opponent(g.color); }) &&
+              enc <= Math.floor(size*size*0.45)) priority = 2;
+      else if(!isProtected(inf) && inf.ownMonoPoints < 2 && enc <= smallLimit) priority = 3;
+      if(priority < 0) return;
+      var rank = priority*100000 + enc;
+      if(!best || rank < best.rank) best = { group:g, rank:rank };
+    });
+    if(!best) break;
+    best.group.stones.forEach(function(s){ dead.add(s); });
+  }
+  return dead;
+}
+
+/* 置き石の位置（標準配置） */
+function handicapPositions(size,count){
+  var lo, mid, hi;
+  if(size === 9){ lo=2; mid=4; hi=6; }
+  else if(size === 13){ lo=3; mid=6; hi=9; }
+  else { lo=3; mid=9; hi=15; }
+  var TR=[hi,lo], BL=[lo,hi], BR=[hi,hi], TL=[lo,lo], C=[mid,mid],
+      ML=[lo,mid], MR=[hi,mid], TM=[mid,lo], BM=[mid,hi];
+  var sets = {
+    2:[TR,BL], 3:[TR,BL,BR], 4:[TR,BL,BR,TL],
+    5:[TR,BL,BR,TL,C], 6:[TR,BL,BR,TL,ML,MR],
+    7:[TR,BL,BR,TL,ML,MR,C], 8:[TR,BL,BR,TL,ML,MR,TM,BM],
+    9:[TR,BL,BR,TL,ML,MR,TM,BM,C]
+  };
+  return (sets[count] || []).map(function(p){ return {x:p[0], y:p[1]}; });
+}
+
+function hoshiPoints(size){
+  var pts = [];
+  if(size === 9){ [2,4,6].forEach(function(a){ [2,4,6].forEach(function(b){ pts.push([a,b]); }); }); }
+  else if(size === 13){ [3,6,9].forEach(function(a){ [3,6,9].forEach(function(b){ pts.push([a,b]); }); }); }
+  else { [3,9,15].forEach(function(a){ [3,9,15].forEach(function(b){ pts.push([a,b]); }); }); }
+  return pts;
+}
+
+/* ================= CPU（弱めの1手読み） ================= */
+/* state: {board,size,turn,hashSet,moveNumber,passes,difficulty}
+   戻り値: {pass:true} または {x,y} */
+function cpuChooseMove(state,rng){
+  rng = rng || Math.random;
+  var board = state.board, size = state.size, color = state.turn, opp = opponent(color);
+  var groups = allGroups(board,size);
+  var groupOf = {};
+  groups.forEach(function(g){ g.stones.forEach(function(s){ groupOf[s] = g; }); });
+  var regions = emptyRegions(board,size,groups);
+  var regionOf = {};
+  regions.forEach(function(r){ r.points.forEach(function(p){ regionOf[p] = r; }); });
+  var stoneCount = board.filter(function(v){ return v !== 0; }).length;
+  /* 各点から最も近い石までの距離（序盤の布石用） */
+  var distToStone = new Array(size*size).fill(99), distQueue = [];
+  for(var di=0;di<board.length;di++) if(board[di] !== 0){ distToStone[di] = 0; distQueue.push(di); }
+  for(var dq=0;dq<distQueue.length;dq++){
+    var ds = distQueue[dq], dx = ds % size, dy = Math.floor(ds/size);
+    for(var dd=0;dd<4;dd++){
+      var dnx = dx+DIRS[dd][0], dny = dy+DIRS[dd][1];
+      if(!inBoard(size,dnx,dny)) continue;
+      var dni = idx(size,dnx,dny);
+      if(distToStone[dni] > distToStone[ds]+1){ distToStone[dni] = distToStone[ds]+1; distQueue.push(dni); }
+    }
+  }
+  var anyTactical = false, anyStrong = false;
+  var contestedPoints = 0;
+  regions.forEach(function(r){
+    if(Object.keys(r.borderColors).length === 2) contestedPoints += r.points.length;
+  });
+  var hasContestedRegion = contestedPoints > 0;
+  var noiseAmp = state.difficulty === "normal" ? 3 : 9;
+  var best = null;
+
+  for(var y=0;y<size;y++) for(var x=0;x<size;x++){
+    var i = idx(size,x,y);
+    if(board[i] !== 0) continue;
+    var res = tryMove(board,size,x,y,color,state.hashSet);
+    if(res.error) continue;
+    var captured = res.captured.length;
+
+    var adjOwn = {}, adjOpp = {}, ownNeighbors = 0, oppNeighbors = 0, emptyNeighbors = 0;
+    for(var d=0;d<4;d++){
+      var nx = x+DIRS[d][0], ny = y+DIRS[d][1];
+      if(!inBoard(size,nx,ny)) continue;
+      var nv = board[idx(size,nx,ny)];
+      if(nv === color){ ownNeighbors++; adjOwn[groupOf[idx(size,nx,ny)].id] = groupOf[idx(size,nx,ny)]; }
+      else if(nv === opp){ oppNeighbors++; adjOpp[groupOf[idx(size,nx,ny)].id] = groupOf[idx(size,nx,ny)]; }
+      else emptyNeighbors++;
+    }
+    var ownGroups = Object.values(adjOwn), oppGroups = Object.values(adjOpp);
+    var savesAtari = ownGroups.some(function(g){ return g.liberties.length === 1; });
+
+    /* 自分の眼を埋める手は打たない（取れる場合を除く） */
+    if(captured === 0 && emptyNeighbors === 0 && oppNeighbors === 0 && ownNeighbors > 0) continue;
+
+    var region = regionOf[i];
+    var regionColors = region ? Object.keys(region.borderColors) : [];
+    var inOwnTerritory = regionColors.length === 1 && Number(regionColors[0]) === color;
+    var inOppTerritory = regionColors.length === 1 && Number(regionColors[0]) === opp;
+    /* 自分の地を埋める手・相手の小さな地への無駄な侵入は打たない */
+    if(inOwnTerritory && captured === 0 && !savesAtari) continue;
+    if(inOppTerritory && captured === 0 &&
+       (region.points.length <= 8 || state.moveNumber > size*size*0.5)) continue;
+
+    var score = 0;
+    if(captured > 0) score += 11 + captured*5;
+    ownGroups.forEach(function(g){
+      if(g.liberties.length === 1) score += 9 + g.stones.length*2;
+      else if(g.liberties.length === 2) score += 3;
+    });
+    if(ownGroups.length >= 2) score += (ownGroups.length-1)*4;
+    /* 打った後の相手の呼吸点 */
+    oppGroups.forEach(function(g){
+      if(g.liberties.length === 2) score += 5 + g.stones.length;      /* アタリになる */
+      else if(g.liberties.length === 3) score += 1.5;
+    });
+    score += oppNeighbors*1.4 + ownNeighbors*0.4;
+
+    /* 打った後の自分の呼吸点（自滅気味の手を避ける） */
+    var ownAfter = groupAndLiberties(res.board,size,x,y);
+    if(captured === 0 && ownAfter.liberties.length === 1) score -= 14;
+    else if(ownAfter.liberties.length === 2) score -= 2;
+
+    /* ダメ（両者の地の境目の空き点）を埋めるのは中国ルールでは得 */
+    if(regionColors.length === 2 && region.points.length <= 3 && stoneCount > size*size*0.35) score += 3.5;
+    /* 相手の大きな地への侵入 */
+    if(inOppTerritory && region.points.length >= 12) score += 2.5;
+
+    /* 序盤の布石：3〜4線目を好む */
+    var edgeDist = Math.min(x,y,size-1-x,size-1-y);
+    if(state.moveNumber < size*2){
+      if(edgeDist === 2 || edgeDist === 3) score += 4;
+      else if(edgeDist === 1) score += 1;
+      else if(edgeDist === 0) score -= 3.5;
+      /* 既存の石から適度に離れた場所も好む */
+      if(stoneCount > 0 && ownNeighbors === 0 && oppNeighbors === 0){
+        if(distToStone[i] >= 4) score += 2;
+        else if(distToStone[i] <= 1) score -= 1;
+      }
+      if(stoneCount === 0 && (edgeDist === 2 || edgeDist === 3)) score += 3;
+    } else {
+      if(edgeDist === 0) score -= 1;
+    }
+
+    var tactical = captured > 0 || savesAtari ||
+      oppGroups.some(function(g){ return g.liberties.length === 2; }) ||
+      (regionColors.length === 2 && region.points.length <= 3 && stoneCount > size*size*0.35);
+    if(tactical) anyTactical = true;
+    if(captured > 0 || savesAtari) anyStrong = true;
+    var noisy = score + rng()*noiseAmp;
+    if(!best || noisy > best.noisy) best = { x:x, y:y, score:score, noisy:noisy, captured:captured };
+  }
+
+  if(!best) return { pass:true };
+  /* 相手がパスした直後で、取る・助ける・アタリ・ダメ埋めのような得な手がなければ同意してパス */
+  if(state.passes >= 1 && !anyStrong && contestedPoints <= size*2 && state.moveNumber > size*2) return { pass:true };
+  if(state.passes >= 1 && !anyTactical && state.moveNumber > size*2) return { pass:true };
+  /* 十分に手数が進み、取る・助ける手がなければ終局に同意する */
+  if(state.moveNumber > size*size*0.8 && !anyStrong) return { pass:true };
+  /* 両者の地が確定し、争いのある空き点も得な手もなければパス */
+  if(!hasContestedRegion && !anyTactical && state.moveNumber > size*2) return { pass:true };
+  /* 終盤で得な手がなければパス */
+  if(best.score < 0.8 && state.moveNumber > size*3) return { pass:true };
+  return { x:best.x, y:best.y, score:best.score };
+}
+
+/* ================= 保存データの検証 ================= */
+function validateSave(data){
+  if(!data || typeof data !== "object") return null;
+  if(data.version !== 1) return null;
+  if([9,13,19].indexOf(data.size) < 0) return null;
+  if(!Array.isArray(data.board) || data.board.length !== data.size*data.size) return null;
+  if(!data.board.every(function(v){ return v===0||v===1||v===2; })) return null;
+  if(data.turn !== 1 && data.turn !== 2) return null;
+  if(data.mode !== "cpu" && data.mode !== "2p") return null;
+  if(data.phase !== "playing" && data.phase !== "scoring") return null;
+  if(typeof data.moveNumber !== "number" || data.moveNumber < 0) return null;
+  if(!data.captures || typeof data.captures[1] !== "number" || typeof data.captures[2] !== "number") return null;
+  if(!Array.isArray(data.hashes)) return null;
+  if(!Array.isArray(data.history)) return null;
+  if(!Array.isArray(data.dead)) return null;
+  return data;
+}
+
+if(typeof module !== "undefined" && module.exports){
+  module.exports = {
+    BLACK:BLACK, WHITE:WHITE, opponent:opponent, idx:idx,
+    groupAndLiberties:groupAndLiberties, tryMove:tryMove,
+    allGroups:allGroups, emptyRegions:emptyRegions,
+    scoreBoard:scoreBoard, autoDeadStones:autoDeadStones,
+    handicapPositions:handicapPositions, hoshiPoints:hoshiPoints,
+    cpuChooseMove:cpuChooseMove, validateSave:validateSave
+  };
+}
+
+/* ================= ここから画面 ================= */
+if(typeof document !== "undefined"){
+(function(){
+  var SAVE_KEY = "bgc_save_wei-qi";
+  var LETTERS = "ABCDEFGHJKLMNOPQRSTUVWXYZ";
+  function $(id){ return document.getElementById(id); }
+  function coordName(size,x,y){ return LETTERS[x] + (size - y); }
+  function colorName(c){ return c === BLACK ? "黒" : "白"; }
+
+  var sel = { mode:"cpu", humanColor:BLACK, size:9, handicap:0, difficulty:"weak", confirmMode:true };
+  var G = null;            /* 対局状態 */
+  var pending = null;      /* 確認待ちの交点 {x,y} */
+  var cursor = null;       /* キーボードカーソル */
+  var cpuTimer = null;
+  var cpuThinking = false;
+  var confirmCallback = null;
+  var audioCtx = null;
+
+  /* ---------- 設定画面 ---------- */
+  function buildHandicapSeg(){
+    var seg = $("segHandicap");
+    seg.innerHTML = "";
+    [0,2,3,4,5,6,7,8,9].forEach(function(n){
+      var b = document.createElement("button");
+      b.type = "button"; b.dataset.value = String(n); b.className = "small";
+      b.textContent = n === 0 ? "なし" : n + "子";
+      seg.appendChild(b);
+    });
+  }
+  function refreshSeg(id,value){
+    Array.prototype.forEach.call($(id).querySelectorAll("button"), function(b){
+      b.setAttribute("aria-pressed", String(b.dataset.value) === String(value) ? "true" : "false");
+    });
+  }
+  function refreshSettings(){
+    refreshSeg("segMode", sel.mode);
+    refreshSeg("segColor", sel.humanColor);
+    refreshSeg("segSize", sel.size);
+    refreshSeg("segHandicap", sel.handicap);
+    refreshSeg("segDifficulty", sel.difficulty);
+    refreshSeg("segConfirm", sel.confirmMode ? 1 : 0);
+    var isCpu = sel.mode === "cpu";
+    $("groupColor").style.opacity = isCpu ? "1" : ".45";
+    $("groupDifficulty").style.opacity = isCpu ? "1" : ".45";
+    Array.prototype.forEach.call($("segColor").querySelectorAll("button"), function(b){ b.disabled = !isCpu; });
+    Array.prototype.forEach.call($("segDifficulty").querySelectorAll("button"), function(b){ b.disabled = !isCpu; });
+  }
+  function segHandler(id,fn){
+    $(id).addEventListener("click", function(e){
+      var b = e.target.closest("button");
+      if(!b || b.disabled) return;
+      fn(b.dataset.value);
+      refreshSettings();
+    });
+  }
+  buildHandicapSeg();
+  segHandler("segMode", function(v){ sel.mode = v; });
+  segHandler("segColor", function(v){ sel.humanColor = Number(v); });
+  segHandler("segSize", function(v){ sel.size = Number(v); });
+  segHandler("segHandicap", function(v){ sel.handicap = Number(v); });
+  segHandler("segDifficulty", function(v){ sel.difficulty = v; });
+  segHandler("segConfirm", function(v){ sel.confirmMode = v === "1"; });
+  refreshSettings();
+
+  /* ---------- 保存 ---------- */
+  function storageGet(){
+    try { return window.localStorage.getItem(SAVE_KEY); } catch(e){ return null; }
+  }
+  function storageSet(v){
+    try { window.localStorage.setItem(SAVE_KEY, v); } catch(e){ /* 保存できなくても遊べる */ }
+  }
+  function storageRemove(){
+    try { window.localStorage.removeItem(SAVE_KEY); } catch(e){}
+  }
+  function loadSave(){
+    var raw = storageGet();
+    if(!raw) return null;
+    try {
+      var data = validateSave(JSON.parse(raw));
+      if(!data) storageRemove();
+      return data;
+    } catch(e){ storageRemove(); return null; }
+  }
+  function saveGame(){
+    if(!G || G.phase === "finished") return;
+    var data = {
+      version:1, size:G.size, board:G.board, turn:G.turn, captures:G.captures,
+      moveNumber:G.moveNumber, lastMove:G.lastMove, passes:G.passes,
+      lastPassColor:G.lastPassColor, phase:G.phase, dead:Array.from(G.dead),
+      mode:G.mode, humanColor:G.humanColor, difficulty:G.difficulty,
+      handicap:G.handicap, komi:G.komi, confirmMode:G.confirmMode,
+      hashes:G.hashes, history:G.history.slice(-12)
+    };
+    storageSet(JSON.stringify(data));
+  }
+  function refreshContinueCard(){
+    var data = loadSave();
+    if(data){
+      $("continueCard").classList.remove("hidden");
+      var who = data.phase === "scoring" ? "終局・死に石の確認中" : colorName(data.turn) + "の番";
+      $("continueSummary").textContent =
+        data.size + "路盤・" + (data.mode === "cpu" ? "CPU対戦" : "2人対戦") +
+        "・" + data.moveNumber + "手まで進行・" + who;
+    } else {
+      $("continueCard").classList.add("hidden");
+    }
+  }
+
+  /* ---------- 対局の開始・再開 ---------- */
+  function newGameState(){
+    var size = sel.size;
+    var board = new Array(size*size).fill(0);
+    if(sel.handicap >= 2){
+      handicapPositions(size, sel.handicap).forEach(function(p){
+        board[idx(size,p.x,p.y)] = BLACK;
+      });
+    }
+    return {
+      size:size, board:board,
+      turn: sel.handicap >= 2 ? WHITE : BLACK,
+      captures:{1:0,2:0}, moveNumber:0, lastMove:null,
+      passes:0, lastPassColor:null, phase:"playing", dead:new Set(),
+      mode:sel.mode, humanColor:sel.humanColor, difficulty:sel.difficulty,
+      handicap:sel.handicap, komi: sel.handicap >= 2 ? 0.5 : 7.5,
+      confirmMode:sel.confirmMode,
+      hashes:[board.join("")], history:[],
+      result:null
+    };
+  }
+  function restoreGame(data){
+    sel = { mode:data.mode, humanColor:data.humanColor || BLACK, size:data.size,
+            handicap:data.handicap || 0, difficulty:data.difficulty || "weak",
+            confirmMode: data.confirmMode !== false };
+    refreshSettings();
+    G = {
+      size:data.size, board:data.board.slice(), turn:data.turn,
+      captures:{1:data.captures[1],2:data.captures[2]},
+      moveNumber:data.moveNumber, lastMove:data.lastMove || null,
+      passes:data.passes || 0, lastPassColor:data.lastPassColor || null,
+      phase:data.phase, dead:new Set(data.dead || []),
+      mode:data.mode, humanColor:data.humanColor || BLACK,
+      difficulty:data.difficulty || "weak", handicap:data.handicap || 0,
+      komi: typeof data.komi === "number" ? data.komi : 7.5,
+      confirmMode: data.confirmMode !== false,
+      hashes:data.hashes.slice(), history:data.history.slice(),
+      result:null
+    };
+  }
+  function showGame(){
+    $("settingsScreen").classList.add("hidden");
+    $("gameScreen").classList.remove("hidden");
+    pending = null;
+    cursor = { x:Math.floor(G.size/2), y:Math.floor(G.size/2) };
+    resizeCanvas();
+    render();
+  }
+  function showSettings(){
+    cancelCpu();
+    $("gameScreen").classList.add("hidden");
+    $("settingsScreen").classList.remove("hidden");
+    refreshContinueCard();
+  }
+  function startNewGame(){
+    cancelCpu();
+    G = newGameState();
+    saveGame();
+    showGame();
+    setMessage(G.handicap >= 2 ? "置き石" + G.handicap + "子で開始。白から打ちます" : "黒から打ちます");
+    maybeCpuTurn();
+  }
+
+  $("startBtn").addEventListener("click", function(){
+    if(loadSave()){
+      askConfirm("新しい対局をはじめますか？",
+        "保存されている途中の対局は消えてしまいます。",
+        function(){ startNewGame(); });
+    } else {
+      startNewGame();
+    }
+  });
+  $("continueBtn").addEventListener("click", function(){
+    var data = loadSave();
+    if(!data){ refreshContinueCard(); return; }
+    cancelCpu();
+    restoreGame(data);
+    showGame();
+    setMessage(G.phase === "scoring" ? "死に石を確認してください" : "つづきから再開しました");
+    maybeCpuTurn();
+  });
+  $("backBtn").addEventListener("click", showSettings);
+  $("toSettingsBtn").addEventListener("click", showSettings);
+  $("againBtn").addEventListener("click", startNewGame);
+  $("resultAgainBtn").addEventListener("click", function(){
+    $("resultOverlay").classList.add("hidden");
+    startNewGame();
+  });
+  $("resultCloseBtn").addEventListener("click", function(){
+    $("resultOverlay").classList.add("hidden");
+  });
+
+  /* ---------- メッセージ ---------- */
+  function setMessage(text, alert){
+    var m = $("message");
+    m.textContent = text || "";
+    m.classList.toggle("alert", !!alert);
+  }
+
+  /* ---------- 盤の描画 ---------- */
+  var canvas = $("board"), ctx = canvas.getContext("2d");
+  function geometry(){
+    var px = canvas.clientWidth;
+    var margin = Math.max(20, px * (G && G.size === 19 ? 0.052 : 0.065));
+    var cell = (px - margin*2) / (G.size - 1);
+    return { px:px, margin:margin, cell:cell };
+  }
+  function resizeCanvas(){
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var w = canvas.clientWidth;
+    if(w > 0){
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(w * dpr);
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+    }
+    if(G) draw();
+  }
+  window.addEventListener("resize", function(){ if(G && !$("gameScreen").classList.contains("hidden")) resizeCanvas(); });
+
+  function drawStone(cx,cy,r,color,alpha){
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + r*0.12, r*0.96, r*0.9, 0, 0, Math.PI*2);
+    ctx.fillStyle = "rgba(60,40,10,.35)";
+    ctx.fill();
+    var grad = ctx.createRadialGradient(cx - r*0.35, cy - r*0.4, r*0.15, cx, cy, r*1.05);
+    if(color === BLACK){ grad.addColorStop(0,"#7a7a7a"); grad.addColorStop(0.45,"#2b2b2b"); grad.addColorStop(1,"#050505"); }
+    else { grad.addColorStop(0,"#ffffff"); grad.addColorStop(0.6,"#f2f0e6"); grad.addColorStop(1,"#c4c2b4"); }
+    ctx.beginPath();
+    ctx.arc(cx,cy,r,0,Math.PI*2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+    if(color === WHITE){ ctx.strokeStyle = "rgba(90,85,70,.55)"; ctx.lineWidth = 1; ctx.stroke(); }
+    ctx.restore();
+  }
+
+  function draw(){
+    if(!G) return;
+    var geo = geometry(), px = geo.px, margin = geo.margin, cell = geo.cell, size = G.size;
+    if(px === 0) return;
+    /* 木目 */
+    var wood = ctx.createLinearGradient(0,0,px,px);
+    wood.addColorStop(0,"#e9c37f"); wood.addColorStop(0.55,"#dcb26a"); wood.addColorStop(1,"#cfa257");
+    ctx.fillStyle = wood;
+    ctx.fillRect(0,0,px,px);
+    ctx.strokeStyle = "rgba(150,105,45,.20)";
+    ctx.lineWidth = 1;
+    for(var i=0;i<26;i++){
+      var yy = (i/26)*px + Math.sin(i*7.3)*4;
+      ctx.beginPath();
+      ctx.moveTo(0,yy);
+      for(var xx=0; xx<=px; xx+=px/8){
+        ctx.lineTo(xx, yy + Math.sin(xx*0.02 + i*1.7)*2.2);
+      }
+      ctx.stroke();
+    }
+    /* 格子 */
+    ctx.strokeStyle = "#4a3517";
+    for(var n=0;n<size;n++){
+      var p = margin + n*cell;
+      ctx.lineWidth = (n===0 || n===size-1) ? 2 : 1;
+      ctx.beginPath(); ctx.moveTo(margin,p); ctx.lineTo(px-margin,p); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(p,margin); ctx.lineTo(p,px-margin); ctx.stroke();
+    }
+    /* 星 */
+    ctx.fillStyle = "#4a3517";
+    hoshiPoints(size).forEach(function(pt){
+      ctx.beginPath();
+      ctx.arc(margin+pt[0]*cell, margin+pt[1]*cell, Math.max(2.2,cell*0.09), 0, Math.PI*2);
+      ctx.fill();
+    });
+    /* 座標 */
+    ctx.fillStyle = "rgba(74,53,23,.85)";
+    ctx.font = "600 " + Math.max(9, Math.min(13, cell*0.42)) + "px sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    for(var c=0;c<size;c++){
+      ctx.fillText(LETTERS[c], margin+c*cell, margin*0.42);
+      ctx.fillText(String(size-c), margin*0.42, margin+c*cell);
+    }
+    /* 地の印（終局・結果表示時） */
+    if(G.phase === "scoring" || (G.phase === "finished" && G.result && !G.result.resigned)){
+      var sc = scoreBoard(G.board,size,G.dead,G.komi);
+      var s = cell*0.3;
+      for(var ty=0;ty<size;ty++) for(var tx=0;tx<size;tx++){
+        var t = sc.territory[idx(size,tx,ty)];
+        if(t === 0) continue;
+        ctx.fillStyle = t === BLACK ? "rgba(20,20,20,.85)" : "rgba(255,255,255,.92)";
+        ctx.strokeStyle = "rgba(74,53,23,.6)"; ctx.lineWidth = 0.7;
+        var cxp = margin+tx*cell, cyp = margin+ty*cell;
+        ctx.fillRect(cxp-s/2,cyp-s/2,s,s);
+        ctx.strokeRect(cxp-s/2,cyp-s/2,s,s);
+      }
+    }
+    /* 石 */
+    var r = cell*0.485;
+    for(var y=0;y<size;y++) for(var x=0;x<size;x++){
+      var v = G.board[idx(size,x,y)];
+      if(v === 0) continue;
+      var isDead = G.dead.has(idx(size,x,y)) && G.phase !== "playing";
+      drawStone(margin+x*cell, margin+y*cell, r, v, isDead ? 0.42 : 1);
+      if(isDead){
+        ctx.strokeStyle = "#a33b2e"; ctx.lineWidth = Math.max(1.6, cell*0.07);
+        var d = r*0.55, ccx = margin+x*cell, ccy = margin+y*cell;
+        ctx.beginPath();
+        ctx.moveTo(ccx-d,ccy-d); ctx.lineTo(ccx+d,ccy+d);
+        ctx.moveTo(ccx+d,ccy-d); ctx.lineTo(ccx-d,ccy+d);
+        ctx.stroke();
+      }
+    }
+    /* 最後に置かれた石の目印 */
+    if(G.lastMove && G.phase === "playing"){
+      var lx = margin+G.lastMove.x*cell, ly = margin+G.lastMove.y*cell;
+      ctx.strokeStyle = G.lastMove.color === BLACK ? "#f5e9c8" : "#a33b2e";
+      ctx.lineWidth = Math.max(1.6, cell*0.06);
+      ctx.beginPath(); ctx.arc(lx,ly,r*0.52,0,Math.PI*2); ctx.stroke();
+    }
+    /* 確認待ちの影 */
+    if(pending && G.phase === "playing"){
+      var pxp = margin+pending.x*cell, pyp = margin+pending.y*cell;
+      drawStone(pxp,pyp,r,G.turn,0.55);
+      ctx.strokeStyle = "#a33b2e"; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(pxp,pyp,r*1.08,0,Math.PI*2); ctx.stroke();
+    }
+    /* キーボードカーソル */
+    if(document.activeElement === canvas && cursor && G.phase === "playing" && !pending){
+      ctx.strokeStyle = "rgba(46,94,67,.9)"; ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(margin+cursor.x*cell, margin+cursor.y*cell, r*0.95, 0, Math.PI*2);
+      ctx.stroke();
+    }
+  }
+
+  /* ---------- 画面更新 ---------- */
+  function playerLabel(color){
+    if(G.mode === "cpu") return colorName(color) + (color === G.humanColor ? "（あなた）" : "（CPU）");
+    return colorName(color);
+  }
+  function scoreLinesHtml(sc){
+    return "" +
+      '<div class="score-line"><span>黒：石 ' + sc.blackStones + ' ＋ 地 ' + sc.blackTerritory + '</span><b>' + sc.blackTotal + ' 点</b></div>' +
+      '<div class="score-line"><span>白：石 ' + sc.whiteStones + ' ＋ 地 ' + sc.whiteTerritory + ' ＋ コミ ' + sc.komi + '</span><b>' + sc.whiteTotal + ' 点</b></div>';
+  }
+  function render(){
+    if(!G) return;
+    $("nameBlack").textContent = playerLabel(BLACK);
+    $("nameWhite").textContent = playerLabel(WHITE);
+    $("subBlack").textContent = "取った石 " + G.captures[BLACK];
+    $("subWhite").textContent = "取った石 " + G.captures[WHITE];
+    $("playerBlack").classList.toggle("turn", G.phase === "playing" && G.turn === BLACK);
+    $("playerWhite").classList.toggle("turn", G.phase === "playing" && G.turn === WHITE);
+    $("gameInfo").textContent =
+      G.size + "路・コミ" + G.komi +
+      (G.handicap >= 2 ? "・置き石" + G.handicap + "子" : "") +
+      (G.phase === "playing" ? "・" + (G.moveNumber+1) + "手目" : "");
+    $("confirmToggleBtn").textContent = "確認: " + (G.confirmMode ? "する" : "しない");
+
+    var playing = G.phase === "playing";
+    $("actionRow").classList.toggle("hidden", !playing);
+    $("scoringPanel").classList.toggle("hidden", G.phase !== "scoring");
+    $("finishedPanel").classList.toggle("hidden", G.phase !== "finished");
+    if(G.phase === "scoring"){
+      $("scorePreview").innerHTML = scoreLinesHtml(scoreBoard(G.board,G.size,G.dead,G.komi));
+    }
+    if(G.phase === "finished" && G.result){
+      $("finishedTitle").textContent = G.result.title;
+      $("finishedScore").innerHTML = G.result.score ? scoreLinesHtml(G.result.score) : "";
+    }
+    var humanTurn = playing && (G.mode === "2p" || G.turn === G.humanColor) && !cpuThinking;
+    $("passBtn").disabled = !humanTurn;
+    $("resignBtn").disabled = !humanTurn;
+    $("undoBtn").disabled = !playing || cpuThinking || G.history.length === 0 ||
+      (G.mode === "cpu" && G.history.length < 2);
+    updateConfirmBar();
+    draw();
+  }
+  function updateConfirmBar(){
+    var show = !!pending && G && G.phase === "playing";
+    $("confirmHint").classList.toggle("hidden", show);
+    $("confirmCoord").classList.toggle("hidden", !show);
+    $("placeBtn").classList.toggle("hidden", !show);
+    $("cancelPendingBtn").classList.toggle("hidden", !show);
+    if(show) $("confirmCoord").textContent = coordName(G.size,pending.x,pending.y);
+    else if(G){
+      $("confirmHint").textContent =
+        G.phase === "scoring" ? "死に石をタップして判定を直せます" :
+        G.phase === "finished" ? "対局は終了しました" :
+        cpuThinking ? "CPUが考えています" :
+        G.confirmMode ? "置きたい交点をタップしてください" : "交点をタップするとすぐ置けます";
+    }
+  }
+
+  /* ---------- 音 ---------- */
+  function playClick(captured){
+    try {
+      if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if(audioCtx.state === "suspended") audioCtx.resume();
+      var t = audioCtx.currentTime;
+      var osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(captured ? 620 : 840, t);
+      osc.frequency.exponentialRampToValueAtTime(220, t+0.07);
+      gain.gain.setValueAtTime(0.16, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t+0.09);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(t); osc.stop(t+0.1);
+    } catch(e){}
+  }
+
+  /* ---------- 手の進行 ---------- */
+  function snapshot(){
+    G.history.push({
+      board:G.board.slice(), turn:G.turn,
+      captures:{1:G.captures[1],2:G.captures[2]},
+      moveNumber:G.moveNumber, lastMove:G.lastMove,
+      passes:G.passes, lastPassColor:G.lastPassColor,
+      hashesLen:G.hashes.length
+    });
+    if(G.history.length > 60) G.history.shift();
+  }
+  function applyMove(x,y){
+    var res = tryMove(G.board,G.size,x,y,G.turn,new Set(G.hashes));
+    if(res.error){
+      setMessage(
+        res.error === "occupied" ? "そこにはすでに石があります" :
+        res.error === "suicide" ? "そこは自殺手になるので置けません" :
+        res.error === "ko" ? "コウのため、同じ形には戻せません" : "そこには置けません", true);
+      return false;
+    }
+    snapshot();
+    var color = G.turn;
+    G.board = res.board;
+    G.captures[color] += res.captured.length;
+    G.lastMove = { x:x, y:y, color:color };
+    G.moveNumber++;
+    G.passes = 0;
+    G.hashes.push(G.board.join(""));
+    G.turn = opponent(color);
+    pending = null;
+    playClick(res.captured.length > 0);
+    setMessage(colorName(color) + " " + coordName(G.size,x,y) +
+      (res.captured.length ? "（" + res.captured.length + "子取りました）" : ""));
+    saveGame();
+    render();
+    maybeCpuTurn();
+    return true;
+  }
+  function applyPass(){
+    snapshot();
+    var color = G.turn;
+    G.moveNumber++;
+    G.passes++;
+    G.lastPassColor = color;
+    G.lastMove = null;
+    pending = null;
+    if(G.passes >= 2){
+      G.phase = "scoring";
+      G.dead = autoDeadStones(G.board,G.size);
+      setMessage("両者パスで終局です。死に石を確認してください");
+      saveGame();
+      render();
+      return;
+    }
+    G.turn = opponent(color);
+    setMessage(colorName(color) + "はパスしました");
+    saveGame();
+    render();
+    maybeCpuTurn();
+  }
+  function cancelCpu(){
+    if(cpuTimer){ clearTimeout(cpuTimer); cpuTimer = null; }
+    cpuThinking = false;
+  }
+  function maybeCpuTurn(){
+    if(!G || G.mode !== "cpu" || G.phase !== "playing" || G.turn === G.humanColor) return;
+    cpuThinking = true;
+    render();
+    cpuTimer = setTimeout(function(){
+      cpuTimer = null;
+      cpuThinking = false;
+      if(!G || G.phase !== "playing" || $("gameScreen").classList.contains("hidden")){
+        if(G) render();
+        return;
+      }
+      var mv = cpuChooseMove({
+        board:G.board, size:G.size, turn:G.turn, hashSet:new Set(G.hashes),
+        moveNumber:G.moveNumber, passes:G.passes, difficulty:G.difficulty
+      });
+      if(mv.pass) applyPass();
+      else applyMove(mv.x,mv.y);
+    }, 480 + Math.random()*420);
+  }
+
+  /* ---------- 盤のタップ ---------- */
+  function pointFromEvent(e, liftForFinger){
+    var rect = canvas.getBoundingClientRect();
+    var geo = geometry();
+    var px = e.clientX - rect.left;
+    var py = e.clientY - rect.top;
+    if(liftForFinger) py -= geo.cell * 1.15; /* 指で隠れないよう少し上を選ぶ */
+    var x = Math.round((px - geo.margin) / geo.cell);
+    var y = Math.round((py - geo.margin) / geo.cell);
+    x = Math.max(0, Math.min(G.size-1, x));
+    y = Math.max(0, Math.min(G.size-1, y));
+    return { x:x, y:y };
+  }
+  var dragState = null;
+  canvas.addEventListener("pointerdown", function(e){
+    if(!G) return;
+    e.preventDefault();
+    canvas.setPointerCapture(e.pointerId);
+    dragState = {
+      pointerType:e.pointerType,
+      pendingBefore: pending ? {x:pending.x,y:pending.y} : null,
+      point: pointFromEvent(e,false),
+      moved:false
+    };
+    if(G.phase === "playing" && isHumanTurn() && G.confirmMode){
+      pending = dragState.point;
+      render();
+    }
+  });
+  canvas.addEventListener("pointermove", function(e){
+    if(!dragState || !G) return;
+    if(G.phase !== "playing" || !isHumanTurn() || !G.confirmMode) return;
+    var p = pointFromEvent(e, dragState.pointerType === "touch");
+    if(p.x !== dragState.point.x || p.y !== dragState.point.y){
+      dragState.moved = true;
+      dragState.point = p;
+      pending = p;
+      render();
+    }
+  });
+  canvas.addEventListener("pointerup", function(e){
+    if(!dragState || !G) return;
+    var ds = dragState;
+    dragState = null;
+    e.preventDefault();
+    if(G.phase === "scoring"){ toggleDeadAt(pointFromEvent(e,false)); return; }
+    if(G.phase !== "playing" || !isHumanTurn()) return;
+    var p = ds.moved ? ds.point : pointFromEvent(e,false);
+    cursor = { x:p.x, y:p.y };
+    if(!G.confirmMode){
+      pending = null;
+      applyMove(p.x,p.y);
+      return;
+    }
+    /* 同じ場所をもう一度タップしたら確定 */
+    if(ds.pendingBefore && ds.pendingBefore.x === p.x && ds.pendingBefore.y === p.y && !ds.moved){
+      pending = null;
+      applyMove(p.x,p.y);
+      return;
+    }
+    pending = p;
+    var check = tryMove(G.board,G.size,p.x,p.y,G.turn,new Set(G.hashes));
+    if(check.error){
+      pending = null;
+      setMessage(
+        check.error === "occupied" ? "そこにはすでに石があります" :
+        check.error === "suicide" ? "そこは自殺手になるので置けません" :
+        "コウのため、同じ形には戻せません", true);
+    } else {
+      setMessage(coordName(G.size,p.x,p.y) + " に置きますか？");
+    }
+    render();
+  });
+  canvas.addEventListener("pointercancel", function(){ dragState = null; });
+  canvas.addEventListener("contextmenu", function(e){ e.preventDefault(); });
+
+  function isHumanTurn(){
+    return G && G.phase === "playing" && !cpuThinking &&
+      (G.mode === "2p" || G.turn === G.humanColor);
+  }
+  function toggleDeadAt(p){
+    var v = G.board[idx(G.size,p.x,p.y)];
+    if(v === 0){
+      setMessage("死に石にしたい石（または戻したい石）をタップしてください");
+      return;
+    }
+    var g = groupAndLiberties(G.board,G.size,p.x,p.y);
+    var isDead = G.dead.has(idx(G.size,p.x,p.y));
+    g.stones.forEach(function(s){ if(isDead) G.dead.delete(s); else G.dead.add(s); });
+    setMessage(colorName(v) + "の石 " + g.stones.length + "子を" + (isDead ? "生き石" : "死に石") + "にしました");
+    saveGame();
+    render();
+  }
+
+  $("placeBtn").addEventListener("click", function(){
+    if(pending && isHumanTurn()){
+      var p = pending; pending = null;
+      applyMove(p.x,p.y);
+    }
+  });
+  $("cancelPendingBtn").addEventListener("click", function(){
+    pending = null;
+    setMessage("");
+    render();
+  });
+  canvas.addEventListener("keydown", function(e){
+    if(!G || G.phase !== "playing") return;
+    var handled = true;
+    if(e.key === "ArrowLeft") cursor.x = Math.max(0,cursor.x-1);
+    else if(e.key === "ArrowRight") cursor.x = Math.min(G.size-1,cursor.x+1);
+    else if(e.key === "ArrowUp") cursor.y = Math.max(0,cursor.y-1);
+    else if(e.key === "ArrowDown") cursor.y = Math.min(G.size-1,cursor.y+1);
+    else if(e.key === "Enter" || e.key === " "){
+      if(isHumanTurn()){ pending = null; applyMove(cursor.x,cursor.y); }
+    }
+    else handled = false;
+    if(handled){ e.preventDefault(); pending = null; render(); }
+  });
+  canvas.addEventListener("focus", draw);
+  canvas.addEventListener("blur", draw);
+
+  /* ---------- アクションボタン ---------- */
+  $("passBtn").addEventListener("click", function(){
+    if(!isHumanTurn()) return;
+    askConfirm("パスしますか？",
+      G.passes >= 1 ? "相手もパスしているので、対局が終わって点数計算に入ります。" :
+                      "置かずに相手の番になります。",
+      function(){ if(isHumanTurn()) applyPass(); });
+  });
+  $("undoBtn").addEventListener("click", function(){
+    if(!G || G.phase !== "playing" || cpuThinking || G.history.length === 0) return;
+    var steps = G.mode === "cpu" ? 2 : 1;
+    if(G.history.length < steps) return;
+    var snap = null;
+    for(var i=0;i<steps;i++) snap = G.history.pop();
+    G.board = snap.board.slice();
+    G.turn = snap.turn;
+    G.captures = {1:snap.captures[1],2:snap.captures[2]};
+    G.moveNumber = snap.moveNumber;
+    G.lastMove = snap.lastMove;
+    G.passes = snap.passes;
+    G.lastPassColor = snap.lastPassColor;
+    G.hashes = G.hashes.slice(0, snap.hashesLen);
+    pending = null;
+    setMessage("待ったで戻しました");
+    saveGame();
+    render();
+  });
+  $("resignBtn").addEventListener("click", function(){
+    if(!isHumanTurn()) return;
+    var loser = G.mode === "cpu" ? G.humanColor : G.turn;
+    askConfirm("投了しますか？",
+      colorName(loser) + "の負けになります。",
+      function(){
+        var winner = opponent(loser);
+        G.phase = "finished";
+        G.result = {
+          resigned:true, winner:winner, score:null,
+          title: colorName(winner) + "の勝ち",
+          sub: colorName(loser) + "の投了による勝ちです"
+        };
+        pending = null;
+        storageRemove();
+        setMessage(G.result.title + "（" + G.result.sub + "）");
+        render();
+        showResult();
+      });
+  });
+  $("confirmToggleBtn").addEventListener("click", function(){
+    if(!G) return;
+    G.confirmMode = !G.confirmMode;
+    sel.confirmMode = G.confirmMode;
+    refreshSettings();
+    pending = null;
+    saveGame();
+    render();
+  });
+  $("resumeBtn").addEventListener("click", function(){
+    if(!G || G.phase !== "scoring") return;
+    G.phase = "playing";
+    G.passes = 0;
+    G.dead = new Set();
+    G.turn = G.lastPassColor ? opponent(G.lastPassColor) : G.turn;
+    setMessage("対局に戻りました。" + colorName(G.turn) + "の番です");
+    saveGame();
+    render();
+    maybeCpuTurn();
+  });
+  $("finalizeBtn").addEventListener("click", function(){
+    if(!G || G.phase !== "scoring") return;
+    var sc = scoreBoard(G.board,G.size,G.dead,G.komi);
+    var diff = Math.abs(sc.diff);
+    G.phase = "finished";
+    G.result = {
+      resigned:false, winner:sc.winner, score:sc,
+      title: colorName(sc.winner) + "の勝ち",
+      sub: diff + "目差です"
+    };
+    pending = null;
+    storageRemove();
+    setMessage(G.result.title + "（" + G.result.sub + "）");
+    render();
+    showResult();
+  });
+  function showResult(){
+    $("resultTitle").textContent = G.result.title;
+    $("resultSub").textContent = G.result.sub;
+    $("resultScore").innerHTML = G.result.score ? scoreLinesHtml(G.result.score) : "";
+    $("resultOverlay").classList.remove("hidden");
+  }
+
+  /* ---------- モーダル ---------- */
+  function askConfirm(title,text,cb){
+    $("confirmTitle").textContent = title;
+    $("confirmText").textContent = text;
+    confirmCallback = cb;
+    $("confirmOverlay").classList.remove("hidden");
+  }
+  $("confirmYes").addEventListener("click", function(){
+    $("confirmOverlay").classList.add("hidden");
+    var cb = confirmCallback; confirmCallback = null;
+    if(cb) cb();
+  });
+  $("confirmNo").addEventListener("click", function(){
+    $("confirmOverlay").classList.add("hidden");
+    confirmCallback = null;
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-open-rules]"), function(b){
+    b.addEventListener("click", function(){ $("rulesOverlay").classList.remove("hidden"); });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-close-rules]"), function(b){
+    b.addEventListener("click", function(){ $("rulesOverlay").classList.add("hidden"); });
+  });
+  ["rulesOverlay","confirmOverlay","resultOverlay"].forEach(function(id){
+    $(id).addEventListener("click", function(e){
+      if(e.target === $(id)) $(id).classList.add("hidden");
+    });
+  });
+  document.addEventListener("keydown", function(e){
+    if(e.key === "Escape"){
+      $("rulesOverlay").classList.add("hidden");
+      $("confirmOverlay").classList.add("hidden");
+      $("resultOverlay").classList.add("hidden");
+      confirmCallback = null;
+    }
+  });
+  /* ダブルタップズーム防止 */
+  document.addEventListener("dblclick", function(e){ e.preventDefault(); });
+
+  refreshContinueCard();
+})();
+}
+</script>
+<style id="bgc-topband">body{padding-top:52px !important}</style>
+<a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
+(function(){
+var KEY="bgc_sound_on";
+function on(){try{return localStorage.getItem(KEY)!=="0"}catch(e){return true}}
+var ctx=null,bgmTimer=null,started=false;
+function ac(){if(!ctx){try{ctx=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ctx&&ctx.state==="suspended")ctx.resume();return ctx}
+function blip(f,t,d,type,g){if(!on()||!ac())return;var o=ctx.createOscillator(),gn=ctx.createGain();o.type=type||"sine";o.frequency.value=f;gn.gain.setValueAtTime(g||0.06,ctx.currentTime);gn.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+(d||0.09));o.connect(gn);gn.connect(ctx.destination);o.start();o.stop(ctx.currentTime+(d||0.09))}
+var NOTES=[262,294,330,392,440,392,330,294,262,294,330,294,262,220,262,0];
+var step=0;
+function bgmTick(){if(!on()||!ac())return;var f=NOTES[step%NOTES.length];step++;if(f)blip(f,0,0.42,"triangle",0.028);if(step%4===0)blip(131,0,0.5,"sine",0.02)}
+function startBgm(){if(started)return;started=true;bgmTimer=setInterval(bgmTick,430);bgmTick()}
+document.addEventListener("pointerdown",function(e){if(!on())return;ac();startBgm();var t=e.target;if(t&&t.closest&&t.closest("button,a,[role=button],input,select,label"))blip(660,0,0.07,"sine",0.05)},true);
+var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=on()?"♪ 音あり":"♪ 音なし";btn.setAttribute("style","position:fixed;top:8px;right:8px;z-index:99999;padding:7px 12px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 12px/1 sans-serif;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:pointer");
+btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
+document.body.appendChild(btn);
+})();
+</script><script>window.__PAGE_KEY__="wei-qi";window.__PAGE_VER__="20261212-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</html>

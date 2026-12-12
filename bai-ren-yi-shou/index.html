@@ -1,0 +1,1582 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:,">
+<title>百人一首</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;height:100%}
+body{
+  font-family:"Shippori Mincho B1","Hiragino Mincho ProN","Yu Mincho","YuMincho",serif;
+  background:#4c5a3a;color:#2b2418;touch-action:manipulation;overscroll-behavior:none;
+  padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+}
+button{font-family:inherit;cursor:pointer;min-height:36px}
+#app{max-width:560px;margin:0 auto;height:100dvh;display:flex;flex-direction:column;position:relative;
+  background:
+   repeating-linear-gradient(0deg,rgba(0,0,0,.05) 0 2px,transparent 2px 46px),
+   repeating-linear-gradient(90deg,rgba(255,255,255,.045) 0 3px,transparent 3px 9px),
+   linear-gradient(160deg,#8a9a63,#75875a 55%,#687c4e);
+  box-shadow:0 0 0 6px #3d2f1e,0 0 40px rgba(0,0,0,.5)}
+.screen{display:none;flex:1;min-height:0;flex-direction:column}
+.screen.on{display:flex}
+
+/* ---------- title / settings ---------- */
+#scr-title{overflow-y:auto;padding:22px 18px 28px;align-items:center}
+.title-card{background:linear-gradient(175deg,#fdf8ea,#f4ead0);border:2px solid #b39b5e;border-radius:10px;
+  padding:20px 26px 16px;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.35);margin-top:6px;position:relative}
+.title-card::before{content:"";position:absolute;inset:5px;border:1px solid #cdb87f;border-radius:6px;pointer-events:none}
+.title-card h1{margin:0;font-size:44px;letter-spacing:.18em;font-weight:800;color:#33301f}
+.title-card .sub{margin-top:6px;font-size:13px;letter-spacing:.3em;color:#8a6d2f}
+.title-poem{margin:16px 0 2px;color:#fdf8ea;font-size:15px;letter-spacing:.12em;text-align:center;line-height:1.9;text-shadow:0 1px 3px rgba(0,0,0,.5)}
+.panel{background:rgba(253,248,234,.96);border:1.5px solid #b39b5e;border-radius:12px;padding:16px 16px 18px;
+  width:100%;max-width:440px;margin-top:16px;box-shadow:0 6px 18px rgba(0,0,0,.3)}
+.panel h2{margin:0 0 10px;font-size:15px;letter-spacing:.2em;color:#6d5620;border-bottom:1px solid #d8c690;padding-bottom:6px}
+.opt-row{margin:12px 0}
+.opt-label{font-size:13px;font-weight:700;color:#5a4a22;margin-bottom:6px;letter-spacing:.08em}
+.seg{display:flex;gap:6px}
+.seg button{flex:1;padding:9px 4px;border-radius:8px;border:1.5px solid #b39b5e;background:#fffdf4;
+  font-size:14px;font-weight:700;color:#5a4a22;transition:all .12s}
+.seg button.sel{background:#37507a;border-color:#37507a;color:#fdf8ea}
+.seg button:disabled{opacity:.35}
+.big-btn{display:block;width:100%;padding:15px;border:none;border-radius:10px;font-size:19px;font-weight:800;
+  letter-spacing:.25em;margin-top:14px;box-shadow:0 4px 0 rgba(0,0,0,.35)}
+.big-btn:active{transform:translateY(2px);box-shadow:0 2px 0 rgba(0,0,0,.35)}
+.btn-start{background:linear-gradient(180deg,#b8432f,#9c3423);color:#fdf3e0}
+.btn-continue{background:linear-gradient(180deg,#37507a,#2a3f61);color:#fdf3e0}
+.btn-rules{background:#fffdf4;color:#5a4a22;border:1.5px solid #b39b5e;box-shadow:0 3px 0 rgba(0,0,0,.25);font-size:15px;padding:11px}
+.continue-note{font-size:12px;color:#6d5620;text-align:center;margin-top:6px}
+
+/* ---------- game ---------- */
+#scr-game{padding:6px 6px 8px;gap:5px}
+.field-wrap{flex:1;min-height:0;display:flex;flex-direction:column}
+.field-head{display:flex;justify-content:space-between;align-items:center;padding:0 4px 3px;color:#fdf8ea;
+  font-size:13px;font-weight:700;letter-spacing:.06em;text-shadow:0 1px 2px rgba(0,0,0,.55)}
+.field-head .who{display:flex;align-items:center;gap:6px}
+.dot{width:11px;height:11px;border-radius:50%;border:1.5px solid #fdf8ea;display:inline-block}
+.dot.p1{background:#b8432f}.dot.p2{background:#37507a}
+.field-head .counts{font-size:12px;font-weight:500;opacity:.95}
+.field-head.flip{flex-direction:row-reverse}
+.field{flex:1;min-height:0;display:grid;gap:4px;padding:5px;border-radius:8px;
+  background:rgba(0,0,0,.14);border:1.5px solid rgba(61,47,30,.55)}
+.card{position:relative;border-radius:5px;border:1.5px solid #b39b5e;cursor:pointer;user-select:none;-webkit-user-select:none;
+  background:linear-gradient(170deg,#fffdf2,#f6ecd2);display:flex;align-items:center;justify-content:center;
+  padding:2px 1px;box-shadow:0 2px 3px rgba(0,0,0,.3);overflow:hidden;min-height:0}
+.card::before{content:"";position:absolute;top:0;left:0;right:0;height:4px;background:#7d9b57}
+.card.enemy::before{background:#37507a}
+.card .txt{writing-mode:horizontal-tb;text-align:center;line-height:1.28;font-weight:700;color:#2e2a1c;letter-spacing:.02em}
+.card .num{position:absolute;right:2px;bottom:0;font-size:8px;color:#a08c55;font-weight:500}
+.card.rot{transform:rotate(180deg)}
+.card.flash-good{outline:3px solid #d9a521;outline-offset:-3px;background:linear-gradient(170deg,#fff3c4,#ffe9a0)}
+.card.flash-bad{outline:3px solid #b8432f;outline-offset:-3px;background:linear-gradient(170deg,#f6d5cc,#eeb9ac);animation:shake .35s}
+.card.flash-sent{outline:3px dashed #37507a;outline-offset:-3px}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+.card.rot.flash-bad{animation:shakeR .35s}
+@keyframes shakeR{0%,100%{transform:rotate(180deg) translateX(0)}25%{transform:rotate(180deg) translateX(-3px)}75%{transform:rotate(180deg) translateX(3px)}}
+body.per25 .card .txt{font-size:clamp(9px,2.75vw,13px)}
+body.per15 .card .txt,body.per10 .card .txt{writing-mode:vertical-rl;line-height:1.55;letter-spacing:.06em}
+body.per15 .card .txt{font-size:clamp(13px,3.9vw,17px)}
+body.per10 .card .txt{font-size:clamp(15px,4.4vw,20px)}
+@media (min-width:560px){body.per25 .card .txt{font-size:13px}body.per15 .card .txt{font-size:17px}body.per10 .card .txt{font-size:20px}}
+.empty-slot{border-radius:5px;border:1.5px dashed rgba(253,248,234,.28)}
+
+/* center reading bar */
+#center{flex:none;background:linear-gradient(180deg,#fdf8ea,#f1e5c6);border:2px solid #8a6d2f;border-radius:10px;
+  padding:7px 10px 8px;box-shadow:0 4px 12px rgba(0,0,0,.35);position:relative}
+#kami-rot{display:none;text-align:center;font-size:clamp(13px,3.8vw,17px);font-weight:700;color:#5a4a22;transform:rotate(180deg);
+  letter-spacing:.05em;min-height:22px;border-bottom:1px dashed #cdb87f;padding-bottom:4px;margin-bottom:4px;white-space:nowrap;overflow:hidden}
+body.mode-2p #kami-rot{display:block}
+#kami{text-align:center;font-size:clamp(16px,4.9vw,24px);font-weight:800;letter-spacing:.05em;color:#2e2a1c;min-height:32px;line-height:1.35;white-space:nowrap;overflow:hidden}
+#kami .cursor{color:#b8432f;animation:blink .8s infinite}
+@keyframes blink{50%{opacity:.15}}
+#status-row{display:flex;align-items:center;gap:6px;margin-top:2px}
+#center-btns{display:flex;gap:6px;flex:none}
+.icon-btn{border:1.5px solid #b39b5e;background:#fffdf4;border-radius:8px;padding:4px 10px;font-size:13px;font-weight:700;color:#5a4a22;min-width:44px;min-height:36px}
+#status-line{flex:1;text-align:center;font-size:13px;color:#6d5620;min-height:19px;letter-spacing:.04em}
+#status-line b{color:#9c3423}
+#read-progress{height:4px;background:#e2d3a6;border-radius:2px;margin-top:5px;overflow:hidden}
+#read-progress div{height:100%;width:0;background:#b8432f;transition:width .15s linear}
+
+/* banner between readings */
+#banner{position:absolute;left:10px;right:10px;top:50%;transform:translateY(-50%) scale(.96);z-index:30;
+  background:linear-gradient(175deg,#fffdf2,#f4ead0);border:2px solid #8a6d2f;border-radius:12px;padding:16px 18px 14px;
+  text-align:center;box-shadow:0 12px 34px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:all .18s}
+#banner.on{opacity:1;pointer-events:auto;transform:translateY(-50%) scale(1)}
+#banner .result{font-size:21px;font-weight:800;letter-spacing:.12em}
+#banner .result.good{color:#9c3423}#banner .result.bad{color:#37507a}
+#banner .poem{margin:10px 0 2px;font-size:17px;line-height:1.85;font-weight:700}
+#banner .poem .shimo{color:#9c3423}
+#banner .author{font-size:13px;color:#6d5620;letter-spacing:.15em}
+#banner button{margin-top:12px;padding:10px 34px;border:none;border-radius:9px;background:#37507a;color:#fdf3e0;
+  font-size:16px;font-weight:800;letter-spacing:.2em;box-shadow:0 3px 0 rgba(0,0,0,.3)}
+
+/* overlays */
+.overlay{position:absolute;inset:0;z-index:40;background:rgba(35,30,18,.62);display:none;align-items:center;justify-content:center;padding:16px}
+.overlay.on{display:flex}
+.sheet{background:linear-gradient(175deg,#fffdf2,#f6ecd2);border:2px solid #8a6d2f;border-radius:14px;max-width:480px;width:100%;
+  max-height:92%;overflow-y:auto;padding:20px 20px 18px;box-shadow:0 14px 40px rgba(0,0,0,.55)}
+.sheet h2{margin:0 0 12px;font-size:21px;letter-spacing:.2em;text-align:center;color:#33301f}
+.sheet h3{margin:16px 0 5px;font-size:15px;color:#9c3423;letter-spacing:.1em}
+.sheet p,.sheet li{font-size:14px;line-height:1.85}
+.sheet ul{margin:4px 0;padding-left:20px}
+.sheet .close-row{display:flex;gap:8px;margin-top:18px}
+.sheet .close-row button{flex:1;padding:12px;border-radius:9px;border:none;font-size:15px;font-weight:800;letter-spacing:.15em}
+.btn-main{background:#b8432f;color:#fdf3e0}
+.btn-sub{background:#e8dcba;color:#5a4a22}
+.stat-table{width:100%;border-collapse:collapse;margin:10px 0;font-size:15px}
+.stat-table th,.stat-table td{border-bottom:1px solid #d8c690;padding:7px 4px;text-align:center}
+.stat-table th{color:#6d5620;font-size:13px;letter-spacing:.1em}
+#result-title{font-size:30px}
+.kimari-ex{background:#fffdf4;border:1px solid #d8c690;border-radius:8px;padding:8px 12px;font-size:13.5px;line-height:1.8}
+
+/* ---------- learn: list & quiz ---------- */
+.learn-panel{margin-top:16px}
+.learn-progress{display:flex;align-items:center;gap:10px;margin:4px 0 12px}
+.learn-progress .bar{flex:1;height:10px;background:#e2d3a6;border:1px solid #cdb87f;border-radius:5px;overflow:hidden}
+.learn-progress .bar div{height:100%;width:0;background:linear-gradient(90deg,#b8432f,#d9a521);transition:width .3s}
+.learn-progress .num{font-size:14px;font-weight:800;color:#6d5620;white-space:nowrap}
+.learn-btns{display:flex;gap:8px}
+.learn-btns button{flex:1;padding:13px 4px;border-radius:10px;border:none;font-size:16px;font-weight:800;
+  letter-spacing:.12em;box-shadow:0 4px 0 rgba(0,0,0,.35)}
+.learn-btns button:active{transform:translateY(2px);box-shadow:0 2px 0 rgba(0,0,0,.35)}
+.btn-list{background:linear-gradient(180deg,#37507a,#2a3f61);color:#fdf3e0}
+.btn-quiz{background:linear-gradient(180deg,#7d9b57,#5f7a3e);color:#fdf3e0}
+.learn-note{font-size:12px;color:#6d5620;text-align:center;margin-top:9px;line-height:1.7}
+
+.learn-screen{overflow-y:auto;padding:0 12px 30px}
+.learn-head{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;
+  padding:12px 2px 10px;background:linear-gradient(180deg,rgba(104,124,78,.97),rgba(104,124,78,.9))}
+.learn-head h2{margin:0;font-size:21px;letter-spacing:.18em;color:#fdf8ea;text-shadow:0 1px 3px rgba(0,0,0,.5);flex:1}
+.back-btn{border:1.5px solid #b39b5e;background:#fffdf4;border-radius:8px;padding:7px 14px;
+  font-size:14px;font-weight:800;color:#5a4a22;box-shadow:0 3px 0 rgba(0,0,0,.3)}
+.learn-head .head-progress{font-size:13px;font-weight:800;color:#fdf8ea;background:rgba(0,0,0,.25);
+  border:1px solid rgba(253,248,234,.5);border-radius:14px;padding:4px 11px;white-space:nowrap}
+.learn-controls{background:rgba(253,248,234,.96);border:1.5px solid #b39b5e;border-radius:12px;
+  padding:12px 14px 13px;box-shadow:0 6px 18px rgba(0,0,0,.3)}
+.learn-controls .opt-row{margin:9px 0 0}
+.learn-controls .opt-row:first-child{margin-top:0}
+.search-input{width:100%;padding:10px 12px;border:1.5px solid #b39b5e;border-radius:8px;background:#fffdf4;
+  font-family:inherit;font-size:15px;color:#2b2418}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{padding:7px 11px;border-radius:15px;border:1.5px solid #b39b5e;background:#fffdf4;
+  font-size:13px;font-weight:700;color:#5a4a22}
+.chips button.sel{background:#b8432f;border-color:#b8432f;color:#fdf3e0}
+.chips button .cnt{font-size:11px;opacity:.75;font-weight:500}
+#list-count{color:#fdf8ea;font-size:13px;font-weight:700;letter-spacing:.06em;margin:14px 2px 8px;
+  text-shadow:0 1px 2px rgba(0,0,0,.55)}
+.poem-row{background:linear-gradient(175deg,#fffdf2,#f6ecd2);border:1.5px solid #b39b5e;border-radius:10px;
+  padding:11px 13px 10px;margin-bottom:9px;box-shadow:0 3px 8px rgba(0,0,0,.25);position:relative}
+.poem-row.learned{border-color:#7d9b57;background:linear-gradient(175deg,#fbfdf0,#eef3da)}
+.poem-row .row-top{display:flex;align-items:center;gap:7px;margin-bottom:5px}
+.poem-row .no{font-size:12px;font-weight:800;color:#8a6d2f;letter-spacing:.05em}
+.kimari-badge{font-size:11.5px;font-weight:800;color:#fdf3e0;background:#b8432f;border-radius:10px;padding:2px 9px;letter-spacing:.05em}
+.kimari-badge.k2{background:#37507a}.kimari-badge.k3{background:#5f7a3e}
+.kimari-badge.k4{background:#8a6d2f}.kimari-badge.k5{background:#6d4a6e}.kimari-badge.k6{background:#4a4a4a}
+.poem-row .author{margin-left:auto;font-size:12.5px;color:#6d5620;letter-spacing:.06em;text-align:right}
+.poem-row .kami-line{font-size:16.5px;font-weight:700;line-height:1.65;letter-spacing:.03em}
+.poem-row .kami-line .kimari{color:#b8432f;border-bottom:2.5px solid #d9a521}
+.poem-row .shimo-line{font-size:16.5px;font-weight:700;line-height:1.65;letter-spacing:.03em;color:#37507a}
+.poem-row .shimo-line.hidden-shimo{filter:blur(6px);opacity:.55;user-select:none}
+.poem-row .row-bottom{display:flex;align-items:center;gap:6px;margin-top:7px;flex-wrap:wrap}
+.mark-badge{font-size:11px;font-weight:700;border-radius:9px;padding:2px 8px;border:1px solid #cdb87f;color:#6d5620;background:#fffdf4}
+.mark-badge.got{border-color:#7d9b57;color:#435c28;background:#eef3da}
+.mark-badge.missed{border-color:#c98a7a;color:#9c3423;background:#f9e8e2}
+.learn-toggle{margin-left:auto;padding:7px 15px;border-radius:15px;border:1.5px solid #b39b5e;background:#fffdf4;
+  font-size:13px;font-weight:800;color:#5a4a22}
+.learn-toggle.on{background:#5f7a3e;border-color:#5f7a3e;color:#fdf3e0}
+.list-empty{color:#fdf8ea;text-align:center;padding:34px 10px;font-size:15px;line-height:1.9;text-shadow:0 1px 2px rgba(0,0,0,.55)}
+
+/* quiz */
+.quiz-card{background:linear-gradient(175deg,#fffdf2,#f6ecd2);border:2px solid #8a6d2f;border-radius:14px;
+  padding:18px 16px 16px;margin-top:14px;box-shadow:0 8px 22px rgba(0,0,0,.35);text-align:center}
+.quiz-q-label{font-size:12.5px;font-weight:800;letter-spacing:.2em;color:#8a6d2f}
+.quiz-kimari{font-size:40px;font-weight:800;letter-spacing:.14em;color:#b8432f;margin:8px 0 2px;line-height:1.3}
+.quiz-kami-full{font-size:16px;font-weight:700;line-height:1.8;color:#5a4a22;min-height:29px}
+.quiz-ask{font-size:14px;color:#6d5620;margin-top:4px}
+.hint-btn{margin-top:8px;padding:6px 16px;border-radius:14px;border:1.5px solid #b39b5e;background:#fffdf4;
+  font-size:13px;font-weight:700;color:#5a4a22}
+.quiz-choices{display:flex;flex-direction:column;gap:9px;margin-top:14px}
+.quiz-choice{padding:14px 12px;border-radius:11px;border:1.5px solid #b39b5e;background:linear-gradient(170deg,#fffdf2,#f6ecd2);
+  font-size:16.5px;font-weight:700;color:#2e2a1c;letter-spacing:.03em;line-height:1.6;box-shadow:0 3px 0 rgba(0,0,0,.28);text-align:center}
+.quiz-choice:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.28)}
+.quiz-choice.correct{background:linear-gradient(170deg,#eef3da,#d9e8b8);border-color:#5f7a3e;color:#33501c}
+.quiz-choice.wrong{background:linear-gradient(170deg,#f6d5cc,#eeb9ac);border-color:#b8432f;color:#7c2415}
+.quiz-choice:disabled{opacity:.85;cursor:default}
+.quiz-feedback{display:none;background:rgba(253,248,234,.97);border:1.5px solid #b39b5e;border-radius:12px;
+  padding:14px 16px;margin-top:14px;box-shadow:0 6px 18px rgba(0,0,0,.3);text-align:center}
+.quiz-feedback.on{display:block}
+.quiz-feedback .verdict{font-size:21px;font-weight:800;letter-spacing:.15em}
+.quiz-feedback .verdict.good{color:#435c28}.quiz-feedback .verdict.bad{color:#9c3423}
+.quiz-feedback .full-poem{margin:9px 0 2px;font-size:16.5px;line-height:1.9;font-weight:700}
+.quiz-feedback .full-poem .shimo{color:#9c3423}
+.quiz-feedback .author{font-size:13px;color:#6d5620;letter-spacing:.12em}
+.quiz-feedback .note{font-size:12.5px;color:#6d5620;margin-top:7px;line-height:1.7}
+.quiz-feedback .fb-btns{display:flex;gap:8px;margin-top:12px}
+.quiz-feedback .fb-btns button{flex:1;padding:12px 4px;border-radius:9px;border:none;font-size:15px;font-weight:800;letter-spacing:.1em}
+.quiz-progress-line{color:#fdf8ea;font-size:13.5px;font-weight:700;margin:14px 2px 0;text-shadow:0 1px 2px rgba(0,0,0,.55);
+  display:flex;justify-content:space-between;gap:8px}
+.quiz-result-score{font-size:34px;font-weight:800;color:#9c3423;margin:8px 0 2px}
+@media (max-width:380px){.poem-row .kami-line,.poem-row .shimo-line{font-size:15px}.quiz-kimari{font-size:33px}.quiz-choice{font-size:15px}}
+</style>
+<style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
+<body>
+<div id="app">
+
+  <!-- ===== title / settings ===== -->
+  <section id="scr-title" class="screen on">
+    <div class="title-card"><h1>百人一首</h1><div class="sub">かるた 早取り対戦</div></div>
+    <div class="title-poem">秋の田の かりほの庵の 苫をあらみ<br>わが衣手は 露にぬれつつ</div>
+    <div class="panel">
+      <h2>対戦のしかた</h2>
+      <div class="opt-row"><div class="opt-label">相手</div>
+        <div class="seg" id="seg-mode">
+          <button data-v="cpu" class="sel">CPUと対戦</button>
+          <button data-v="2p">2人で対面対戦</button>
+        </div></div>
+      <div class="opt-row" id="row-diff"><div class="opt-label">CPUの強さ</div>
+        <div class="seg" id="seg-diff">
+          <button data-v="weak">よわい</button>
+          <button data-v="normal" class="sel">ふつう</button>
+          <button data-v="strong">つよい</button>
+        </div></div>
+      <div class="opt-row"><div class="opt-label">札の数（片側）</div>
+        <div class="seg" id="seg-per">
+          <button data-v="10">10枚・手軽</button>
+          <button data-v="15">15枚</button>
+          <button data-v="25" class="sel">25枚・本格</button>
+        </div></div>
+      <div class="opt-row"><div class="opt-label">読みの速さ</div>
+        <div class="seg" id="seg-speed">
+          <button data-v="slow">ゆっくり</button>
+          <button data-v="normal" class="sel">ふつう</button>
+          <button data-v="fast">はやい</button>
+        </div></div>
+      <div class="opt-row"><div class="opt-label">読み上げ音声</div>
+        <div class="seg" id="seg-voice">
+          <button data-v="off" class="sel">なし</button>
+          <button data-v="on">あり</button>
+        </div></div>
+      <button class="big-btn btn-continue" id="btn-continue" style="display:none">つづきから</button>
+      <div class="continue-note" id="continue-note"></div>
+      <button class="big-btn btn-start" id="btn-start">対戦をはじめる</button>
+      <button class="big-btn btn-rules" id="btn-rules-title">ルールを見る</button>
+    </div>
+    <div class="panel learn-panel">
+      <h2>歌を覚える</h2>
+      <div class="learn-progress">
+        <div class="bar"><div id="learn-bar-fill"></div></div>
+        <div class="num" id="learn-progress-num">覚えた 0/100首</div>
+      </div>
+      <div class="learn-btns">
+        <button class="btn-list" id="btn-open-list">歌一覧</button>
+        <button class="btn-quiz" id="btn-open-quiz">暗記クイズ</button>
+      </div>
+      <div class="learn-note">一覧で決まり字を確認し、クイズで下の句を思い出す練習ができます。<br>対局で出た歌・取り逃した歌にも印が付きます。</div>
+    </div>
+  </section>
+
+  <!-- ===== poem list ===== -->
+  <section id="scr-list" class="screen learn-screen">
+    <div class="learn-head">
+      <button class="back-btn" id="btn-list-back">戻る</button>
+      <h2>歌一覧</h2>
+      <div class="head-progress" id="list-progress">覚えた 0/100首</div>
+    </div>
+    <div class="learn-controls">
+      <div class="opt-row">
+        <input class="search-input" id="list-search" type="search" placeholder="歌・作者で検索（例：あきの、紫式部）" aria-label="歌・作者で検索">
+      </div>
+      <div class="opt-row"><div class="opt-label">並び替え</div>
+        <div class="seg" id="seg-list-sort">
+          <button data-v="num" class="sel">歌番号順</button>
+          <button data-v="kimari">決まり字が短い順</button>
+          <button data-v="author">作者の五十音順</button>
+        </div></div>
+      <div class="opt-row"><div class="opt-label">決まり字の文字数</div>
+        <div class="chips" id="chips-list-kimari"></div></div>
+      <div class="opt-row"><div class="opt-label">覚えたかどうか</div>
+        <div class="chips" id="chips-list-learned">
+          <button data-v="all" class="sel">すべて</button>
+          <button data-v="learned">覚えた</button>
+          <button data-v="unlearned">まだ</button>
+        </div></div>
+      <div class="opt-row"><div class="opt-label">下の句の表示（暗記練習）</div>
+        <div class="seg" id="seg-list-hide">
+          <button data-v="show" class="sel">全部見せる</button>
+          <button data-v="hide">下の句を隠す</button>
+        </div></div>
+    </div>
+    <div id="list-count"></div>
+    <div id="poem-list"></div>
+  </section>
+
+  <!-- ===== memorization quiz ===== -->
+  <section id="scr-quiz" class="screen learn-screen">
+    <div class="learn-head">
+      <button class="back-btn" id="btn-quiz-back">戻る</button>
+      <h2>暗記クイズ</h2>
+      <div class="head-progress" id="quiz-progress">覚えた 0/100首</div>
+    </div>
+    <div id="quiz-setup">
+      <div class="learn-controls" style="margin-top:14px">
+        <div class="opt-row"><div class="opt-label">出題範囲（決まり字の文字数）</div>
+          <div class="chips" id="chips-quiz-range"></div></div>
+        <div class="learn-note" style="text-align:left;margin-top:11px">
+          上の句の決まり字までを見て、正しい下の句を4択から選んでください。
+          間違えた歌は少し後にもう一度出題されます。正解した歌には自動で「覚えた」の印が付きます。
+        </div>
+        <button class="big-btn btn-start" id="btn-quiz-start" style="background:linear-gradient(180deg,#7d9b57,#5f7a3e)">クイズをはじめる</button>
+      </div>
+    </div>
+    <div id="quiz-play" style="display:none">
+      <div class="quiz-progress-line"><span id="quiz-q-count"></span><span id="quiz-q-score"></span></div>
+      <div class="quiz-card">
+        <div class="quiz-q-label">上の句（決まり字まで）</div>
+        <div class="quiz-kimari" id="quiz-kimari"></div>
+        <div class="quiz-kami-full" id="quiz-kami-full"></div>
+        <div class="quiz-ask">この歌の下の句はどれでしょう？</div>
+        <button class="hint-btn" id="btn-quiz-hint">上の句を全部見る</button>
+      </div>
+      <div class="quiz-choices" id="quiz-choices"></div>
+      <div class="quiz-feedback" id="quiz-feedback">
+        <div class="verdict" id="quiz-verdict"></div>
+        <div class="full-poem" id="quiz-full-poem"></div>
+        <div class="author" id="quiz-author"></div>
+        <div class="note" id="quiz-note"></div>
+        <div class="fb-btns">
+          <button class="btn-sub" id="btn-quiz-learned-toggle">覚えた</button>
+          <button class="btn-main" id="btn-quiz-next">次の問題へ</button>
+        </div>
+      </div>
+    </div>
+    <div id="quiz-result" style="display:none">
+      <div class="quiz-card">
+        <div class="quiz-q-label">クイズの結果</div>
+        <div class="quiz-result-score" id="quiz-result-score"></div>
+        <div class="quiz-ask" id="quiz-result-note"></div>
+        <div class="learn-progress" style="margin-top:16px">
+          <div class="bar"><div id="quiz-bar-fill"></div></div>
+          <div class="num" id="quiz-result-num">覚えた 0/100首</div>
+        </div>
+      </div>
+      <div class="learn-btns" style="margin-top:14px">
+        <button class="btn-quiz" id="btn-quiz-again">もう一度</button>
+        <button class="btn-list" id="btn-quiz-to-list">歌一覧を見る</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== game ===== -->
+  <section id="scr-game" class="screen">
+    <div class="field-wrap">
+      <div class="field-head" id="head-p2"></div>
+      <div class="field" id="field-p2"></div>
+    </div>
+    <div id="center">
+      <div id="kami-rot"></div>
+      <div id="kami"></div>
+      <div id="status-row">
+        <div id="status-line"></div>
+        <div id="center-btns">
+          <button class="icon-btn" id="btn-pause" aria-label="一時停止">止</button>
+          <button class="icon-btn" id="btn-rules-game">ルール</button>
+        </div>
+      </div>
+      <div id="read-progress"><div></div></div>
+    </div>
+    <div class="field-wrap">
+      <div class="field" id="field-p1"></div>
+      <div class="field-head" id="head-p1"></div>
+    </div>
+    <div id="banner">
+      <div class="result" id="banner-result"></div>
+      <div class="poem" id="banner-poem"></div>
+      <div class="author" id="banner-author"></div>
+      <button id="banner-next">次の歌へ</button>
+    </div>
+  </section>
+
+  <!-- ===== rules ===== -->
+  <div class="overlay" id="ov-rules">
+    <div class="sheet">
+      <h2>ルール</h2>
+      <h3>遊び方</h3>
+      <p>小倉百人一首の競技かるた式の早取りゲームです。画面の上下に取り札（下の句）が並び、真ん中に読み札（上の句）が1文字ずつ表示されます。読まれている歌の札を、相手より早くタップしましょう。</p>
+      <ul>
+        <li><b>自分の陣地の札を取った</b>とき：その札が消えて、自分の残りが1枚減ります。</li>
+        <li><b>相手の陣地の札を取った</b>とき：その札が消え、代わりに自分の札を1枚相手へ送ります。やはり自分の残りは1枚減ります。</li>
+        <li><b>自分の陣地の札が0枚</b>になったら勝ちです。</li>
+      </ul>
+      <h3>決まり字</h3>
+      <p>上の句が最後まで読まれるのを待つ必要はありません。「この歌だ」と分かった時点で取って構いません。歌を特定できる最短の文字を<b>決まり字</b>といいます。</p>
+      <div class="kimari-ex">例：「むらさめの…」は「む」の1文字で確定（一字決まり）。「あきのたの…」は「あきかぜに…」と区別するため「あきの」まで必要です。一字決まりは「む・す・め・ふ・さ・ほ・せ」の7首です（「をぐらやま」は「お」と同じ音なので二字決まり）。</div>
+      <h3>歌を覚える</h3>
+      <ul>
+        <li><b>歌一覧</b>：100首すべての上の句・下の句・作者・決まり字を見られます。決まり字が短い順や作者順に並べ替えたり、文字数や言葉で絞り込んだりできます。「覚えた」の印は保存され、次回も残ります。下の句を隠して思い出す練習もできます。</li>
+        <li><b>暗記クイズ</b>：決まり字までを見て下の句を4択で答えます。間違えた歌は後でもう一度出てくるので、覚え直しに使ってください。正解すると自動で「覚えた」が付きます。</li>
+        <li>対局で読まれた歌には「出た」、自分が取れた歌には「取れた」、相手に取られた・流れた歌には「取り逃した」の印が一覧に付きます。</li>
+      </ul>
+      <h3>お手つきと空札</h3>
+      <ul>
+        <li>間違った札をタップすると<b>お手つき</b>。相手から札を1枚送られ、自分の残りが1枚増えます。その歌ではもう取れません。</li>
+        <li>場にない歌が読まれる<b>空札（からふだ）</b>も混ざります。空札で札を触るとお手つきです。最後まで聞いて見送りましょう。</li>
+        <li>誰も取らないまま読み終わると、その歌は流れて次へ進みます。読み札が尽きたら、残りの札が少ない方の勝ちです。</li>
+      </ul>
+      <h3>2人対面対戦</h3>
+      <p>スマホを2人の間に置きます。上のプレイヤーの札と読みは逆向きに表示されます。先にタップした方が札を取ります。</p>
+      <h3>スマホ向けの簡略化</h3>
+      <ul>
+        <li>相手陣を取ったときの送り札・お手つきの送り札は、自動でランダムに選ばれます（本物は自分で選びます）。</li>
+        <li>CPU対戦では相手陣の札も読みやすい向きで表示します（本物は逆向きです）。</li>
+        <li>空札の数は読み札全体の約3割に絞っています。</li>
+        <li>読み上げ音声は端末の音声合成を使い、文字表示の進みとは多少ずれることがあります。</li>
+      </ul>
+      <div class="close-row"><button class="btn-main" id="btn-rules-close">閉じる</button></div>
+    </div>
+  </div>
+
+  <!-- ===== pause ===== -->
+  <div class="overlay" id="ov-pause">
+    <div class="sheet">
+      <h2>一時停止中</h2>
+      <p style="text-align:center">対局は自動で保存されています。閉じても「つづきから」で再開できます。</p>
+      <div class="close-row" style="flex-direction:column">
+        <button class="btn-main" id="btn-resume">対局に戻る</button>
+        <button class="btn-sub" id="btn-quit">タイトルへ戻る</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== result ===== -->
+  <div class="overlay" id="ov-result">
+    <div class="sheet">
+      <h2 id="result-title">勝ち</h2>
+      <p id="result-sub" style="text-align:center"></p>
+      <table class="stat-table">
+        <tr><th></th><th id="stat-name-p1">あなた</th><th id="stat-name-p2">CPU</th></tr>
+        <tr><td>取った札</td><td id="stat-taken-p1"></td><td id="stat-taken-p2"></td></tr>
+        <tr><td>お手つき</td><td id="stat-ote-p1"></td><td id="stat-ote-p2"></td></tr>
+        <tr><td>残りの札</td><td id="stat-left-p1"></td><td id="stat-left-p2"></td></tr>
+      </table>
+      <p id="result-reads" style="text-align:center"></p>
+      <div class="close-row">
+        <button class="btn-sub" id="btn-result-title">タイトルへ</button>
+        <button class="btn-main" id="btn-rematch">もう一局</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ================= 百人一首データ（小倉百人一首・古典） =================
+   [作者, 上の句（かな）, 下の句（かな）] */
+var POEMS=[
+["天智天皇","あきのたの かりほのいほの とまをあらみ","わがころもでは つゆにぬれつつ"],
+["持統天皇","はるすぎて なつきにけらし しろたへの","ころもほすてふ あまのかぐやま"],
+["柿本人麻呂","あしびきの やまどりのをの しだりをの","ながながしよを ひとりかもねむ"],
+["山部赤人","たごのうらに うちいでてみれば しろたへの","ふじのたかねに ゆきはふりつつ"],
+["猿丸大夫","おくやまに もみぢふみわけ なくしかの","こゑきくときぞ あきはかなしき"],
+["中納言家持","かささぎの わたせるはしに おくしもの","しろきをみれば よぞふけにける"],
+["安倍仲麻呂","あまのはら ふりさけみれば かすがなる","みかさのやまに いでしつきかも"],
+["喜撰法師","わがいほは みやこのたつみ しかぞすむ","よをうぢやまと ひとはいふなり"],
+["小野小町","はなのいろは うつりにけりな いたづらに","わがみよにふる ながめせしまに"],
+["蝉丸","これやこの ゆくもかへるも わかれては","しるもしらぬも あふさかのせき"],
+["参議篁","わたのはら やそしまかけて こぎいでぬと","ひとにはつげよ あまのつりぶね"],
+["僧正遍昭","あまつかぜ くものかよひぢ ふきとぢよ","をとめのすがた しばしとどめむ"],
+["陽成院","つくばねの みねよりおつる みなのがは","こひぞつもりて ふちとなりぬる"],
+["河原左大臣","みちのくの しのぶもぢずり たれゆゑに","みだれそめにし われならなくに"],
+["光孝天皇","きみがため はるののにいでて わかなつむ","わがころもでに ゆきはふりつつ"],
+["中納言行平","たちわかれ いなばのやまの みねにおふる","まつとしきかば いまかへりこむ"],
+["在原業平朝臣","ちはやぶる かみよもきかず たつたがは","からくれなゐに みづくくるとは"],
+["藤原敏行朝臣","すみのえの きしによるなみ よるさへや","ゆめのかよひぢ ひとめよくらむ"],
+["伊勢","なにはがた みじかきあしの ふしのまも","あはでこのよを すぐしてよとや"],
+["元良親王","わびぬれば いまはたおなじ なにはなる","みをつくしても あはむとぞおもふ"],
+["素性法師","いまこむと いひしばかりに ながつきの","ありあけのつきを まちいでつるかな"],
+["文屋康秀","ふくからに あきのくさきの しをるれば","むべやまかぜを あらしといふらむ"],
+["大江千里","つきみれば ちぢにものこそ かなしけれ","わがみひとつの あきにはあらねど"],
+["菅家","このたびは ぬさもとりあへず たむけやま","もみぢのにしき かみのまにまに"],
+["三条右大臣","なにしおはば あふさかやまの さねかづら","ひとにしられで くるよしもがな"],
+["貞信公","をぐらやま みねのもみぢば こころあらば","いまひとたびの みゆきまたなむ"],
+["中納言兼輔","みかのはら わきてながるる いづみがは","いつみきとてか こひしかるらむ"],
+["源宗于朝臣","やまざとは ふゆぞさびしさ まさりける","ひとめもくさも かれぬとおもへば"],
+["凡河内躬恒","こころあてに をらばやをらむ はつしもの","おきまどはせる しらぎくのはな"],
+["壬生忠岑","ありあけの つれなくみえし わかれより","あかつきばかり うきものはなし"],
+["坂上是則","あさぼらけ ありあけのつきと みるまでに","よしののさとに ふれるしらゆき"],
+["春道列樹","やまがはに かぜのかけたる しがらみは","ながれもあへぬ もみぢなりけり"],
+["紀友則","ひさかたの ひかりのどけき はるのひに","しづこころなく はなのちるらむ"],
+["藤原興風","たれをかも しるひとにせむ たかさごの","まつもむかしの ともならなくに"],
+["紀貫之","ひとはいさ こころもしらず ふるさとは","はなぞむかしの かににほひける"],
+["清原深養父","なつのよは まだよひながら あけぬるを","くものいづこに つきやどるらむ"],
+["文屋朝康","しらつゆに かぜのふきしく あきののは","つらぬきとめぬ たまぞちりける"],
+["右近","わすらるる みをばおもはず ちかひてし","ひとのいのちの をしくもあるかな"],
+["参議等","あさぢふの をののしのはら しのぶれど","あまりてなどか ひとのこひしき"],
+["平兼盛","しのぶれど いろにいでにけり わがこひは","ものやおもふと ひとのとふまで"],
+["壬生忠見","こひすてふ わがなはまだき たちにけり","ひとしれずこそ おもひそめしか"],
+["清原元輔","ちぎりきな かたみにそでを しぼりつつ","すゑのまつやま なみこさじとは"],
+["権中納言敦忠","あひみての のちのこころに くらぶれば","むかしはものを おもはざりけり"],
+["中納言朝忠","あふことの たえてしなくは なかなかに","ひとをもみをも うらみざらまし"],
+["謙徳公","あはれとも いふべきひとは おもほえで","みのいたづらに なりぬべきかな"],
+["曽禰好忠","ゆらのとを わたるふなびと かぢをたえ","ゆくへもしらぬ こひのみちかな"],
+["恵慶法師","やへむぐら しげれるやどの さびしきに","ひとこそみえね あきはきにけり"],
+["源重之","かぜをいたみ いはうつなみの おのれのみ","くだけてものを おもふころかな"],
+["大中臣能宣","みかきもり ゑじのたくひの よるはもえ","ひるはきえつつ ものをこそおもへ"],
+["藤原義孝","きみがため をしからざりし いのちさへ","ながくもがなと おもひけるかな"],
+["藤原実方朝臣","かくとだに えやはいぶきの さしもぐさ","さしもしらじな もゆるおもひを"],
+["藤原道信朝臣","あけぬれば くるるものとは しりながら","なほうらめしき あさぼらけかな"],
+["右大将道綱母","なげきつつ ひとりぬるよの あくるまは","いかにひさしき ものとかはしる"],
+["儀同三司母","わすれじの ゆくすゑまでは かたければ","けふをかぎりの いのちともがな"],
+["大納言公任","たきのおとは たえてひさしく なりぬれど","なこそながれて なほきこえけれ"],
+["和泉式部","あらざらむ このよのほかの おもひでに","いまひとたびの あふこともがな"],
+["紫式部","めぐりあひて みしやそれとも わかぬまに","くもがくれにし よはのつきかな"],
+["大弐三位","ありまやま ゐなのささはら かぜふけば","いでそよひとを わすれやはする"],
+["赤染衛門","やすらはで ねなましものを さよふけて","かたぶくまでの つきをみしかな"],
+["小式部内侍","おほえやま いくののみちの とほければ","まだふみもみず あまのはしだて"],
+["伊勢大輔","いにしへの ならのみやこの やへざくら","けふここのへに にほひぬるかな"],
+["清少納言","よをこめて とりのそらねは はかるとも","よにあふさかの せきはゆるさじ"],
+["左京大夫道雅","いまはただ おもひたえなむ とばかりを","ひとづてならで いふよしもがな"],
+["権中納言定頼","あさぼらけ うぢのかはぎり たえだえに","あらはれわたる せぜのあじろぎ"],
+["相模","うらみわび ほさぬそでだに あるものを","こひにくちなむ なこそをしけれ"],
+["前大僧正行尊","もろともに あはれとおもへ やまざくら","はなよりほかに しるひともなし"],
+["周防内侍","はるのよの ゆめばかりなる たまくらに","かひなくたたむ なこそをしけれ"],
+["三条院","こころにも あらでうきよに ながらへば","こひしかるべき よはのつきかな"],
+["能因法師","あらしふく みむろのやまの もみぢばは","たつたのかはの にしきなりけり"],
+["良暹法師","さびしさに やどをたちいでて ながむれば","いづこもおなじ あきのゆふぐれ"],
+["大納言経信","ゆふされば かどたのいなば おとづれて","あしのまろやに あきかぜぞふく"],
+["祐子内親王家紀伊","おとにきく たかしのはまの あだなみは","かけじやそでの ぬれもこそすれ"],
+["権中納言匡房","たかさごの をのへのさくら さきにけり","とやまのかすみ たたずもあらなむ"],
+["源俊頼朝臣","うかりける ひとをはつせの やまおろしよ","はげしかれとは いのらぬものを"],
+["藤原基俊","ちぎりおきし させもがつゆを いのちにて","あはれことしの あきもいぬめり"],
+["法性寺入道前関白太政大臣","わたのはら こぎいでてみれば ひさかたの","くもゐにまがふ おきつしらなみ"],
+["崇徳院","せをはやみ いはにせかるる たきがはの","われてもすゑに あはむとぞおもふ"],
+["源兼昌","あはぢしま かよふちどりの なくこゑに","いくよねざめぬ すまのせきもり"],
+["左京大夫顕輔","あきかぜに たなびくくもの たえまよりも","もれいづるつきの かげのさやけさ"],
+["待賢門院堀河","ながからむ こころもしらず くろかみの","みだれてけふは ものをこそおもへ"],
+["後徳大寺左大臣","ほととぎす なきつるかたを ながむれば","ただありあけの つきぞのこれる"],
+["道因法師","おもひわび さてもいのちは あるものを","うきにたへぬは なみだなりけり"],
+["皇太后宮大夫俊成","よのなかよ みちこそなけれ おもひいる","やまのおくにも しかぞなくなる"],
+["藤原清輔朝臣","ながらへば またこのごろや しのばれむ","うしとみしよぞ いまはこひしき"],
+["俊恵法師","よもすがら ものおもふころは あけやらで","ねやのひまさへ つれなかりけり"],
+["西行法師","なげけとて つきやはものを おもはする","かこちがほなる わがなみだかな"],
+["寂蓮法師","むらさめの つゆもまだひぬ まきのはに","きりたちのぼる あきのゆふぐれ"],
+["皇嘉門院別当","なにはえの あしのかりねの ひとよゆゑ","みをつくしてや こひわたるべき"],
+["式子内親王","たまのをよ たえなばたえね ながらへば","しのぶることの よわりもぞする"],
+["殷富門院大輔","みせばやな をじまのあまの そでだにも","ぬれにぞぬれし いろはかはらず"],
+["後京極摂政前太政大臣","きりぎりす なくやしものよ さむしろに","ころもかたしき ひとりかもねむ"],
+["二条院讃岐","わがそでは しほひにみえぬ おきのいしの","ひとこそしらね かはくまもなし"],
+["鎌倉右大臣","よのなかは つねにもがもな なぎさこぐ","あまのをぶねの つなでかなしも"],
+["参議雅経","みよしのの やまのあきかぜ さよふけて","ふるさとさむく ころもうちなり"],
+["前大僧正慈円","おほけなく うきよのたみに おほふかな","わがたつそまに すみぞめのそで"],
+["入道前太政大臣","はなさそふ あらしのにはの ゆきならで","ふりゆくものは わがみなりけり"],
+["権中納言定家","こぬひとを まつほのうらの ゆふなぎに","やくやもしほの みもこがれつつ"],
+["従二位家隆","かぜそよぐ ならのをがはの ゆふぐれは","みそぎぞなつの しるしなりける"],
+["後鳥羽院","ひともをし ひともうらめし あぢきなく","よをおもふゆゑに ものおもふみは"],
+["順徳院","ももしきや ふるきのきばの しのぶにも","なほあまりある むかしなりけり"]
+];
+function kamiFlat(id){return POEMS[id][1].replace(/ /g,"");}
+function shimoFlat(id){return POEMS[id][2].replace(/ /g,"");}
+
+/* 読みの音に直す（歴史的かなづかい）。「をぐらやま」は「お」と同じ音で
+   始まるため一字決まりにはならない、という実際の決まり字に合わせる */
+function phonetic(t){
+  return t.replace(/を/g,"お").replace(/ゐ/g,"い").replace(/ゑ/g,"え")
+          .replace(/づ/g,"ず").replace(/ぢ/g,"じ");
+}
+function kamiSound(id){return phonetic(kamiFlat(id));}
+/* 決まり字: pool（読み札候補）の中で一意に決まる最短文字数 */
+function determination(id,pool){
+  var k=kamiSound(id);
+  for(var n=1;n<=k.length;n++){
+    var pre=k.slice(0,n),cnt=0;
+    for(var i=0;i<pool.length;i++){if(kamiSound(pool[i]).slice(0,n)===pre)cnt++;}
+    if(cnt===1)return n;
+  }
+  return k.length;
+}
+function sharedPrefixLen(a,b){
+  var x=kamiSound(a),y=kamiSound(b),n=0;
+  while(n<x.length&&n<y.length&&x[n]===y[n])n++;
+  return n;
+}
+/* 全100首の中での決まり字（文字数） */
+var ALL_IDS=POEMS.map(function(_,i){return i;});
+var KIMARI=ALL_IDS.map(function(id){return determination(id,ALL_IDS);});
+function kimariLen(id){return KIMARI[id];}
+function kimariStr(id){return kamiFlat(id).slice(0,KIMARI[id]);}
+var KIMARI_LABEL=["","一字決まり","二字決まり","三字決まり","四字決まり","五字決まり","六字決まり"];
+function kimariCount(n){return KIMARI.filter(function(k){return k===n;}).length;}
+
+/* ================= core logic (pure, testable) ================= */
+function other(p){return p==="p1"?"p2":"p1";}
+function fieldOf(st,cardId){
+  if(st.fields.p1.indexOf(cardId)>=0)return "p1";
+  if(st.fields.p2.indexOf(cardId)>=0)return "p2";
+  return null;
+}
+/* 札を取る。戻り値 {sent:送った札id|null, winner} */
+function applyTake(st,p,cardId,rng){
+  rng=rng||Math.random;
+  var side=fieldOf(st,cardId);
+  if(!side)return null;
+  st.fields[side].splice(st.fields[side].indexOf(cardId),1);
+  st.taken[p]++;
+  var sent=null;
+  if(side!==p&&st.fields[p].length>0){
+    var i=Math.floor(rng()*st.fields[p].length);
+    sent=st.fields[p][i];
+    st.fields[p].splice(i,1);
+    st.fields[other(p)].push(sent);
+  }
+  var winner=(st.fields[p].length===0)?p:null;
+  return {sent:sent,winner:winner,side:side};
+}
+/* お手つき: 相手から1枚送られる */
+function applyOtetsuki(st,p,rng){
+  rng=rng||Math.random;
+  st.otetsuki[p]++;
+  var opp=other(p),sent=null;
+  if(st.fields[opp].length>0){
+    var i=Math.floor(rng()*st.fields[opp].length);
+    sent=st.fields[opp][i];
+    st.fields[opp].splice(i,1);
+    st.fields[p].push(sent);
+  }
+  var winner=(st.fields[opp].length===0)?opp:null;
+  return {sent:sent,winner:winner};
+}
+function queueEndWinner(st){
+  if(st.fields.p1.length<st.fields.p2.length)return "p1";
+  if(st.fields.p2.length<st.fields.p1.length)return "p2";
+  return "draw";
+}
+
+/* ================= state ================= */
+var SAVE_KEY="bgc_save_bai-ren-yi-shou";
+var settings={mode:"cpu",diff:"normal",perSide:25,speed:"normal",voice:false};
+var S=null;              /* game state */
+var timers={reveal:null,cpu:null,end:null,banner:null};
+var cpuPlan=null;        /* {atChar, reaction, action:'take'|'ote', cardId} */
+var flash={};            /* cardId -> class */
+var paused=false;
+
+function $(id){return document.getElementById(id);}
+function shuffle(a,rng){rng=rng||Math.random;for(var i=a.length-1;i>0;i--){var j=Math.floor(rng()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}return a;}
+function charMs(){return settings.speed==="slow"?430:(settings.speed==="fast"?195:300);}
+function nameOf(p){
+  if(settings.mode==="2p")return p==="p1"?"下のプレイヤー":"上のプレイヤー";
+  return p==="p1"?"あなた":"CPU";
+}
+function currentId(){return S.queue[S.qi];}
+
+function newGame(){
+  var ids=shuffle(POEMS.map(function(_,i){return i;}));
+  var per=settings.perSide;
+  var fieldIds=ids.slice(0,per*2);
+  var emptyCount=Math.round(per*0.6);
+  var emptyIds=ids.slice(per*2,per*2+emptyCount);
+  S={
+    mode:settings.mode,diff:settings.diff,perSide:per,speed:settings.speed,voice:settings.voice,
+    fields:{p1:fieldIds.slice(0,per),p2:fieldIds.slice(per)},
+    queue:shuffle(fieldIds.concat(emptyIds)),
+    qi:0,taken:{p1:0,p2:0},otetsuki:{p1:0,p2:0},
+    phase:"idle",revealed:0,locked:{p1:false,p2:false},winner:null,reads:0
+  };
+  flash={};paused=false;
+  enterGame();
+  startReading();
+}
+function enterGame(){
+  settings.mode=S.mode;settings.diff=S.diff;settings.perSide=S.perSide;settings.speed=S.speed;settings.voice=S.voice;
+  document.body.className="per"+S.perSide+(S.mode==="2p"?" mode-2p":"");
+  $("scr-title").classList.remove("on");
+  $("scr-game").classList.add("on");
+  $("ov-result").classList.remove("on");
+  $("banner").classList.remove("on");
+  renderAll();
+}
+
+/* ================= save / load ================= */
+function save(){
+  if(!S||S.phase==="over")return;
+  try{
+    localStorage.setItem(SAVE_KEY,JSON.stringify({v:1,savedAt:Date.now(),S:{
+      mode:S.mode,diff:S.diff,perSide:S.perSide,speed:S.speed,voice:S.voice,
+      fields:S.fields,queue:S.queue,qi:S.qi,taken:S.taken,otetsuki:S.otetsuki,reads:S.reads
+    }}));
+  }catch(e){}
+}
+function clearSave(){try{localStorage.removeItem(SAVE_KEY);}catch(e){}}
+function loadSave(){
+  try{
+    var raw=localStorage.getItem(SAVE_KEY);
+    if(!raw)return null;
+    var d=JSON.parse(raw);
+    if(!d||d.v!==1||!d.S)return null;
+    var s=d.S;
+    if(!s.fields||!Array.isArray(s.fields.p1)||!Array.isArray(s.fields.p2))return null;
+    if(!Array.isArray(s.queue)||typeof s.qi!=="number"||s.qi>=s.queue.length)return null;
+    var all=s.fields.p1.concat(s.fields.p2);
+    for(var i=0;i<all.length;i++){if(typeof all[i]!=="number"||all[i]<0||all[i]>=100)return null;}
+    if(s.fields.p1.length===0||s.fields.p2.length===0)return null;
+    return s;
+  }catch(e){return null;}
+}
+function refreshContinue(){
+  var s=loadSave();
+  var btn=$("btn-continue"),note=$("continue-note");
+  if(s){
+    btn.style.display="block";
+    note.textContent=(s.mode==="2p"?"2人対面対戦":"CPU対戦")+"・残り札 下"+s.fields.p1.length+"枚／上"+s.fields.p2.length+"枚・"+(s.qi+1)+"首目から";
+  }else{
+    btn.style.display="none";note.textContent="";
+  }
+}
+function resumeGame(){
+  var s=loadSave();
+  if(!s){refreshContinue();return;}
+  S={mode:s.mode,diff:s.diff,perSide:s.perSide,speed:s.speed,voice:s.voice,
+     fields:s.fields,queue:s.queue,qi:s.qi,taken:s.taken,otetsuki:s.otetsuki,
+     phase:"idle",revealed:0,locked:{p1:false,p2:false},winner:null,reads:s.reads||0};
+  flash={};paused=false;
+  enterGame();
+  startReading();
+}
+
+/* ================= rendering ================= */
+function shimoLines(id){
+  var t=shimoFlat(id),n=t.length;
+  var a=Math.ceil(n/3),b=Math.ceil((n-a)/2);
+  return [t.slice(0,a),t.slice(a,a+b),t.slice(a+b)].join("<br>");
+}
+function renderField(p){
+  var el=$("field-"+p);
+  var cards=S.fields[p].slice();
+  var cols=5,rows=Math.ceil(S.perSide/cols);
+  /* 送り札で増えた分も収まるよう行数を確保 */
+  rows=Math.max(rows,Math.ceil(cards.length/cols));
+  el.style.gridTemplateColumns="repeat("+cols+",1fr)";
+  el.style.gridTemplateRows="repeat("+rows+",1fr)";
+  var html="";
+  for(var i=0;i<rows*cols;i++){
+    if(i<cards.length){
+      var id=cards[i];
+      var cls="card"+(p==="p2"?" enemy":"")+((S.mode==="2p"&&p==="p2")?" rot":"");
+      if(flash[id])cls+=" "+flash[id];
+      html+='<div class="'+cls+'" data-card="'+id+'" role="button" aria-label="札 '+(id+1)+'">'
+        +'<div class="txt">'+shimoLines(id)+'</div><div class="num">'+(id+1)+'</div></div>';
+    }else{
+      html+='<div class="empty-slot"></div>';
+    }
+  }
+  el.innerHTML=html;
+}
+function renderHeads(){
+  ["p1","p2"].forEach(function(p){
+    var el=$("head-"+p);
+    el.className="field-head"+((S.mode==="2p"&&p==="p2")?" flip":"");
+    el.innerHTML='<span class="who"><span class="dot '+p+'"></span>'+nameOf(p)+'</span>'
+      +'<span class="counts">残り <b>'+S.fields[p].length+'</b> 枚 ・ 取った '+S.taken[p]+' 枚'
+      +(S.otetsuki[p]?' ・ お手つき '+S.otetsuki[p]:'')+'</span>';
+  });
+}
+function renderKami(){
+  var kamiEl=$("kami"),rotEl=$("kami-rot");
+  if(!S||S.qi>=S.queue.length){kamiEl.innerHTML="";rotEl.textContent="";return;}
+  var full=POEMS[currentId()][1];
+  var shown="",count=0;
+  for(var i=0;i<full.length&&count<S.revealed;i++){
+    if(full[i]===" "){shown+=" ";continue;}
+    shown+=full[i];count++;
+  }
+  var done=S.revealed>=kamiFlat(currentId()).length;
+  kamiEl.innerHTML=(shown||"　")+(S.phase==="reading"&&!done?'<span class="cursor">▏</span>':"");
+  var plain=kamiFlat(currentId()).slice(0,S.revealed);
+  rotEl.textContent=plain||"　";
+  var total=kamiFlat(currentId()).length;
+  $("read-progress").firstElementChild.style.width=(total?Math.min(100,S.revealed/total*100):0)+"%";
+}
+function setStatus(html){$("status-line").innerHTML=html;}
+function renderAll(){renderField("p1");renderField("p2");renderHeads();renderKami();}
+
+/* ================= reading flow ================= */
+function clearTimers(){
+  for(var k in timers){if(timers[k]){clearTimeout(timers[k]);timers[k]=null;}}
+}
+function stopVoice(){try{if(window.speechSynthesis)speechSynthesis.cancel();}catch(e){}}
+function speakKami(){
+  if(!S.voice)return;
+  try{
+    if(!window.speechSynthesis)return;
+    speechSynthesis.cancel();
+    var u=new SpeechSynthesisUtterance(kamiFlat(currentId()));
+    u.lang="ja-JP";u.rate=0.82;
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
+
+var DIFF={
+  weak:  {extra:[2,5],reaction:[950,1650],mistake:0.13,emptyOte:0.20,gamble:0},
+  normal:{extra:[0,2],reaction:[560,1020],mistake:0.05,emptyOte:0.09,gamble:0},
+  strong:{extra:[0,0],reaction:[270,540], mistake:0.015,emptyOte:0.03,gamble:0.45}
+};
+function randRange(r){return r[0]+Math.random()*(r[1]-r[0]);}
+
+function planCpu(){
+  cpuPlan=null;
+  if(S.mode!=="cpu")return;
+  var d=DIFF[S.diff],id=currentId(),side=fieldOf(S,id);
+  var pool=S.queue.slice(S.qi); /* 残りの読み札候補 */
+  if(side){
+    var det=determination(id,pool);
+    var atChar=det+Math.round(randRange(d.extra));
+    if(Math.random()<d.gamble&&det>1){
+      /* 候補が2首以下になった時点で賭ける */
+      var k=kamiSound(id);
+      for(var n=1;n<det;n++){
+        var cnt=0;
+        for(var i=0;i<pool.length;i++)if(kamiSound(pool[i]).slice(0,n)===k.slice(0,n))cnt++;
+        if(cnt<=2){atChar=n;break;}
+      }
+    }
+    atChar=Math.max(1,Math.min(atChar,kamiFlat(id).length));
+    var action="take",cardId=id;
+    if(Math.random()<d.mistake){
+      /* 友札（上の句が似た札）を間違えて触る */
+      var field=S.fields.p1.concat(S.fields.p2).filter(function(c){return c!==id;});
+      field.sort(function(a,b){return sharedPrefixLen(b,id)-sharedPrefixLen(a,id);});
+      if(field.length&&sharedPrefixLen(field[0],id)>=1){action="ote";cardId=field[0];}
+    }
+    cpuPlan={atChar:atChar,reaction:randRange(d.reaction),action:action,cardId:cardId};
+  }else{
+    /* 空札: 似た札があればお手つきすることがある */
+    if(Math.random()<d.emptyOte){
+      var field2=S.fields.p1.concat(S.fields.p2);
+      field2.sort(function(a,b){return sharedPrefixLen(b,id)-sharedPrefixLen(a,id);});
+      if(field2.length&&sharedPrefixLen(field2[0],id)>=2){
+        cpuPlan={atChar:sharedPrefixLen(field2[0],id)+1,reaction:randRange(d.reaction),action:"ote",cardId:field2[0]};
+      }
+    }
+  }
+}
+function scheduleCpu(){
+  if(!cpuPlan||S.locked.p2)return;
+  var remainChars=Math.max(0,cpuPlan.atChar-S.revealed);
+  var ms=remainChars*charMs()+cpuPlan.reaction;
+  timers.cpu=setTimeout(function(){
+    if(paused||S.phase!=="reading"||S.locked.p2)return;
+    if(cpuPlan.action==="take")resolveTake("p2",cpuPlan.cardId);
+    else resolveOtetsuki("p2",cpuPlan.cardId);
+  },ms);
+}
+function scheduleReveal(){
+  var total=kamiFlat(currentId()).length;
+  if(S.revealed>=total){
+    /* 読み終わり後の猶予 */
+    var grace=fieldOf(S,currentId())?2600:1500;
+    timers.end=setTimeout(function(){
+      if(paused||S.phase!=="reading")return;
+      endReading("none");
+    },grace);
+    return;
+  }
+  var fastForward=allLockedOut();
+  timers.reveal=setTimeout(function(){
+    if(paused||S.phase!=="reading")return;
+    S.revealed++;
+    renderKami();
+    scheduleReveal();
+  },fastForward?55:charMs());
+}
+function allLockedOut(){
+  if(S.mode==="2p")return S.locked.p1&&S.locked.p2;
+  return S.locked.p1&&(!cpuPlan||S.locked.p2);
+}
+function startReading(){
+  clearTimers();stopVoice();
+  if(S.qi>=S.queue.length){finishByCount();return;}
+  S.phase="reading";S.revealed=0;S.locked={p1:false,p2:false};S.reads++;
+  flash={};
+  planCpu();
+  renderAll();
+  setStatus((S.qi+1)+"首目 ／ 全"+S.queue.length+"首　読んでいます…");
+  save();
+  speakKami();
+  /* 最初の1文字まで少し間を置く */
+  timers.reveal=setTimeout(function(){
+    if(paused||S.phase!=="reading")return;
+    S.revealed=1;renderKami();scheduleReveal();
+  },650);
+  scheduleCpu();
+}
+
+function resolveTake(p,cardId){
+  if(S.phase!=="reading")return;
+  clearTimers();stopVoice();
+  var res=applyTake(S,p,cardId);
+  flash={};flash[cardId]="flash-good";
+  if(res&&res.sent!==null)flash[res.sent]="flash-sent";
+  renderAll();
+  var msg;
+  if(S.mode==="cpu")msg=(p==="p1"?"あなたが取った！":"CPUに取られた…");
+  else msg=nameOf(p)+"が取った！";
+  if(res&&res.sent!==null)msg+=" 送り札あり";
+  endReading("take",msg,p,res?res.winner:null);
+}
+function resolveOtetsuki(p,cardId){
+  if(S.phase!=="reading"||S.locked[p])return;
+  S.locked[p]=true;
+  var res=applyOtetsuki(S,p);
+  flash={};flash[cardId]="flash-bad";
+  if(res&&res.sent!==null)flash[res.sent]="flash-sent";
+  renderAll();save();
+  var who=(S.mode==="cpu")?(p==="p1"?"あなたの":"CPUの"):nameOf(p)+"の";
+  setStatus("<b>"+who+"お手つき！</b> 札を1枚送られました");
+  if(res&&res.winner){
+    clearTimers();stopVoice();
+    endReading("ote",who+"お手つきで決着",p,res.winner);
+    return;
+  }
+  /* 両者とも取れなくなったら早送りして流す */
+  if(allLockedOut()){
+    if(timers.cpu){clearTimeout(timers.cpu);timers.cpu=null;}
+    if(timers.reveal){clearTimeout(timers.reveal);timers.reveal=null;}
+    scheduleReveal();
+  }
+}
+function onCardTap(cardId,fieldSide){
+  if(!S||S.phase!=="reading"||paused)return;
+  var p;
+  if(S.mode==="2p"){
+    /* タップした陣地の持ち主が触ったとみなす（相手陣を取る場合は
+       自分の側から手を伸ばすので、タップ位置では判定できない。
+       そのため「触った側」は最後に触れた半分で判定する） */
+    p=tapSide(cardId,fieldSide);
+  }else{
+    p="p1";
+  }
+  if(S.locked[p])return;
+  if(cardId===currentId())resolveTake(p,cardId);
+  else resolveOtetsuki(p,cardId);
+}
+/* 2人対戦: 画面の上半分をタップしたら上のプレイヤー、下半分なら下。
+   札の位置ではなくタップ座標で判定するため直前のタップYを使う */
+var lastTapY=null;
+function tapSide(cardId,fieldSide){
+  if(lastTapY===null)return fieldSide;
+  return lastTapY<window.innerHeight/2?"p2":"p1";
+}
+
+function endReading(kind,msg,actor,winner){
+  S.phase="between";
+  clearTimers();stopVoice();
+  var id=currentId(),poem=POEMS[id];
+  recordPoemResult(id,kind,actor,!!fieldOf(S,id));
+  var resultEl=$("banner-result");
+  var text,cls="good";
+  if(kind==="take"){text=msg;}
+  else if(kind==="ote"){text=msg;cls="bad";}
+  else if(!fieldOf(S,id)){text="空札でした（場にない歌）";cls="bad";}
+  else{text="誰も取れず、流れました";cls="bad";}
+  resultEl.textContent=text;
+  resultEl.className="result "+cls;
+  $("banner-poem").innerHTML=poem[1].replace(/ /g,"　")+"<br><span class='shimo'>"+poem[2].replace(/ /g,"　")+"</span>";
+  $("banner-author").textContent="第"+(id+1)+"首　"+poem[0];
+  $("banner-next").textContent=winner?"結果を見る":"次の歌へ";
+  $("banner").classList.add("on");
+  renderKami();
+  if(winner){
+    S.winner=winner;S.phase="over";clearSave();
+  }else{
+    S.qi++;
+    save();
+  }
+  timers.banner=setTimeout(function(){advance();},winner?3400:2600);
+}
+function advance(){
+  if(timers.banner){clearTimeout(timers.banner);timers.banner=null;}
+  $("banner").classList.remove("on");
+  if(S.phase==="over"){showResult();return;}
+  if(S.qi>=S.queue.length){finishByCount();return;}
+  startReading();
+}
+function finishByCount(){
+  S.phase="over";
+  S.winner=queueEndWinner(S);
+  clearSave();
+  showResult(true);
+}
+function showResult(byCount){
+  var w=S.winner;
+  var title,sub;
+  if(w==="draw"){title="引き分け";sub="残りの札が同じ枚数でした。";}
+  else if(S.mode==="cpu"){
+    title=(w==="p1"?"あなたの勝ち！":"CPUの勝ち");
+    sub=(w==="p1"?"見事、札を取り切りました。":"次は決まり字を先に覚えて挑みましょう。");
+  }else{
+    title=nameOf(w)+"の勝ち！";sub="見事、札を取り切りました。";
+  }
+  if(byCount&&w!=="draw")sub="読み札が尽き、残りの札が少ない方の勝ちです。";
+  $("result-title").textContent=title;
+  $("result-sub").textContent=sub;
+  $("stat-name-p1").textContent=nameOf("p1");
+  $("stat-name-p2").textContent=nameOf("p2");
+  $("stat-taken-p1").textContent=S.taken.p1+" 枚";
+  $("stat-taken-p2").textContent=S.taken.p2+" 枚";
+  $("stat-ote-p1").textContent=S.otetsuki.p1+" 回";
+  $("stat-ote-p2").textContent=S.otetsuki.p2+" 回";
+  $("stat-left-p1").textContent=S.fields.p1.length+" 枚";
+  $("stat-left-p2").textContent=S.fields.p2.length+" 枚";
+  $("result-reads").textContent="読んだ歌："+S.reads+" 首";
+  $("ov-result").classList.add("on");
+  refreshContinue();
+}
+
+/* ================= learn: 覚えた印・対局の記録 ================= */
+var LEARNED_KEY="bgc_learned_bai-ren-yi-shou";
+var STATS_KEY="bgc_poemstats_bai-ren-yi-shou";
+function loadLearnedFrom(key){
+  try{
+    var raw=localStorage.getItem(key);
+    if(!raw)return {};
+    var arr=JSON.parse(raw),out={};
+    if(Array.isArray(arr))arr.forEach(function(id){
+      if(typeof id==="number"&&id>=0&&id<100)out[id]=true;
+    });
+    return out;
+  }catch(e){return {};}
+}
+function saveLearnedTo(key,obj){
+  try{
+    var arr=Object.keys(obj).filter(function(id){return obj[id];})
+      .map(function(id){return parseInt(id,10);}).sort(function(a,b){return a-b;});
+    localStorage.setItem(key,JSON.stringify(arr));
+  }catch(e){}
+}
+var learned=loadLearnedFrom(LEARNED_KEY);
+function learnedCount(){return Object.keys(learned).filter(function(id){return learned[id];}).length;}
+function setLearned(id,on){
+  if(on)learned[id]=true;else delete learned[id];
+  saveLearnedTo(LEARNED_KEY,learned);
+  updateLearnProgress();
+}
+function loadStats(){
+  try{
+    var raw=localStorage.getItem(STATS_KEY);
+    if(!raw)return {};
+    var d=JSON.parse(raw);
+    return (d&&typeof d==="object")?d:{};
+  }catch(e){return {};}
+}
+var poemStats=loadStats();
+function saveStats(){try{localStorage.setItem(STATS_KEY,JSON.stringify(poemStats));}catch(e){}}
+/* 対局で読まれた歌に印を付ける（p1視点：取れた／取り逃した） */
+function recordPoemResult(id,kind,actor,inField){
+  var st=poemStats[id]||{seen:0,got:0,missed:0};
+  st.seen++;
+  if(kind==="take"){if(actor==="p1")st.got++;else st.missed++;}
+  else if(kind==="none"&&inField)st.missed++;
+  else if(kind==="ote"&&actor==="p1")st.missed++;
+  poemStats[id]=st;
+  saveStats();
+  return st;
+}
+function updateLearnProgress(){
+  var n=learnedCount(),label="覚えた "+n+"/100首";
+  var fill=$("learn-bar-fill");if(fill)fill.style.width=n+"%";
+  var num=$("learn-progress-num");if(num)num.textContent=label;
+  var lp=$("list-progress");if(lp)lp.textContent=label;
+  var qp=$("quiz-progress");if(qp)qp.textContent=label;
+  var qf=$("quiz-bar-fill");if(qf)qf.style.width=n+"%";
+  var qn=$("quiz-result-num");if(qn)qn.textContent=label;
+}
+
+/* ================= learn: 歌一覧 ================= */
+var listState={q:"",sort:"num",kimari:0,learnedFilter:"all",hideShimo:false,revealed:{}};
+function filterPoemIds(state,learnedObj){
+  var q=(state.q||"").replace(/\s/g,"");
+  return ALL_IDS.filter(function(id){
+    if(state.kimari&&KIMARI[id]!==state.kimari)return false;
+    if(state.learnedFilter==="learned"&&!learnedObj[id])return false;
+    if(state.learnedFilter==="unlearned"&&learnedObj[id])return false;
+    if(q){
+      var hay=(POEMS[id][0]+kamiFlat(id)+shimoFlat(id)+kimariStr(id)+(id+1));
+      if(hay.indexOf(q)<0)return false;
+    }
+    return true;
+  });
+}
+function sortPoemIds(ids,mode){
+  var out=ids.slice();
+  if(mode==="kimari")out.sort(function(a,b){return KIMARI[a]-KIMARI[b]||a-b;});
+  else if(mode==="author")out.sort(function(a,b){
+    var c=POEMS[a][0].localeCompare(POEMS[b][0],"ja");
+    return c!==0?c:a-b;
+  });
+  else out.sort(function(a,b){return a-b;});
+  return out;
+}
+function kamiHtml(id){
+  var full=POEMS[id][1],n=0,head="",tail="";
+  for(var i=0;i<full.length;i++){
+    var ch=full[i]===" "?"　":full[i];
+    if(full[i]!==" ")n++;
+    if(n<=KIMARI[id])head+=ch;else tail+=ch;
+  }
+  return '<span class="kimari">'+head+'</span>'+tail;
+}
+function renderList(){
+  var ids=sortPoemIds(filterPoemIds(listState,learned),listState.sort);
+  $("list-count").textContent=ids.length+"首を表示中"
+    +(listState.kimari?"（"+KIMARI_LABEL[listState.kimari]+"）":"")
+    +(listState.hideShimo?"　下の句はタップで表示":"");
+  if(!ids.length){
+    $("poem-list").innerHTML='<div class="list-empty">当てはまる歌がありません。<br>検索や絞り込みを変えてみてください。</div>';
+    return;
+  }
+  $("poem-list").innerHTML=ids.map(function(id){
+    var st=poemStats[id],marks="";
+    if(st&&st.seen>0){
+      marks+='<span class="mark-badge">対局で出た '+st.seen+'回</span>';
+      if(st.got>0)marks+='<span class="mark-badge got">取れた '+st.got+'回</span>';
+      if(st.missed>0)marks+='<span class="mark-badge missed">取り逃した '+st.missed+'回</span>';
+    }
+    var hide=listState.hideShimo&&!listState.revealed[id];
+    return '<div class="poem-row'+(learned[id]?" learned":"")+'" data-row="'+id+'">'
+      +'<div class="row-top"><span class="no">第'+(id+1)+'首</span>'
+      +'<span class="kimari-badge k'+KIMARI[id]+'">'+KIMARI_LABEL[KIMARI[id]]+'「'+kimariStr(id)+'」</span>'
+      +'<span class="author">'+POEMS[id][0]+'</span></div>'
+      +'<div class="kami-line">'+kamiHtml(id)+'</div>'
+      +'<div class="shimo-line'+(hide?" hidden-shimo":"")+'">'+POEMS[id][2].replace(/ /g,"　")+'</div>'
+      +'<div class="row-bottom">'+marks
+      +'<button class="learn-toggle'+(learned[id]?" on":"")+'" data-learn="'+id+'" aria-label="第'+(id+1)+'首を覚えた印">'
+      +(learned[id]?"覚えた ✓":"覚える")+'</button></div></div>';
+  }).join("");
+}
+function kimariChipsHtml(includeUnlearned){
+  var html='<button data-v="all" class="sel">すべて <span class="cnt">100首</span></button>';
+  for(var n=1;n<=6;n++){
+    html+='<button data-v="'+n+'">'+KIMARI_LABEL[n]+' <span class="cnt">'+kimariCount(n)+'首</span></button>';
+  }
+  if(includeUnlearned){
+    html+='<button data-v="unlearned">まだ覚えていない <span class="cnt">'+(100-learnedCount())+'首</span></button>';
+  }
+  return html;
+}
+
+/* ================= learn: 暗記クイズ ================= */
+var QZ=null;
+function quizPool(range,learnedObj){
+  if(range==="all")return ALL_IDS.slice();
+  if(range==="unlearned")return ALL_IDS.filter(function(id){return !learnedObj[id];});
+  var n=parseInt(range,10);
+  return ALL_IDS.filter(function(id){return KIMARI[id]===n;});
+}
+/* 似た歌を優先してダミーの下の句を選ぶ */
+function makeChoices(id,rng){
+  rng=rng||Math.random;
+  var scored=ALL_IDS.filter(function(c){return c!==id;}).map(function(c){
+    var score=sharedPrefixLen(c,id)*3
+      +(KIMARI[c]===KIMARI[id]?2:0)
+      +(shimoFlat(c)[0]===shimoFlat(id)[0]?2:0)
+      +rng()*2;
+    return {id:c,score:score};
+  }).sort(function(a,b){return b.score-a.score;});
+  var distractors=shuffle(scored.slice(0,9),rng).slice(0,3)
+    .map(function(x){return x.id;});
+  return shuffle([id].concat(distractors),rng);
+}
+/* 間違えた歌を少し後にもう一度出す */
+function requeueWrong(queue,id){
+  var pos=Math.min(3,queue.length);
+  queue.splice(pos,0,id);
+  return queue;
+}
+var quizRange="all";
+function startQuiz(){
+  var pool=shuffle(quizPool(quizRange,learned));
+  if(!pool.length){
+    var note=document.querySelector("#quiz-setup .learn-note");
+    if(note)note.textContent="まだ覚えていない歌はありません。100首すべて覚えました。範囲を変えて復習しましょう。";
+    return;
+  }
+  pool=pool.slice(0,20);
+  QZ={queue:pool,current:null,choices:[],locked:false,attempts:{},
+      firstTotal:0,firstCorrect:0,initial:pool.length,answered:0};
+  $("quiz-setup").style.display="none";
+  $("quiz-result").style.display="none";
+  $("quiz-play").style.display="block";
+  nextQuestion();
+}
+function nextQuestion(){
+  if(!QZ||!QZ.queue.length){showQuizResult();return;}
+  QZ.current=QZ.queue.shift();
+  QZ.choices=makeChoices(QZ.current);
+  QZ.locked=false;
+  var id=QZ.current;
+  $("quiz-q-count").textContent="残り "+(QZ.queue.length+1)+"問"
+    +(QZ.attempts[id]?"（覚え直し）":"");
+  $("quiz-q-score").textContent="初回正解 "+QZ.firstCorrect+"／"+QZ.firstTotal;
+  $("quiz-kimari").textContent=kimariStr(id)+"…";
+  $("quiz-kami-full").textContent="";
+  $("btn-quiz-hint").style.display="inline-block";
+  $("quiz-feedback").classList.remove("on");
+  $("quiz-choices").innerHTML=QZ.choices.map(function(cid){
+    return '<button class="quiz-choice" data-choice="'+cid+'">'
+      +POEMS[cid][2].replace(/ /g,"　")+'</button>';
+  }).join("");
+}
+function answerQuiz(choiceId){
+  if(!QZ||QZ.locked||QZ.current===null)return;
+  QZ.locked=true;
+  var id=QZ.current,correct=choiceId===id;
+  QZ.answered++;
+  QZ.attempts[id]=(QZ.attempts[id]||0)+1;
+  var firstTry=QZ.attempts[id]===1;
+  if(firstTry){QZ.firstTotal++;if(correct)QZ.firstCorrect++;}
+  if(correct)setLearned(id,true);
+  else requeueWrong(QZ.queue,id);
+  $("quiz-choices").querySelectorAll(".quiz-choice").forEach(function(b){
+    var cid=parseInt(b.dataset.choice,10);
+    b.disabled=true;
+    if(cid===id)b.classList.add("correct");
+    else if(cid===choiceId)b.classList.add("wrong");
+  });
+  var verdict=$("quiz-verdict");
+  verdict.textContent=correct?"○ 正解":"× 不正解";
+  verdict.className="verdict "+(correct?"good":"bad");
+  $("quiz-full-poem").innerHTML=POEMS[id][1].replace(/ /g,"　")
+    +"<br><span class='shimo'>"+POEMS[id][2].replace(/ /g,"　")+"</span>";
+  $("quiz-author").textContent="第"+(id+1)+"首　"+POEMS[id][0]
+    +"　"+KIMARI_LABEL[KIMARI[id]]+"「"+kimariStr(id)+"」";
+  $("quiz-note").textContent=correct
+    ?(firstTry?"「覚えた」の印を付けました。":"覚え直し成功。「覚えた」の印を付けました。")
+    :"この歌は少し後にもう一度出題されます。上の句と下の句のつながりを見て覚えましょう。";
+  updateQuizLearnedToggle();
+  $("btn-quiz-next").textContent=QZ.queue.length?"次の問題へ":"結果を見る";
+  $("quiz-feedback").classList.add("on");
+  $("quiz-q-score").textContent="初回正解 "+QZ.firstCorrect+"／"+QZ.firstTotal;
+  $("quiz-q-count").textContent="残り "+QZ.queue.length+"問";
+}
+function updateQuizLearnedToggle(){
+  var b=$("btn-quiz-learned-toggle");
+  if(!QZ||QZ.current===null)return;
+  var on=!!learned[QZ.current];
+  b.textContent=on?"覚えた ✓":"覚える";
+  b.className=on?"btn-sub":"btn-sub";
+  b.style.background=on?"#5f7a3e":"#e8dcba";
+  b.style.color=on?"#fdf3e0":"#5a4a22";
+}
+function showQuizResult(){
+  $("quiz-play").style.display="none";
+  $("quiz-setup").style.display="none";
+  $("quiz-result").style.display="block";
+  var total=QZ?QZ.firstTotal:0,ok=QZ?QZ.firstCorrect:0;
+  $("quiz-result-score").textContent=ok+" / "+total+" 問";
+  $("quiz-result-note").textContent=
+    total&&ok===total?"初回で全問正解です。対局でもきっと取れます。"
+    :"間違えた歌も最後は全て正解しました。日を置いてもう一度やると定着します。";
+  updateLearnProgress();
+}
+
+/* ================= learn: 画面遷移 ================= */
+function showOnlyScreen(id){
+  ["scr-title","scr-list","scr-quiz"].forEach(function(s){
+    $(s).classList.toggle("on",s===id);
+  });
+  var el=$(id);if(el)el.scrollTop=0;
+}
+function openList(){
+  $("chips-list-kimari").innerHTML=kimariChipsHtml(false);
+  /* 現在の絞り込みをチップに反映 */
+  $("chips-list-kimari").querySelectorAll("button").forEach(function(b){
+    b.classList.toggle("sel",(listState.kimari===0&&b.dataset.v==="all")
+      ||parseInt(b.dataset.v,10)===listState.kimari);
+  });
+  updateLearnProgress();
+  renderList();
+  showOnlyScreen("scr-list");
+}
+function openQuiz(){
+  $("chips-quiz-range").innerHTML=kimariChipsHtml(true);
+  $("chips-quiz-range").querySelectorAll("button").forEach(function(b){
+    b.classList.toggle("sel",b.dataset.v===quizRange);
+  });
+  $("quiz-setup").style.display="block";
+  $("quiz-play").style.display="none";
+  $("quiz-result").style.display="none";
+  updateLearnProgress();
+  showOnlyScreen("scr-quiz");
+}
+function backToTitleFromLearn(){
+  QZ=null;
+  showOnlyScreen("scr-title");
+  updateLearnProgress();
+  refreshContinue();
+}
+
+/* ================= pause / quit ================= */
+function pauseGame(){
+  if(!S||S.phase==="over")return;
+  paused=true;clearTimers();stopVoice();
+  $("ov-pause").classList.add("on");
+}
+function resumeFromPause(){
+  paused=false;
+  $("ov-pause").classList.remove("on");
+  if(!S)return;
+  if(S.phase==="reading"){
+    scheduleReveal();scheduleCpu();
+  }else if(S.phase==="between"){
+    timers.banner=setTimeout(function(){advance();},1600);
+  }
+}
+function quitToTitle(){
+  clearTimers();stopVoice();paused=false;
+  $("ov-pause").classList.remove("on");
+  $("ov-result").classList.remove("on");
+  $("banner").classList.remove("on");
+  $("scr-game").classList.remove("on");
+  $("scr-title").classList.add("on");
+  document.body.className="";
+  updateLearnProgress();
+  refreshContinue();
+}
+
+/* ================= events ================= */
+function segWire(id,key,parse,after){
+  var el=$(id);
+  el.addEventListener("click",function(e){
+    var b=e.target.closest("button");if(!b||b.disabled)return;
+    el.querySelectorAll("button").forEach(function(x){x.classList.remove("sel");});
+    b.classList.add("sel");
+    settings[key]=parse?parse(b.dataset.v):b.dataset.v;
+    if(after)after();
+  });
+}
+segWire("seg-mode","mode",null,function(){
+  $("row-diff").style.opacity=settings.mode==="cpu"?"1":".35";
+  $("seg-diff").querySelectorAll("button").forEach(function(b){b.disabled=settings.mode!=="cpu";});
+});
+segWire("seg-diff","diff");
+segWire("seg-per","perSide",function(v){return parseInt(v,10);});
+segWire("seg-speed","speed");
+segWire("seg-voice","voice",function(v){return v==="on";});
+
+$("btn-start").addEventListener("click",function(){clearSave();newGame();});
+$("btn-continue").addEventListener("click",resumeGame);
+$("btn-rules-title").addEventListener("click",function(){$("ov-rules").classList.add("on");});
+$("btn-rules-game").addEventListener("click",function(){
+  if(S&&S.phase==="reading"&&!paused){pauseGame();$("ov-pause").classList.remove("on");}
+  $("ov-rules").classList.add("on");
+});
+$("btn-rules-close").addEventListener("click",function(){
+  $("ov-rules").classList.remove("on");
+  if(paused&&$("scr-game").classList.contains("on"))resumeFromPause();
+});
+$("btn-pause").addEventListener("click",pauseGame);
+$("btn-resume").addEventListener("click",resumeFromPause);
+$("btn-quit").addEventListener("click",quitToTitle);
+$("banner-next").addEventListener("click",advance);
+$("btn-rematch").addEventListener("click",function(){$("ov-result").classList.remove("on");newGame();});
+$("btn-result-title").addEventListener("click",quitToTitle);
+
+["p1","p2"].forEach(function(p){
+  $("field-"+p).addEventListener("pointerdown",function(e){
+    lastTapY=e.clientY;
+    var card=e.target.closest(".card");
+    if(!card)return;
+    e.preventDefault();
+    onCardTap(parseInt(card.dataset.card,10),p);
+  });
+});
+document.addEventListener("gesturestart",function(e){e.preventDefault();});
+document.addEventListener("dblclick",function(e){e.preventDefault();});
+
+/* ================= learn events ================= */
+function pickWire(id,cb){
+  var el=$(id);
+  el.addEventListener("click",function(e){
+    var b=e.target.closest("button");if(!b)return;
+    el.querySelectorAll("button").forEach(function(x){x.classList.remove("sel");});
+    b.classList.add("sel");
+    cb(b.dataset.v);
+  });
+}
+$("btn-open-list").addEventListener("click",openList);
+$("btn-open-quiz").addEventListener("click",openQuiz);
+$("btn-list-back").addEventListener("click",backToTitleFromLearn);
+$("btn-quiz-back").addEventListener("click",backToTitleFromLearn);
+$("list-search").addEventListener("input",function(e){
+  listState.q=e.target.value;renderList();
+});
+pickWire("seg-list-sort",function(v){listState.sort=v;renderList();});
+pickWire("chips-list-kimari",function(v){
+  listState.kimari=(v==="all")?0:parseInt(v,10);renderList();
+});
+pickWire("chips-list-learned",function(v){listState.learnedFilter=v;renderList();});
+pickWire("seg-list-hide",function(v){
+  listState.hideShimo=(v==="hide");
+  if(!listState.hideShimo)listState.revealed={};
+  renderList();
+});
+$("poem-list").addEventListener("click",function(e){
+  var btn=e.target.closest("[data-learn]");
+  if(btn){
+    var id=parseInt(btn.dataset.learn,10);
+    setLearned(id,!learned[id]);
+    renderList();
+    return;
+  }
+  if(listState.hideShimo){
+    var row=e.target.closest("[data-row]");
+    if(row){
+      var rid=parseInt(row.dataset.row,10);
+      listState.revealed[rid]=!listState.revealed[rid];
+      var shimo=row.querySelector(".shimo-line");
+      if(shimo)shimo.classList.toggle("hidden-shimo",!listState.revealed[rid]);
+    }
+  }
+});
+pickWire("chips-quiz-range",function(v){quizRange=v;});
+$("btn-quiz-start").addEventListener("click",startQuiz);
+$("btn-quiz-hint").addEventListener("click",function(){
+  if(!QZ||QZ.current===null)return;
+  $("quiz-kami-full").textContent=POEMS[QZ.current][1].replace(/ /g,"　");
+  $("btn-quiz-hint").style.display="none";
+});
+$("quiz-choices").addEventListener("click",function(e){
+  var b=e.target.closest("[data-choice]");
+  if(b)answerQuiz(parseInt(b.dataset.choice,10));
+});
+$("btn-quiz-next").addEventListener("click",nextQuestion);
+$("btn-quiz-learned-toggle").addEventListener("click",function(){
+  if(!QZ||QZ.current===null)return;
+  setLearned(QZ.current,!learned[QZ.current]);
+  updateQuizLearnedToggle();
+});
+$("btn-quiz-again").addEventListener("click",openQuiz);
+$("btn-quiz-to-list").addEventListener("click",openList);
+
+updateLearnProgress();
+refreshContinue();
+
+/* ================= self test ================= */
+window.__selfTest=function(){
+  var pass=0,fail=[];
+  function ok(cond,label){if(cond)pass++;else fail.push(label);}
+  ok(POEMS.length===100,"100首ある");
+  var kamiSet={},shimoSet={},dup=false;
+  POEMS.forEach(function(p){if(kamiSet[p[1]]||shimoSet[p[2]])dup=true;kamiSet[p[1]]=1;shimoSet[p[2]]=1;});
+  ok(!dup,"上の句・下の句に重複なし");
+  ok(POEMS.every(function(p){return p[0]&&p[1]&&p[2];}),"全首に作者・上下句あり");
+  var all=POEMS.map(function(_,i){return i;});
+  /* 一字決まり7首: む・す・め・ふ・さ・ほ・せ */
+  [[86,"む"],[17,"す"],[56,"め"],[21,"ふ"],[69,"さ"],[80,"ほ"],[76,"せ"]].forEach(function(pair){
+    ok(determination(pair[0],all)===1&&kamiFlat(pair[0])[0]===pair[1],"一字決まり 第"+(pair[0]+1)+"首");
+  });
+  ok(determination(0,all)===3,"あきのたの は3文字で確定（あきかぜに と区別）");
+  ok(determination(78,all)===3,"あきかぜに は3文字で確定");
+  ok(determination(30,all)===6,"あさぼらけありあけ は6文字（あさぼらけうぢ と区別）");
+  ok(determination(63,all)===6,"あさぼらけうぢ は6文字で確定");
+  ok(sharedPrefixLen(0,78)===2,"友札の共通接頭辞");
+  /* 取る処理 */
+  function mkState(){return {fields:{p1:[1,2,3],p2:[4,5,6]},taken:{p1:0,p2:0},otetsuki:{p1:0,p2:0}};}
+  var st=mkState(),r=applyTake(st,"p1",2,function(){return 0;});
+  ok(st.fields.p1.length===2&&st.fields.p2.length===3&&r.sent===null&&!r.winner,"自陣を取ると自陣-1");
+  st=mkState();r=applyTake(st,"p1",5,function(){return 0;});
+  ok(st.fields.p1.length===2&&st.fields.p2.length===3&&r.sent!==null,"敵陣を取ると送り札で自陣-1・敵陣±0");
+  ok(fieldOf(st,r.sent)==="p2","送り札は相手陣へ");
+  st={fields:{p1:[1],p2:[4,5]},taken:{p1:0,p2:0},otetsuki:{p1:0,p2:0}};
+  r=applyTake(st,"p1",1);
+  ok(r.winner==="p1","自陣最後の1枚を取ると勝ち");
+  st={fields:{p1:[1],p2:[4,5]},taken:{p1:0,p2:0},otetsuki:{p1:0,p2:0}};
+  r=applyTake(st,"p1",4,function(){return 0;});
+  ok(r.winner==="p1"&&st.fields.p1.length===0,"敵陣を取って送り札で0枚でも勝ち");
+  st=mkState();r=applyOtetsuki(st,"p1",function(){return 0;});
+  ok(st.fields.p1.length===4&&st.fields.p2.length===2&&st.otetsuki.p1===1,"お手つきで1枚送られる");
+  st={fields:{p1:[1,2],p2:[4]},taken:{p1:0,p2:0},otetsuki:{p1:0,p2:0}};
+  r=applyOtetsuki(st,"p1",function(){return 0;});
+  ok(r.winner==="p2","お手つきで相手が0枚になると相手の勝ち");
+  ok(queueEndWinner({fields:{p1:[1],p2:[2,3]}})==="p1","読み札切れは残り少が勝ち");
+  ok(queueEndWinner({fields:{p1:[1],p2:[2]}})==="draw","読み札切れ同数は引き分け");
+  ok(applyTake(mkState(),"p1",99)===null,"場にない札は取れない");
+  /* ---- 歌一覧・決まり字 ---- */
+  ok(kimariCount(1)===7,"一字決まりは7首");
+  ok(KIMARI[25]===2&&kimariStr(25)==="をぐ","をぐらやま は二字決まり（を=お）");
+  ok([1,2,3,4,5,6].reduce(function(s,n){return s+kimariCount(n);},0)===100,"決まり字の分布合計100首");
+  ok(kimariCount(2)===43&&kimariCount(3)===36&&kimariCount(6)===6,"決まり字の分布（二字43・三字36・六字6）");
+  ok(kimariStr(86)==="む"&&kimariStr(0)==="あきの","決まり字の文字列");
+  var f1=filterPoemIds({q:"",kimari:1,learnedFilter:"all"},{});
+  ok(f1.length===7&&f1.every(function(id){return KIMARI[id]===1;}),"一覧の絞り込み：一字決まりだけ7首");
+  ok(filterPoemIds({q:"紫式部",kimari:0,learnedFilter:"all"},{}).join()==="56","一覧の検索：作者名");
+  ok(filterPoemIds({q:"あきのた",kimari:0,learnedFilter:"all"},{}).join()==="0","一覧の検索：上の句");
+  ok(filterPoemIds({q:"",kimari:0,learnedFilter:"learned"},{0:true,56:true}).length===2,"一覧の絞り込み：覚えただけ");
+  ok(filterPoemIds({q:"",kimari:0,learnedFilter:"unlearned"},{0:true}).length===99,"一覧の絞り込み：まだだけ");
+  var byKimari=sortPoemIds(ALL_IDS,"kimari");
+  ok(byKimari.length===100&&byKimari.slice(0,7).every(function(id){return KIMARI[id]===1;})
+    &&byKimari.every(function(id,i){return i===0||KIMARI[byKimari[i-1]]<=KIMARI[id];}),
+    "一覧の並び替え：決まり字が短い順（一字決まりから）");
+  var byAuthor=sortPoemIds(ALL_IDS,"author");
+  ok(byAuthor.length===100&&new Set(byAuthor).size===100
+    &&byAuthor.every(function(id,i){return i===0||POEMS[byAuthor[i-1]][0].localeCompare(POEMS[id][0],"ja")<=0;}),
+    "一覧の並び替え：作者の五十音順");
+  ok(kamiHtml(0).indexOf('<span class="kimari">あきの</span>')===0,"一覧で決まり字を強調表示");
+  /* ---- 覚えた印の保存 ---- */
+  var tmpKey="bgc_test_learned";
+  saveLearnedTo(tmpKey,{3:true,57:true,99:true});
+  var loaded=loadLearnedFrom(tmpKey);
+  ok(loaded[3]&&loaded[57]&&loaded[99]&&Object.keys(loaded).length===3,"覚えた印の保存・読み込み");
+  try{localStorage.removeItem(tmpKey);}catch(e){}
+  ok(Object.keys(loadLearnedFrom(tmpKey)).length===0,"覚えた印が無いときは空");
+  /* ---- 暗記クイズ ---- */
+  var seed=42;
+  function rng(){seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;}
+  var choicesOk=true;
+  [0,25,57,86,99].forEach(function(id){
+    var ch=makeChoices(id,rng);
+    if(ch.length!==4||ch.indexOf(id)<0||new Set(ch).size!==4)choicesOk=false;
+  });
+  ok(choicesOk,"クイズの4択：正解を含み重複なし");
+  ok(quizPool("1",{}).length===7,"クイズ範囲：一字決まりだけ7首");
+  ok(quizPool("unlearned",{0:true,1:true}).length===98,"クイズ範囲：まだ覚えていない歌");
+  ok(quizPool("all",{}).length===100,"クイズ範囲：すべて100首");
+  var rq=requeueWrong([10,11,12,13,14],99);
+  ok(rq.join()==="10,11,12,99,13,14","間違えた歌は3問後にもう一度出題");
+  ok(requeueWrong([10],99).join()==="10,99","残りが少ないときは最後に再出題");
+  /* ---- 対局の印 ---- */
+  var statsBackup=JSON.stringify(poemStats);
+  delete poemStats[0];
+  recordPoemResult(0,"take","p1",true);
+  recordPoemResult(0,"take","p2",true);
+  recordPoemResult(0,"none",null,true);
+  recordPoemResult(0,"none",null,false);
+  ok(poemStats[0].seen===4&&poemStats[0].got===1&&poemStats[0].missed===2,
+    "対局の印：出た4・取れた1・取り逃した2（空札の見送りは数えない）");
+  poemStats=JSON.parse(statsBackup);saveStats();
+  return {pass:pass,fail:fail};
+};
+</script>
+<style id="bgc-topband">body{padding-top:52px !important}</style>
+<a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
+(function(){
+var KEY="bgc_sound_on";
+function on(){try{return localStorage.getItem(KEY)!=="0"}catch(e){return true}}
+var ctx=null,bgmTimer=null,started=false;
+function ac(){if(!ctx){try{ctx=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ctx&&ctx.state==="suspended")ctx.resume();return ctx}
+function blip(f,t,d,type,g){if(!on()||!ac())return;var o=ctx.createOscillator(),gn=ctx.createGain();o.type=type||"sine";o.frequency.value=f;gn.gain.setValueAtTime(g||0.06,ctx.currentTime);gn.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+(d||0.09));o.connect(gn);gn.connect(ctx.destination);o.start();o.stop(ctx.currentTime+(d||0.09))}
+var NOTES=[262,294,330,392,440,392,330,294,262,294,330,294,262,220,262,0];
+var step=0;
+function bgmTick(){if(!on()||!ac())return;var f=NOTES[step%NOTES.length];step++;if(f)blip(f,0,0.42,"triangle",0.028);if(step%4===0)blip(131,0,0.5,"sine",0.02)}
+function startBgm(){if(started)return;started=true;bgmTimer=setInterval(bgmTick,430);bgmTick()}
+document.addEventListener("pointerdown",function(e){if(!on())return;ac();startBgm();var t=e.target;if(t&&t.closest&&t.closest("button,a,[role=button],input,select,label"))blip(660,0,0.07,"sine",0.05)},true);
+var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=on()?"♪ 音あり":"♪ 音なし";btn.setAttribute("style","position:fixed;top:8px;right:8px;z-index:99999;padding:7px 12px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 12px/1 sans-serif;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:pointer");
+btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
+document.body.appendChild(btn);
+})();
+</script><script>window.__PAGE_KEY__="bai-ren-yi-shou";window.__PAGE_VER__="20261212-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</html>

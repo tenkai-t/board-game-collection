@@ -1,0 +1,2124 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>カタン</title>
+<style>
+  :root{
+    --bg:#0b3b4d; --bg2:#0e5a6d; --panel:#fffdf6; --panel2:#f3ead8; --ink:#263238; --sub:#607080;
+    --accent:#c2410c; --accent2:#15803d; --line:#d8cbb2; --chip:#ffffff; --shadow:0 6px 24px rgba(0,0,0,.28);
+    --btn:#fff7e8;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#06222e; --bg2:#0a3d4d; --panel:#17303a; --panel2:#1e3d49; --ink:#eef6f8; --sub:#a9c0c9; --line:#33525f; --chip:#22434f; --btn:#22434f; --shadow:0 6px 24px rgba(0,0,0,.5); }
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html{touch-action:manipulation;}
+  body{margin:0; font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",system-ui,sans-serif; color:var(--ink);
+    background:linear-gradient(180deg,var(--bg2),var(--bg) 55%); min-height:100vh;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));}
+  button{font:inherit; cursor:pointer; min-height:44px; border-radius:12px; border:2px solid #b8a888; background:var(--btn); color:var(--ink); padding:8px 14px; font-weight:700;}
+  button:disabled{opacity:.42; cursor:not-allowed;}
+  button.primary{background:var(--accent); border-color:#9a3412; color:#fff;}
+  button.green{background:var(--accent2); border-color:#166534; color:#fff;}
+  button.sel{outline:3px solid var(--accent); outline-offset:1px;}
+  select{font:inherit; min-height:44px; border-radius:10px; padding:6px 8px; background:var(--chip); color:var(--ink); border:2px solid #b8a888;}
+  .wrap{max-width:1120px; margin:0 auto; padding:10px 10px 28px;}
+  .panel{background:var(--panel); border:2px solid var(--line); border-radius:16px; box-shadow:var(--shadow); padding:14px;}
+  h1{font-size:30px; margin:4px 0 2px; letter-spacing:.06em;}
+  h2{font-size:18px; margin:0 0 8px;}
+  .sub{color:var(--sub); font-size:13px; line-height:1.6;}
+  .row{display:flex; gap:8px; flex-wrap:wrap; align-items:center;}
+  .grow{flex:1;}
+  /* title */
+  #screenTitle{max-width:620px; margin:18px auto;}
+  .titleArt{display:flex; justify-content:center; margin:6px 0 2px;}
+  .seg{display:flex; gap:8px; flex-wrap:wrap;}
+  .seg button{flex:1; min-width:72px;}
+  .seg button.on{background:var(--accent2); color:#fff; border-color:#166534;}
+  .fieldLabel{font-weight:800; margin:16px 0 6px;}
+  #continueBtn{width:100%; font-size:19px; padding:14px; margin:10px 0 4px; background:#b45309; border-color:#92400e; color:#fff;}
+  #startBtn{width:100%; font-size:19px; padding:14px; margin-top:18px;}
+  /* game layout */
+  #statusBar{display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:10px; padding:10px 14px;}
+  #statusMsg{font-weight:800; font-size:16px; line-height:1.45;}
+  .dice{display:flex; gap:6px;}
+  .die{width:38px;height:38px;background:#fff;border:2px solid #9aa5ad;border-radius:9px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);padding:5px;}
+  .die i{width:7px;height:7px;border-radius:50%;background:transparent;align-self:center;justify-self:center;}
+  .die i.on{background:#263238;}
+  .gameGrid{display:grid; grid-template-columns:minmax(0,1fr) 350px; gap:12px; align-items:start;}
+  @media (max-width:860px){ .gameGrid{grid-template-columns:minmax(0,1fr);} }
+  #boardPanel{padding:6px; background:linear-gradient(180deg,#7dd3e8,#2b8fb3);}
+  @media (prefers-color-scheme: dark){ #boardPanel{background:linear-gradient(180deg,#155e75,#0c4a63);} }
+  #boardSvg{width:100%; height:auto; display:block; touch-action:manipulation; user-select:none; -webkit-user-select:none;}
+  .sideCol{display:flex; flex-direction:column; gap:12px;}
+  .playerCard{border:2px solid var(--line); border-radius:12px; padding:8px 10px; background:var(--panel2); min-width:0;}
+  .playerCard.turn{outline:3px solid var(--accent); outline-offset:1px;}
+  .pName{font-weight:900; display:flex; align-items:center; gap:6px; font-size:14px;}
+  .dot{width:14px;height:14px;border-radius:50%;border:2px solid rgba(0,0,0,.35);flex:none;}
+  .pMeta{font-size:12px; color:var(--sub); line-height:1.55; margin-top:2px;}
+  .badge{display:inline-block; background:#b45309; color:#fff; border-radius:999px; padding:1px 8px; font-size:11px; font-weight:800; margin-right:4px;}
+  #playersBar{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin-bottom:12px;}
+  .resChips{display:flex; gap:6px; flex-wrap:wrap;}
+  .resChip{display:flex; align-items:center; gap:5px; border-radius:999px; padding:4px 10px 4px 5px; color:#fff; font-weight:800; font-size:14px; border:2px solid rgba(0,0,0,.22);}
+  .resChip .k{background:rgba(255,255,255,.92); color:#263238; width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:13px;}
+  .resChip.zero{opacity:.38;}
+  .devBtn{margin:0 6px 6px 0;}
+  .actGrid{display:grid; grid-template-columns:1fr 1fr; gap:8px;}
+  .actGrid button{text-align:left; line-height:1.35;}
+  .cost{font-size:11px; font-weight:600; opacity:.85; display:block;}
+  #logPanel{max-height:190px; overflow-y:auto; font-size:13px; line-height:1.65;}
+  #logPanel div{border-bottom:1px dashed var(--line); padding:2px 0;}
+  .tradeBox{border:2px dashed var(--line); border-radius:12px; padding:10px; margin-top:10px;}
+  .tradeBox h3{margin:0 0 8px; font-size:14px;}
+  .pickRow{display:flex; gap:6px; flex-wrap:wrap; margin:6px 0;}
+  .pickRow button{min-height:40px; padding:5px 10px;}
+  /* overlays */
+  .overlay{position:fixed; inset:0; background:rgba(4,26,34,.72); display:none; align-items:center; justify-content:center; z-index:50; padding:16px;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));}
+  .overlay.show{display:flex;}
+  .sheet{background:var(--panel); color:var(--ink); border-radius:18px; max-width:640px; width:100%; max-height:88vh; overflow-y:auto; padding:20px; box-shadow:var(--shadow);}
+  .sheet h2{font-size:20px;}
+  .rulesBody{font-size:14px; line-height:1.85;}
+  .rulesBody h3{margin:16px 0 4px; font-size:15px;}
+  .rulesBody ul{margin:4px 0; padding-left:20px;}
+  .bigCenter{text-align:center;}
+  .passName{font-size:26px; font-weight:900; margin:10px 0;}
+  .hidden{display:none !important;}
+  .toast{background:#fef3c7; color:#92400e; border:2px solid #f59e0b; border-radius:12px; padding:8px 12px; font-weight:800; margin-bottom:10px;}
+  @media (prefers-color-scheme: dark){ .toast{background:#453208; color:#fcd34d;} }
+  .legend{font-size:12px; line-height:1.7; color:var(--sub);}
+  .sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:3px;border:1px solid rgba(0,0,0,.3);}
+  @keyframes pulse{0%,100%{opacity:.95}50%{opacity:.45}}
+  .hl{animation:pulse 1.1s infinite; cursor:pointer;}
+  @media (prefers-reduced-motion: reduce){ .hl{animation:none;} }
+</style>
+<style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
+<body>
+<div class="wrap">
+
+  <!-- ===== タイトル／設定 ===== -->
+  <section id="screenTitle" class="panel">
+    <div class="titleArt" aria-hidden="true">
+      <svg width="210" height="118" viewBox="0 0 210 118">
+        <polygon points="55,8 92,29 92,71 55,92 18,71 18,29" fill="#2e7d32" stroke="#fff" stroke-width="3"/>
+        <polygon points="128,8 165,29 165,71 128,92 91,71 91,29" fill="#eab308" stroke="#fff" stroke-width="3"/>
+        <polygon points="91,50 128,71 128,113 91,134 54,113 54,71" fill="#7cb342" stroke="#fff" stroke-width="3" transform="translate(0,-22)"/>
+        <circle cx="55" cy="50" r="14" fill="#fff8e1" stroke="#b8a888" stroke-width="2"/><text x="55" y="56" text-anchor="middle" font-size="16" font-weight="bold" fill="#c62828">6</text>
+        <circle cx="128" cy="50" r="14" fill="#fff8e1" stroke="#b8a888" stroke-width="2"/><text x="128" y="56" text-anchor="middle" font-size="16" font-weight="bold" fill="#263238">9</text>
+        <path d="M78 96 l10-12 10 12 v12 h-20 z" fill="#dc2626" stroke="#7f1d1d" stroke-width="2"/>
+        <path d="M112 108 l26-8" stroke="#2563eb" stroke-width="7" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <h1 class="bigCenter">カタン</h1>
+    <p class="sub bigCenter">六角形の島に街道と開拓地を広げ、資源を集めて交換し、先に10点に届いた人の勝ち。3〜4人用です。</p>
+
+    <button id="continueBtn" class="hidden">つづきから</button>
+
+    <div class="fieldLabel">合計人数</div>
+    <div class="seg" id="totalSeg">
+      <button data-total="3" class="on">3人</button>
+      <button data-total="4">4人</button>
+    </div>
+    <div class="fieldLabel">人間の人数（残りはCPU）</div>
+    <div class="seg" id="humanSeg"></div>
+    <p class="sub" id="setupNote"></p>
+
+    <button id="startBtn" class="primary">新しい対局をはじめる</button>
+    <div class="row" style="margin-top:10px;">
+      <button id="rulesBtnTitle" class="grow">ルール</button>
+      <button id="testBtn" class="grow">自己テスト</button>
+    </div>
+    <p class="sub" id="testResult"></p>
+  </section>
+
+  <!-- ===== 対局 ===== -->
+  <section id="screenGame" class="hidden">
+    <div id="statusBar" class="panel">
+      <div class="dice" id="diceBox"></div>
+      <div id="statusMsg" class="grow"></div>
+      <button id="rulesBtnGame">ルール</button>
+      <button id="quitBtn">やめる</button>
+    </div>
+    <div id="toastBox"></div>
+    <div id="playersBar"></div>
+    <div class="gameGrid">
+      <div id="boardPanel" class="panel"><svg id="boardSvg" viewBox="-274 -250 548 500" role="img" aria-label="カタンの島"></svg></div>
+      <div class="sideCol">
+        <div class="panel" id="handPanel"></div>
+        <div class="panel" id="actionPanel"></div>
+        <div class="panel">
+          <h2>記録</h2>
+          <div id="logPanel"></div>
+        </div>
+        <div class="panel legend" id="legendPanel"></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- 受け渡し -->
+<div class="overlay" id="passOverlay">
+  <div class="sheet bigCenter">
+    <div class="sub">スマホを渡してください</div>
+    <div class="passName" id="passName"></div>
+    <p class="sub">手札は本人の手番だけに表示されます。</p>
+    <button id="passOkBtn" class="primary" style="width:100%;font-size:18px;padding:14px;">わたしの手番をはじめる</button>
+  </div>
+</div>
+
+<!-- 汎用モーダル（交換の提示など） -->
+<div class="overlay" id="modalOverlay"><div class="sheet" id="modalSheet"></div></div>
+
+<!-- ルール -->
+<div class="overlay" id="rulesOverlay">
+  <div class="sheet">
+    <h2>カタンの遊び方</h2>
+    <div class="rulesBody">
+      <h3>目的</h3>
+      <p>島に街道・開拓地・都市を建てて発展させ、自分の手番に<b>10点</b>以上になったら勝ちです。開拓地1点、都市2点、勝利点カード1点、最長交易路と最大騎士力は各2点です。</p>
+      <h3>島の見方</h3>
+      <ul>
+        <li>土地は6種類：森（木材）、丘陵（レンガ）、牧草地（羊毛）、畑（小麦）、山地（鉱石）、砂漠（何も出ない）。</li>
+        <li>土地の丸い数字はダイスの出目です。出やすい6と8は赤字で、下の点が多いほど出やすい目です。</li>
+        <li>海辺の丸は港です。「3:1」はどの資源でも3枚を好きな1枚に、「木2:1」のように書かれた港はその資源2枚を好きな1枚に交換できます。港の両端の交点に開拓地・都市があると使えます。</li>
+      </ul>
+      <h3>最初の配置</h3>
+      <p>順番に開拓地1つと街道1本を置き、逆順でもう1組置きます（スネーク順）。開拓地同士は交点2つ以上離して置きます（距離ルール）。2つ目の開拓地の周りの土地から、資源を1枚ずつ最初にもらえます。</p>
+      <h3>手番の流れ</h3>
+      <ul>
+        <li><b>1. ダイスを2個振る。</b>出目と同じ数字の土地に接している開拓地は資源1枚、都市は2枚もらえます。全員がもらえます。</li>
+        <li><b>2. 建設・購入・交換</b>を好きな順序で何回でもできます。</li>
+        <li><b>3. 手番終了</b>で次の人へ。</li>
+      </ul>
+      <h3>7が出たら盗賊</h3>
+      <p>資源を8枚以上持っている人は、半分（切り捨て）を捨てます。振った人は盗賊を別の土地へ動かし、その土地に接する相手1人から資源を1枚ランダムに奪います。盗賊のいる土地からは資源が出ません。</p>
+      <h3>建設コスト</h3>
+      <ul>
+        <li>街道：木材1・レンガ1（自分の街道や建物につながる辺に置く。相手の開拓地を飛び越えては伸ばせません）</li>
+        <li>開拓地：木材1・レンガ1・羊毛1・小麦1（自分の街道に接する交点。距離ルールあり）</li>
+        <li>都市：小麦2・鉱石3（自分の開拓地を置き換える）</li>
+        <li>発展カード：羊毛1・小麦1・鉱石1</li>
+      </ul>
+      <p>コマには上限があります（街道15・開拓地5・都市4）。都市にすると開拓地のコマは手元に戻ります。</p>
+      <h3>発展カード</h3>
+      <ul>
+        <li><b>騎士</b>：盗賊を動かして1枚奪う。ダイスを振る前にも使えます。使った騎士が3枚以上で最多の人は「最大騎士力」2点。</li>
+        <li><b>勝利点</b>：持っているだけで1点。勝つまで秘密です。</li>
+        <li><b>街道建設</b>：街道を無料で2本まで置く。</li>
+        <li><b>発見</b>：好きな資源を2枚もらう。</li>
+        <li><b>独占</b>：資源を1種類選び、他の全員からその資源をすべてもらう。</li>
+      </ul>
+      <p>発展カードは1手番に1枚まで。買った手番には使えません（勝利点カードだけは、その場で10点に届けば勝ちになります）。</p>
+      <h3>最長交易路</h3>
+      <p>途切れずにつながった自分の街道が5本以上で最長の人は2点です。相手の開拓地・都市が街道の途中に建つと、そこで道は途切れます。同点では先に持っていた人が保持します。</p>
+      <h3>交換（スマホ向けの簡略化）</h3>
+      <ul>
+        <li>銀行とはいつでも4:1、港があれば3:1や2:1で交換できます。</li>
+        <li>人間同士は口で交渉して、画面で「出す資源・欲しい資源・相手」を選んで実行します。相手が画面で承諾すると成立します。</li>
+        <li>CPU相手は定型方式です。あなたから「資源Aを出して資源Bが欲しい」と提示するとCPUが応じるか判断します。CPUから提示が来ることもあります。交換はどちらも1枚対1枚です。</li>
+        <li>交換できるのは自分の手番でダイスを振った後だけです。</li>
+      </ul>
+      <h3>手札の秘密</h3>
+      <p>資源と発展カードの中身は本人の手番だけに表示されます。他の人の枚数は公開情報として表示されます。複数人で遊ぶときは受け渡し画面をはさみます。</p>
+    </div>
+    <button id="rulesCloseBtn" class="primary" style="width:100%;margin-top:14px;">閉じる</button>
+  </div>
+</div>
+
+<!-- 結果 -->
+<div class="overlay" id="resultOverlay"><div class="sheet" id="resultSheet"></div></div>
+
+<script>
+"use strict";
+/* ================= 定数 ================= */
+var RES = ["wood","brick","sheep","wheat","ore"];
+var RES_NAME = {wood:"木材",brick:"レンガ",sheep:"羊毛",wheat:"小麦",ore:"鉱石"};
+var RES_KANJI = {wood:"木",brick:"煉",sheep:"羊",wheat:"麦",ore:"鉱"};
+var RES_COLOR = {wood:"#2e7d32",brick:"#c05621",sheep:"#65a30d",wheat:"#ca8a04",ore:"#5b6472"};
+var TERRAIN_NAME = {wood:"森",brick:"丘陵",sheep:"牧草地",wheat:"畑",ore:"山地",desert:"砂漠"};
+var TERRAIN_COLOR = {wood:"#2f7d3a",brick:"#c96f3b",sheep:"#8fce5a",wheat:"#f2c94c",ore:"#8a93a3",desert:"#ecd29a"};
+var COST = {
+  road:{wood:1,brick:1},
+  settlement:{wood:1,brick:1,sheep:1,wheat:1},
+  city:{wheat:2,ore:3},
+  dev:{sheep:1,wheat:1,ore:1}
+};
+var PIECE_LIMIT = {road:15,settlement:5,city:4};
+var DEV_NAME = {knight:"騎士",vp:"勝利点",roadBuilding:"街道建設",plenty:"発見",monopoly:"独占"};
+var SEATS = [
+  {colorName:"あか", color:"#dc2626", dark:"#7f1d1d"},
+  {colorName:"あお", color:"#2563eb", dark:"#1e3a8a"},
+  {colorName:"だいだい", color:"#ea8600", dark:"#7c2d12"},
+  {colorName:"むらさき", color:"#7c3aed", dark:"#4c1d95"}
+];
+var SAVE_KEY = "bgc_save_katan";
+
+/* ================= 盤面ジオメトリ（固定） ================= */
+var HEX_SIZE = 52;
+var HEX_COORDS = [];
+(function(){
+  var rows = [[-2,0,2],[-1,-1,2],[0,-2,2],[1,-2,1],[2,-2,0]];
+  rows.forEach(function(row){
+    for(var q=row[1]; q<=row[2]; q++) HEX_COORDS.push({q:q, r:row[0]});
+  });
+})();
+function hexCenter(q,r){
+  return { x: Math.sqrt(3)*HEX_SIZE*(q + r/2), y: 1.5*HEX_SIZE*r };
+}
+var VERTICES = [], EDGES = [], HEX_VERTS = [], HEX_EDGES = [];
+(function buildGeometry(){
+  var vmap = {}, emap = {};
+  HEX_COORDS.forEach(function(h, hi){
+    var c = hexCenter(h.q,h.r), vids = [];
+    for(var i=0;i<6;i++){
+      var ang = Math.PI/180*(60*i-30);
+      var x = c.x + HEX_SIZE*Math.cos(ang), y = c.y + HEX_SIZE*Math.sin(ang);
+      var key = Math.round(x*10)+","+Math.round(y*10);
+      if(vmap[key]===undefined){
+        vmap[key] = VERTICES.length;
+        VERTICES.push({id:VERTICES.length, x:x, y:y, hexes:[], edges:[], neighbors:[]});
+      }
+      var vid = vmap[key];
+      if(VERTICES[vid].hexes.indexOf(hi)<0) VERTICES[vid].hexes.push(hi);
+      vids.push(vid);
+    }
+    HEX_VERTS.push(vids);
+    var eids = [];
+    for(var j=0;j<6;j++){
+      var a=vids[j], b=vids[(j+1)%6];
+      var ekey = Math.min(a,b)+"-"+Math.max(a,b);
+      if(emap[ekey]===undefined){
+        emap[ekey] = EDGES.length;
+        EDGES.push({id:EDGES.length, v1:a, v2:b, hexes:[]});
+        VERTICES[a].edges.push(EDGES.length-1);
+        VERTICES[b].edges.push(EDGES.length-1);
+        if(VERTICES[a].neighbors.indexOf(b)<0) VERTICES[a].neighbors.push(b);
+        if(VERTICES[b].neighbors.indexOf(a)<0) VERTICES[b].neighbors.push(a);
+      }
+      var eid = emap[ekey];
+      if(EDGES[eid].hexes.indexOf(hi)<0) EDGES[eid].hexes.push(hi);
+      eids.push(eid);
+    }
+    HEX_EDGES.push(eids);
+  });
+})();
+function pips(n){ return n ? 6-Math.abs(7-n) : 0; }
+function shuffle(a){
+  a=a.slice();
+  for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i];a[i]=a[j];a[j]=t; }
+  return a;
+}
+function randInt(n){ return Math.floor(Math.random()*n); }
+
+/* 盤面生成：地形・数字・港 */
+function generateBoard(){
+  var terrains = shuffle([].concat(
+    Array(4).fill("wood"), Array(3).fill("brick"), Array(4).fill("sheep"),
+    Array(4).fill("wheat"), Array(3).fill("ore"), ["desert"]));
+  var tokens = [2,3,3,4,4,5,5,6,6,8,8,9,9,10,10,11,11,12];
+  var nums = null;
+  for(var attempt=0; attempt<400 && !nums; attempt++){
+    var cand = shuffle(tokens), ok = true, arr = [], ti = 0;
+    for(var i=0;i<19;i++) arr.push(terrains[i]==="desert" ? 0 : cand[ti++]);
+    // 6と8が隣り合わないように
+    for(var h=0; h<19 && ok; h++){
+      if(arr[h]!==6 && arr[h]!==8) continue;
+      var seen = {};
+      HEX_VERTS[h].forEach(function(v){ VERTICES[v].hexes.forEach(function(h2){ seen[h2]=1; }); });
+      for(var h2 in seen){ if(+h2!==h && (arr[h2]===6||arr[h2]===8)) { ok=false; break; } }
+    }
+    if(ok) nums = arr;
+  }
+  if(!nums){ nums=[]; var t2=shuffle(tokens), k=0; for(var i2=0;i2<19;i2++) nums.push(terrains[i2]==="desert"?0:t2[k++]); }
+  var hexes = HEX_COORDS.map(function(c,i){ return {q:c.q, r:c.r, terrain:terrains[i], num:nums[i]}; });
+  // 港：海岸の辺から等間隔に9か所
+  var coastal = EDGES.filter(function(e){ return e.hexes.length===1; });
+  coastal.sort(function(a,b){
+    var ma={x:(VERTICES[a.v1].x+VERTICES[a.v2].x)/2, y:(VERTICES[a.v1].y+VERTICES[a.v2].y)/2};
+    var mb={x:(VERTICES[b.v1].x+VERTICES[b.v2].x)/2, y:(VERTICES[b.v1].y+VERTICES[b.v2].y)/2};
+    return Math.atan2(ma.y,ma.x)-Math.atan2(mb.y,mb.x);
+  });
+  var portTypes = shuffle(["any","any","any","any","wood","brick","sheep","wheat","ore"]);
+  var ports = [], usedV = {};
+  var startIdx = randInt(coastal.length);
+  for(var p=0;p<9;p++){
+    var idx = (startIdx + Math.round(p*coastal.length/9)) % coastal.length;
+    var tries=0;
+    while(tries<coastal.length && (usedV[coastal[idx].v1] || usedV[coastal[idx].v2])){
+      idx=(idx+1)%coastal.length; tries++;
+    }
+    var e = coastal[idx];
+    usedV[e.v1]=1; usedV[e.v2]=1;
+    ports.push({edge:e.id, type:portTypes[p]});
+  }
+  return {hexes:hexes, ports:ports, desert:terrains.indexOf("desert")};
+}
+
+
+/* ================= 状態 ================= */
+var S = null;         // 対局状態（保存対象）
+var U = { mode:null, tradeOpen:false, bankGive:"wood", bankGet:"brick",
+          tradePartner:null, tradeGive:"wood", tradeGet:"brick",
+          discardSel:{}, discardFor:null, plentySel:[], toast:"" };
+var cpuTimer = null;
+
+function emptyRes(){ return {wood:0,brick:0,sheep:0,wheat:0,ore:0}; }
+function totalRes(p){ return RES.reduce(function(s,r){return s+p.res[r];},0); }
+function canAfford(p,cost){ return RES.every(function(r){ return p.res[r] >= (cost[r]||0); }); }
+function pay(p,cost){ RES.forEach(function(r){ p.res[r] -= (cost[r]||0); }); }
+function costText(cost){
+  return RES.filter(function(r){return cost[r];}).map(function(r){return RES_NAME[r]+cost[r];}).join("・");
+}
+function log(msg){
+  S.log.push(msg);
+  if(S.log.length>80) S.log = S.log.slice(-80);
+}
+function playerName(i){ return S.players[i].name; }
+function humansCount(){ return S.players.filter(function(p){return p.human;}).length; }
+function actorIdx(){
+  if(S.phase==="discard" && S.discardQueue.length) return S.discardQueue[0];
+  return S.turn;
+}
+function viewerIdx(){
+  if(S.passTo!==null && S.passTo!==undefined) return null;
+  var a = actorIdx();
+  if(S.players[a].human) return a;
+  var hs = S.players.map(function(p,i){return p.human?i:-1;}).filter(function(i){return i>=0;});
+  return hs.length===1 ? hs[0] : null;
+}
+
+function newGame(total, humans){
+  var board = generateBoard();
+  // 席順：人間とCPUをなるべく交互に
+  var kinds = [];
+  var hLeft=humans, cLeft=total-humans;
+  while(kinds.length<total){
+    if(hLeft>0 && (kinds.length%2===0 || cLeft===0)){ kinds.push(true); hLeft--; }
+    else if(cLeft>0){ kinds.push(false); cLeft--; }
+    else { kinds.push(true); hLeft--; }
+  }
+  var hNum=0, cNum=0;
+  var players = kinds.map(function(human,i){
+    var name;
+    if(human){ hNum++; name = humans===1 ? "あなた" : "プレイヤー"+hNum; }
+    else { cNum++; name = "CPU"+cNum; }
+    return { name:name, human:human, seat:i, res:emptyRes(), dev:[], knights:0 };
+  });
+  var deck = shuffle([].concat(Array(14).fill("knight"), Array(5).fill("vp"),
+    Array(2).fill("roadBuilding"), Array(2).fill("plenty"), Array(2).fill("monopoly")));
+  var start = randInt(total);
+  var order = [];
+  for(var i=0;i<total;i++) order.push((start+i)%total);
+  S = {
+    v:1, players:players, hexes:board.hexes, ports:board.ports,
+    buildings:{}, roads:{}, robber:board.desert, deck:deck,
+    turn:order[0], phase:"setup", setupOrder:order.concat(order.slice().reverse()),
+    setupStep:0, setupPlacedVertex:null,
+    discardQueue:[], returnPhase:null, stealCandidates:[],
+    rolled:null, devPlayed:false, freeRoads:0, turnCount:0,
+    longestHolder:null, armyHolder:null, winner:null,
+    tradeOffer:null, cpuOffered:false, passTo:null, log:[]
+  };
+  U.mode=null; U.tradeOpen=false; U.toast=""; U.discardSel={}; U.discardFor=null;
+  log("対局開始。最初の配置は"+playerName(S.setupOrder[0])+"からです。");
+  maybePass(S.setupOrder[0]);
+  saveGame(); renderAll(); scheduleCpu();
+}
+function maybePass(p){
+  if(S && humansCount()>1 && S.players[p].human) S.passTo = p;
+}
+
+/* ================= 保存 ================= */
+function saveGame(){
+  try{
+    if(!S || S.winner!==null) { localStorage.removeItem(SAVE_KEY); return; }
+    localStorage.setItem(SAVE_KEY, JSON.stringify(S));
+  }catch(e){}
+}
+function loadSave(){
+  try{
+    var raw = localStorage.getItem(SAVE_KEY);
+    if(!raw) return null;
+    var s = JSON.parse(raw);
+    if(!s || s.v!==1 || !Array.isArray(s.players) || !Array.isArray(s.hexes) || s.hexes.length!==19) return null;
+    if(s.winner!==null && s.winner!==undefined) return null;
+    return s;
+  }catch(e){ return null; }
+}
+function clearSave(){ try{ localStorage.removeItem(SAVE_KEY); }catch(e){} }
+
+/* ================= 判定ヘルパー ================= */
+function buildingAt(vid){ return S.buildings[vid] || null; }
+function countPieces(p, kind){
+  var n=0;
+  if(kind==="road"){ for(var e in S.roads) if(S.roads[e]===p) n++; }
+  else { for(var v in S.buildings) if(S.buildings[v].p===p && S.buildings[v].t===kind) n++; }
+  return n;
+}
+function distanceOk(vid){
+  if(buildingAt(vid)) return false;
+  return VERTICES[vid].neighbors.every(function(n){ return !buildingAt(n); });
+}
+function settlementSpots(p, setup){
+  var out=[];
+  VERTICES.forEach(function(v){
+    if(!distanceOk(v.id)) return;
+    if(!setup){
+      var connected = v.edges.some(function(eid){ return S.roads[eid]===p; });
+      if(!connected) return;
+    }
+    out.push(v.id);
+  });
+  return out;
+}
+function roadConnects(p, eid){
+  var e = EDGES[eid];
+  return [e.v1,e.v2].some(function(vid){
+    var b = buildingAt(vid);
+    if(b) return b.p===p;
+    return VERTICES[vid].edges.some(function(e2){ return S.roads[e2]===p; });
+  });
+}
+function roadSpots(p){
+  if(countPieces(p,"road")>=PIECE_LIMIT.road) return [];
+  var out=[];
+  EDGES.forEach(function(e){
+    if(S.roads[e.id]!==undefined) return;
+    if(roadConnects(p,e.id)) out.push(e.id);
+  });
+  return out;
+}
+function citySpots(p){
+  var out=[];
+  for(var v in S.buildings) if(S.buildings[v].p===p && S.buildings[v].t==="settlement") out.push(+v);
+  return out;
+}
+function portTypesOf(p){
+  var types=[];
+  S.ports.forEach(function(port){
+    var e=EDGES[port.edge];
+    [e.v1,e.v2].forEach(function(vid){
+      var b=buildingAt(vid);
+      if(b && b.p===p && types.indexOf(port.type)<0) types.push(port.type);
+    });
+  });
+  return types;
+}
+function bankRate(p, give){
+  var ports = portTypesOf(p);
+  if(ports.indexOf(give)>=0) return 2;
+  if(ports.indexOf("any")>=0) return 3;
+  return 4;
+}
+function vertexPips(vid){
+  return VERTICES[vid].hexes.reduce(function(s,hi){ return s+pips(S.hexes[hi].num); },0);
+}
+function vertexResources(vid){
+  var set={};
+  VERTICES[vid].hexes.forEach(function(hi){
+    var t=S.hexes[hi].terrain;
+    if(t!=="desert") set[t]=1;
+  });
+  return Object.keys(set);
+}
+
+/* 最長交易路 */
+function longestRoadLen(p){
+  var adj = {}; // vid -> [{eid,to}]
+  for(var eid in S.roads){
+    if(S.roads[eid]!==p) continue;
+    var e=EDGES[eid];
+    (adj[e.v1]=adj[e.v1]||[]).push({eid:+eid,to:e.v2});
+    (adj[e.v2]=adj[e.v2]||[]).push({eid:+eid,to:e.v1});
+  }
+  var best=0;
+  function dfs(vid, used, len){
+    if(len>best) best=len;
+    var b=buildingAt(vid);
+    if(b && b.p!==p && len>0) return; // 相手の建物で途切れる
+    (adj[vid]||[]).forEach(function(step){
+      if(used[step.eid]) return;
+      used[step.eid]=1;
+      dfs(step.to, used, len+1);
+      delete used[step.eid];
+    });
+  }
+  Object.keys(adj).forEach(function(vid){ dfs(+vid, {}, 0); });
+  return best;
+}
+function updateAwards(){
+  // 最長交易路
+  var lens = S.players.map(function(_,i){ return longestRoadLen(i); });
+  var maxLen = Math.max.apply(null, lens);
+  var prevLong = S.longestHolder;
+  if(maxLen<5) S.longestHolder=null;
+  else {
+    var leaders = lens.map(function(l,i){return l===maxLen?i:-1;}).filter(function(i){return i>=0;});
+    if(leaders.length===1) S.longestHolder=leaders[0];
+    else if(prevLong!==null && leaders.indexOf(prevLong)>=0) S.longestHolder=prevLong;
+    else S.longestHolder=null;
+  }
+  if(S.longestHolder!==prevLong && S.longestHolder!==null)
+    log(playerName(S.longestHolder)+"が最長交易路（"+maxLen+"本）を獲得しました。");
+  // 最大騎士力
+  var ks = S.players.map(function(pl){ return pl.knights; });
+  var maxK = Math.max.apply(null, ks);
+  var prevArmy = S.armyHolder;
+  if(maxK<3) S.armyHolder=null;
+  else if(prevArmy!==null && ks[prevArmy]===maxK) S.armyHolder=prevArmy;
+  else {
+    var kleaders = ks.map(function(k,i){return k===maxK?i:-1;}).filter(function(i){return i>=0;});
+    S.armyHolder = kleaders.length===1 ? kleaders[0] : prevArmy;
+    if(S.armyHolder!==null && ks[S.armyHolder]<3) S.armyHolder=null;
+  }
+  if(S.armyHolder!==prevArmy && S.armyHolder!==null)
+    log(playerName(S.armyHolder)+"が最大騎士力を獲得しました。");
+}
+function publicVP(p){
+  var vp = countPieces(p,"settlement") + countPieces(p,"city")*2;
+  if(S.longestHolder===p) vp+=2;
+  if(S.armyHolder===p) vp+=2;
+  return vp;
+}
+function totalVP(p){
+  var vpCards = S.players[p].dev.filter(function(d){return d.type==="vp";}).length;
+  return publicVP(p)+vpCards;
+}
+function checkWin(){
+  if(S.phase==="setup" || S.winner!==null) return false;
+  if(totalVP(S.turn)>=10){
+    S.winner=S.turn; S.phase="over"; S.passTo=null; S.tradeOffer=null;
+    log(playerName(S.winner)+"が"+totalVP(S.winner)+"点で勝利しました。");
+    clearSave();
+    return true;
+  }
+  return false;
+}
+
+/* ================= 配置・建設 ================= */
+function placeSettlement(p, vid, setup){
+  S.buildings[vid]={p:p,t:"settlement"};
+  if(setup && S.setupStep>=S.players.length){
+    // 2つ目の開拓地：周りの資源をもらう
+    var got=[];
+    VERTICES[vid].hexes.forEach(function(hi){
+      var t=S.hexes[hi].terrain;
+      if(t!=="desert"){ S.players[p].res[t]++; got.push(RES_NAME[t]); }
+    });
+    log(playerName(p)+"が2つ目の開拓地を置き、資源"+got.length+"枚を受け取りました。");
+  } else {
+    log(playerName(p)+"が開拓地を建てました。");
+  }
+  updateAwards();
+}
+function placeRoad(p, eid){
+  S.roads[eid]=p;
+  updateAwards();
+}
+function buildRoad(p, eid, free){
+  if(!free) pay(S.players[p], COST.road);
+  placeRoad(p,eid);
+  log(playerName(p)+"が街道を建てました。");
+}
+function buildSettlement(p, vid){
+  pay(S.players[p], COST.settlement);
+  placeSettlement(p,vid,false);
+}
+function buildCity(p, vid){
+  pay(S.players[p], COST.city);
+  S.buildings[vid]={p:p,t:"city"};
+  log(playerName(p)+"が都市に発展させました。");
+  updateAwards();
+}
+function buyDev(p){
+  pay(S.players[p], COST.dev);
+  var type = S.deck.pop();
+  S.players[p].dev.push({type:type, bought:S.turnCount});
+  log(playerName(p)+"が発展カードを買いました。");
+  return type;
+}
+
+/* ================= ダイス・生産・盗賊 ================= */
+function produce(num){
+  var gains = S.players.map(function(){ return []; });
+  S.hexes.forEach(function(hex,hi){
+    if(hex.num!==num || hi===S.robber || hex.terrain==="desert") return;
+    HEX_VERTS[hi].forEach(function(vid){
+      var b=buildingAt(vid);
+      if(!b) return;
+      var n = b.t==="city" ? 2 : 1;
+      S.players[b.p].res[hex.terrain]+=n;
+      for(var i=0;i<n;i++) gains[b.p].push(RES_NAME[hex.terrain]);
+    });
+  });
+  gains.forEach(function(g,i){
+    if(g.length) log(playerName(i)+"が"+g.join("・")+"を受け取りました。");
+  });
+  if(gains.every(function(g){return !g.length;})) log("出目"+num+"：資源は出ませんでした。");
+}
+function discardNeed(p){
+  var t=totalRes(S.players[p]);
+  return t>7 ? Math.floor(t/2) : 0;
+}
+function doDiscard(p, sel){
+  RES.forEach(function(r){ S.players[p].res[r]-=(sel[r]||0); });
+  log(playerName(p)+"が資源を"+RES.reduce(function(s,r){return s+(sel[r]||0);},0)+"枚捨てました。");
+}
+function stealCandidates(p, hi){
+  var set={};
+  HEX_VERTS[hi].forEach(function(vid){
+    var b=buildingAt(vid);
+    if(b && b.p!==p && totalRes(S.players[b.p])>0) set[b.p]=1;
+  });
+  return Object.keys(set).map(Number);
+}
+function doSteal(thief, victim){
+  var pool=[];
+  RES.forEach(function(r){ for(var i=0;i<S.players[victim].res[r];i++) pool.push(r); });
+  if(!pool.length) return null;
+  var r=pool[randInt(pool.length)];
+  S.players[victim].res[r]--; S.players[thief].res[r]++;
+  log(playerName(thief)+"が"+playerName(victim)+"から資源を1枚奪いました。");
+  return r;
+}
+function afterRobberResolved(){
+  S.phase = S.returnPhase || "action";
+  S.returnPhase = null;
+  S.stealCandidates = [];
+  checkWin();
+}
+
+/* 発展カード効果（テスト可能） */
+function applyPlenty(p, picks){
+  picks.forEach(function(r){ S.players[p].res[r]++; });
+  log(playerName(p)+"が発見で資源を2枚受け取りました。");
+}
+function applyMonopoly(p, res){
+  var n=0;
+  S.players.forEach(function(pl,i){
+    if(i===p) return;
+    n+=pl.res[res]; pl.res[res]=0;
+  });
+  S.players[p].res[res]+=n;
+  log(playerName(p)+"が独占で"+RES_NAME[res]+"を"+n+"枚集めました。");
+  return n;
+}
+function canPlayDev(p, card){
+  if(S.devPlayed) return false;
+  if(card.type==="vp") return false;
+  if(card.bought===S.turnCount) return false;
+  if(S.phase!=="preroll" && S.phase!=="action") return false;
+  return true;
+}
+function removeDev(p, card){
+  var idx=S.players[p].dev.indexOf(card);
+  if(idx>=0) S.players[p].dev.splice(idx,1);
+}
+function playKnight(p, card){
+  removeDev(p,card);
+  S.devPlayed=true;
+  S.players[p].knights++;
+  log(playerName(p)+"が騎士を使いました（通算"+S.players[p].knights+"枚）。");
+  updateAwards();
+  S.returnPhase=S.phase;
+  S.phase="robber";
+}
+
+
+/* ================= 手番の進行 ================= */
+function setupCurrent(){ return S.setupOrder[S.setupStep]; }
+function advanceSetup(){
+  S.setupPlacedVertex=null;
+  S.setupStep++;
+  if(S.setupStep>=S.setupOrder.length){
+    S.phase="preroll";
+    S.turn=S.setupOrder[0];
+    S.turnCount=1;
+    log("配置が終わりました。"+playerName(S.turn)+"の手番から始まります。");
+    maybePass(S.turn);
+  } else {
+    maybePass(setupCurrent());
+  }
+  saveGame(); renderAll(); scheduleCpu();
+}
+function startTurn(p){
+  S.turn=p; S.phase="preroll"; S.rolled=null; S.devPlayed=false;
+  S.freeRoads=0; S.cpuOffered=false; S.tradeOffer=null;
+  U.mode=null; U.tradeOpen=false;
+  log("―― "+playerName(p)+"の手番 ――");
+  if(checkWin()){ saveGame(); renderAll(); return; }
+  maybePass(p);
+  saveGame(); renderAll(); scheduleCpu();
+}
+function endTurn(){
+  if(checkWin()){ saveGame(); renderAll(); return; }
+  startTurn((S.turn+1)%S.players.length);
+  S.turnCount++;
+}
+function rollDice(){
+  var d1=1+randInt(6), d2=1+randInt(6);
+  S.rolled=[d1,d2];
+  var sum=d1+d2;
+  log(playerName(S.turn)+"がダイスを振りました："+d1+"＋"+d2+"＝"+sum);
+  if(sum===7){
+    S.discardQueue=[];
+    for(var i=0;i<S.players.length;i++){
+      var p=(S.turn+i)%S.players.length;
+      if(discardNeed(p)>0) S.discardQueue.push(p);
+    }
+    if(S.discardQueue.length){
+      S.phase="discard";
+      U.discardSel={}; U.discardFor=S.discardQueue[0];
+      maybePass(S.discardQueue[0]);
+    } else {
+      S.phase="robber"; S.returnPhase="action";
+    }
+  } else {
+    produce(sum);
+    S.phase="action";
+  }
+  saveGame(); renderAll(); scheduleCpu();
+}
+function afterDiscard(){
+  S.discardQueue.shift();
+  U.discardSel={};
+  if(S.discardQueue.length){
+    U.discardFor=S.discardQueue[0];
+    maybePass(S.discardQueue[0]);
+  } else {
+    U.discardFor=null;
+    S.phase="robber"; S.returnPhase="action";
+    if(S.players[S.turn].human) maybePass(S.turn);
+  }
+  saveGame(); renderAll(); scheduleCpu();
+}
+function moveRobber(p, hi){
+  S.robber=hi;
+  log(playerName(p)+"が盗賊を"+TERRAIN_NAME[S.hexes[hi].terrain]+(S.hexes[hi].num?"（"+S.hexes[hi].num+"）":"")+"へ動かしました。");
+  S.stealCandidates=stealCandidates(p,hi);
+  if(S.stealCandidates.length) S.phase="steal";
+  else afterRobberResolved();
+  saveGame(); renderAll(); scheduleCpu();
+}
+function resolveSteal(thief, victim){
+  var r=doSteal(thief,victim);
+  if(r){
+    if(S.players[thief].human) U.toast=playerName(victim)+"から"+RES_NAME[r]+"を奪いました。";
+    else if(S.players[victim].human && humansCount()===1) U.toast=playerName(thief)+"に"+RES_NAME[r]+"を奪われました。";
+  }
+  afterRobberResolved();
+  saveGame(); renderAll(); scheduleCpu();
+}
+
+/* ================= 交換 ================= */
+function bankTrade(p, give, get){
+  var rate=bankRate(p,give);
+  if(S.players[p].res[give]<rate || give===get) return false;
+  S.players[p].res[give]-=rate; S.players[p].res[get]++;
+  log(playerName(p)+"が銀行と交換しました（"+RES_NAME[give]+rate+"→"+RES_NAME[get]+"1）。");
+  return true;
+}
+function playerTrade(a, b, giveRes, getRes){
+  // a が giveRes を出し、b から getRes を受け取る
+  if(S.players[a].res[giveRes]<1 || S.players[b].res[getRes]<1) return false;
+  S.players[a].res[giveRes]--; S.players[b].res[giveRes]++;
+  S.players[b].res[getRes]--; S.players[a].res[getRes]++;
+  log(playerName(a)+"と"+playerName(b)+"が交換しました（"+RES_NAME[giveRes]+"⇔"+RES_NAME[getRes]+"）。");
+  return true;
+}
+/* CPUが交換提示を受けるか：from が give を出し、CPU(to)が get を出す */
+function cpuAcceptsTrade(to, from, give, get){
+  var pl=S.players[to];
+  if(pl.res[get]<1) return false;
+  if(totalVP(from)>=9) return false; // 勝ち目前の相手とは交換しない
+  var score=0;
+  // 受け取る資源の価値：少ないほど欲しい
+  score += pl.res[give]===0 ? 2.2 : pl.res[give]===1 ? 1.1 : pl.res[give]===2 ? 0.2 : -0.8;
+  // 出す資源の惜しさ
+  score -= pl.res[get]>=4 ? 0.2 : pl.res[get]===3 ? 0.9 : pl.res[get]===2 ? 1.7 : 2.6;
+  // 都市・発展に使う鉱石と小麦は手放しにくい
+  if((get==="ore"||get==="wheat") && pl.res[get]<=3) score-=0.7;
+  if(give==="ore"||give==="wheat") score+=0.4;
+  score += (Math.random()-0.5)*1.2;
+  return score>0;
+}
+
+/* ================= CPU ================= */
+function vertexScore(p, vid){
+  var score=vertexPips(vid)*1.0;
+  var res=vertexResources(vid);
+  score += res.length*1.6;
+  // 自分の既存の建物と資源が重ならないほど良い
+  var covered={};
+  for(var v in S.buildings) if(S.buildings[v].p===p)
+    vertexResources(+v).forEach(function(r){covered[r]=1;});
+  res.forEach(function(r){ if(!covered[r]) score+=1.3; });
+  // 港ボーナス
+  S.ports.forEach(function(port){
+    var e=EDGES[port.edge];
+    if(e.v1!==vid && e.v2!==vid) return;
+    if(port.type==="any") score+=1.2;
+    else score += res.indexOf(port.type)>=0 ? 2.2 : 0.6;
+  });
+  // 木材・レンガは序盤に重要
+  if(res.indexOf("wood")>=0) score+=0.5;
+  if(res.indexOf("brick")>=0) score+=0.5;
+  if(res.indexOf("ore")>=0) score+=0.4;
+  return score + Math.random()*1.5;
+}
+function bestSpot(p, spots){
+  var best=null, bs=-1e9;
+  spots.forEach(function(vid){
+    var sc=vertexScore(p,vid);
+    if(sc>bs){ bs=sc; best=vid; }
+  });
+  return best;
+}
+function cpuSetupPlace(p){
+  if(S.setupPlacedVertex===null){
+    var vid=bestSpot(p, settlementSpots(p,true));
+    placeSettlement(p,vid,true);
+    S.setupPlacedVertex=vid;
+    saveGame(); renderAll(); scheduleCpu();
+  } else {
+    var from=S.setupPlacedVertex;
+    var cand=VERTICES[from].edges.filter(function(eid){ return S.roads[eid]===undefined; });
+    var bestE=cand[0], bs=-1e9;
+    cand.forEach(function(eid){
+      var e=EDGES[eid];
+      var other=e.v1===from?e.v2:e.v1;
+      var sc=vertexScore(p,other);
+      VERTICES[other].neighbors.forEach(function(n){ sc+=vertexPips(n)*0.25; });
+      if(sc>bs){bs=sc;bestE=eid;}
+    });
+    placeRoad(p,bestE);
+    log(playerName(p)+"が街道を置きました。");
+    advanceSetup();
+  }
+}
+function cpuDiscard(p){
+  var need=discardNeed(p), sel=emptyRes();
+  var keepGoal={wood:1,brick:1,sheep:1,wheat:2,ore:3};
+  var sim={}; RES.forEach(function(r){sim[r]=S.players[p].res[r];});
+  for(var i=0;i<need;i++){
+    var best=null, bs=-1e9;
+    RES.forEach(function(r){
+      if(sim[r]<=0) return;
+      var sc=(sim[r]-keepGoal[r])*2 + sim[r] + Math.random();
+      if(sc>bs){bs=sc;best=r;}
+    });
+    sel[best]++; sim[best]--;
+  }
+  doDiscard(p,sel);
+}
+function cpuRobberHex(p){
+  var best=null, bs=-1e9;
+  S.hexes.forEach(function(hex,hi){
+    if(hi===S.robber) return;
+    var sc=Math.random()*2;
+    HEX_VERTS[hi].forEach(function(vid){
+      var b=buildingAt(vid);
+      if(!b) return;
+      var w=pips(hex.num)*(b.t==="city"?2:1);
+      if(b.p===p) sc-=w*3;
+      else sc+=w*(1+publicVP(b.p)*0.25);
+    });
+    if(sc>bs){bs=sc;best=hi;}
+  });
+  return best;
+}
+function cpuStealTarget(p){
+  var best=S.stealCandidates[0], bs=-1e9;
+  S.stealCandidates.forEach(function(v){
+    var sc=publicVP(v)*2+totalRes(S.players[v])+Math.random()*2;
+    if(sc>bs){bs=sc;best=v;}
+  });
+  return best;
+}
+function missingFor(p, cost){
+  var miss=[];
+  RES.forEach(function(r){
+    for(var i=S.players[p].res[r]; i<(cost[r]||0); i++) miss.push(r);
+  });
+  return miss;
+}
+/* 銀行交換で目標コストに届くなら実行 */
+function cpuBankTradeToward(p, cost){
+  var pl=S.players[p];
+  var miss=missingFor(p,cost);
+  if(!miss.length || miss.length>2) return false;
+  // 余剰（コスト分を残した残り）から交換
+  for(var m=0;m<miss.length;m++){
+    var want=miss[m], done=false;
+    var surplus=RES.filter(function(r){
+      return r!==want && pl.res[r]-(cost[r]||0) >= bankRate(p,r);
+    }).sort(function(a,b){ return (pl.res[b]-(cost[b]||0))-(pl.res[a]-(cost[a]||0)); });
+    if(surplus.length){ bankTrade(p,surplus[0],want); done=true; }
+    if(!done) return m>0;
+  }
+  return true;
+}
+function cpuPlayableDev(p, type){
+  return S.players[p].dev.filter(function(d){ return d.type===type && canPlayDev(p,d); })[0] || null;
+}
+function cpuMaybeKnight(p){
+  var card=cpuPlayableDev(p,"knight");
+  if(!card) return false;
+  var hex=S.hexes[S.robber];
+  var blocked=HEX_VERTS[S.robber].some(function(vid){
+    var b=buildingAt(vid); return b && b.p===p;
+  });
+  var armyRace = S.players[p].knights>=2 && S.armyHolder!==p;
+  if((blocked && pips(hex.num)>=3) || armyRace || (S.players[p].knights>=3 && S.armyHolder!==p)){
+    playKnight(p,card);
+    saveGame(); renderAll(); scheduleCpu();
+    return true;
+  }
+  return false;
+}
+/* CPUの1アクション。true=続行（タイマーで次へ） */
+function cpuStep(){
+  if(!S || S.winner!==null || S.passTo!==null || S.tradeOffer) return;
+  var p=actorIdx();
+  if(S.phase==="setup"){
+    p=setupCurrent();
+    if(S.players[p].human) return;
+    cpuSetupPlace(p); return;
+  }
+  if(S.phase==="discard"){
+    if(S.players[p].human) return;
+    cpuDiscard(p); afterDiscard(); return;
+  }
+  if(S.phase==="robber"){
+    if(S.players[S.turn].human) return;
+    moveRobber(S.turn, cpuRobberHex(S.turn)); return;
+  }
+  if(S.phase==="steal"){
+    if(S.players[S.turn].human) return;
+    resolveSteal(S.turn, cpuStealTarget(S.turn)); return;
+  }
+  p=S.turn;
+  if(S.players[p].human) return;
+  var pl=S.players[p];
+
+  if(S.phase==="preroll"){
+    if(cpuMaybeKnight(p)) return;
+    rollDice(); return;
+  }
+  if(S.phase!=="action") return;
+
+  // --- 建設フェーズ ---
+  // 都市
+  if(canAfford(pl,COST.city) && countPieces(p,"city")<PIECE_LIMIT.city && citySpots(p).length){
+    var cv=bestSpot(p,citySpots(p));
+    buildCity(p,cv);
+    if(checkWin()){saveGame();renderAll();return;}
+    saveGame(); renderAll(); scheduleCpu(); return;
+  }
+  // 開拓地
+  var sSpots=settlementSpots(p,false);
+  if(canAfford(pl,COST.settlement) && countPieces(p,"settlement")<PIECE_LIMIT.settlement && sSpots.length){
+    buildSettlement(p,bestSpot(p,sSpots));
+    if(checkWin()){saveGame();renderAll();return;}
+    saveGame(); renderAll(); scheduleCpu(); return;
+  }
+  // 独占：欲しい資源を他が多く持つとき
+  var mono=cpuPlayableDev(p,"monopoly");
+  if(mono){
+    var bestRes=null, bestN=2;
+    RES.forEach(function(r){
+      var n=S.players.reduce(function(s,pl2,i){return i===p?s:s+pl2.res[r];},0);
+      if(n>bestN){bestN=n;bestRes=r;}
+    });
+    if(bestRes){
+      removeDev(p,mono); S.devPlayed=true;
+      applyMonopoly(p,bestRes);
+      saveGame(); renderAll(); scheduleCpu(); return;
+    }
+  }
+  // 発見：都市か開拓地にあと少し
+  var plenty=cpuPlayableDev(p,"plenty");
+  if(plenty){
+    var missCity=missingFor(p,COST.city), missSet=missingFor(p,COST.settlement);
+    var picks=null;
+    if(missCity.length>0 && missCity.length<=2 && citySpots(p).length) picks=missCity;
+    else if(missSet.length>0 && missSet.length<=2 && sSpots.length) picks=missSet;
+    if(picks){
+      while(picks.length<2) picks.push("ore");
+      removeDev(p,plenty); S.devPlayed=true;
+      applyPlenty(p,picks.slice(0,2));
+      saveGame(); renderAll(); scheduleCpu(); return;
+    }
+  }
+  // 騎士（盗賊が邪魔／最大騎士力レース）
+  if(cpuMaybeKnight(p)) return;
+  // 街道建設カード
+  var rb=cpuPlayableDev(p,"roadBuilding");
+  if(rb && roadSpots(p).length && countPieces(p,"road")<PIECE_LIMIT.road-0){
+    var useful = !sSpots.length || countPieces(p,"road")>=4;
+    if(useful){
+      removeDev(p,rb); S.devPlayed=true;
+      log(playerName(p)+"が街道建設を使いました。");
+      for(var i=0;i<2;i++){
+        var spots=roadSpots(p);
+        if(!spots.length) break;
+        var be=spots[0], bs2=-1e9;
+        spots.forEach(function(eid){
+          var e=EDGES[eid];
+          var sc=Math.max(vertexScore(p,e.v1),vertexScore(p,e.v2));
+          if(sc>bs2){bs2=sc;be=eid;}
+        });
+        placeRoad(p,be);
+      }
+      if(checkWin()){saveGame();renderAll();return;}
+      saveGame(); renderAll(); scheduleCpu(); return;
+    }
+  }
+  // 銀行交換で都市／開拓地／発展カードへ
+  var goals=[COST.city,COST.settlement,COST.dev];
+  for(var g=0;g<goals.length;g++){
+    if(g===0 && !citySpots(p).length) continue;
+    if(g===1 && !sSpots.length) continue;
+    if(g===2 && !S.deck.length) continue;
+    if(!canAfford(pl,goals[g]) && cpuBankTradeToward(p,goals[g])){
+      saveGame(); renderAll(); scheduleCpu(); return;
+    }
+  }
+  // 発展カード購入（都市に近いときは温存）
+  if(canAfford(pl,COST.dev) && S.deck.length){
+    var missC=missingFor(p,COST.city);
+    var savingForCity = citySpots(p).length && missC.length<=1 && pl.res.ore>=2;
+    if(!savingForCity || totalRes(pl)>=9){
+      buyDev(p);
+      if(checkWin()){saveGame();renderAll();return;}
+      saveGame(); renderAll(); scheduleCpu(); return;
+    }
+  }
+  // 人間への交換提示（あと1枚で建てられるとき、1手番1回まで）
+  if(!S.cpuOffered){
+    var targets=[{cost:COST.city,ok:citySpots(p).length>0},{cost:COST.settlement,ok:sSpots.length>0},{cost:COST.dev,ok:S.deck.length>0}];
+    for(var t=0;t<targets.length;t++){
+      if(!targets[t].ok) continue;
+      var miss=missingFor(p,targets[t].cost);
+      if(miss.length!==1) continue;
+      var want=miss[0];
+      var surplus=RES.filter(function(r){
+        return r!==want && pl.res[r]-(targets[t].cost[r]||0)>=1 && pl.res[r]>=2;
+      }).sort(function(a,b){return pl.res[b]-pl.res[a];});
+      if(!surplus.length) continue;
+      var give=surplus[0];
+      // まず他CPUと試す
+      var traded=false;
+      for(var o=0;o<S.players.length;o++){
+        if(o===p || S.players[o].human) continue;
+        if(cpuAcceptsTrade(o,p,give,want)){ playerTrade(p,o,give,want); traded=true; break; }
+      }
+      if(traded){ saveGame(); renderAll(); scheduleCpu(); return; }
+      // 人間へ提示
+      var humanIdx=S.players.map(function(pl2,i){return pl2.human?i:-1;}).filter(function(i){return i>=0;})[0];
+      if(humanIdx!==undefined && S.players[humanIdx].res[want]>=1 && totalVP(p)<9){
+        S.cpuOffered=true;
+        S.tradeOffer={from:p,to:humanIdx,give:give,get:want};
+        log(playerName(p)+"が交換を提示しています。");
+        saveGame(); renderAll(); return; // 人間の返答待ち
+      }
+      break;
+    }
+  }
+  // 街道を伸ばす（開拓地候補がない／余裕があるとき）
+  if(canAfford(pl,COST.road) && roadSpots(p).length){
+    var nearSettlement = sSpots.length && missingFor(p,COST.settlement).length<=2;
+    var rich = totalRes(pl)>=8;
+    if((!sSpots.length || rich) && !nearSettlement){
+      var spots2=roadSpots(p), be2=spots2[0], bs3=-1e9;
+      spots2.forEach(function(eid){
+        var e=EDGES[eid];
+        var ends=[e.v1,e.v2];
+        var sc=0;
+        ends.forEach(function(vid){
+          if(distanceOk(vid)) sc=Math.max(sc,vertexScore(p,vid));
+          VERTICES[vid].neighbors.forEach(function(n){
+            if(distanceOk(n)) sc=Math.max(sc,vertexScore(p,n)*0.8);
+          });
+        });
+        if(sc>bs3){bs3=sc;be2=eid;}
+      });
+      buildRoad(p,be2,false);
+      if(checkWin()){saveGame();renderAll();return;}
+      saveGame(); renderAll(); scheduleCpu(); return;
+    }
+  }
+  // 手番終了
+  endTurn();
+}
+function scheduleCpu(){
+  if(cpuTimer) clearTimeout(cpuTimer);
+  if(!S || S.winner!==null || S.passTo!==null || S.tradeOffer) return;
+  var need=false;
+  if(S.phase==="setup") need=!S.players[setupCurrent()].human;
+  else if(S.phase==="discard") need=S.discardQueue.length && !S.players[S.discardQueue[0]].human;
+  else need=!S.players[S.turn].human;
+  if(need) cpuTimer=setTimeout(cpuStep, 750);
+}
+
+
+/* ================= 描画 ================= */
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;"); }
+
+function terrainIcon(terrain, x, y){
+  var s="";
+  if(terrain==="wood"){
+    [-16,0,16].forEach(function(dx,i){
+      var h=i===1?21:16;
+      s+='<polygon points="'+(x+dx)+','+(y-h)+' '+(x+dx-9)+','+(y+2)+' '+(x+dx+9)+','+(y+2)+'" fill="#1b4d24"/>';
+      s+='<rect x="'+(x+dx-2)+'" y="'+(y+2)+'" width="4" height="6" fill="#5d4037"/>';
+    });
+  } else if(terrain==="brick"){
+    [[-18,-8],[0,-8],[-9,2],[9,2]].forEach(function(d){
+      s+='<rect x="'+(x+d[0]-8)+'" y="'+(y+d[1])+'" width="16" height="8" rx="1.5" fill="#9c4221" stroke="#7c2d12" stroke-width="1"/>';
+    });
+  } else if(terrain==="sheep"){
+    s+='<ellipse cx="'+(x-8)+'" cy="'+y+'" rx="13" ry="9" fill="#ffffff"/>';
+    s+='<ellipse cx="'+(x+7)+'" cy="'+(y-4)+'" rx="11" ry="8" fill="#f7fafc"/>';
+    s+='<circle cx="'+(x+17)+'" cy="'+(y+1)+'" r="5" fill="#4a3728"/>';
+    s+='<rect x="'+(x-13)+'" y="'+(y+7)+'" width="3.5" height="7" fill="#4a3728"/><rect x="'+(x+2)+'" y="'+(y+7)+'" width="3.5" height="7" fill="#4a3728"/>';
+  } else if(terrain==="wheat"){
+    [-13,0,13].forEach(function(dx){
+      s+='<path d="M'+(x+dx)+' '+(y+12)+' L'+(x+dx)+' '+(y-12)+'" stroke="#a16207" stroke-width="2.4"/>';
+      for(var i=0;i<3;i++){
+        var yy=y-12+i*7;
+        s+='<ellipse cx="'+(x+dx-4.5)+'" cy="'+yy+'" rx="4.5" ry="2.6" fill="#eab308" transform="rotate(-35 '+(x+dx-4.5)+' '+yy+')"/>';
+        s+='<ellipse cx="'+(x+dx+4.5)+'" cy="'+yy+'" rx="4.5" ry="2.6" fill="#facc15" transform="rotate(35 '+(x+dx+4.5)+' '+yy+')"/>';
+      }
+    });
+  } else if(terrain==="ore"){
+    s+='<polygon points="'+(x-22)+','+(y+11)+' '+(x-6)+','+(y-16)+' '+(x+8)+','+(y+11)+'" fill="#5b6472"/>';
+    s+='<polygon points="'+(x-2)+','+(y+11)+' '+(x+12)+','+(y-9)+' '+(x+24)+','+(y+11)+'" fill="#454e5c"/>';
+    s+='<polygon points="'+(x-11)+','+(y-7)+' '+(x-6)+','+(y-16)+' '+(x-1)+','+(y-7)+' '+(x-6)+','+(y-4)+'" fill="#ffffff"/>';
+  } else if(terrain==="desert"){
+    s+='<circle cx="'+(x+16)+'" cy="'+(y-13)+'" r="7" fill="#f59e0b"/>';
+    s+='<path d="M'+(x-8)+' '+(y+12)+' L'+(x-8)+' '+(y-12)+'" stroke="#2e7d32" stroke-width="6" stroke-linecap="round"/>';
+    s+='<path d="M'+(x-8)+' '+(y-2)+' L'+(x-17)+' '+(y-2)+' L'+(x-17)+' '+(y-9)+'" stroke="#2e7d32" stroke-width="4.5" fill="none" stroke-linecap="round"/>';
+    s+='<path d="M'+(x-8)+' '+(y+3)+' L'+(x+1)+' '+(y+3)+' L'+(x+1)+' '+(y-5)+'" stroke="#2e7d32" stroke-width="4.5" fill="none" stroke-linecap="round"/>';
+  }
+  return s;
+}
+function houseShape(x,y,seat,city){
+  var c=SEATS[seat].color, d=SEATS[seat].dark;
+  if(city){
+    return '<g><polygon points="'+(x-13)+','+(y+11)+' '+(x-13)+','+(y-4)+' '+(x-5)+','+(y-11)+' '+(x+3)+','+(y-4)+' '+(x+3)+','+(y+11)+'" fill="'+c+'" stroke="'+d+'" stroke-width="2"/>'
+      +'<rect x="'+(x+3)+'" y="'+(y-16)+'" width="10" height="27" fill="'+c+'" stroke="'+d+'" stroke-width="2"/>'
+      +'<polygon points="'+(x+1)+','+(y-16)+' '+(x+8)+','+(y-23)+' '+(x+15)+','+(y-16)+'" fill="'+d+'"/></g>';
+  }
+  return '<polygon points="'+(x-10)+','+(y+9)+' '+(x-10)+','+(y-3)+' '+x+','+(y-12)+' '+(x+10)+','+(y-3)+' '+(x+10)+','+(y+9)+'" fill="'+c+'" stroke="'+d+'" stroke-width="2"/>';
+}
+function currentHighlights(){
+  // {vertices:[], edges:[], hexes:[]}
+  var out={vertices:[],edges:[],hexes:[]};
+  if(!S || S.passTo!==null || S.winner!==null || S.tradeOffer) return out;
+  if(S.phase==="setup"){
+    var p=setupCurrent();
+    if(!S.players[p].human) return out;
+    if(S.setupPlacedVertex===null) out.vertices=settlementSpots(p,true);
+    else out.edges=VERTICES[S.setupPlacedVertex].edges.filter(function(eid){return S.roads[eid]===undefined;});
+  } else if(S.phase==="robber"){
+    if(S.players[S.turn].human)
+      out.hexes=S.hexes.map(function(_,i){return i;}).filter(function(i){return i!==S.robber;});
+  } else if((S.phase==="action"||S.phase==="preroll") && S.players[S.turn].human){
+    if(S.freeRoads>0) out.edges=roadSpots(S.turn);
+    else if(U.mode==="road") out.edges=roadSpots(S.turn);
+    else if(U.mode==="settlement") out.vertices=settlementSpots(S.turn,false);
+    else if(U.mode==="city") out.vertices=citySpots(S.turn);
+  }
+  return out;
+}
+function renderBoard(){
+  var hl=currentHighlights();
+  var s="";
+  // 海
+  s+='<rect x="-274" y="-250" width="548" height="500" rx="26" fill="#3aa7c9"/>';
+  s+='<rect x="-274" y="-250" width="548" height="500" rx="26" fill="none" stroke="#1d6f8c" stroke-width="3"/>';
+  // 波模様
+  for(var w=0;w<26;w++){
+    var wx=-245+((w*83)%490), wy=-215+((w*57)%430);
+    s+='<path d="M'+wx+' '+wy+' q7 -6 14 0 q7 6 14 0" stroke="rgba(255,255,255,.35)" stroke-width="2" fill="none"/>';
+  }
+  // 港
+  S.ports.forEach(function(port){
+    var e=EDGES[port.edge];
+    var mx=(VERTICES[e.v1].x+VERTICES[e.v2].x)/2, my=(VERTICES[e.v1].y+VERTICES[e.v2].y)/2;
+    var len=Math.sqrt(mx*mx+my*my)||1;
+    var px=mx+mx/len*34, py=my+my/len*34;
+    s+='<line x1="'+px+'" y1="'+py+'" x2="'+VERTICES[e.v1].x+'" y2="'+VERTICES[e.v1].y+'" stroke="#ffffff" stroke-width="2" stroke-dasharray="4 3"/>';
+    s+='<line x1="'+px+'" y1="'+py+'" x2="'+VERTICES[e.v2].x+'" y2="'+VERTICES[e.v2].y+'" stroke="#ffffff" stroke-width="2" stroke-dasharray="4 3"/>';
+    var label = port.type==="any" ? "3:1" : RES_KANJI[port.type]+"2:1";
+    var fill = port.type==="any" ? "#ffffff" : RES_COLOR[port.type];
+    var tcol = port.type==="any" ? "#263238" : "#ffffff";
+    s+='<circle cx="'+px+'" cy="'+py+'" r="17" fill="'+fill+'" stroke="#7c5a2e" stroke-width="2.5"/>';
+    s+='<text x="'+px+'" y="'+(py+4.5)+'" text-anchor="middle" font-size="12" font-weight="bold" fill="'+tcol+'">'+label+'</text>';
+  });
+  // 土地
+  S.hexes.forEach(function(hex,hi){
+    var c=hexCenter(hex.q,hex.r);
+    var pts=HEX_VERTS[hi].map(function(vid){ return VERTICES[vid].x.toFixed(1)+","+VERTICES[vid].y.toFixed(1); }).join(" ");
+    var isHl=hl.hexes.indexOf(hi)>=0;
+    s+='<polygon points="'+pts+'" fill="'+TERRAIN_COLOR[hex.terrain]+'" stroke="#f5e6c4" stroke-width="3.5" '
+      +(isHl?'class="hl" data-hex="'+hi+'" style="cursor:pointer"':'')+'/>';
+    s+=terrainIcon(hex.terrain, c.x, c.y-13);
+    s+='<text x="'+c.x+'" y="'+(c.y-39)+'" text-anchor="middle" font-size="11.5" font-weight="bold" fill="rgba(255,255,255,.95)" style="text-shadow:0 1px 2px rgba(0,0,0,.5)">'+TERRAIN_NAME[hex.terrain]+'</text>';
+    if(hex.num){
+      var red=(hex.num===6||hex.num===8);
+      s+='<circle cx="'+c.x+'" cy="'+(c.y+19)+'" r="16.5" fill="#fff8e1" stroke="#b8a888" stroke-width="2"/>';
+      s+='<text x="'+c.x+'" y="'+(c.y+24)+'" text-anchor="middle" font-size="17" font-weight="bold" fill="'+(red?"#c62828":"#263238")+'">'+hex.num+'</text>';
+      var pn=pips(hex.num);
+      for(var i=0;i<pn;i++){
+        s+='<circle cx="'+(c.x+(i-(pn-1)/2)*6)+'" cy="'+(c.y+30.5)+'" r="1.9" fill="'+(red?"#c62828":"#546e7a")+'"/>';
+      }
+    }
+    if(hi===S.robber){
+      s+='<g><circle cx="'+(c.x+24)+'" cy="'+(c.y+8)+'" r="8" fill="#37474f" stroke="#102027" stroke-width="2"/>'
+        +'<path d="M'+(c.x+13)+' '+(c.y+34)+' q0 -17 11 -17 q11 0 11 17 z" fill="#37474f" stroke="#102027" stroke-width="2"/></g>';
+    }
+  });
+  // 街道
+  for(var eid in S.roads){
+    var e2=EDGES[eid], seat=S.players[S.roads[eid]].seat;
+    var a=VERTICES[e2.v1], b=VERTICES[e2.v2];
+    var mx2=a.x+(b.x-a.x)*0.16, my2=a.y+(b.y-a.y)*0.16;
+    var mx3=a.x+(b.x-a.x)*0.84, my3=a.y+(b.y-a.y)*0.84;
+    s+='<line x1="'+mx2+'" y1="'+my2+'" x2="'+mx3+'" y2="'+my3+'" stroke="'+SEATS[seat].dark+'" stroke-width="12" stroke-linecap="round"/>';
+    s+='<line x1="'+mx2+'" y1="'+my2+'" x2="'+mx3+'" y2="'+my3+'" stroke="'+SEATS[seat].color+'" stroke-width="8" stroke-linecap="round"/>';
+  }
+  // ハイライト（辺）
+  hl.edges.forEach(function(eid2){
+    var e3=EDGES[eid2], a2=VERTICES[e3.v1], b2=VERTICES[e3.v2];
+    s+='<line class="hl" data-edge="'+eid2+'" x1="'+a2.x+'" y1="'+a2.y+'" x2="'+b2.x+'" y2="'+b2.y+'" stroke="rgba(255,255,255,.9)" stroke-width="11" stroke-linecap="round"/>';
+    s+='<line data-edge="'+eid2+'" x1="'+a2.x+'" y1="'+a2.y+'" x2="'+b2.x+'" y2="'+b2.y+'" stroke="transparent" stroke-width="30" style="cursor:pointer"/>';
+  });
+  // 建物
+  for(var vid in S.buildings){
+    var bd=S.buildings[vid], v=VERTICES[vid];
+    s+=houseShape(v.x,v.y,S.players[bd.p].seat,bd.t==="city");
+  }
+  // ハイライト（交点）
+  hl.vertices.forEach(function(vid2){
+    var v2=VERTICES[vid2];
+    s+='<circle class="hl" data-vertex="'+vid2+'" cx="'+v2.x+'" cy="'+v2.y+'" r="13" fill="rgba(255,255,255,.92)" stroke="#c2410c" stroke-width="3.5" style="cursor:pointer"/>';
+    s+='<circle data-vertex="'+vid2+'" cx="'+v2.x+'" cy="'+v2.y+'" r="21" fill="transparent" style="cursor:pointer"/>';
+  });
+  hl.hexes.forEach(function(hi2){
+    var pts2=HEX_VERTS[hi2].map(function(vid3){ return VERTICES[vid3].x.toFixed(1)+","+VERTICES[vid3].y.toFixed(1); }).join(" ");
+    s+='<polygon class="hl" data-hex="'+hi2+'" points="'+pts2+'" fill="rgba(255,255,255,.20)" stroke="#ffffff" stroke-width="3" style="cursor:pointer"/>';
+  });
+  $("boardSvg").innerHTML=s;
+}
+function diceHtml(d){
+  var map={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
+  var s='<div class="die">';
+  for(var i=0;i<9;i++) s+='<i class="'+(map[d].indexOf(i)>=0?"on":"")+'"></i>';
+  return s+"</div>";
+}
+function statusText(){
+  if(S.winner!==null) return playerName(S.winner)+"の勝利です。";
+  if(S.tradeOffer) return playerName(S.tradeOffer.from)+"から交換の提示が来ています。";
+  if(S.phase==="setup"){
+    var p=setupCurrent();
+    var nth=S.setupStep<S.players.length?"1つ目":"2つ目";
+    if(!S.players[p].human) return playerName(p)+"が"+nth+"の配置をしています。";
+    if(S.setupPlacedVertex===null) return playerName(p)+"："+nth+"の開拓地を置く交点を選んでください。";
+    return playerName(p)+"：開拓地につながる街道を置いてください。";
+  }
+  if(S.phase==="discard"){
+    var dp=S.discardQueue[0];
+    return S.players[dp].human
+      ? playerName(dp)+"：資源を"+discardNeed(dp)+"枚捨ててください（7が出ました）。"
+      : playerName(dp)+"が資源を捨てています（7が出ました）。";
+  }
+  if(S.phase==="robber") return S.players[S.turn].human
+    ? playerName(S.turn)+"：盗賊を動かす土地を選んでください。"
+    : playerName(S.turn)+"が盗賊を動かしています。";
+  if(S.phase==="steal") return S.players[S.turn].human
+    ? playerName(S.turn)+"：資源を奪う相手を選んでください。"
+    : playerName(S.turn)+"が資源を奪う相手を選んでいます。";
+  if(S.phase==="preroll"){
+    if(S.players[S.turn].human) return playerName(S.turn)+"の手番です。ダイスを振ってください。";
+    return playerName(S.turn)+"の手番です。";
+  }
+  if(S.phase==="action"){
+    if(S.freeRoads>0 && S.players[S.turn].human) return "街道建設：無料の街道をあと"+S.freeRoads+"本置けます。";
+    if(S.players[S.turn].human) return playerName(S.turn)+"：建設・購入・交換ができます。";
+    return playerName(S.turn)+"が行動中です。";
+  }
+  return "";
+}
+function renderPlayers(){
+  $("playersBar").innerHTML=S.players.map(function(pl,i){
+    var badges="";
+    if(S.longestHolder===i) badges+='<span class="badge">最長交易路 '+longestRoadLen(i)+'本</span>';
+    if(S.armyHolder===i) badges+='<span class="badge">最大騎士力</span>';
+    var ports=portTypesOf(i).map(function(t){ return t==="any"?"3:1港":RES_NAME[t]+"2:1港"; }).join("・");
+    return '<div class="playerCard'+(actorIdx()===i&&S.phase!=="setup"||S.phase==="setup"&&setupCurrent()===i?" turn":"")+'">'
+      +'<div class="pName"><span class="dot" style="background:'+SEATS[pl.seat].color+'"></span>'+esc(pl.name)
+      +'<span class="grow"></span><span>'+publicVP(i)+'点</span></div>'
+      +'<div class="pMeta">資源 '+totalRes(pl)+'枚 ／ 発展カード '+pl.dev.length+'枚 ／ 騎士 '+pl.knights+'枚<br>'
+      +'開拓地 '+countPieces(i,"settlement")+'・都市 '+countPieces(i,"city")+'・街道 '+countPieces(i,"road")+'本'
+      +(ports?'<br>'+ports:'')+'</div>'
+      +(badges?'<div style="margin-top:3px">'+badges+'</div>':'')
+      +'</div>';
+  }).join("");
+}
+function resChipsHtml(pl){
+  return '<div class="resChips">'+RES.map(function(r){
+    return '<span class="resChip'+(pl.res[r]===0?" zero":"")+'" style="background:'+RES_COLOR[r]+'">'
+      +'<span class="k">'+RES_KANJI[r]+'</span>'+RES_NAME[r]+' '+pl.res[r]+'</span>';
+  }).join("")+'</div>';
+}
+function renderHand(){
+  var v=viewerIdx();
+  var el=$("handPanel");
+  if(v===null){
+    el.innerHTML='<h2>手札</h2><p class="sub">手札は本人の手番だけに表示されます。各プレイヤーの枚数は上のカードで確認できます。</p>';
+    return;
+  }
+  var pl=S.players[v];
+  var s='<h2>'+esc(pl.name)+'の手札（合計'+totalVP(v)+'点）</h2>'+resChipsHtml(pl);
+  if(pl.dev.length){
+    s+='<div style="margin-top:10px"><div class="sub" style="font-weight:800;color:var(--ink)">発展カード</div>';
+    pl.dev.forEach(function(card,idx){
+      var usable = v===S.turn && canPlayDev(v,card);
+      var note = card.type==="vp" ? "（1点）" : (card.bought===S.turnCount && v===S.turn ? "（買った手番は使えません）" : "");
+      if(card.type!=="vp")
+        s+='<button class="devBtn" data-dev="'+idx+'" '+(usable?"":"disabled")+'>'+DEV_NAME[card.type]+'を使う'+note+'</button>';
+      else
+        s+='<span class="badge" style="background:#6d4c41;font-size:12px;padding:5px 10px">勝利点カード'+note+'</span>';
+    });
+    s+='</div>';
+  }
+  el.innerHTML=s;
+}
+function renderLog(){
+  $("logPanel").innerHTML=S.log.slice().reverse().map(function(m){
+    return "<div>"+esc(m)+"</div>";
+  }).join("");
+}
+function renderLegend(){
+  $("legendPanel").innerHTML=
+    RES.map(function(r){
+      return '<span class="sw" style="background:'+TERRAIN_COLOR[r]+'"></span>'+TERRAIN_NAME[r]+"→"+RES_NAME[r];
+    }).join("　")
+    +'<br>建設：街道（'+costText(COST.road)+'）／開拓地（'+costText(COST.settlement)+'）／都市（'+costText(COST.city)+'）／発展カード（'+costText(COST.dev)+'）'
+    +'<br>発展カードの残り '+S.deck.length+'枚 ／ 10点で勝利';
+}
+
+
+function pickButtons(kind, selected, filterFn){
+  return '<div class="pickRow">'+RES.filter(filterFn||function(){return true;}).map(function(r){
+    return '<button data-pick="'+kind+':'+r+'" class="'+(selected===r?"sel":"")+'" style="border-color:'+RES_COLOR[r]+'">'
+      +RES_KANJI[r]+" "+RES_NAME[r]+'</button>';
+  }).join("")+'</div>';
+}
+function renderActions(){
+  var el=$("actionPanel");
+  if(S.winner!==null){ el.innerHTML='<h2>対局終了</h2><p class="sub">'+esc(playerName(S.winner))+'の勝利です。</p>'; return; }
+  if(S.passTo!==null){ el.innerHTML='<h2>受け渡し中</h2><p class="sub">'+esc(playerName(S.passTo))+'にスマホを渡してください。</p>'; return; }
+  var s="";
+
+  if(S.phase==="setup"){
+    var p=setupCurrent();
+    s='<h2>最初の配置</h2><p class="sub">'
+      +(S.players[p].human
+        ? (S.setupPlacedVertex===null
+            ? "光っている交点をタップして開拓地を置いてください。数字の点が多い土地・資源の種類が多い場所がおすすめです。"
+            : "光っている辺をタップして街道を置いてください。次に広げたい方向へ伸ばすのがおすすめです。")
+        : esc(playerName(p))+"が配置中です。")
+      +'</p>';
+    el.innerHTML=s; return;
+  }
+
+  if(S.phase==="discard"){
+    var dp=S.discardQueue[0];
+    if(!S.players[dp].human){ el.innerHTML='<h2>7が出ました</h2><p class="sub">'+esc(playerName(dp))+'が資源を捨てています。</p>'; return; }
+    if(U.discardFor!==dp){ U.discardFor=dp; U.discardSel={}; }
+    var need=discardNeed(dp);
+    var chosen=RES.reduce(function(a,r){return a+(U.discardSel[r]||0);},0);
+    s='<h2>資源を捨てる（'+chosen+'／'+need+'枚）</h2><p class="sub">捨てる資源をタップして選んでください。</p><div class="pickRow">'
+      +RES.map(function(r){
+        var have=S.players[dp].res[r], sel=U.discardSel[r]||0;
+        return '<button data-discard="'+r+'" '+(sel>=have?"disabled":"")+' style="border-color:'+RES_COLOR[r]+'">'
+          +RES_NAME[r]+' 所持'+have+(sel?' → 捨てる'+sel:'')+'</button>';
+      }).join("")
+      +'</div><div class="row"><button data-act="discardReset">選び直す</button>'
+      +'<button class="primary grow" data-act="discardOk" '+(chosen===need?"":"disabled")+'>この'+need+'枚を捨てる</button></div>';
+    el.innerHTML=s; return;
+  }
+
+  if(S.phase==="robber"){
+    el.innerHTML='<h2>盗賊の移動</h2><p class="sub">'
+      +(S.players[S.turn].human ? "盗賊を動かす土地をタップしてください。相手の開拓地・都市がある出やすい土地が狙い目です。" : esc(playerName(S.turn))+"が盗賊を動かしています。")
+      +'</p>'; return;
+  }
+  if(S.phase==="steal"){
+    if(!S.players[S.turn].human){ el.innerHTML='<h2>略奪</h2><p class="sub">'+esc(playerName(S.turn))+'が相手を選んでいます。</p>'; return; }
+    s='<h2>資源を奪う相手</h2><div class="actGrid">'
+      +S.stealCandidates.map(function(v){
+        return '<button data-steal="'+v+'"><span class="dot" style="background:'+SEATS[S.players[v].seat].color+';display:inline-block;vertical-align:-2px"></span> '
+          +esc(playerName(v))+'<span class="cost">'+publicVP(v)+'点 ／ 資源'+totalRes(S.players[v])+'枚</span></button>';
+      }).join("")+'</div>';
+    el.innerHTML=s; return;
+  }
+
+  var p2=S.turn, pl=S.players[p2];
+  if(!pl.human){
+    el.innerHTML='<h2>'+esc(playerName(p2))+'の手番</h2><p class="sub">CPUが行動中です。記録で経過を確認できます。</p>';
+    return;
+  }
+
+  if(U.devChoice && (S.phase==="preroll"||S.phase==="action")){
+    if(U.devChoice==="plenty"){
+      s='<h2>発見：資源を2枚選ぶ（'+U.plentySel.length+'／2）</h2>'
+        +pickButtons("plenty",null)
+        +(U.plentySel.length?'<p class="sub">選択中：'+U.plentySel.map(function(r){return RES_NAME[r];}).join("・")+'</p>':"")
+        +'<div class="row"><button data-act="plentyReset">選び直す</button>'
+        +'<button class="primary grow" data-act="plentyOk" '+(U.plentySel.length===2?"":"disabled")+'>受け取る</button></div>';
+    } else {
+      s='<h2>独占：集める資源を選ぶ</h2><p class="sub">他の全員から、その資源をすべてもらいます。</p>'
+        +pickButtons("monopoly",U.monopolySel)
+        +'<button class="primary" data-act="monopolyOk" style="width:100%" '+(U.monopolySel?"":"disabled")+'>独占する</button>';
+    }
+    el.innerHTML=s; return;
+  }
+  if(S.phase==="preroll"){
+    s='<h2>あなたの手番</h2>';
+    if(S.freeRoads>0){
+      s+='<p class="sub">街道建設：無料の街道をあと'+S.freeRoads+'本置けます。光っている辺をタップしてください。</p>'
+        +'<button data-act="finishFreeRoads">街道建設を終える</button>';
+    } else {
+      s+='<p class="sub">騎士などの発展カードはダイスの前にも使えます（手札から）。</p>'
+        +'<button class="primary" data-act="roll" style="width:100%;font-size:18px;padding:14px;">ダイスを振る</button>';
+    }
+    el.innerHTML=s; return;
+  }
+
+  if(S.phase==="action"){
+    if(U.devChoice){
+      if(U.devChoice==="plenty"){
+        s='<h2>発見：資源を2枚選ぶ（'+U.plentySel.length+'／2）</h2>'
+          +pickButtons("plenty",null)
+          +(U.plentySel.length?'<p class="sub">選択中：'+U.plentySel.map(function(r){return RES_NAME[r];}).join("・")+'</p>':"")
+          +'<div class="row"><button data-act="plentyReset">選び直す</button>'
+          +'<button class="primary grow" data-act="plentyOk" '+(U.plentySel.length===2?"":"disabled")+'>受け取る</button></div>';
+      } else if(U.devChoice==="monopoly"){
+        s='<h2>独占：集める資源を選ぶ</h2><p class="sub">他の全員から、その資源をすべてもらいます。</p>'
+          +pickButtons("monopoly",U.monopolySel)
+          +'<button class="primary" data-act="monopolyOk" style="width:100%" '+(U.monopolySel?"":"disabled")+'>独占する</button>';
+      }
+      el.innerHTML=s; return;
+    }
+    var canRoad=canAfford(pl,COST.road)&&roadSpots(p2).length>0;
+    var canSet=canAfford(pl,COST.settlement)&&countPieces(p2,"settlement")<PIECE_LIMIT.settlement&&settlementSpots(p2,false).length>0;
+    var canCity=canAfford(pl,COST.city)&&countPieces(p2,"city")<PIECE_LIMIT.city&&citySpots(p2).length>0;
+    var canDev=canAfford(pl,COST.dev)&&S.deck.length>0;
+    s='<h2>建設・購入・交換</h2>';
+    if(S.freeRoads>0){
+      s+='<p class="sub">街道建設：無料の街道をあと'+S.freeRoads+'本置けます。</p>'
+        +'<button data-act="finishFreeRoads">街道建設を終える</button>';
+    } else {
+      s+='<div class="actGrid">'
+        +'<button data-act="modeRoad" class="'+(U.mode==="road"?"sel":"")+'" '+(canRoad?"":"disabled")+'>街道を建てる<span class="cost">'+costText(COST.road)+' ／ 残り'+(PIECE_LIMIT.road-countPieces(p2,"road"))+'本</span></button>'
+        +'<button data-act="modeSettlement" class="'+(U.mode==="settlement"?"sel":"")+'" '+(canSet?"":"disabled")+'>開拓地を建てる<span class="cost">'+costText(COST.settlement)+' ／ 残り'+(PIECE_LIMIT.settlement-countPieces(p2,"settlement"))+'個</span></button>'
+        +'<button data-act="modeCity" class="'+(U.mode==="city"?"sel":"")+'" '+(canCity?"":"disabled")+'>都市にする<span class="cost">'+costText(COST.city)+' ／ 残り'+(PIECE_LIMIT.city-countPieces(p2,"city"))+'個</span></button>'
+        +'<button data-act="buyDev" '+(canDev?"":"disabled")+'>発展カードを買う<span class="cost">'+costText(COST.dev)+' ／ 山札'+S.deck.length+'枚</span></button>'
+        +'</div>';
+      if(U.mode) s+='<p class="sub" style="margin-top:8px">光っている場所をタップして建ててください。もう一度ボタンを押すと取り消せます。</p>';
+      // 交換
+      s+='<button data-act="toggleTrade" style="width:100%;margin-top:10px" class="'+(U.tradeOpen?"sel":"")+'">交換する</button>';
+      if(U.tradeOpen){
+        var rate=bankRate(p2,U.bankGive);
+        s+='<div class="tradeBox"><h3>銀行・港と交換（'+RES_NAME[U.bankGive]+rate+'枚 → 好きな1枚）</h3>'
+          +'<div class="sub">出す資源</div>'+pickButtons("bankGive",U.bankGive)
+          +'<div class="sub">もらう資源</div>'+pickButtons("bankGet",U.bankGet,function(r){return r!==U.bankGive;})
+          +'<button class="green" data-act="bankTrade" style="width:100%" '
+          +((pl.res[U.bankGive]>=rate&&U.bankGive!==U.bankGet)?"":"disabled")
+          +'>'+RES_NAME[U.bankGive]+rate+'枚を'+RES_NAME[U.bankGet]+'1枚に交換</button></div>';
+        // プレイヤー交換
+        var others=S.players.map(function(_,i){return i;}).filter(function(i){return i!==p2;});
+        if(U.tradePartner===null||U.tradePartner===p2) U.tradePartner=others[0];
+        s+='<div class="tradeBox"><h3>プレイヤーと交換（1枚対1枚）</h3>'
+          +'<div class="sub">相手</div><div class="pickRow">'
+          +others.map(function(i){
+            return '<button data-partner="'+i+'" class="'+(U.tradePartner===i?"sel":"")+'">'+esc(playerName(i))+'（資源'+totalRes(S.players[i])+'枚）</button>';
+          }).join("")+'</div>'
+          +'<div class="sub">出す資源</div>'+pickButtons("tradeGive",U.tradeGive)
+          +'<div class="sub">欲しい資源</div>'+pickButtons("tradeGet",U.tradeGet,function(r){return r!==U.tradeGive;})
+          +'<button class="green" data-act="proposeTrade" style="width:100%" '
+          +((pl.res[U.tradeGive]>=1&&S.players[U.tradePartner].res[U.tradeGet]>=1&&U.tradeGive!==U.tradeGet)?"":"disabled")
+          +'>'+esc(playerName(U.tradePartner))+'に提示する</button>'
+          +'<p class="sub">人間同士は口で交渉してから提示してください。相手が画面で承諾すると成立します。</p></div>';
+      }
+      s+='<button class="primary" data-act="endTurn" style="width:100%;margin-top:12px;font-size:17px;padding:13px;">手番を終える</button>';
+    }
+    el.innerHTML=s; return;
+  }
+  el.innerHTML="";
+}
+
+function renderOverlays(){
+  // 受け渡し
+  if(S && S.passTo!==null && S.winner===null){
+    $("passName").textContent=playerName(S.passTo)+"の番です";
+    $("passOverlay").classList.add("show");
+  } else $("passOverlay").classList.remove("show");
+  // CPUからの交換提示
+  if(S && S.tradeOffer && S.passTo===null && S.winner===null){
+    var o=S.tradeOffer;
+    $("modalSheet").innerHTML='<h2>交換の提示</h2>'
+      +'<p style="font-size:16px;line-height:1.8">'+esc(playerName(o.from))+'が提示しています。<br>'
+      +'あなたが <b>'+RES_NAME[o.get]+'1枚</b> を出して、<b>'+RES_NAME[o.give]+'1枚</b> を受け取る交換です。</p>'
+      +'<div class="row"><button class="green grow" data-act="acceptOffer" style="font-size:17px;padding:13px;">承諾する</button>'
+      +'<button class="grow" data-act="declineOffer" style="font-size:17px;padding:13px;">断る</button></div>';
+    $("modalOverlay").classList.add("show");
+  } else if(!U.humanTrade){
+    $("modalOverlay").classList.remove("show");
+  }
+  // 結果
+  if(S && S.winner!==null){
+    var rows=S.players.map(function(pl,i){
+      var vpCards=pl.dev.filter(function(d){return d.type==="vp";}).length;
+      return {i:i,total:totalVP(i),vpCards:vpCards};
+    }).sort(function(a,b){return b.total-a.total;});
+    $("resultSheet").innerHTML='<h2 class="bigCenter">'+esc(playerName(S.winner))+'の勝利</h2>'
+      +rows.map(function(r){
+        var pl=S.players[r.i];
+        return '<div class="playerCard" style="margin-bottom:8px"><div class="pName">'
+          +'<span class="dot" style="background:'+SEATS[pl.seat].color+'"></span>'+esc(pl.name)
+          +'<span class="grow"></span><span>'+r.total+'点</span></div>'
+          +'<div class="pMeta">開拓地'+countPieces(r.i,"settlement")+'・都市'+countPieces(r.i,"city")
+          +'・勝利点カード'+r.vpCards+'枚'
+          +(S.longestHolder===r.i?'・最長交易路':'')+(S.armyHolder===r.i?'・最大騎士力':'')
+          +'・騎士'+pl.knights+'枚</div></div>';
+      }).join("")
+      +'<button class="primary" data-act="backTitle" style="width:100%;font-size:17px;padding:13px;">タイトルへ戻る</button>';
+    $("resultOverlay").classList.add("show");
+  } else $("resultOverlay").classList.remove("show");
+}
+function renderAll(){
+  if(!S) return;
+  $("screenTitle").classList.add("hidden");
+  $("screenGame").classList.remove("hidden");
+  $("statusMsg").textContent=statusText();
+  $("diceBox").innerHTML=S.rolled?diceHtml(S.rolled[0])+diceHtml(S.rolled[1]):"";
+  $("toastBox").innerHTML=U.toast?'<div class="toast">'+esc(U.toast)+'</div>':"";
+  renderBoard(); renderPlayers(); renderHand(); renderActions(); renderLog(); renderLegend(); renderOverlays();
+}
+function showTitle(){
+  if(cpuTimer) clearTimeout(cpuTimer);
+  S=null; U.mode=null; U.toast=""; U.humanTrade=null; U.devChoice=null;
+  $("screenGame").classList.add("hidden");
+  $("screenTitle").classList.remove("hidden");
+  $("passOverlay").classList.remove("show");
+  $("modalOverlay").classList.remove("show");
+  $("resultOverlay").classList.remove("show");
+  refreshContinue();
+}
+function refreshContinue(){
+  var save=loadSave();
+  var btn=$("continueBtn");
+  if(save){
+    btn.classList.remove("hidden");
+    btn.textContent="つづきから（"+save.players.length+"人対局の途中）";
+  } else btn.classList.add("hidden");
+}
+
+
+/* ================= 人間の操作 ================= */
+function humanBoardTap(kind, id){
+  if(!S || S.passTo!==null || S.tradeOffer || S.winner!==null) return;
+  U.toast="";
+  if(S.phase==="setup"){
+    var p=setupCurrent();
+    if(!S.players[p].human) return;
+    if(S.setupPlacedVertex===null && kind==="vertex" && settlementSpots(p,true).indexOf(id)>=0){
+      placeSettlement(p,id,true);
+      S.setupPlacedVertex=id;
+      saveGame(); renderAll();
+    } else if(S.setupPlacedVertex!==null && kind==="edge"
+        && VERTICES[S.setupPlacedVertex].edges.indexOf(id)>=0 && S.roads[id]===undefined){
+      placeRoad(p,id);
+      log(playerName(p)+"が街道を置きました。");
+      advanceSetup();
+    }
+    return;
+  }
+  if(S.phase==="robber" && kind==="hex"){
+    if(!S.players[S.turn].human || id===S.robber) return;
+    moveRobber(S.turn,id);
+    return;
+  }
+  if((S.phase==="action"||S.phase==="preroll") && S.players[S.turn].human){
+    var tp=S.turn, pl=S.players[tp];
+    if(S.freeRoads>0 && kind==="edge" && roadSpots(tp).indexOf(id)>=0){
+      placeRoad(tp,id);
+      S.freeRoads--;
+      log(playerName(tp)+"が街道を建てました（街道建設）。");
+      checkWin();
+      saveGame(); renderAll(); return;
+    }
+    if(S.phase!=="action") return;
+    if(U.mode==="road" && kind==="edge" && canAfford(pl,COST.road) && roadSpots(tp).indexOf(id)>=0){
+      buildRoad(tp,id,false); U.mode=null;
+    } else if(U.mode==="settlement" && kind==="vertex" && canAfford(pl,COST.settlement)
+        && countPieces(tp,"settlement")<PIECE_LIMIT.settlement && settlementSpots(tp,false).indexOf(id)>=0){
+      buildSettlement(tp,id); U.mode=null;
+    } else if(U.mode==="city" && kind==="vertex" && canAfford(pl,COST.city)
+        && countPieces(tp,"city")<PIECE_LIMIT.city && citySpots(tp).indexOf(id)>=0){
+      buildCity(tp,id); U.mode=null;
+    } else return;
+    checkWin();
+    saveGame(); renderAll();
+  }
+}
+function humanPlayDev(idx){
+  var p=S.turn, pl=S.players[p];
+  if(!pl.human || S.passTo!==null) return;
+  var card=pl.dev[idx];
+  if(!card || !canPlayDev(p,card)) return;
+  U.toast="";
+  if(card.type==="knight"){
+    playKnight(p,card);
+  } else if(card.type==="roadBuilding"){
+    removeDev(p,card); S.devPlayed=true;
+    S.freeRoads=Math.min(2, PIECE_LIMIT.road-countPieces(p,"road"));
+    log(playerName(p)+"が街道建設を使いました。");
+    if(S.freeRoads===0 || !roadSpots(p).length){ S.freeRoads=0; U.toast="置ける街道がありませんでした。"; }
+  } else if(card.type==="plenty"){
+    removeDev(p,card); S.devPlayed=true;
+    U.devChoice="plenty"; U.plentySel=[]; S.pendingDev="plenty";
+    log(playerName(p)+"が発見を使いました。");
+  } else if(card.type==="monopoly"){
+    removeDev(p,card); S.devPlayed=true;
+    U.devChoice="monopoly"; U.monopolySel=null; S.pendingDev="monopoly";
+    log(playerName(p)+"が独占を使いました。");
+  }
+  saveGame(); renderAll();
+}
+function handleAction(act){
+  if(!S) return;
+  var p=S.turn, pl=S.players[p];
+  U.toast="";
+  switch(act){
+    case "roll":
+      if(S.phase==="preroll" && pl.human) rollDice();
+      return;
+    case "endTurn":
+      if(S.phase==="action" && pl.human && S.freeRoads===0 && !U.devChoice) endTurn();
+      return;
+    case "modeRoad": U.mode=U.mode==="road"?null:"road"; break;
+    case "modeSettlement": U.mode=U.mode==="settlement"?null:"settlement"; break;
+    case "modeCity": U.mode=U.mode==="city"?null:"city"; break;
+    case "buyDev":
+      if(S.phase==="action" && pl.human && canAfford(pl,COST.dev) && S.deck.length){
+        var t=buyDev(p);
+        U.toast="発展カード「"+DEV_NAME[t]+"」を引きました。"+(t==="vp"?"勝利点1点です。":"買った手番には使えません。");
+        checkWin();
+      }
+      break;
+    case "toggleTrade": U.tradeOpen=!U.tradeOpen; U.mode=null; break;
+    case "bankTrade":
+      if(S.phase==="action" && pl.human && bankTrade(p,U.bankGive,U.bankGet))
+        U.toast="銀行と交換しました。";
+      break;
+    case "proposeTrade": {
+      if(S.phase!=="action" || !pl.human) return;
+      var to=U.tradePartner, give=U.tradeGive, get=U.tradeGet;
+      if(pl.res[give]<1 || S.players[to].res[get]<1 || give===get) return;
+      if(S.players[to].human){
+        U.humanTrade={from:p,to:to,give:give,get:get};
+        $("modalSheet").innerHTML='<h2>交換の提示</h2>'
+          +'<p style="font-size:16px;line-height:1.8">'+esc(playerName(p))+'からの提示です。<br>'
+          +esc(playerName(to))+'が <b>'+RES_NAME[get]+'1枚</b> を出して、<b>'+RES_NAME[give]+'1枚</b> を受け取る交換です。</p>'
+          +'<div class="row"><button class="green grow" data-act="acceptHumanTrade" style="font-size:17px;padding:13px;">承諾する</button>'
+          +'<button class="grow" data-act="declineHumanTrade" style="font-size:17px;padding:13px;">断る</button></div>';
+        $("modalOverlay").classList.add("show");
+        return;
+      }
+      if(cpuAcceptsTrade(to,p,give,get)){
+        playerTrade(p,to,give,get);
+        U.toast=playerName(to)+"が交換に応じました。";
+      } else {
+        U.toast=playerName(to)+"は交換を断りました。";
+        log(playerName(to)+"は"+playerName(p)+"の交換提示を断りました。");
+      }
+      break;
+    }
+    case "acceptHumanTrade": {
+      var ht=U.humanTrade; U.humanTrade=null;
+      $("modalOverlay").classList.remove("show");
+      if(ht && playerTrade(ht.from,ht.to,ht.give,ht.get)) U.toast="交換が成立しました。";
+      break;
+    }
+    case "declineHumanTrade":
+      U.humanTrade=null;
+      $("modalOverlay").classList.remove("show");
+      U.toast="交換を断りました。";
+      break;
+    case "acceptOffer": {
+      var o=S.tradeOffer; S.tradeOffer=null;
+      if(o && playerTrade(o.from,o.to,o.give,o.get)) U.toast="交換が成立しました。";
+      saveGame(); renderAll(); scheduleCpu(); return;
+    }
+    case "declineOffer":
+      if(S.tradeOffer) log(playerName(S.tradeOffer.to)+"は交換を断りました。");
+      S.tradeOffer=null;
+      saveGame(); renderAll(); scheduleCpu(); return;
+    case "discardReset": U.discardSel={}; break;
+    case "discardOk": {
+      var dp=S.discardQueue[0];
+      var chosen=RES.reduce(function(a,r){return a+(U.discardSel[r]||0);},0);
+      if(S.phase==="discard" && S.players[dp].human && chosen===discardNeed(dp)){
+        doDiscard(dp,U.discardSel);
+        afterDiscard(); return;
+      }
+      break;
+    }
+    case "finishFreeRoads":
+      S.freeRoads=0; break;
+    case "plentyReset": U.plentySel=[]; break;
+    case "plentyOk":
+      if(U.devChoice==="plenty" && U.plentySel.length===2){
+        applyPlenty(p,U.plentySel); U.devChoice=null; U.plentySel=[]; S.pendingDev=null;
+      }
+      break;
+    case "monopolyOk":
+      if(U.devChoice==="monopoly" && U.monopolySel){
+        applyMonopoly(p,U.monopolySel); U.devChoice=null; U.monopolySel=null; S.pendingDev=null;
+      }
+      break;
+    case "backTitle":
+      showTitle(); return;
+    default: return;
+  }
+  saveGame(); renderAll(); scheduleCpu();
+}
+
+/* ================= イベント ================= */
+document.addEventListener("click", function(ev){
+  var t=ev.target;
+  function closestAttr(name){
+    var el=t;
+    while(el && el!==document.body){
+      if(el.getAttribute && el.getAttribute(name)!==null) return el;
+      el=el.parentNode;
+    }
+    return null;
+  }
+  var el;
+  if(el=closestAttr("data-vertex")){ humanBoardTap("vertex",+el.getAttribute("data-vertex")); return; }
+  if(el=closestAttr("data-edge")){ humanBoardTap("edge",+el.getAttribute("data-edge")); return; }
+  if(el=closestAttr("data-hex")){ humanBoardTap("hex",+el.getAttribute("data-hex")); return; }
+  if(el=closestAttr("data-dev")){ humanPlayDev(+el.getAttribute("data-dev")); return; }
+  if(el=closestAttr("data-steal")){
+    if(S && S.phase==="steal" && S.players[S.turn].human)
+      resolveSteal(S.turn,+el.getAttribute("data-steal"));
+    return;
+  }
+  if(el=closestAttr("data-discard")){
+    var r=el.getAttribute("data-discard");
+    var dp=S.discardQueue[0];
+    if((U.discardSel[r]||0)<S.players[dp].res[r]) U.discardSel[r]=(U.discardSel[r]||0)+1;
+    renderAll(); return;
+  }
+  if(el=closestAttr("data-partner")){ U.tradePartner=+el.getAttribute("data-partner"); renderAll(); return; }
+  if(el=closestAttr("data-pick")){
+    var parts=el.getAttribute("data-pick").split(":");
+    var kind=parts[0], res=parts[1];
+    if(kind==="bankGive"){ U.bankGive=res; if(U.bankGet===res) U.bankGet=RES.filter(function(x){return x!==res;})[0]; }
+    else if(kind==="bankGet") U.bankGet=res;
+    else if(kind==="tradeGive"){ U.tradeGive=res; if(U.tradeGet===res) U.tradeGet=RES.filter(function(x){return x!==res;})[0]; }
+    else if(kind==="tradeGet") U.tradeGet=res;
+    else if(kind==="plenty"){ if(U.plentySel.length<2) U.plentySel.push(res); }
+    else if(kind==="monopoly") U.monopolySel=res;
+    renderAll(); return;
+  }
+  if(el=closestAttr("data-act")){ handleAction(el.getAttribute("data-act")); return; }
+});
+
+/* 設定画面 */
+var setupTotal=3, setupHumans=1;
+function renderSetupSegs(){
+  Array.prototype.forEach.call($("totalSeg").children,function(b){
+    b.classList.toggle("on",+b.getAttribute("data-total")===setupTotal);
+  });
+  if(setupHumans>setupTotal) setupHumans=setupTotal;
+  var hs="";
+  for(var i=1;i<=setupTotal;i++)
+    hs+='<button data-humans="'+i+'" class="'+(i===setupHumans?"on":"")+'">'+i+'人</button>';
+  $("humanSeg").innerHTML=hs;
+  $("setupNote").textContent = setupHumans===1
+    ? "人間1人＋CPU"+(setupTotal-1)+"人で対戦します。"
+    : "人間"+setupHumans+"人で1台を受け渡して遊びます"+(setupTotal-setupHumans>0?"（CPU"+(setupTotal-setupHumans)+"人が補充）":"")+"。手札は本人の手番だけに表示されます。";
+}
+$("totalSeg").addEventListener("click",function(ev){
+  var b=ev.target.closest("button"); if(!b) return;
+  setupTotal=+b.getAttribute("data-total"); renderSetupSegs();
+});
+$("humanSeg").addEventListener("click",function(ev){
+  var b=ev.target.closest("button"); if(!b) return;
+  setupHumans=+b.getAttribute("data-humans"); renderSetupSegs();
+});
+$("startBtn").addEventListener("click",function(){
+  clearSave();
+  newGame(setupTotal,setupHumans);
+});
+$("continueBtn").addEventListener("click",function(){
+  var save=loadSave();
+  if(!save){ refreshContinue(); return; }
+  S=save;
+  U.mode=null; U.tradeOpen=false; U.toast=""; U.humanTrade=null;
+  U.devChoice=S.pendingDev||null; U.plentySel=[]; U.monopolySel=null;
+  U.discardSel={}; U.discardFor=null;
+  // 秘密情報がある場面は受け渡し画面から再開
+  var a = S.phase==="setup" ? setupCurrent() : actorIdx();
+  if(S.players[a] && S.players[a].human && !S.tradeOffer) S.passTo=a;
+  renderAll(); scheduleCpu();
+});
+$("quitBtn").addEventListener("click",function(){
+  // 保存は残してタイトルへ（つづきから再開できる）
+  showTitle();
+});
+$("passOkBtn").addEventListener("click",function(){
+  if(S) S.passTo=null;
+  saveGame(); renderAll(); scheduleCpu();
+});
+$("rulesBtnTitle").addEventListener("click",function(){ $("rulesOverlay").classList.add("show"); });
+$("rulesBtnGame").addEventListener("click",function(){ $("rulesOverlay").classList.add("show"); });
+$("rulesCloseBtn").addEventListener("click",function(){ $("rulesOverlay").classList.remove("show"); });
+$("testBtn").addEventListener("click",function(){
+  var r=runTests();
+  $("testResult").textContent="自己テスト："+r.pass+"／"+r.total+"項目合格"
+    +(r.fails.length?"（不合格："+r.fails.join("、")+"）":"");
+});
+
+/* ================= 自己テスト ================= */
+function runTests(){
+  var backup=S, pass=0, total=0, fails=[];
+  var savedRaw=null;
+  try{ savedRaw=localStorage.getItem(SAVE_KEY); }catch(e){}
+  function ok(name,cond){ total++; if(cond) pass++; else fails.push(name); }
+  try{
+    ok("土地19枚", HEX_COORDS.length===19);
+    ok("交点54", VERTICES.length===54);
+    ok("辺72", EDGES.length===72);
+    var board=generateBoard();
+    var tc={}; board.hexes.forEach(function(h){tc[h.terrain]=(tc[h.terrain]||0)+1;});
+    ok("地形構成", tc.wood===4&&tc.brick===3&&tc.sheep===4&&tc.wheat===4&&tc.ore===3&&tc.desert===1);
+    var nums=board.hexes.map(function(h){return h.num;}).filter(function(n){return n>0;}).sort(function(a,b){return a-b;});
+    ok("数字チップ標準構成", JSON.stringify(nums)===JSON.stringify([2,3,3,4,4,5,5,6,6,8,8,9,9,10,10,11,11,12]));
+    ok("港9か所", board.ports.length===9
+      && board.ports.filter(function(p){return p.type==="any";}).length===4);
+    // 対局を作って検証（描画・保存は止める）
+    var savedRender=renderAll;
+    newGameSilent(4,1);
+    ok("初期配置スネーク順", S.setupOrder.length===8
+      && S.setupOrder[0]===S.setupOrder[7] && S.setupOrder[3]===S.setupOrder[4]);
+    ok("発展カード山札25枚・標準構成", S.deck.length===25
+      && S.deck.filter(function(d){return d==="knight";}).length===14
+      && S.deck.filter(function(d){return d==="vp";}).length===5
+      && S.deck.filter(function(d){return d==="roadBuilding";}).length===2
+      && S.deck.filter(function(d){return d==="plenty";}).length===2
+      && S.deck.filter(function(d){return d==="monopoly";}).length===2);
+    // 距離ルール
+    var v0=settlementSpots(0,true)[0];
+    S.buildings[v0]={p:0,t:"settlement"};
+    ok("距離ルールで隣接不可", VERTICES[v0].neighbors.every(function(n){
+      return settlementSpots(1,true).indexOf(n)<0;
+    }));
+    // 生産：開拓地1・都市2・盗賊ブロック
+    S.buildings={}; S.roads={};
+    var hexIdx=S.hexes.findIndex(function(h){return h.num>0;});
+    var hv=HEX_VERTS[hexIdx][0];
+    S.buildings[hv]={p:0,t:"settlement"};
+    S.robber=(hexIdx+1)%19;
+    var before=totalRes(S.players[0]);
+    produce(S.hexes[hexIdx].num);
+    ok("生産・開拓地1枚", totalRes(S.players[0])===before+1);
+    S.buildings[hv]={p:0,t:"city"};
+    before=totalRes(S.players[0]);
+    produce(S.hexes[hexIdx].num);
+    ok("生産・都市2枚", totalRes(S.players[0])===before+2);
+    S.robber=hexIdx;
+    before=totalRes(S.players[0]);
+    produce(S.hexes[hexIdx].num);
+    ok("盗賊の土地は生産なし", totalRes(S.players[0])===before);
+    // 捨てる枚数
+    S.players[1].res={wood:8,brick:0,sheep:0,wheat:0,ore:0};
+    ok("8枚で4枚捨てる", discardNeed(1)===4);
+    S.players[1].res.wood=9;
+    ok("9枚で4枚捨てる", discardNeed(1)===4);
+    S.players[1].res.wood=7;
+    ok("7枚は捨てない", discardNeed(1)===0);
+    // 街道接続と開拓地接続
+    S.buildings={}; S.roads={};
+    var e0=EDGES[10];
+    S.buildings[e0.v1]={p:0,t:"settlement"};
+    ok("街道は自分の建物に接続", roadSpots(0).indexOf(e0.id)>=0);
+    ok("開拓地は街道接続が必要", settlementSpots(0,false).indexOf(e0.v2)<0);
+    S.roads[e0.id]=0;
+    var farV=VERTICES[e0.v2].neighbors.filter(function(n){return n!==e0.v1;})[0];
+    ok("街道の先の交点に建てられる（距離内は除く）",
+      settlementSpots(0,false).indexOf(e0.v2)<0); // e0.v2 は建物の隣なので距離ルールで不可
+    // 最長交易路：一本道5本と相手建物による分断
+    S.buildings={}; S.roads={}; S.longestHolder=null;
+    var path=findPath(7);
+    for(var i=0;i<5;i++) S.roads[path[i]]=0;
+    ok("街道5本の長さ", longestRoadLen(0)===5);
+    updateAwards();
+    ok("最長交易路の獲得", S.longestHolder===0);
+    // 道の途中の交点に相手開拓地 → 分断
+    var midV=pathVertices(path)[3];
+    S.buildings[midV]={p:1,t:"settlement"};
+    ok("相手の建物で道が途切れる", longestRoadLen(0)===3);
+    updateAwards();
+    ok("5本未満で最長交易路を失う", S.longestHolder===null);
+    // 最大騎士力：3枚で獲得、同点保持、4枚で奪取
+    S.buildings={}; S.roads={}; S.armyHolder=null;
+    S.players[0].knights=3; S.players[1].knights=0;
+    updateAwards();
+    ok("騎士3枚で最大騎士力", S.armyHolder===0);
+    S.players[1].knights=3; updateAwards();
+    ok("同点では保持", S.armyHolder===0);
+    S.players[1].knights=4; updateAwards();
+    ok("上回ると奪取", S.armyHolder===1);
+    // 銀行レートと港
+    S.players[0].res={wood:4,brick:0,sheep:0,wheat:0,ore:0};
+    S.buildings={};
+    ok("銀行4:1", bankRate(0,"wood")===4 && bankTrade(0,"wood","brick")
+      && S.players[0].res.wood===0 && S.players[0].res.brick===1);
+    var anyPort=S.ports.filter(function(p){return p.type==="any";})[0];
+    S.buildings[EDGES[anyPort.edge].v1]={p:0,t:"settlement"};
+    ok("3:1港", bankRate(0,"wood")===3);
+    var woodPort=S.ports.filter(function(p){return p.type==="wood";})[0];
+    S.buildings[EDGES[woodPort.edge].v1]={p:0,t:"settlement"};
+    ok("特定資源2:1港", bankRate(0,"wood")===2 && bankRate(0,"brick")===3);
+    // 独占・発見
+    S.players[0].res=emptyRes(); S.players[1].res={wood:3,brick:0,sheep:0,wheat:0,ore:0};
+    S.players[2].res={wood:2,brick:0,sheep:0,wheat:0,ore:0};
+    var got=applyMonopoly(0,"wood");
+    ok("独占で全員から集める", got===5 && S.players[0].res.wood===5 && S.players[1].res.wood===0);
+    applyPlenty(0,["ore","ore"]);
+    ok("発見で2枚", S.players[0].res.ore===2);
+    // 略奪
+    S.players[1].res={wood:0,brick:2,sheep:0,wheat:0,ore:0};
+    var stolen=doSteal(0,1);
+    ok("略奪で1枚移動", stolen==="brick" && S.players[1].res.brick===1);
+    // 勝利点と勝敗（自分の手番のみ）
+    S.buildings={}; S.roads={}; S.longestHolder=null; S.armyHolder=null;
+    S.players.forEach(function(pl){ pl.dev=[]; pl.knights=0; });
+    var spots=settlementSpots(0,true);
+    var placed=[];
+    for(var si=0; si<spots.length && placed.length<4; si++){
+      if(placed.every(function(v){return VERTICES[v].neighbors.indexOf(spots[si])<0;})){
+        S.buildings[spots[si]]={p:0,t:"city"}; placed.push(spots[si]);
+      }
+    }
+    S.players[0].dev=[{type:"vp",bought:0},{type:"vp",bought:0}];
+    S.phase="action"; S.turn=1; S.winner=null;
+    ok("10点でも他人の手番では勝たない", totalVP(0)===10 && checkWin()===false);
+    S.turn=0;
+    ok("自分の手番に10点で勝利", checkWin()===true && S.winner===0);
+    // 買った手番は発展カードを使えない
+    S.winner=null; S.phase="action"; S.turnCount=5; S.devPlayed=false;
+    ok("買った手番は使用不可", canPlayDev(0,{type:"knight",bought:5})===false
+      && canPlayDev(0,{type:"knight",bought:4})===true
+      && canPlayDev(0,{type:"vp",bought:4})===false);
+    // コマ上限
+    S.roads={};
+    for(var ri=0;ri<15;ri++) S.roads[EDGES[ri].id]=0;
+    ok("街道15本で上限", roadSpots(0).length===0);
+    // 保存の往復
+    S.winner=null;
+    var round=JSON.parse(JSON.stringify(S));
+    ok("状態の保存・復元", round.players.length===4 && round.hexes.length===19);
+    renderAll=savedRender;
+  }catch(err){
+    fails.push("例外："+err.message);
+  }
+  S=backup;
+  try{
+    if(savedRaw) localStorage.setItem(SAVE_KEY,savedRaw);
+    else localStorage.removeItem(SAVE_KEY);
+  }catch(e){}
+  if(S) renderAll(); else showTitle();
+  return {pass:pass,total:total,fails:fails};
+}
+function newGameSilent(total,humans){
+  // テスト用：描画とタイマーを止めて状態だけ作る
+  var keepTimer=cpuTimer;
+  newGame(total,humans);
+  if(cpuTimer) clearTimeout(cpuTimer);
+  cpuTimer=keepTimer;
+  clearSave();
+}
+function findPath(len){
+  // 辺が len 本つながる一本道を探す
+  var result=null;
+  function dfs(vid, usedE, usedV, path){
+    if(result) return;
+    if(path.length===len){ result=path.slice(); return; }
+    VERTICES[vid].edges.forEach(function(eid){
+      if(result || usedE[eid]) return;
+      var e=EDGES[eid];
+      var to=e.v1===vid?e.v2:e.v1;
+      if(usedV[to]) return;
+      usedE[eid]=1; usedV[to]=1; path.push(eid);
+      dfs(to,usedE,usedV,path);
+      path.pop(); delete usedE[eid]; delete usedV[to];
+    });
+  }
+  for(var v=0; v<VERTICES.length && !result; v++){
+    var usedV={}; usedV[v]=1;
+    dfs(v,{},usedV,[]);
+  }
+  return result;
+}
+function pathVertices(path){
+  var e0=EDGES[path[0]], e1=EDGES[path[1]];
+  var shared=(e0.v1===e1.v1||e0.v1===e1.v2)?e0.v1:e0.v2;
+  var start=shared===e0.v1?e0.v2:e0.v1;
+  var vs=[start,shared];
+  for(var i=1;i<path.length;i++){
+    var e=EDGES[path[i]], last=vs[vs.length-1];
+    vs.push(e.v1===last?e.v2:e.v1);
+  }
+  return vs;
+}
+
+/* ================= 初期化 ================= */
+renderSetupSegs();
+refreshContinue();
+window.__katan={ getState:function(){return S;}, runTests:runTests, newGame:newGame,
+  VERTICES:VERTICES, EDGES:EDGES, settlementSpots:settlementSpots, roadSpots:roadSpots };
+</script>
+<style id="bgc-topband">body{padding-top:52px !important}</style>
+<a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
+(function(){
+var KEY="bgc_sound_on";
+function on(){try{return localStorage.getItem(KEY)!=="0"}catch(e){return true}}
+var ctx=null,bgmTimer=null,started=false;
+function ac(){if(!ctx){try{ctx=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ctx&&ctx.state==="suspended")ctx.resume();return ctx}
+function blip(f,t,d,type,g){if(!on()||!ac())return;var o=ctx.createOscillator(),gn=ctx.createGain();o.type=type||"sine";o.frequency.value=f;gn.gain.setValueAtTime(g||0.06,ctx.currentTime);gn.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+(d||0.09));o.connect(gn);gn.connect(ctx.destination);o.start();o.stop(ctx.currentTime+(d||0.09))}
+var NOTES=[262,294,330,392,440,392,330,294,262,294,330,294,262,220,262,0];
+var step=0;
+function bgmTick(){if(!on()||!ac())return;var f=NOTES[step%NOTES.length];step++;if(f)blip(f,0,0.42,"triangle",0.028);if(step%4===0)blip(131,0,0.5,"sine",0.02)}
+function startBgm(){if(started)return;started=true;bgmTimer=setInterval(bgmTick,430);bgmTick()}
+document.addEventListener("pointerdown",function(e){if(!on())return;ac();startBgm();var t=e.target;if(t&&t.closest&&t.closest("button,a,[role=button],input,select,label"))blip(660,0,0.07,"sine",0.05)},true);
+var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=on()?"♪ 音あり":"♪ 音なし";btn.setAttribute("style","position:fixed;top:8px;right:8px;z-index:99999;padding:7px 12px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 12px/1 sans-serif;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:pointer");
+btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
+document.body.appendChild(btn);
+})();
+</script><script>window.__PAGE_KEY__="katan";window.__PAGE_VER__="20261212-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</html>

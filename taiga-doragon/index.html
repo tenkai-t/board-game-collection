@@ -1,0 +1,873 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>タイガー＆ドラゴン</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { touch-action: manipulation; }
+  :root{
+    --bg:#16203a; --bg2:#1e2c4f; --panel:#f4ecd9; --panel2:#e9dec4;
+    --ink:#2a2118; --ink-soft:#5c4f3a; --red:#b5342a; --red-d:#8c241d;
+    --blue:#26519e; --blue-d:#1a3a75; --gold:#c9a13b; --line:#cbbd97;
+    --tile:#faf5e6; --tile-edge:#d8c9a3; --felt:#22355e;
+    --btn:#b5342a; --btn-ink:#fff8ec; --ok:#2e7d4f;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#0d1426; --bg2:#16203a; --panel:#232c47; --panel2:#1b2440;
+      --ink:#f0e7d2; --ink-soft:#b9ac8f; --line:#3d4a70; --felt:#182747;
+      --tile:#f6efdc; --tile-edge:#c9b98d; }
+  }
+  body{ margin:0; background:radial-gradient(120% 90% at 50% 0%, var(--bg2), var(--bg) 70%);
+    color:var(--ink); font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",system-ui,sans-serif;
+    padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)); min-height:100vh; }
+  #app{ max-width:760px; margin:0 auto; padding:14px 12px 28px; }
+  h1,h2,h3{ font-family:"Hiragino Mincho ProN","Yu Mincho",serif; margin:0; }
+  button{ font:inherit; cursor:pointer; min-height:44px; border-radius:10px; border:1px solid var(--line);
+    background:var(--panel); color:var(--ink); padding:8px 14px; }
+  button:active{ transform:translateY(1px); }
+  .primary{ background:var(--btn); color:var(--btn-ink); border-color:var(--red-d); font-weight:700; }
+  .primary.blue{ background:var(--blue); border-color:var(--blue-d); }
+  .big{ width:100%; font-size:1.15rem; padding:14px; border-radius:12px; }
+  .row{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .panel{ background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px; margin:10px 0; }
+  .muted{ color:var(--ink-soft); font-size:.88rem; }
+  .hero{ text-align:center; padding:18px 8px 4px; }
+  .hero h1{ font-size:2rem; letter-spacing:.06em; color:#f4ecd9; }
+  .hero .sub{ color:#cdbf9d; margin-top:6px; font-size:.95rem; }
+  .heroTiles{ display:flex; justify-content:center; gap:10px; margin:14px 0 4px; }
+  .seg{ display:flex; gap:6px; flex-wrap:wrap; }
+  .seg button{ flex:1 1 auto; min-width:52px; }
+  .seg button.sel{ background:var(--blue); color:#fff8ec; border-color:var(--blue-d); font-weight:700; }
+  .seg.red button.sel{ background:var(--red); border-color:var(--red-d); }
+  .fieldLabel{ font-weight:700; margin:14px 0 6px; }
+  .fieldLabel:first-child{ margin-top:0; }
+
+  /* tiles */
+  .tile{ width:54px; height:72px; border-radius:8px; background:linear-gradient(180deg,#fffdf4,var(--tile) 55%,#efe4c8);
+    border:1px solid var(--tile-edge); box-shadow:0 3px 0 #b7a67c, 0 5px 8px rgba(0,0,0,.35);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0;
+    color:var(--ink); position:relative; flex:0 0 auto; padding:2px; }
+  .tile .num{ font-family:"Hiragino Mincho ProN","Yu Mincho",serif; font-size:1.9rem; font-weight:700; line-height:1; }
+  .tile .pips{ font-size:.42rem; letter-spacing:1px; line-height:1.5; opacity:.75;
+    width:38px; text-align:center; word-break:break-all; }
+  .tile.red .num,.tile.red .pips{ color:var(--red); }
+  .tile.blue .num,.tile.blue .pips{ color:var(--blue); }
+  .tile svg{ width:38px; height:38px; }
+  .tile .kanji{ font-family:"Hiragino Mincho ProN","Yu Mincho",serif; font-weight:700; font-size:1rem; line-height:1.1; }
+  .tile.red .kanji{ color:var(--red); } .tile.blue .kanji{ color:var(--blue); }
+  .tile.small{ width:32px; height:43px; border-radius:5px; box-shadow:0 2px 0 #b7a67c, 0 3px 5px rgba(0,0,0,.3); }
+  .tile.small .num{ font-size:1.15rem; } .tile.small .pips{ display:none; }
+  .tile.small svg{ width:22px; height:22px; } .tile.small .kanji{ font-size:.65rem; }
+  .tile.back{ background:repeating-linear-gradient(45deg,#7a2a24 0 6px,#93352c 6px 12px); border-color:#5f1f1a; }
+  .tile.back.blueBack{ background:repeating-linear-gradient(45deg,#1d4076 0 6px,#26519e 6px 12px); border-color:#16305c; }
+  .tile.atkGlow{ outline:3px solid var(--gold); outline-offset:1px; }
+  .tile.revealedMark::after{ content:"公開"; position:absolute; top:-8px; right:-6px; background:var(--gold); color:#2a2118;
+    font-size:.58rem; font-weight:700; border-radius:6px; padding:1px 4px; }
+  button.tile{ min-height:72px; }
+  button.tile.legal{ outline:3px solid var(--ok); outline-offset:1px; }
+  button.tile.illegal{ opacity:.38; }
+  button.tile:disabled{ cursor:default; }
+
+  .banner{ background:var(--felt); border:1px solid var(--line); border-radius:14px; padding:12px 14px;
+    display:flex; gap:14px; align-items:center; margin:10px 0; color:#f4ecd9; }
+  .banner .msg{ flex:1; font-size:1.02rem; line-height:1.5; }
+  .banner .msg b{ color:#ffd977; }
+  .topbar{ display:flex; gap:8px; align-items:center; justify-content:space-between; margin-bottom:4px; }
+  .topbar .ttl{ color:#f4ecd9; font-family:"Hiragino Mincho ProN","Yu Mincho",serif; font-weight:700; letter-spacing:.05em; }
+  .topbar button{ min-height:40px; padding:6px 12px; }
+  .scoreCard{ display:flex; gap:12px; align-items:flex-start; }
+  .scoreCard .scName{ font-family:"Hiragino Mincho ProN","Yu Mincho",serif; font-weight:700; font-size:1.05rem; }
+  .chips{ display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+  .chip{ border:1px solid var(--line); border-radius:999px; padding:2px 10px; font-size:.85rem; background:var(--panel2); }
+  .chip b{ color:var(--red); }
+  .boards{ display:grid; grid-template-columns:repeat(auto-fit,minmax(158px,1fr)); gap:8px; margin:10px 0; }
+  .board{ background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:9px 10px; }
+  .board.cur{ outline:3px solid var(--gold); }
+  .board .pname{ font-weight:700; display:flex; justify-content:space-between; gap:6px; align-items:baseline; }
+  .board .pts{ color:var(--red); font-weight:700; white-space:nowrap; }
+  .board .meta{ font-size:.8rem; color:var(--ink-soft); margin:2px 0 6px; }
+  .lane{ display:flex; gap:4px; align-items:center; flex-wrap:wrap; min-height:45px; margin-top:4px; }
+  .lane .laneLabel{ font-size:.72rem; font-weight:700; width:16px; text-align:center; color:var(--ink-soft); }
+  .lane .empty{ color:var(--ink-soft); font-size:.8rem; }
+  .teamTag{ font-size:.7rem; border-radius:6px; padding:1px 6px; color:#fff; font-weight:700; }
+  .teamTag.a{ background:var(--red); } .teamTag.b{ background:var(--blue); }
+  .handWrap{ background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px; margin:10px 0; }
+  .hand{ display:flex; gap:7px; flex-wrap:wrap; justify-content:center; margin-top:8px; }
+  .log{ font-size:.86rem; color:#d8cbab; line-height:1.65; margin:8px 2px; }
+  .log div:first-child{ color:#fff3d6; font-weight:700; }
+  .overlay{ position:fixed; inset:0; background:rgba(10,14,28,.72); z-index:40; display:flex;
+    align-items:center; justify-content:center; padding:18px; }
+  .overlay .sheet{ background:var(--panel); border-radius:16px; padding:22px 18px; max-width:520px; width:100%;
+    text-align:center; max-height:88vh; overflow:auto; }
+  .rulesSheet{ text-align:left !important; }
+  .rulesSheet h2{ text-align:center; margin-bottom:10px; }
+  .rulesSheet h3{ margin:16px 0 6px; font-size:1.02rem; }
+  .rulesSheet p,.rulesSheet li{ line-height:1.7; font-size:.94rem; }
+  .rulesSheet ul{ padding-left:1.2em; margin:4px 0; }
+  .rulesSheet table{ border-collapse:collapse; width:100%; font-size:.88rem; margin:6px 0; }
+  .rulesSheet td,.rulesSheet th{ border:1px solid var(--line); padding:5px 8px; text-align:left; }
+  .scoreTable{ width:100%; border-collapse:collapse; margin:8px 0; }
+  .scoreTable td,.scoreTable th{ border-bottom:1px solid var(--line); padding:8px 6px; text-align:left; }
+  .scoreTable .r{ text-align:right; font-weight:700; }
+  .center{ text-align:center; }
+  .resultTiles{ display:flex; justify-content:center; gap:10px; margin:12px 0; }
+  .warnBtn.armed{ background:var(--red); color:#fff; border-color:var(--red-d); }
+  @media (max-width:480px){
+    .hero h1{ font-size:1.6rem; }
+    .tile{ width:48px; height:64px; } button.tile{ min-height:64px; }
+    .tile .num{ font-size:1.65rem; } .tile svg{ width:32px; height:32px; }
+    .boards{ grid-template-columns:1fr 1fr; }
+  }
+</style>
+<style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
+<body>
+<div id="app"></div>
+<div id="overlayRoot"></div>
+<script>
+"use strict";
+/*LOGIC_START*/
+var SAVE_KEY = "bgc_save_taiga-doragon";
+var DEAL = {2:13, 3:11, 4:9, 5:7};
+/* 得点カード10種（名前はオリジナル）。table: 最後のタイル→基礎点。1は10点、龍・虎は1点が共通。 */
+var CARDS = [
+  {name:"竹林の広場", table:{2:2,3:2,4:3,5:3,6:3,7:4,8:4}},
+  {name:"嵐の峠",     table:{2:2,3:5,4:2,5:2,6:5,7:2,8:2}},
+  {name:"火口の縁",   table:{2:4,3:4,4:3,5:3,6:3,7:2,8:2}},
+  {name:"沼地のほとり", table:{2:2,3:2,4:5,5:2,6:2,7:2,8:5}},
+  {name:"深い森",     table:{2:2,3:3,4:4,5:4,6:4,7:3,8:2}},
+  {name:"断崖の上",   special:"cliff"},
+  {name:"潮騒の浜",   table:{2:3,3:4,4:3,5:4,6:3,7:4,8:3}},
+  {name:"霧の谷",     special:"fog"},
+  {name:"草原の風",   table:{2:4,3:3,4:4,5:3,6:4,7:3,8:4}},
+  {name:"洞窟の奥",   special:"cave"}
+];
+function isWild(v){ return v==="D" || v==="T"; }
+function tileColor(v){ if(v==="D") return "red"; if(v==="T") return "blue"; return (v%2===1)?"red":"blue"; }
+function tileLabel(v){ if(v==="D") return "龍"; if(v==="T") return "虎"; return String(v); }
+function totalCopies(v){ if(isWild(v)) return 1; return v; }
+function buildDeck(){
+  var deck=[], id=0, v, i;
+  for(v=1; v<=8; v++) for(i=0;i<v;i++) deck.push({id:id++, v:v});
+  deck.push({id:id++, v:"D"}); deck.push({id:id++, v:"T"});
+  return deck;
+}
+function shuffle(a, rng){
+  rng = rng || Math.random;
+  for(var i=a.length-1;i>0;i--){ var j=Math.floor(rng()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t; }
+  return a;
+}
+function sortHand(hand){
+  var order=function(v){ return v==="D"?9:(v==="T"?10:v); };
+  hand.sort(function(a,b){ return order(a.v)-order(b.v) || a.id-b.id; });
+}
+function canDefend(attackV, tileV){
+  if(attackV==="D") return typeof tileV==="number" && tileV%2===1;
+  if(attackV==="T") return typeof tileV==="number" && tileV%2===0;
+  if(tileV==="D") return attackV%2===1;
+  if(tileV==="T") return attackV%2===0;
+  return tileV===attackV;
+}
+function createGame(cfg, rng){
+  rng = rng || Math.random;
+  var players=[], i;
+  for(i=0;i<cfg.total;i++){
+    var human = i < cfg.humans;
+    players.push({
+      name: human ? (cfg.humans===1 ? "あなた" : "プレイヤー"+(i+1)) : "CPU"+(i-cfg.humans+1),
+      isHuman: human, team: cfg.pair ? (i%2) : -1, score: 0,
+      hand: [], attackRow: [], defendRow: [], revealedId: null
+    });
+  }
+  var st = {
+    v:1, phase:"play", cfg:{total:cfg.total, humans:cfg.humans, pair:!!cfg.pair, difficulty:cfg.difficulty||"normal"},
+    players:players, round:0, startPlayer:0, current:0, pending:"firstAttack",
+    attack:null, passes:0, cardIndex:0,
+    cardDeck: shuffle([0,1,2,3,4,5,6,7,8,9], rng),
+    revealQueue:[], roundResult:null, log:[], unused:0
+  };
+  startRound(st, rng);
+  return st;
+}
+function startRound(st, rng){
+  rng = rng || Math.random;
+  st.round++;
+  if(st.cardDeck.length===0) st.cardDeck = shuffle([0,1,2,3,4,5,6,7,8,9], rng);
+  st.cardIndex = st.cardDeck.pop();
+  var deck = shuffle(buildDeck(), rng);
+  var base = DEAL[st.cfg.total];
+  st.players.forEach(function(p, idx){
+    var n = base + (idx===st.startPlayer ? 1 : 0);
+    p.hand = deck.splice(0, n); sortHand(p.hand);
+    p.attackRow = []; p.defendRow = []; p.revealedId = null;
+  });
+  st.unused = deck.length;
+  st.attack = null; st.passes = 0; st.roundResult = null; st.phase = "play";
+  var card = CARDS[st.cardIndex];
+  st.log = ["第"+st.round+"ラウンド開始。得点カードは「"+card.name+"」。"+st.players[st.startPlayer].name+"から攻めます。"];
+  if(card.special==="cliff"){
+    st.pending = "reveal";
+    st.revealQueue = st.players.map(function(_,i){ return (st.startPlayer+i)%st.cfg.total; });
+    st.current = st.revealQueue[0];
+  } else {
+    st.pending = "firstAttack"; st.revealQueue = []; st.current = st.startPlayer;
+  }
+}
+function nextPlayer(st, i){ return (i+1) % st.cfg.total; }
+function faceDownCount(p){ return p.defendRow.filter(function(t){ return t.faceDown; }).length; }
+function baseScore(st, winnerIdx, lastTile){
+  var card = CARDS[st.cardIndex], v = lastTile.v;
+  if(isWild(v)) return 1;
+  if(v===1) return 10;
+  if(card.special==="cliff") return (lastTile.id===st.players[winnerIdx].revealedId) ? 6 : 3;
+  if(card.special==="fog") return v;
+  if(card.special==="cave") return 2;
+  return card.table[v];
+}
+function bonusScore(st, winnerIdx, lastTile){
+  if(isWild(lastTile.v) || st.cfg.total===2) return 0;
+  if(CARDS[st.cardIndex].special==="cave"){
+    return st.players.reduce(function(s,p){ return s+faceDownCount(p); }, 0);
+  }
+  return faceDownCount(st.players[winnerIdx]);
+}
+function teamScore(st, team){
+  return st.players.reduce(function(s,p){ return s + (p.team===team ? p.score : 0); }, 0);
+}
+function endRound(st, winnerIdx, lastTile){
+  var base = baseScore(st, winnerIdx, lastTile);
+  var bonus = bonusScore(st, winnerIdx, lastTile);
+  st.players[winnerIdx].score += base + bonus;
+  var target = st.cfg.pair ? 15 : 10;
+  var gameWinner = -1, winTeam = -1;
+  if(st.cfg.pair){
+    for(var t=0;t<2;t++) if(teamScore(st,t) >= target) winTeam = t;
+  } else if(st.players[winnerIdx].score >= target) gameWinner = winnerIdx;
+  st.roundResult = { winner:winnerIdx, lastTile:{id:lastTile.id, v:lastTile.v},
+    base:base, bonus:bonus, total:base+bonus, cardIndex:st.cardIndex,
+    gameWinner:gameWinner, winTeam:winTeam };
+  st.phase = (gameWinner>=0 || winTeam>=0) ? "gameEnd" : "roundEnd";
+  st.pending = "none"; st.attack = null;
+  st.log.unshift(st.players[winnerIdx].name+"が「"+tileLabel(lastTile.v)+"」で上がり、"+(base+bonus)+"点獲得。");
+}
+function takeTile(p, tileId){
+  var i = p.hand.findIndex(function(t){ return t.id===tileId; });
+  if(i<0) return null;
+  return p.hand.splice(i,1)[0];
+}
+/* action: {type:"reveal"|"attack"|"defend"|"pass"|"faceDown", tileId} 成功でtrue */
+function applyAction(st, action){
+  if(st.phase!=="play") return false;
+  var p = st.players[st.current];
+  if(action.type==="reveal"){
+    if(st.pending!=="reveal") return false;
+    var rt = p.hand.find(function(t){ return t.id===action.tileId; });
+    if(!rt || typeof rt.v!=="number" || rt.v<2) return false;
+    p.revealedId = rt.id;
+    st.log.unshift(p.name+"が「"+rt.v+"」を公開しました。");
+    st.revealQueue.shift();
+    if(st.revealQueue.length===0){ st.pending="firstAttack"; st.current=st.startPlayer; }
+    else st.current = st.revealQueue[0];
+    return true;
+  }
+  if(action.type==="attack"){
+    if(st.pending!=="attack" && st.pending!=="firstAttack") return false;
+    var at = p.hand.find(function(t){ return t.id===action.tileId; });
+    if(!at) return false;
+    if(st.pending==="firstAttack" && isWild(at.v)) return false;
+    takeTile(p, at.id);
+    p.attackRow.push({id:at.id, v:at.v, faceDown:false});
+    st.log.unshift(p.name+"が「"+tileLabel(at.v)+"」で攻めました。");
+    if(p.hand.length===0){ endRound(st, st.current, at); return true; }
+    st.attack = {v:at.v, by:st.current}; st.passes = 0;
+    st.current = nextPlayer(st, st.current); st.pending = "defend";
+    return true;
+  }
+  if(action.type==="defend"){
+    if(st.pending!=="defend" || !st.attack) return false;
+    var dt = p.hand.find(function(t){ return t.id===action.tileId; });
+    if(!dt || !canDefend(st.attack.v, dt.v)) return false;
+    takeTile(p, dt.id);
+    p.defendRow.push({id:dt.id, v:dt.v, faceDown:false});
+    st.log.unshift(p.name+"が「"+tileLabel(dt.v)+"」で受けました。");
+    if(p.hand.length===0){ endRound(st, st.current, dt); return true; }
+    st.attack = null; st.pending = "attack";
+    return true;
+  }
+  if(action.type==="pass"){
+    if(st.pending!=="defend" || !st.attack) return false;
+    st.log.unshift(p.name+"はパスしました。");
+    st.passes++;
+    if(st.passes >= st.cfg.total-1){
+      st.current = st.attack.by; st.attack = null; st.pending = "faceDown";
+      st.log.unshift("全員がパス。"+st.players[st.current].name+"は裏向きに1枚置いて、もう一度攻めます。");
+    } else {
+      st.current = nextPlayer(st, st.current);
+    }
+    return true;
+  }
+  if(action.type==="faceDown"){
+    if(st.pending!=="faceDown") return false;
+    var ft = p.hand.find(function(t){ return t.id===action.tileId; });
+    if(!ft) return false;
+    takeTile(p, ft.id);
+    if(p.hand.length===0){
+      p.defendRow.push({id:ft.id, v:ft.v, faceDown:false});
+      st.log.unshift(p.name+"が最後の1枚を置きました。");
+      endRound(st, st.current, ft); return true;
+    }
+    p.defendRow.push({id:ft.id, v:ft.v, faceDown:true});
+    st.log.unshift(p.name+"が裏向きに1枚置きました。");
+    st.pending = "attack";
+    return true;
+  }
+  return false;
+}
+function legalTileIds(st){
+  var p = st.players[st.current];
+  return p.hand.filter(function(t){
+    if(st.pending==="reveal") return typeof t.v==="number" && t.v>=2;
+    if(st.pending==="firstAttack") return !isWild(t.v);
+    if(st.pending==="defend") return st.attack && canDefend(st.attack.v, t.v);
+    return true; /* attack / faceDown */
+  }).map(function(t){ return t.id; });
+}
+function nextRound(st, rng){
+  if(st.phase!=="roundEnd") return false;
+  st.startPlayer = st.roundResult.winner;
+  startRound(st, rng);
+  return true;
+}
+/* ---- CPU ---- */
+function unseenCount(st, idx, v){
+  var seen = 0;
+  st.players.forEach(function(p, i){
+    p.attackRow.concat(p.defendRow).forEach(function(t){ if(!t.faceDown && t.v===v) seen++; });
+    if(i===idx) p.hand.forEach(function(t){ if(t.v===v) seen++; });
+  });
+  return Math.max(0, totalCopies(v) - seen);
+}
+function defendThreat(st, idx, v){
+  /* この攻めを受けられるタイルが外に何枚残っているか（小さいほど受けられにくい） */
+  if(v==="D") return [1,3,5,7].reduce(function(s,n){ return s+unseenCount(st,idx,n); },0);
+  if(v==="T") return [2,4,6,8].reduce(function(s,n){ return s+unseenCount(st,idx,n); },0);
+  return unseenCount(st, idx, v) + unseenCount(st, idx, v%2===1 ? "D" : "T");
+}
+function finalValue(st, idx, tile){
+  /* このタイルで上がったときの基礎点の目安 */
+  return baseScore(st, idx, tile);
+}
+function cpuAction(st, rng){
+  rng = rng || Math.random;
+  var idx = st.current, p = st.players[idx];
+  var diff = st.cfg.difficulty;
+  var legal = legalTileIds(st);
+  var byId = function(id){ return p.hand.find(function(t){ return t.id===id; }); };
+  var pick = function(arr){ return arr[Math.floor(rng()*arr.length)]; };
+  if(diff==="weak" && rng()<0.3 && st.pending!=="reveal"){
+    if(st.pending==="defend" && rng()<0.5) return {type:"pass"};
+    if(legal.length) return {type: st.pending==="firstAttack" ? "attack" : st.pending, tileId: pick(legal)};
+  }
+  if(st.pending==="reveal"){
+    var best=null, bestScore=-1;
+    legal.forEach(function(id){
+      var t=byId(id);
+      var dup = p.hand.filter(function(h){ return h.v===t.v; }).length;
+      var s = dup*10 + t.v;
+      if(s>bestScore){ bestScore=s; best=id; }
+    });
+    return {type:"reveal", tileId:best};
+  }
+  if(st.pending==="defend"){
+    if(legal.length===0) return {type:"pass"};
+    /* 受けて上がれる／受けて攻めて上がれるなら必ず受ける */
+    if(p.hand.length<=2){
+      var bestD=null, bestGain=-1;
+      legal.forEach(function(id){
+        var t=byId(id), gain;
+        if(p.hand.length===1) gain = finalValue(st, idx, t);
+        else {
+          var rest = p.hand.filter(function(h){ return h.id!==id; })[0];
+          gain = finalValue(st, idx, rest);
+        }
+        if(gain>bestGain){ bestGain=gain; bestD=id; }
+      });
+      return {type:"defend", tileId:bestD};
+    }
+    var attacker = st.players[st.attack.by];
+    /* ペア戦：相方の攻めは基本パスしてボーナスを稼がせる */
+    if(st.cfg.pair && attacker.team===p.team && p.hand.length>3) return {type:"pass"};
+    /* 受けに使うタイルの候補を「惜しくない順」に並べる */
+    var ranked = legal.map(byId).sort(function(a,b){
+      var cost=function(t){
+        var dup = p.hand.filter(function(h){ return h.v===t.v; }).length;
+        var c = 0;
+        if(t.v===1) c += 100;
+        if(isWild(t.v)) c += 60;
+        c += finalValue(st, idx, t) * 2;
+        c -= dup * 8;
+        return c;
+      };
+      return cost(a)-cost(b);
+    });
+    var cheapest = ranked[0];
+    /* 1や龍・虎しか受けられないときは、手札が多いうちは温存してパス */
+    if((cheapest.v===1 || isWild(cheapest.v)) && p.hand.length>=5 && diff!=="weak"){
+      var minOther = Math.min.apply(null, st.players.filter(function(_,i){ return i!==idx; })
+        .map(function(q){ return q.hand.length; }));
+      if(p.hand.length <= minOther+2) return {type:"pass"};
+    }
+    if(diff==="weak" && rng()<0.25) return {type:"pass"};
+    return {type:"defend", tileId:cheapest.id};
+  }
+  if(st.pending==="attack" || st.pending==="firstAttack"){
+    if(p.hand.length===1) return {type:"attack", tileId:p.hand[0].id};
+    var bestA=null, bestAS=-1e9;
+    legal.forEach(function(id){
+      var t=byId(id);
+      var s = -defendThreat(st, idx, t.v) * 3;
+      var dup = p.hand.filter(function(h){ return h.v===t.v; }).length;
+      s += dup * 1.5;
+      if(isWild(t.v)) s -= 14;                 /* 龍・虎の攻めは受けられやすい */
+      if(t.v===1) s -= (p.hand.length<=6 ? 30 : 6); /* 1は上がり用に温存 */
+      if(p.hand.length<=4) s -= finalValue(st, idx, t) * 2.2; /* 高得点タイルは最後に残す */
+      if(st.pending==="firstAttack") s += rng()*2;
+      s += rng()*0.6;
+      if(s>bestAS){ bestAS=s; bestA=id; }
+    });
+    return {type:"attack", tileId:bestA};
+  }
+  if(st.pending==="faceDown"){
+    if(p.hand.length===1) return {type:"faceDown", tileId:p.hand[0].id};
+    var bestF=null, bestFS=1e9;
+    p.hand.forEach(function(t){
+      var dup = p.hand.filter(function(h){ return h.v===t.v; }).length;
+      var keep = finalValue(st, idx, t)*2 + dup*4 - defendThreat(st, idx, t.v);
+      if(t.v===1) keep += 40;
+      if(isWild(t.v)) keep += 18;
+      if(p.hand.length===2) keep = finalValue(st, idx, t); /* 残す1枚＝上がりタイル */
+      keep += rng()*0.5;
+      if(keep<bestFS){ bestFS=keep; bestF=t.id; }
+    });
+    return {type:"faceDown", tileId:bestF};
+  }
+  return {type:"pass"};
+}
+function validateSave(st){
+  try{
+    if(!st || st.v!==1 || !st.cfg || !Array.isArray(st.players)) return false;
+    if([2,3,4,5].indexOf(st.cfg.total)<0) return false;
+    if(st.players.length!==st.cfg.total) return false;
+    if(["play","roundEnd"].indexOf(st.phase)<0) return false;
+    if(typeof st.current!=="number" || st.current<0 || st.current>=st.cfg.total) return false;
+    if(typeof st.cardIndex!=="number" || st.cardIndex<0 || st.cardIndex>9) return false;
+    if(!Array.isArray(st.cardDeck) || !Array.isArray(st.log)) return false;
+    return st.players.every(function(p){
+      return p && typeof p.name==="string" && typeof p.score==="number" &&
+        Array.isArray(p.hand) && Array.isArray(p.attackRow) && Array.isArray(p.defendRow) &&
+        p.hand.every(function(t){ return t && typeof t.id==="number" && (isWild(t.v) || (t.v>=1 && t.v<=8)); });
+    });
+  }catch(e){ return false; }
+}
+/*LOGIC_END*/
+
+/* ---------- UI ---------- */
+var S = null;
+var ui = { screen:"setup", total:4, humans:1, pair:false, difficulty:"normal",
+           exposedFor:-1, quitArmed:false, cpuTimer:null, timerSeq:0 };
+var app = document.getElementById("app");
+var overlayRoot = document.getElementById("overlayRoot");
+
+function esc(s){ return String(s).replace(/[&<>"']/g, function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+
+function dragonSVG(){
+  return '<svg viewBox="0 0 48 48" aria-hidden="true">' +
+    '<path d="M10 40 C4 30 14 26 20 30 C27 34 24 24 17 22 C10 20 12 10 20 9" fill="none" stroke="#b5342a" stroke-width="5" stroke-linecap="round"/>' +
+    '<path d="M13 33 l-5 2 M22 27 l-4 4 M15 15 l-5 1" stroke="#b5342a" stroke-width="2.4" stroke-linecap="round"/>' +
+    '<circle cx="27" cy="11" r="7.5" fill="#b5342a"/>' +
+    '<path d="M22 5 L18 0 M29 4 L28 -1" stroke="#8c241d" stroke-width="2.6" stroke-linecap="round"/>' +
+    '<circle cx="29.5" cy="9.5" r="1.8" fill="#fff8ec"/>' +
+    '<path d="M33 14 q6 1 8 -3 M33 16 q5 3 9 1" fill="none" stroke="#8c241d" stroke-width="1.8" stroke-linecap="round"/>' +
+    '<path d="M8 42 l-4 3 M11 43 l-2 4" stroke="#b5342a" stroke-width="2.4" stroke-linecap="round"/></svg>';
+}
+function tigerSVG(){
+  return '<svg viewBox="0 0 48 48" aria-hidden="true">' +
+    '<circle cx="13" cy="11" r="6" fill="#26519e"/><circle cx="35" cy="11" r="6" fill="#26519e"/>' +
+    '<circle cx="13" cy="11" r="2.6" fill="#faf5e6"/><circle cx="35" cy="11" r="2.6" fill="#faf5e6"/>' +
+    '<circle cx="24" cy="26" r="16" fill="#faf5e6" stroke="#26519e" stroke-width="3"/>' +
+    '<path d="M24 10 v6 M15 13 l3 5 M33 13 l-3 5 M9 24 h6 M39 24 h-6" stroke="#26519e" stroke-width="2.6" stroke-linecap="round"/>' +
+    '<circle cx="18" cy="24" r="2" fill="#1a3a75"/><circle cx="30" cy="24" r="2" fill="#1a3a75"/>' +
+    '<path d="M21 31 h6 l-3 3.4 z" fill="#26519e"/>' +
+    '<path d="M24 34.4 q0 3 -4 3 M24 34.4 q0 3 4 3" fill="none" stroke="#1a3a75" stroke-width="1.8" stroke-linecap="round"/></svg>';
+}
+function tileInner(v){
+  if(v==="D") return dragonSVG() + '<div class="kanji">龍</div>';
+  if(v==="T") return tigerSVG() + '<div class="kanji">虎</div>';
+  var pips = ""; for(var i=0;i<v;i++) pips += "●";
+  return '<div class="num">'+v+'</div><div class="pips">'+pips+'</div>';
+}
+function tileHTML(v, cls){
+  return '<div class="tile '+tileColor(v)+' '+(cls||"")+'">'+tileInner(v)+'</div>';
+}
+function backTileHTML(cls){
+  return '<div class="tile back '+(cls||"")+'"></div>';
+}
+function cardChipsHTML(cardIdx){
+  var card = CARDS[cardIdx], chips = [];
+  if(card.special==="cliff"){
+    chips.push("公開したタイルで上がる → <b>6点</b>");
+    chips.push("それ以外の数字 → <b>3点</b>");
+  } else if(card.special==="fog"){
+    chips.push("数字がそのまま点数（8なら<b>8点</b>）");
+  } else if(card.special==="cave"){
+    chips.push("2〜8 → <b>2点</b>＋全員の裏向きタイル合計");
+  } else {
+    var byPts = {};
+    Object.keys(card.table).forEach(function(k){
+      var pts = card.table[k];
+      (byPts[pts] = byPts[pts] || []).push(k);
+    });
+    Object.keys(byPts).sort(function(a,b){ return b-a; }).forEach(function(pts){
+      chips.push(byPts[pts].join("・")+" → <b>"+pts+"点</b>");
+    });
+  }
+  chips.push("1 → <b>10点</b>");
+  chips.push("龍・虎 → <b>1点</b>（ボーナスなし）");
+  return chips.map(function(c){ return '<span class="chip">'+c+'</span>'; }).join("");
+}
+function scoreCardHTML(){
+  var card = CARDS[S.cardIndex];
+  return '<div class="panel scoreCard"><div style="flex:1">' +
+    '<div class="muted">得点カード（第'+S.round+'ラウンド）</div>' +
+    '<div class="scName">「'+esc(card.name)+'」</div>' +
+    '<div class="chips">'+cardChipsHTML(S.cardIndex)+'</div>' +
+    (S.cfg.total>=3 ? '<div class="muted" style="margin-top:6px">裏向きタイル1枚につきボーナス1点</div>' : '') +
+    '</div></div>';
+}
+
+/* ---------- 保存 ---------- */
+function saveGame(){
+  try{
+    if(S && S.phase!=="gameEnd") localStorage.setItem(SAVE_KEY, JSON.stringify(S));
+    else localStorage.removeItem(SAVE_KEY);
+  }catch(e){}
+}
+function loadSave(){
+  try{
+    var raw = localStorage.getItem(SAVE_KEY);
+    if(!raw) return null;
+    var st = JSON.parse(raw);
+    return validateSave(st) ? st : null;
+  }catch(e){ return null; }
+}
+function clearSave(){ try{ localStorage.removeItem(SAVE_KEY); }catch(e){} }
+
+/* ---------- 画面 ---------- */
+function render(){
+  if(ui.screen==="setup" || !S) renderSetup();
+  else if(S.phase==="roundEnd" || S.phase==="gameEnd") renderResult();
+  else renderGame();
+}
+function segHTML(name, options, value, cls){
+  return '<div class="seg '+(cls||"")+'">' + options.map(function(o){
+    return '<button data-act="set" data-key="'+name+'" data-val="'+o[0]+'" class="'+
+      (String(value)===String(o[0])?"sel":"")+'">'+o[1]+'</button>';
+  }).join("") + '</div>';
+}
+function renderSetup(){
+  var saved = loadSave();
+  var humanOpts = [];
+  for(var i=1;i<=ui.total;i++) humanOpts.push([i, i+"人"]);
+  app.innerHTML =
+    '<div class="hero"><h1>タイガー＆ドラゴン</h1>' +
+    '<div class="heroTiles">'+tileHTML("T")+tileHTML(8)+tileHTML(1)+tileHTML("D")+'</div>' +
+    '<div class="sub">攻めを受けて、受けたら攻める。手札を出し切って得点しよう（2〜5人）</div></div>' +
+    (saved ? '<div class="panel"><button class="primary big" data-act="continue">つづきから再開する</button>' +
+      '<div class="muted center" style="margin-top:6px">第'+saved.round+'ラウンドの途中から再開します</div></div>' : '') +
+    '<div class="panel">' +
+      '<div class="fieldLabel">合計人数</div>' +
+      segHTML("total", [[2,"2人"],[3,"3人"],[4,"4人"],[5,"5人"]], ui.total) +
+      '<div class="fieldLabel">人間プレイヤー（1台を受け渡し）</div>' +
+      segHTML("humans", humanOpts, ui.humans) +
+      '<div class="muted" style="margin-top:6px">残りはCPUが担当します</div>' +
+      (ui.total===4 ?
+        '<div class="fieldLabel">4人ペア戦（向かい合う2人1組・合計15点）</div>' +
+        segHTML("pair", [["off","なし"],["on","ペア戦"]], ui.pair?"on":"off", "red") : '') +
+      '<div class="fieldLabel">CPUの強さ</div>' +
+      segHTML("difficulty", [["weak","よわい"],["normal","ふつう"],["strong","つよい"]], ui.difficulty) +
+      '<div style="margin-top:16px"><button class="primary big" data-act="start">対局をはじめる</button></div>' +
+      '<div style="margin-top:8px"><button class="big" data-act="rules">ルールを見る</button></div>' +
+    '</div>';
+}
+function pendingMessage(){
+  var p = S.players[S.current];
+  var name = "<b>"+esc(p.name)+"</b>";
+  if(S.pending==="reveal") return name+"は、公開するタイルを1枚選んでください（2〜8）。そのタイルで上がると6点です。";
+  if(S.pending==="firstAttack") return name+"の攻めです。数字タイルを1枚出してください。";
+  if(S.pending==="defend"){
+    var atk = S.players[S.attack.by];
+    var how = S.attack.v==="D" ? "奇数の数字タイル" :
+              S.attack.v==="T" ? "偶数の数字タイル" :
+              "同じ数字「"+S.attack.v+"」"+(S.attack.v%2===1 ? "か龍" : "か虎");
+    return esc(atk.name)+"の攻め「"+tileLabel(S.attack.v)+"」。"+name+"は"+how+"で受けるか、パスしてください。";
+  }
+  if(S.pending==="attack") return name+"の攻めです。タイルを1枚出してください。";
+  if(S.pending==="faceDown") return "全員がパスしました。"+name+"は裏向きに1枚置いてください（ボーナス用）。そのあと新たに攻めます。";
+  return "";
+}
+function boardHTML(p, idx){
+  var lane = function(label, tiles){
+    var inner = tiles.length ? tiles.map(function(t){
+      var glow = (S.attack && S.attack.by===idx && label==="攻" &&
+                  t===p.attackRow[p.attackRow.length-1]) ? " atkGlow" : "";
+      var rev = (p.revealedId!==null && t.id===p.revealedId) ? " revealedMark" : "";
+      return t.faceDown ? backTileHTML("small") : tileHTML(t.v, "small"+glow+rev);
+    }).join("") : '<span class="empty">まだなし</span>';
+    return '<div class="lane"><span class="laneLabel">'+label+'</span>'+inner+'</div>';
+  };
+  var team = S.cfg.pair ? '<span class="teamTag '+(p.team===0?"a":"b")+'">'+(p.team===0?"赤組":"青組")+'</span>' : "";
+  var revTile = (p.revealedId!==null) ? p.hand.find(function(t){ return t.id===p.revealedId; }) : null;
+  return '<div class="board'+(idx===S.current && S.phase==="play" ? " cur":"")+'">' +
+    '<div class="pname"><span>'+esc(p.name)+' '+team+'</span><span class="pts">'+p.score+'点</span></div>' +
+    '<div class="meta">手札 '+p.hand.length+'枚'+(idx===S.startPlayer?"・開始":"")+
+      (faceDownCount(p)?"・裏向き"+faceDownCount(p)+"枚":"")+
+      (revTile?"・公開中「"+revTile.v+"」":"")+'</div>' +
+    lane("攻", p.attackRow) + lane("受", p.defendRow) + '</div>';
+}
+function isExposed(idx){
+  if(S.cfg.humans===1) return true;
+  return ui.exposedFor===idx;
+}
+function renderGame(){
+  var cur = S.players[S.current];
+  var humanTurn = cur.isHuman && isExposed(S.current);
+  var showHandIdx = -1;
+  if(cur.isHuman && isExposed(S.current)) showHandIdx = S.current;
+  else if(S.cfg.humans===1) showHandIdx = 0;
+  var legal = humanTurn ? legalTileIds(S) : [];
+  var handHTML = "";
+  if(showHandIdx>=0){
+    var hp = S.players[showHandIdx];
+    handHTML = '<div class="handWrap"><div class="row" style="justify-content:space-between">' +
+      '<b>'+esc(hp.name)+'の手札</b><span class="muted">'+hp.hand.length+'枚</span></div>' +
+      '<div class="hand">' + hp.hand.map(function(t){
+        var isLegal = legal.indexOf(t.id)>=0;
+        var rev = (hp.revealedId===t.id) ? " revealedMark" : "";
+        if(humanTurn){
+          return '<button class="tile '+tileColor(t.v)+(isLegal?" legal":" illegal")+rev+'" data-act="tile" data-id="'+t.id+'" '+
+            (isLegal?"":"disabled")+'>'+tileInner(t.v)+'</button>';
+        }
+        return tileHTML(t.v, rev);
+      }).join("") + '</div>' +
+      (humanTurn && S.pending==="defend" ?
+        '<div style="margin-top:12px"><button class="big" data-act="pass">パスする</button></div>' : '') +
+      '</div>';
+  } else if(!cur.isHuman){
+    handHTML = '<div class="panel center muted">'+esc(cur.name)+'が考えています…</div>';
+  }
+  app.innerHTML =
+    '<div class="topbar"><span class="ttl">タイガー＆ドラゴン</span>' +
+    '<span class="row"><button data-act="rules">ルール</button>' +
+    '<button data-act="quit" class="warnBtn'+(ui.quitArmed?" armed":"")+'">'+(ui.quitArmed?"本当に戻る？":"タイトルへ")+'</button></span></div>' +
+    scoreCardHTML() +
+    '<div class="banner">' + (S.attack ? tileHTML(S.attack.v) : "") +
+      '<div class="msg">'+pendingMessage()+'</div></div>' +
+    '<div class="boards">' + S.players.map(boardHTML).join("") + '</div>' +
+    handHTML +
+    '<div class="log">' + S.log.slice(0,6).map(function(l){ return "<div>"+esc(l)+"</div>"; }).join("") + '</div>';
+  renderHandover();
+}
+function renderHandover(){
+  if(S && S.phase==="play" && S.cfg.humans>1){
+    var cur = S.players[S.current];
+    if(cur.isHuman && ui.exposedFor!==S.current){
+      overlayRoot.innerHTML = '<div class="overlay"><div class="sheet">' +
+        '<h2>'+esc(cur.name)+'の番です</h2>' +
+        '<p class="muted">ほかの人に手札が見えないよう、端末を渡してから押してください。</p>' +
+        '<button class="primary big" data-act="expose">手札を見る</button></div></div>';
+      return;
+    }
+  }
+  if(!overlayRoot.dataset.rules) overlayRoot.innerHTML = "";
+}
+function scoreTableHTML(highlightIdx){
+  var rows = S.players.map(function(p, i){
+    var team = S.cfg.pair ? ' <span class="teamTag '+(p.team===0?"a":"b")+'">'+(p.team===0?"赤組":"青組")+'</span>' : "";
+    return '<tr'+(i===highlightIdx?' style="font-weight:700"':'')+'><td>'+esc(p.name)+team+'</td>' +
+      '<td>手札'+p.hand.length+'枚</td><td class="r">'+p.score+'点</td></tr>';
+  }).join("");
+  if(S.cfg.pair){
+    rows += '<tr><td><b>赤組 合計</b></td><td></td><td class="r">'+teamScore(S,0)+'点</td></tr>' +
+            '<tr><td><b>青組 合計</b></td><td></td><td class="r">'+teamScore(S,1)+'点</td></tr>';
+  }
+  return '<table class="scoreTable">'+rows+'</table>';
+}
+function renderResult(){
+  var r = S.roundResult, winner = S.players[r.winner];
+  var gameEnd = S.phase==="gameEnd";
+  var title, sub;
+  if(gameEnd){
+    if(S.cfg.pair){
+      title = (r.winTeam===0?"赤組":"青組")+"の勝ち！";
+      sub = "合計15点に到達しました。";
+    } else {
+      title = esc(S.players[r.gameWinner].name)+"の勝ち！";
+      sub = "10点に到達しました。";
+    }
+  } else {
+    title = esc(winner.name)+"が上がりました";
+    sub = "次のラウンドは"+esc(winner.name)+"から攻めます。";
+  }
+  app.innerHTML =
+    '<div class="topbar"><span class="ttl">タイガー＆ドラゴン</span>' +
+    '<span class="row"><button data-act="rules">ルール</button></span></div>' +
+    '<div class="panel center"><h2>'+title+'</h2>' +
+    '<div class="resultTiles">'+tileHTML(r.lastTile.v)+'</div>' +
+    '<p>'+esc(winner.name)+'は最後に「'+tileLabel(r.lastTile.v)+'」を出しました。<br>' +
+    '得点カード「'+esc(CARDS[r.cardIndex].name)+'」で基礎'+r.base+'点' +
+    (r.bonus ? '＋ボーナス'+r.bonus+'点' : '')+'＝<b>'+r.total+'点</b>獲得。</p>' +
+    '<p class="muted">'+sub+'</p></div>' +
+    '<div class="panel"><h3>得点</h3>'+scoreTableHTML(r.winner)+'</div>' +
+    '<div class="boards">' + S.players.map(boardHTML).join("") + '</div>' +
+    (gameEnd ?
+      '<button class="primary big" data-act="again">同じ設定でもう一度</button>' +
+      '<div style="margin-top:8px"><button class="big" data-act="toSetup">設定に戻る</button></div>' :
+      '<button class="primary big" data-act="nextRound">次のラウンドへ</button>');
+  overlayRoot.innerHTML = ""; delete overlayRoot.dataset.rules;
+}
+
+/* ---------- ルール ---------- */
+function rulesHTML(){
+  var cardRows = CARDS.map(function(c, i){
+    return '<tr><td>「'+esc(c.name)+'」</td><td><span class="chips">'+cardChipsHTML(i)+'</span></td></tr>';
+  }).join("");
+  return '<div class="overlay"><div class="sheet rulesSheet"><h2>ルール</h2>' +
+  '<h3>目的</h3><p>手札のタイルをいちばん早く出し切って上がり、得点カードに応じた点数を稼ぎます。累計10点以上（4人ペア戦は組の合計15点）に先に到達した人の勝ちです。</p>' +
+  '<h3>タイル（全38枚）</h3><ul>' +
+  '<li>数字タイル1〜8：枚数は数字と同じです（1が1枚、2が2枚、…8が8枚）。奇数は赤、偶数は青です。</li>' +
+  '<li>赤い龍1枚・青い虎1枚：色の合う攻めなら何でも受けられます（龍は奇数、虎は偶数の攻めに使えます）。</li></ul>' +
+  '<h3>配布</h3><p>2人13枚、3人11枚、4人9枚、5人7枚。ラウンドの開始プレイヤーは1枚多くもらいます。余ったタイルは使いません。</p>' +
+  '<h3>攻めと受け</h3><ul>' +
+  '<li>開始プレイヤーが数字タイルを1枚出して「攻め」ます。</li>' +
+  '<li>次のプレイヤーは、同じ数字のタイル（または色の合う龍・虎）で「受ける」か、パスします。パスはいつでもできます。</li>' +
+  '<li>受けたら、続けて手札から1枚出して新たな攻めにします。龍で攻められたら奇数の数字タイルで、虎で攻められたら偶数の数字タイルで受けられます。</li>' +
+  '<li>全員がパスして攻めた人に戻ったら、その人は手札から1枚を裏向きに置き（ボーナス用）、新たに攻めを出します。</li>' +
+  '<li>手札を出し切った人がそのラウンドの勝ちです（受けて出し切っても、攻めて出し切っても、裏向きに置いて出し切っても上がりです）。</li></ul>' +
+  '<h3>得点</h3><p>ラウンドごとに得点カードが1枚公開されます。最後に出したタイルで基礎点が決まります。3人以上では、自分の裏向きタイル1枚につきボーナス1点が付きます（最後のタイルが龍・虎のときと、2人対戦ではボーナスなし）。次のラウンドは前ラウンドの勝者から攻めます。</p>' +
+  '<table><tr><th>得点カード</th><th>最後のタイルと基礎点</th></tr>'+cardRows+'</table>' +
+  '<p>「断崖の上」のラウンドでは、はじめに全員が手札から2〜8のタイルを1枚公開します。その公開したタイルそのもので上がると6点、それ以外の数字で上がると3点です（同じ数字の別のタイルは3点）。</p>' +
+  '<h3>コツ</h3><ul>' +
+  '<li>枚数の少ない数字（1や2）で攻めると受けられにくく、裏向きボーナスを稼ぎやすいです。</li>' +
+  '<li>「1」で上がれば10点。温存するか、攻めに使うかが見せどころです。</li>' +
+  '<li>龍・虎は便利ですが、上がりのタイルにすると1点しか入りません。</li></ul>' +
+  '<button class="primary big" data-act="closeRules">閉じる</button></div></div>';
+}
+
+/* ---------- 進行 ---------- */
+function afterAction(){
+  ui.quitArmed = false;
+  saveGame();
+  render();
+  scheduleCpu();
+}
+function scheduleCpu(){
+  if(!S || S.phase!=="play") return;
+  if(S.players[S.current].isHuman) return;
+  var seq = ++ui.timerSeq;
+  clearTimeout(ui.cpuTimer);
+  ui.cpuTimer = setTimeout(function(){
+    if(seq!==ui.timerSeq || !S || S.phase!=="play" || S.players[S.current].isHuman) return;
+    var act = cpuAction(S);
+    if(!applyAction(S, act)){ /* 万一の保険：パスか合法手の先頭 */
+      var legal = legalTileIds(S);
+      if(S.pending==="defend") applyAction(S, {type:"pass"});
+      else if(legal.length) applyAction(S, {type:S.pending==="firstAttack"?"attack":S.pending, tileId:legal[0]});
+    }
+    afterAction();
+  }, 720);
+}
+function startNewGame(){
+  S = createGame({total:ui.total, humans:Math.min(ui.humans, ui.total),
+                  pair: ui.total===4 && ui.pair, difficulty:ui.difficulty});
+  ui.screen = "game"; ui.exposedFor = -1; ui.quitArmed = false;
+  saveGame(); render(); scheduleCpu();
+}
+
+document.addEventListener("click", function(ev){
+  var el = ev.target.closest("[data-act]");
+  if(!el || el.disabled) return;
+  var act = el.dataset.act;
+  if(act==="rules"){
+    overlayRoot.dataset.rules = "1";
+    overlayRoot.innerHTML = rulesHTML();
+    return;
+  }
+  if(act==="closeRules"){
+    delete overlayRoot.dataset.rules;
+    overlayRoot.innerHTML = "";
+    renderHandover();
+    return;
+  }
+  if(act==="set"){
+    var key = el.dataset.key, val = el.dataset.val;
+    if(key==="total"){ ui.total = +val; if(ui.humans>ui.total) ui.humans = ui.total; }
+    else if(key==="humans") ui.humans = +val;
+    else if(key==="pair") ui.pair = (val==="on");
+    else if(key==="difficulty") ui.difficulty = val;
+    renderSetup(); return;
+  }
+  if(act==="start"){ startNewGame(); return; }
+  if(act==="continue"){
+    var saved = loadSave();
+    if(saved){
+      S = saved; ui.screen = "game"; ui.exposedFor = -1; ui.quitArmed = false;
+      ui.total = S.cfg.total; ui.humans = S.cfg.humans; ui.pair = S.cfg.pair; ui.difficulty = S.cfg.difficulty;
+      render(); scheduleCpu();
+    } else renderSetup();
+    return;
+  }
+  if(act==="expose"){ ui.exposedFor = S.current; overlayRoot.innerHTML=""; render(); return; }
+  if(act==="tile"){
+    var type = S.pending==="firstAttack" ? "attack" : S.pending;
+    if(applyAction(S, {type:type, tileId:+el.dataset.id})) afterAction();
+    return;
+  }
+  if(act==="pass"){ if(applyAction(S, {type:"pass"})) afterAction(); return; }
+  if(act==="nextRound"){
+    if(nextRound(S)){ ui.exposedFor = -1; saveGame(); render(); scheduleCpu(); }
+    return;
+  }
+  if(act==="again"){ startNewGame(); return; }
+  if(act==="toSetup"){ ui.screen="setup"; S=null; render(); return; }
+  if(act==="quit"){
+    if(!ui.quitArmed){ ui.quitArmed = true; render(); return; }
+    ui.timerSeq++; clearTimeout(ui.cpuTimer);
+    ui.screen = "setup"; ui.quitArmed = false;
+    render(); return;
+  }
+});
+render();
+</script>
+<style id="bgc-topband">body{padding-top:52px !important}</style>
+<a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
+(function(){
+var KEY="bgc_sound_on";
+function on(){try{return localStorage.getItem(KEY)!=="0"}catch(e){return true}}
+var ctx=null,bgmTimer=null,started=false;
+function ac(){if(!ctx){try{ctx=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ctx&&ctx.state==="suspended")ctx.resume();return ctx}
+function blip(f,t,d,type,g){if(!on()||!ac())return;var o=ctx.createOscillator(),gn=ctx.createGain();o.type=type||"sine";o.frequency.value=f;gn.gain.setValueAtTime(g||0.06,ctx.currentTime);gn.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+(d||0.09));o.connect(gn);gn.connect(ctx.destination);o.start();o.stop(ctx.currentTime+(d||0.09))}
+var NOTES=[262,294,330,392,440,392,330,294,262,294,330,294,262,220,262,0];
+var step=0;
+function bgmTick(){if(!on()||!ac())return;var f=NOTES[step%NOTES.length];step++;if(f)blip(f,0,0.42,"triangle",0.028);if(step%4===0)blip(131,0,0.5,"sine",0.02)}
+function startBgm(){if(started)return;started=true;bgmTimer=setInterval(bgmTick,430);bgmTick()}
+document.addEventListener("pointerdown",function(e){if(!on())return;ac();startBgm();var t=e.target;if(t&&t.closest&&t.closest("button,a,[role=button],input,select,label"))blip(660,0,0.07,"sine",0.05)},true);
+var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=on()?"♪ 音あり":"♪ 音なし";btn.setAttribute("style","position:fixed;top:8px;right:8px;z-index:99999;padding:7px 12px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 12px/1 sans-serif;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:pointer");
+btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
+document.body.appendChild(btn);
+})();
+</script><script>window.__PAGE_KEY__="taiga-doragon";window.__PAGE_VER__="20261212-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</html>
