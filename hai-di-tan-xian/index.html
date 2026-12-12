@@ -1,0 +1,955 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>海底探険</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#bfe6f2; --bg2:#7fc6de; --panel:#ffffff; --panel2:#eef8fb; --ink:#12303d; --sub:#4a6b78;
+  --line:#c4dde6; --accent:#0e7fa8; --accent2:#0a5f80; --gold:#e8a812; --danger:#d64545; --ok:#1d9e6c;
+  --shadow:0 4px 18px rgba(10,60,85,.16);
+  --lv1:#37b8a5; --lv2:#e8b81c; --lv3:#ef7d3c; --lv4:#9b4dca;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#04182b; --bg2:#072a47; --panel:#0b2c47; --panel2:#0e3657; --ink:#e8f5fa; --sub:#9fc3d4;
+    --line:#1c4a6b; --accent:#1fa8d8; --accent2:#1283ad; --shadow:0 4px 18px rgba(0,0,0,.45);
+  }
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+html{touch-action:manipulation; -webkit-text-size-adjust:100%;}
+body{
+  margin:0; color:var(--ink);
+  font-family:"M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Hiragino Sans",sans-serif;
+  background:linear-gradient(180deg,var(--bg) 0%,var(--bg2) 55%,var(--bg) 130%);
+  min-height:100vh;
+  padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+}
+button{font-family:inherit; cursor:pointer; min-height:44px; border:none; border-radius:14px; font-weight:800;}
+button:active{transform:translateY(1px);}
+input{font-family:inherit;}
+.wrap{max-width:680px; margin:0 auto; padding:14px 14px 30px;}
+.hidden{display:none !important;}
+
+/* ---------- setup ---------- */
+.hero{text-align:center; padding:10px 0 2px; position:relative;}
+.hero h1{font-size:42px; margin:2px 0 0; letter-spacing:.14em; font-weight:800;}
+.hero .tag{color:var(--sub); font-weight:700; margin:6px 0 0; font-size:14px;}
+.sub-art{width:min(340px,86vw); height:auto; display:block; margin:0 auto;}
+.bubble{position:absolute; border-radius:50%; border:2px solid rgba(255,255,255,.55); background:rgba(255,255,255,.18); animation:rise 5s ease-in infinite; pointer-events:none;}
+@keyframes rise{0%{transform:translateY(14px);opacity:0}25%{opacity:1}100%{transform:translateY(-46px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.bubble{animation:none;}}
+.card{background:var(--panel); border:1px solid var(--line); border-radius:20px; box-shadow:var(--shadow); padding:16px; margin-top:14px;}
+.card h2{margin:0 0 10px; font-size:17px;}
+.stepper-row{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 0;}
+.stepper-row .lab{font-weight:800;}
+.stepper-row .lab small{display:block; color:var(--sub); font-weight:700; font-size:12px;}
+.stepper{display:flex; align-items:center; gap:8px;}
+.stepper button{width:46px; height:46px; border-radius:50%; background:var(--panel2); color:var(--ink); font-size:22px; border:2px solid var(--line);}
+.stepper button:disabled{opacity:.35; cursor:default;}
+.stepper .val{font-size:24px; font-weight:800; min-width:58px; text-align:center;}
+.stepper .val small{font-size:13px; color:var(--sub);}
+.name-row{display:flex; align-items:center; gap:10px; padding:6px 0;}
+.name-row input{flex:1; min-height:46px; border-radius:12px; border:2px solid var(--line); background:var(--panel2); color:var(--ink); padding:8px 12px; font-size:16px; font-weight:700; min-width:0;}
+.btn-main{display:block; width:100%; background:linear-gradient(180deg,var(--accent),var(--accent2)); color:#fff; font-size:19px; padding:15px; border-radius:16px; margin-top:14px; box-shadow:var(--shadow);}
+.btn-continue{display:block; width:100%; background:linear-gradient(180deg,#f2b01e,#dd8f08); color:#fff; font-size:19px; padding:15px; border-radius:16px; margin-top:14px; box-shadow:var(--shadow);}
+.btn-sub{display:block; width:100%; background:var(--panel); color:var(--accent2); border:2px solid var(--line); font-size:16px; padding:12px; border-radius:16px; margin-top:10px;}
+@media (prefers-color-scheme: dark){.btn-sub{color:var(--accent);}}
+.note{color:var(--sub); font-size:13px; font-weight:700; text-align:center; margin-top:10px; line-height:1.6;}
+
+/* ---------- game HUD ---------- */
+.hud{position:sticky; top:0; z-index:20; background:var(--panel); border:1px solid var(--line); border-radius:0 0 18px 18px; box-shadow:var(--shadow); padding:10px 14px calc(10px); margin:0 -14px;}
+.hud-top{display:flex; align-items:center; gap:8px;}
+.hud .round{font-weight:800; font-size:15px; white-space:nowrap;}
+.hud .spacer{flex:1;}
+.icon-btn{background:var(--panel2); border:2px solid var(--line); color:var(--ink); border-radius:12px; padding:6px 12px; font-size:14px; min-height:40px;}
+.air-row{display:flex; align-items:center; gap:10px; margin-top:8px;}
+.air-lab{font-weight:800; font-size:13px; white-space:nowrap;}
+.air-bar{flex:1; height:16px; border-radius:9px; background:var(--panel2); border:1px solid var(--line); overflow:hidden;}
+.air-fill{height:100%; border-radius:9px; background:linear-gradient(90deg,#2ec5e8,#7fe3f7); transition:width .5s ease;}
+.air-fill.low{background:linear-gradient(90deg,#e05252,#f28b6c);}
+.air-num{font-size:20px; font-weight:800; min-width:64px; text-align:right;}
+.air-num small{font-size:12px; color:var(--sub);}
+.turn-banner{margin-top:8px; font-weight:800; font-size:16px; text-align:center; background:var(--panel2); border-radius:12px; padding:8px 10px;}
+
+.players{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin-top:12px;}
+.pcard{background:var(--panel); border:2px solid var(--line); border-radius:16px; padding:9px 11px; box-shadow:var(--shadow);}
+.pcard.turn{border-color:var(--gold); outline:2px solid rgba(232,168,18,.35);}
+.pcard.returned{opacity:.72;}
+.pcard .pname{font-weight:800; display:flex; align-items:center; gap:7px; font-size:15px;}
+.pcard .pmeta{color:var(--sub); font-size:12.5px; font-weight:700; margin-top:3px; line-height:1.55;}
+.pcard .pscore{font-weight:800;}
+.pawn-dot{width:22px; height:22px; border-radius:50%; border:3px solid #fff; box-shadow:0 1px 5px rgba(0,0,0,.35); flex:none; display:inline-flex; align-items:center; justify-content:center; color:#fff; font-size:11px; font-weight:800;}
+.held-icons{display:inline-flex; gap:3px; vertical-align:-3px; margin-left:2px;}
+.mini-token{width:16px; height:16px; border-radius:50%; border:2px solid rgba(255,255,255,.85); box-shadow:0 1px 3px rgba(0,0,0,.3); display:inline-flex; align-items:center; justify-content:center; color:#fff; font-size:9px; font-weight:800;}
+
+/* ---------- path ---------- */
+.sea{margin-top:14px; background:linear-gradient(180deg,rgba(255,255,255,.25),rgba(4,40,70,.28)); border:1px solid var(--line); border-radius:20px; padding:14px 10px 18px; box-shadow:var(--shadow);}
+.submarine-box{text-align:center; background:var(--panel); border:2px dashed var(--line); border-radius:16px; padding:10px; margin:0 6px 6px;}
+.submarine-box .sb-title{font-weight:800; font-size:14px;}
+.submarine-box .sb-pawns{display:flex; justify-content:center; gap:6px; margin-top:6px; flex-wrap:wrap; min-height:30px; align-items:center;}
+.submarine-box .sb-empty{color:var(--sub); font-size:12px; font-weight:700;}
+.path{display:flex; flex-direction:column; align-items:center;}
+.space{position:relative; width:100%; display:flex; align-items:center; justify-content:center; min-height:62px;}
+.space::before{content:""; position:absolute; left:50%; top:0; bottom:0; width:4px; margin-left:-2px; background:rgba(255,255,255,.35); border-radius:2px;}
+.space .depth{position:absolute; left:8px; color:var(--sub); font-size:11px; font-weight:800; background:var(--panel); border-radius:8px; padding:1px 7px; opacity:.9;}
+.token{position:relative; z-index:2; width:52px; height:52px; border-radius:50%; border:3px solid rgba(255,255,255,.9); box-shadow:0 3px 8px rgba(0,0,0,.35), inset 0 -6px 10px rgba(0,0,0,.22), inset 0 5px 8px rgba(255,255,255,.35); display:flex; align-items:center; justify-content:center; color:#fff;}
+.token svg{width:24px; height:24px;}
+.token .stack-n{position:absolute; right:-7px; top:-7px; background:var(--ink); color:var(--panel); font-size:11px; font-weight:800; border-radius:10px; padding:1px 6px; border:2px solid #fff;}
+.token-bundle{display:flex; position:relative; z-index:2;}
+.token-bundle .token{margin-left:-20px;}
+.token-bundle .token:first-child{margin-left:0;}
+.empty-space{position:relative; z-index:2; width:34px; height:34px; border-radius:50%; border:3px dashed rgba(255,255,255,.55); background:rgba(255,255,255,.10);}
+.space-pawns{position:absolute; right:6px; z-index:3; display:flex; gap:4px;}
+.pawn{width:34px; height:34px; border-radius:50%; border:3px solid #fff; box-shadow:0 2px 7px rgba(0,0,0,.4); color:#fff; font-weight:800; font-size:13px; display:flex; align-items:center; justify-content:center; position:relative;}
+.pawn .dir{position:absolute; bottom:-7px; right:-7px; width:17px; height:17px; border-radius:50%; background:var(--panel); color:var(--ink); font-size:10px; display:flex; align-items:center; justify-content:center; border:2px solid var(--line);}
+.space.landed .token,.space.landed .empty-space{animation:landpulse .9s ease 2;}
+@keyframes landpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}
+.zone-lab{align-self:flex-start; margin:8px 0 2px 6px; font-size:12px; font-weight:800; color:#fff; border-radius:9px; padding:2px 10px; text-shadow:0 1px 2px rgba(0,0,0,.3);}
+
+/* ---------- action panel / log ---------- */
+.log{background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:10px 14px; margin-top:12px; box-shadow:var(--shadow);}
+.log div{font-size:13.5px; font-weight:700; color:var(--sub); line-height:1.7;}
+.log div:first-child{color:var(--ink);}
+.action-bar{position:sticky; bottom:0; z-index:20; margin:14px -14px 0; background:var(--panel); border-top:1px solid var(--line); border-radius:18px 18px 0 0; box-shadow:0 -4px 18px rgba(10,60,85,.18); padding:12px 14px calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));}
+.action-msg{font-weight:800; font-size:16px; text-align:center; line-height:1.55; margin-bottom:10px;}
+.action-btns{display:flex; gap:10px; flex-wrap:wrap; justify-content:center;}
+.act-btn{flex:1 1 130px; max-width:300px; padding:14px 10px; font-size:17px; color:#fff; border-radius:16px; box-shadow:var(--shadow);}
+.act-out{background:linear-gradient(180deg,#1283ad,#0a5f80);}
+.act-back{background:linear-gradient(180deg,#e08a1e,#c26a08);}
+.act-roll{background:linear-gradient(180deg,#1d9e6c,#147a52);}
+.act-pick{background:linear-gradient(180deg,#e8a812,#c98508);}
+.act-none{background:var(--panel2); color:var(--ink); border:2px solid var(--line);}
+.act-drop{background:linear-gradient(180deg,#7a5fd0,#5d43b3);}
+.act-btn small{display:block; font-size:12px; font-weight:700; opacity:.92; margin-top:2px;}
+.dice-row{display:flex; justify-content:center; gap:14px; margin:2px 0 10px;}
+.die{width:54px; height:54px; background:#fff; border-radius:13px; border:2px solid var(--line); box-shadow:var(--shadow); display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,1fr); padding:8px;}
+.die i{width:10px; height:10px; border-radius:50%; background:#12303d; align-self:center; justify-self:center; visibility:hidden;}
+.die.rolling{animation:shake .12s linear infinite;}
+@keyframes shake{0%{transform:rotate(-5deg)}50%{transform:rotate(5deg) translateY(-2px)}100%{transform:rotate(-5deg)}}
+.drop-choices{display:flex; gap:8px; flex-wrap:wrap; justify-content:center; width:100%;}
+.drop-choice{background:var(--panel2); border:2px solid var(--line); color:var(--ink); border-radius:14px; padding:9px 12px; font-size:14px; display:flex; align-items:center; gap:6px;}
+
+/* ---------- overlays ---------- */
+.overlay{position:fixed; inset:0; z-index:50; background:rgba(3,25,42,.62); display:flex; align-items:flex-end; justify-content:center; padding:0;}
+.sheet{background:var(--panel); color:var(--ink); width:100%; max-width:680px; max-height:92vh; overflow-y:auto; border-radius:22px 22px 0 0; padding:20px 18px calc(20px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))); box-shadow:var(--shadow);}
+@media (min-width:700px){.overlay{align-items:center; padding:20px;} .sheet{border-radius:22px;}}
+.sheet h2{margin:0 0 12px; font-size:21px; text-align:center;}
+.sheet h3{margin:16px 0 6px; font-size:16px;}
+.sheet p,.sheet li{font-size:14.5px; line-height:1.75; font-weight:600;}
+.sheet ul{margin:4px 0; padding-left:1.3em;}
+.sheet .center{text-align:center;}
+table.result{width:100%; border-collapse:collapse; margin:10px 0;}
+table.result th,table.result td{border-bottom:1px solid var(--line); padding:9px 6px; font-size:14.5px; text-align:left; font-weight:700; vertical-align:top;}
+table.result th{color:var(--sub); font-size:12.5px;}
+table.result td.num,table.result th.num{text-align:right; white-space:nowrap;}
+tr.winner td{background:rgba(232,168,18,.16);}
+.rank{font-size:19px; font-weight:800;}
+.big-pawn{width:76px; height:76px; border-radius:50%; border:5px solid #fff; box-shadow:0 4px 14px rgba(0,0,0,.35); color:#fff; font-size:26px; font-weight:800; display:flex; align-items:center; justify-content:center; margin:8px auto;}
+.legend{display:flex; gap:8px; flex-wrap:wrap; margin:8px 0;}
+.legend span{display:inline-flex; align-items:center; gap:6px; font-size:13px; font-weight:800; background:var(--panel2); border-radius:11px; padding:5px 10px;}
+</style>
+<style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
+<body>
+<div class="wrap" id="app"></div>
+<div id="overlay-root"></div>
+
+<script>
+"use strict";
+/* ================= 海底探険 コアロジック ================= */
+var SAVE_KEY = "bgc_save_hai-di-tan-xian";
+var PLAYER_COLORS = ["#e05252","#2b7fd4","#1d9e6c","#e8912d","#8b5cc7","#d45d9e"];
+var PLAYER_COLOR_NAMES = ["あか","あお","みどり","だいだい","むらさき","もも"];
+var LEVEL_COLORS = ["", "#37b8a5", "#e8b81c", "#ef7d3c", "#9b4dca"];
+var LEVEL_NAMES = ["", "第1層", "第2層", "第3層", "第4層"];
+var LEVEL_RANGES = ["", "0〜3点", "4〜7点", "8〜11点", "12〜15点"];
+
+function shuffle(arr, rng){
+  rng = rng || Math.random;
+  for(var i=arr.length-1;i>0;i--){ var j=Math.floor(rng()*(i+1)); var t=arr[i]; arr[i]=arr[j]; arr[j]=t; }
+  return arr;
+}
+function makePath(rng){
+  var path=[];
+  for(var lv=1;lv<=4;lv++){
+    var vals=[0,0,1,1,2,2,3,3].map(function(d){ return {v:(lv-1)*4+d, l:lv}; });
+    shuffle(vals,rng);
+    vals.forEach(function(tok){ path.push({t:[tok]}); });
+  }
+  return path;
+}
+function createState(cfg, rng){
+  rng = rng || Math.random;
+  var seats=[];
+  cfg.names.forEach(function(nm,i){ seats.push({name:nm, human:i<cfg.humans}); });
+  shuffle(seats,rng);
+  var players=seats.map(function(s,i){
+    return { name:s.name, human:s.human, color:i, pos:-1, dir:null, returned:false, returnSeq:0,
+             held:[], banked:[], score:0, greed:0.85+rng()*0.4 };
+  });
+  var start=Math.floor(rng()*players.length);
+  return {
+    version:1, cfg:{total:cfg.total, humans:cfg.humans, names:cfg.names.slice()},
+    players:players, path:makePath(rng), air:25, round:1,
+    current:start, startIdx:start, phase:"declare", dice:null, lastLanded:null,
+    returnCounter:0, log:["第1ラウンド開始。空気は25。宝を持ち帰ろう。"],
+    roundSummary:null, finalRanking:null
+  };
+}
+function addLog(st,msg){ st.log.unshift(msg); if(st.log.length>40) st.log.length=40; }
+function heldCount(p){ return p.held.length; }
+function stackValue(stack){ return stack.reduce(function(s,t){return s+t.v;},0); }
+function occupiedBy(st, idx, except){
+  for(var i=0;i<st.players.length;i++){ if(i!==except && st.players[i].pos===idx && !st.players[i].returned) return i; }
+  return -1;
+}
+function isCountable(st, idx, selfIdx){
+  if(idx<0||idx>=st.path.length) return false;
+  if(!st.path[idx]) return false;
+  if(occupiedBy(st,idx,selfIdx)>=0) return false;
+  return true;
+}
+/* 戻るのに必要な歩数（数えられるマス＋潜水艦） */
+function stepsToSub(st, idx){
+  var p=st.players[idx]; if(p.pos<0) return 0;
+  var n=1;
+  for(var i=p.pos-1;i>=0;i--){ if(isCountable(st,i,idx)) n++; }
+  return n;
+}
+function allReturned(st){ return st.players.every(function(p){ return p.returned; }); }
+
+function doDeclare(st, dir){
+  if(st.phase!=="declare") return {ok:false};
+  var p=st.players[st.current];
+  if(p.returned) return {ok:false};
+  if(p.pos<0) dir="out";
+  if(p.dir==="back") dir="back";
+  var firstDeclare = (p.dir===null);
+  p.dir=dir;
+  if(dir==="back" && firstDeclare) addLog(st, p.name+"は「戻る」と宣言した。");
+  else if(dir==="out" && p.pos>=0) addLog(st, p.name+"はさらに進むことにした。");
+  /* 空気消費：潜水艦の外にいる場合のみ、持っている宝の数だけ */
+  var consumed=0;
+  if(p.pos>=0 && heldCount(p)>0){
+    consumed=heldCount(p);
+    st.air-=consumed;
+    addLog(st, p.name+"の宝"+consumed+"個ぶん、空気が"+consumed+"減った（残り"+Math.max(st.air,0)+"）。");
+  }
+  if(st.air<=0){
+    st.air=0;
+    addLog(st, "空気がなくなった。ラウンド終了。");
+    endRound(st, "air");
+    return {ok:true, airOut:true, consumed:consumed};
+  }
+  st.phase="roll"; st.dice=null;
+  return {ok:true, consumed:consumed};
+}
+function rollDie(rng){ return [1,1,2,2,3,3][Math.floor((rng||Math.random)()*6)]; }
+function doRoll(st, rng){
+  if(st.phase!=="roll") return {ok:false};
+  var idx=st.current, p=st.players[idx];
+  var d1=rollDie(rng), d2=rollDie(rng);
+  st.dice=[d1,d2];
+  var steps=d1+d2-heldCount(p);
+  addLog(st, p.name+"はダイス"+d1+"＋"+d2+"＝"+(d1+d2)+(heldCount(p)>0?"、宝"+heldCount(p)+"個ぶん引いて"+Math.max(steps,0)+"歩":"、"+steps+"歩")+"。");
+  st.lastLanded=null;
+  if(steps<=0){
+    addLog(st, p.name+"は宝が重くて動けなかった。");
+    st.phase="action";
+    return {ok:true, dice:[d1,d2], steps:steps, moved:false};
+  }
+  if(p.dir==="back"){
+    var need=stepsToSub(st,idx);
+    if(steps>=need){
+      p.pos=-1; p.returned=true; p.returnSeq=++st.returnCounter;
+      addLog(st, p.name+"は潜水艦に帰還した。");
+      advanceTurn(st);
+      return {ok:true, dice:[d1,d2], steps:steps, returned:true};
+    }
+    var remain=steps;
+    for(var i=p.pos-1;i>=0 && remain>0;i--){
+      if(isCountable(st,i,idx)){ remain--; if(remain===0) p.pos=i; }
+    }
+  }else{
+    var remain2=steps, lastCountable=-1;
+    for(var j=p.pos+1;j<st.path.length && remain2>0;j++){
+      if(isCountable(st,j,idx)){ lastCountable=j; remain2--; if(remain2===0) p.pos=j; }
+    }
+    if(remain2>0 && lastCountable>=0) p.pos=lastCountable;
+    if(lastCountable<0) addLog(st, p.name+"はこれ以上進めなかった。");
+  }
+  st.lastLanded=p.pos;
+  st.phase="action";
+  return {ok:true, dice:[d1,d2], steps:steps, moved:true};
+}
+function actionOptions(st){
+  var p=st.players[st.current];
+  if(st.phase!=="action"||p.pos<0) return [];
+  var space=st.path[p.pos];
+  if(space) return ["pick","none"];
+  if(p.held.length>0) return p.held.map(function(_,i){return "drop:"+i;}).concat(["none"]);
+  return ["none"];
+}
+function doAction(st, choice){
+  if(st.phase!=="action") return {ok:false};
+  var p=st.players[st.current];
+  var opts=actionOptions(st);
+  if(opts.indexOf(choice)<0) return {ok:false};
+  if(choice==="pick"){
+    var stack=st.path[p.pos].t.slice();
+    st.path[p.pos]=null;
+    p.held.push(stack);
+    var lvs=stack.map(function(t){return LEVEL_NAMES[t.l];}).join("・");
+    addLog(st, p.name+"は宝を拾った（"+lvs+(stack.length>1?"の束"+stack.length+"枚":"")+"）。持ち物は"+p.held.length+"個。");
+  }else if(choice.indexOf("drop:")===0){
+    var i=parseInt(choice.slice(5),10);
+    var dropped=p.held.splice(i,1)[0];
+    st.path[p.pos]={t:dropped};
+    addLog(st, p.name+"は宝を1個置いて身軽になった。持ち物は"+p.held.length+"個。");
+  }else{
+    addLog(st, p.name+"は何もしなかった。");
+  }
+  advanceTurn(st);
+  return {ok:true};
+}
+function advanceTurn(st){
+  if(allReturned(st)){
+    addLog(st, "全員が潜水艦に戻った。ラウンド終了。");
+    endRound(st,"allReturned");
+    return;
+  }
+  var n=st.players.length, idx=st.current;
+  do{ idx=(idx+1)%n; }while(st.players[idx].returned);
+  st.current=idx;
+  st.phase="declare"; st.dice=null;
+}
+function endRound(st, reason){
+  var lost=[];
+  var rows=st.players.map(function(p){
+    var gained=[], lostHere=[];
+    if(p.returned){
+      p.held.forEach(function(stack){ stack.forEach(function(t){ gained.push(t); p.banked.push(t); }); });
+      var pts=gained.reduce(function(s,t){return s+t.v;},0);
+      p.score+=pts;
+      p.held=[];
+      return {name:p.name, human:p.human, color:p.color, returned:true, gained:gained, gainedPts:pts, lost:[], total:p.score};
+    }else{
+      p.held.forEach(function(stack){ stack.forEach(function(t){ lostHere.push(t); lost.push(t); }); });
+      p.held=[];
+      return {name:p.name, human:p.human, color:p.color, returned:false, gained:[], gainedPts:0, lost:lostHere, total:p.score};
+    }
+  });
+  /* 空きマスを取り除き、没収した宝はシャッフルして3枚ずつ束ねて最深部へ */
+  st.path=st.path.filter(function(s){ return !!s; });
+  var bundles=0;
+  if(lost.length>0){
+    shuffle(lost);
+    for(var i=0;i<lost.length;i+=3){ st.path.push({t:lost.slice(i,i+3)}); bundles++; }
+  }
+  /* 次ラウンドのスタート：最後に戻った人。誰も戻らなければ同じ人 */
+  var lastReturner=-1, bestSeq=0;
+  st.players.forEach(function(p,i){ if(p.returned && p.returnSeq>bestSeq){ bestSeq=p.returnSeq; lastReturner=i; } });
+  st.roundSummary={ round:st.round, reason:reason, rows:rows, lostCount:lost.length, bundles:bundles,
+                    nextStart:(lastReturner>=0?lastReturner:st.startIdx) };
+  st.phase="roundEnd";
+}
+function startNextRound(st){
+  if(st.phase!=="roundEnd"||st.round>=3) return {ok:false};
+  st.round++;
+  st.air=25; st.returnCounter=0; st.dice=null; st.lastLanded=null;
+  st.players.forEach(function(p){ p.pos=-1; p.dir=null; p.returned=false; p.returnSeq=0; p.held=[]; });
+  st.startIdx=st.roundSummary.nextStart;
+  st.current=st.startIdx;
+  st.roundSummary=null;
+  st.phase="declare";
+  addLog(st, "第"+st.round+"ラウンド開始。空気は25に戻った。"+st.players[st.current].name+"からスタート。");
+  return {ok:true};
+}
+function computeRanking(st){
+  var rows=st.players.map(function(p,i){
+    var byLevel=[0,0,0,0,0];
+    p.banked.forEach(function(t){ byLevel[t.l]++; });
+    return {idx:i, name:p.name, human:p.human, color:p.color, score:p.score,
+            tokens:p.banked.length, byLevel:byLevel};
+  });
+  rows.sort(function(a,b){
+    if(b.score!==a.score) return b.score-a.score;
+    for(var lv=4;lv>=1;lv--){ if(b.byLevel[lv]!==a.byLevel[lv]) return b.byLevel[lv]-a.byLevel[lv]; }
+    return a.idx-b.idx;
+  });
+  var rank=1;
+  rows.forEach(function(r,i){
+    if(i>0){
+      var prev=rows[i-1], tied=(r.score===prev.score);
+      for(var lv=4;lv>=1&&tied;lv--){ if(r.byLevel[lv]!==prev.byLevel[lv]) tied=false; }
+      if(!tied) rank=i+1;
+    }
+    r.rank=rank;
+  });
+  return rows;
+}
+function finalize(st){
+  if(st.phase!=="roundEnd"||st.round<3) return {ok:false};
+  st.finalRanking=computeRanking(st);
+  st.phase="final";
+  return {ok:true};
+}
+
+/* ================= CPU ================= */
+function cpuDeclare(st, rng){
+  rng=rng||Math.random;
+  var idx=st.current, p=st.players[idx];
+  if(p.pos<0||p.dir==="back") return p.pos<0?"out":"back";
+  var h=heldCount(p);
+  if(h===0) return "out";
+  if(h>=4) return "back";
+  var need=stepsToSub(st,idx);
+  var speed=Math.max(0.6, 4-h);
+  var turnsBack=Math.ceil(need/speed);
+  var perCycle=0;
+  st.players.forEach(function(q){ if(!q.returned&&q.pos>=0) perCycle+=heldCount(q); });
+  perCycle=Math.max(perCycle,1);
+  var ownTurnsLeft=st.air/perCycle;
+  var risk=turnsBack/Math.max(ownTurnsLeft,0.5);
+  var greed=p.greed||1;
+  if(st.air<=5) return "back";
+  if(risk>0.78*greed) return "back";
+  if(h>=3 && risk>0.45*greed) return "back";
+  if(h>=2 && p.pos>=20 && st.air<16) return "back";
+  if(h>=2 && st.air<10) return "back";
+  if(h===1 && p.pos>=26 && st.air<14) return "back";
+  if(risk>0.6*greed && rng()<0.6) return "back";
+  return "out";
+}
+function lowestStackIndex(p){
+  var best=0, bestVal=Infinity;
+  p.held.forEach(function(stack,i){
+    var v=stack.reduce(function(s,t){return s+t.l;},0);
+    if(v<bestVal){ bestVal=v; best=i; }
+  });
+  return best;
+}
+function cpuAction(st, rng){
+  rng=rng||Math.random;
+  var idx=st.current, p=st.players[idx];
+  var opts=actionOptions(st);
+  if(opts.length===0) return "none";
+  var space=st.path[p.pos];
+  var h=heldCount(p);
+  if(space){
+    var topLevel=Math.max.apply(null, space.t.map(function(t){return t.l;}));
+    if(h>=4) return "none";
+    if(p.dir==="back" && h>=3) return "none";
+    if(st.air<=4 && h>=2) return "none";
+    if(h>=2 && topLevel<=1 && st.air>16 && p.dir!=="back" && rng()<0.7) return "none";
+    if(h>=3 && topLevel<=2 && rng()<0.5) return "none";
+    return "pick";
+  }
+  if(h>0){
+    var need=stepsToSub(st,idx);
+    if(h>=4) return "drop:"+lowestStackIndex(p);
+    if(p.dir==="back" && h>=3 && (st.air<13||need>=7)) return "drop:"+lowestStackIndex(p);
+    if(h>=3 && need>=10) return "drop:"+lowestStackIndex(p);
+  }
+  return "none";
+}
+
+/* ================= 保存 ================= */
+function serialize(st){ return JSON.stringify(st); }
+function validateSave(obj){
+  if(!obj||typeof obj!=="object") return null;
+  if(obj.version!==1) return null;
+  if(!Array.isArray(obj.players)||obj.players.length<2||obj.players.length>6) return null;
+  if(!Array.isArray(obj.path)||obj.path.length>40) return null;
+  if(["declare","roll","action","roundEnd","final"].indexOf(obj.phase)<0) return null;
+  if(!(obj.round>=1&&obj.round<=3)) return null;
+  if(!(obj.air>=0&&obj.air<=25)) return null;
+  if(!(obj.current>=0&&obj.current<obj.players.length)) return null;
+  for(var i=0;i<obj.players.length;i++){
+    var p=obj.players[i];
+    if(typeof p.name!=="string"||!Array.isArray(p.held)||!Array.isArray(p.banked)) return null;
+    /* ラウンド終了時は道が圧縮され、位置が道の長さを超えることがある */
+    if(!(p.pos>=-1&&p.pos<=40)) return null;
+  }
+  if(!Array.isArray(obj.log)) obj.log=[];
+  return obj;
+}
+function parseSave(text){
+  try{ return validateSave(JSON.parse(text)); }catch(e){ return null; }
+}
+
+if(typeof globalThis!=="undefined"){
+  globalThis.DSA={createState:createState,doDeclare:doDeclare,doRoll:doRoll,doAction:doAction,
+    actionOptions:actionOptions,cpuDeclare:cpuDeclare,cpuAction:cpuAction,startNextRound:startNextRound,
+    finalize:finalize,computeRanking:computeRanking,stepsToSub:stepsToSub,parseSave:parseSave,
+    serialize:serialize,makePath:makePath,endRound:endRound};
+}
+
+/* ================= UI ================= */
+if(typeof document!=="undefined" && document.getElementById("app")){
+(function(){
+var app=document.getElementById("app");
+var overlayRoot=document.getElementById("overlay-root");
+var G=null;               /* ゲーム状態 */
+var setup={total:4, humans:1, names:["あなた","プレイヤー2","プレイヤー3","プレイヤー4","プレイヤー5","プレイヤー6"]};
+var gameToken=0;          /* CPUループ無効化用 */
+var cpuRunning=false;
+var lastHumanIdx=-1;
+var scrollToPawn=false;
+
+function esc(s){ return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+function sleep(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+function storageGet(){ try{ return localStorage.getItem(SAVE_KEY); }catch(e){ return null; } }
+function storageSet(v){ try{ localStorage.setItem(SAVE_KEY,v); }catch(e){} }
+function storageDel(){ try{ localStorage.removeItem(SAVE_KEY); }catch(e){} }
+function persist(){ if(G && G.phase!=="final") storageSet(serialize(G)); }
+function savedGame(){ var t=storageGet(); return t?parseSave(t):null; }
+
+function shapeSVG(lv){
+  if(lv===1) return '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" fill="rgba(255,255,255,.92)"/></svg>';
+  if(lv===2) return '<svg viewBox="0 0 24 24"><path d="M12 4 L21 20 L3 20 Z" fill="rgba(255,255,255,.92)"/></svg>';
+  if(lv===3) return '<svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="rgba(255,255,255,.92)"/></svg>';
+  return '<svg viewBox="0 0 24 24"><path d="M12 2 L22 12 L12 22 L2 12 Z" fill="rgba(255,255,255,.92)"/></svg>';
+}
+function tokenHTML(stack){
+  var discs=stack.map(function(t,i){
+    return '<span class="token" style="background:radial-gradient(circle at 35% 30%,'+LEVEL_COLORS[t.l]+'cc,'+LEVEL_COLORS[t.l]+')" title="'+LEVEL_NAMES[t.l]+'">'+shapeSVG(t.l)+(i===stack.length-1&&stack.length>1?'<span class="stack-n">'+stack.length+'枚</span>':'')+'</span>';
+  }).join("");
+  return stack.length>1?'<span class="token-bundle">'+discs+'</span>':discs;
+}
+function miniTokens(held){
+  if(!held.length) return "";
+  return '<span class="held-icons">'+held.map(function(stack){
+    var lv=Math.max.apply(null,stack.map(function(t){return t.l;}));
+    return '<span class="mini-token" style="background:'+LEVEL_COLORS[lv]+'">'+(stack.length>1?stack.length:"")+'</span>';
+  }).join("")+'</span>';
+}
+function initialOf(name){
+  var m=String(name).match(/^CPU・(\d+)/);
+  return m?m[1]:String(name).slice(0,1);
+}
+function pawnHTML(p,idx){
+  var dirMark=p.returned?"帰":(p.dir==="back"?"▲":(p.pos>=0?"▼":""));
+  return '<span class="pawn" style="background:'+PLAYER_COLORS[p.color]+'">'+esc(initialOf(p.name))+(dirMark?'<span class="dir">'+dirMark+'</span>':'')+'</span>';
+}
+function submarineSVG(){
+  return '<svg class="sub-art" viewBox="0 0 340 150" role="img" aria-label="潜水艦のイラスト">'
+    +'<ellipse cx="170" cy="92" rx="128" ry="42" fill="#f2b01e"/>'
+    +'<ellipse cx="170" cy="80" rx="128" ry="38" fill="#f7c948"/>'
+    +'<rect x="140" y="26" width="62" height="34" rx="14" fill="#e8a812"/>'
+    +'<rect x="162" y="8" width="10" height="24" rx="4" fill="#c98508"/>'
+    +'<rect x="162" y="8" width="30" height="9" rx="4" fill="#c98508"/>'
+    +'<path d="M292 70 L326 44 L326 118 L292 98 Z" fill="#e8a812"/>'
+    +'<circle cx="104" cy="88" r="17" fill="#bfe9f7" stroke="#0a5f80" stroke-width="5"/>'
+    +'<circle cx="158" cy="88" r="17" fill="#bfe9f7" stroke="#0a5f80" stroke-width="5"/>'
+    +'<circle cx="212" cy="88" r="17" fill="#bfe9f7" stroke="#0a5f80" stroke-width="5"/>'
+    +'<circle cx="98" cy="82" r="5" fill="#ffffff" opacity=".85"/>'
+    +'<circle cx="152" cy="82" r="5" fill="#ffffff" opacity=".85"/>'
+    +'<circle cx="206" cy="82" r="5" fill="#ffffff" opacity=".85"/>'
+    +'<path d="M52 128 Q90 112 128 128 T204 128 T280 128" fill="none" stroke="rgba(255,255,255,.65)" stroke-width="5" stroke-linecap="round"/>'
+    +'</svg>';
+}
+
+/* ---------- 設定画面 ---------- */
+function renderSetup(){
+  gameToken++; G=null; overlayRoot.innerHTML="";
+  var save=savedGame();
+  var bubbles="";
+  for(var i=0;i<7;i++){
+    var sz=8+((i*13)%18);
+    bubbles+='<span class="bubble" style="left:'+(6+i*14)+'%;top:'+(18+((i*29)%70))+'px;width:'+sz+'px;height:'+sz+'px;animation-delay:'+(i*0.7)+'s"></span>';
+  }
+  var nameRows="";
+  for(var h=0;h<setup.humans;h++){
+    nameRows+='<div class="name-row"><span class="pawn-dot" style="background:'+PLAYER_COLORS[h]+'">'+(h+1)+'</span>'
+      +'<input data-name-idx="'+h+'" maxlength="10" value="'+esc(setup.names[h])+'" aria-label="プレイヤー'+(h+1)+'の名前"></div>';
+  }
+  app.innerHTML=
+    '<div class="hero">'+bubbles+submarineSVG()
+    +'<h1>海底探険</h1><p class="tag">空気を分け合って、宝を持ち帰れ。欲張ると帰れない。</p></div>'
+    +(save?'<button class="btn-continue" data-act="continue">つづきから（第'+save.round+'ラウンド）</button>':'')
+    +'<div class="card"><h2>人数を決める</h2>'
+    +'<div class="stepper-row"><div class="lab">合計人数<small>2〜6人</small></div>'
+    +'<div class="stepper"><button data-act="total-minus" '+(setup.total<=2?"disabled":"")+' aria-label="人数を減らす">−</button>'
+    +'<span class="val">'+setup.total+'<small>人</small></span>'
+    +'<button data-act="total-plus" '+(setup.total>=6?"disabled":"")+' aria-label="人数を増やす">＋</button></div></div>'
+    +'<div class="stepper-row"><div class="lab">人間の人数<small>残りはCPU。複数人なら1台を受け渡して遊ぶ</small></div>'
+    +'<div class="stepper"><button data-act="humans-minus" '+(setup.humans<=1?"disabled":"")+' aria-label="人間を減らす">−</button>'
+    +'<span class="val">'+setup.humans+'<small>人</small></span>'
+    +'<button data-act="humans-plus" '+(setup.humans>=setup.total?"disabled":"")+' aria-label="人間を増やす">＋</button></div></div>'
+    +'<p class="note" style="text-align:left;margin:4px 0 0">内訳：人間 '+setup.humans+'人 ＋ CPU '+(setup.total-setup.humans)+'人</p>'
+    +'</div>'
+    +'<div class="card"><h2>名前</h2>'+nameRows+'</div>'
+    +'<button class="btn-main" data-act="start">潜水開始</button>'
+    +'<button class="btn-sub" data-act="rules">ルールを見る</button>'
+    +'<p class="note">3ラウンドで、持ち帰った宝の合計点を競います。<br>対局は自動で保存され、途中で閉じても「つづきから」再開できます。</p>';
+}
+function readNames(){
+  app.querySelectorAll("input[data-name-idx]").forEach(function(inp){
+    var i=parseInt(inp.getAttribute("data-name-idx"),10);
+    var v=inp.value.trim();
+    setup.names[i]=v||("プレイヤー"+(i+1));
+  });
+}
+function startNewGame(){
+  readNames();
+  var names=[];
+  for(var i=0;i<setup.total;i++){
+    names.push(i<setup.humans?setup.names[i]:"CPU・"+(i-setup.humans+1));
+  }
+  G=createState({total:setup.total,humans:setup.humans,names:names});
+  gameToken++; lastHumanIdx=-1;
+  persist();
+  renderGame();
+  afterTurnChange(true);
+}
+function continueGame(){
+  var save=savedGame();
+  if(!save){ renderSetup(); return; }
+  G=save; gameToken++; lastHumanIdx=-1;
+  renderGame();
+  if(G.phase==="roundEnd"){ showRoundEnd(); return; }
+  if(G.phase==="final"){ showFinal(); return; }
+  afterTurnChange(true);
+}
+
+/* ---------- 対局画面 ---------- */
+function currentPlayer(){ return G.players[G.current]; }
+function renderGame(){
+  if(!G) return;
+  var p=currentPlayer();
+  var airPct=Math.max(0,Math.min(100,G.air/25*100));
+  var turnText="";
+  if(G.phase==="roundEnd") turnText="第"+G.round+"ラウンド終了";
+  else if(G.phase==="final") turnText="対局終了";
+  else turnText=esc(p.name)+"の番"+(p.human?"":"（CPU）");
+
+  var pcards=G.players.map(function(q,i){
+    var status=q.returned?"帰還済み":(q.pos<0?"潜水艦の中":(q.dir==="back"?"帰る途中":"探険中"));
+    return '<div class="pcard'+(i===G.current&&G.phase!=="roundEnd"&&G.phase!=="final"?" turn":"")+(q.returned?" returned":"")+'">'
+      +'<div class="pname"><span class="pawn-dot" style="background:'+PLAYER_COLORS[q.color]+'">'+esc(initialOf(q.name))+'</span>'+esc(q.name)+'</div>'
+      +'<div class="pmeta">'+status+'／宝 '+q.held.length+'個'+miniTokens(q.held)+'<br>持ち帰り <span class="pscore">'+q.score+'点</span>（'+q.banked.length+'枚）</div></div>';
+  }).join("");
+
+  var inSub=G.players.map(function(q,i){ return (q.pos<0)?pawnHTML(q,i):""; }).join("");
+  var pathHTML='<div class="submarine-box"><div class="sb-title">潜水艦</div><div class="sb-pawns">'
+    +(inSub||'<span class="sb-empty">全員出発した</span>')+'</div></div><div class="path">';
+  var prevLevel=0;
+  G.path.forEach(function(space,i){
+    if(space){
+      var lv=Math.max.apply(null,space.t.map(function(t){return t.l;}));
+      if(space.t.length===1&&lv!==prevLevel){
+        pathHTML+='<div class="zone-lab" style="background:'+LEVEL_COLORS[lv]+'">'+LEVEL_NAMES[lv]+'（'+LEVEL_RANGES[lv]+'）</div>';
+      }
+      prevLevel=lv;
+    }
+    var pawns=G.players.map(function(q,qi){ return q.pos===i?pawnHTML(q,qi):""; }).join("");
+    pathHTML+='<div class="space'+(G.lastLanded===i?" landed":"")+'" id="space-'+i+'">'
+      +'<span class="depth">'+(i+1)+'</span>'
+      +(space?tokenHTML(space.t):'<span class="empty-space"></span>')
+      +(pawns?'<span class="space-pawns">'+pawns+'</span>':"")
+      +'</div>';
+  });
+  pathHTML+='</div>';
+
+  var logHTML=G.log.slice(0,6).map(function(m){return "<div>"+esc(m)+"</div>";}).join("");
+
+  app.innerHTML=
+    '<div class="hud"><div class="hud-top"><span class="round">第'+G.round+'ラウンド／全3</span><span class="spacer"></span>'
+    +'<button class="icon-btn" data-act="rules">ルール</button>'
+    +'<button class="icon-btn" data-act="quit">タイトル</button></div>'
+    +'<div class="air-row"><span class="air-lab">空気</span><div class="air-bar"><div class="air-fill'+(G.air<=8?" low":"")+'" style="width:'+airPct+'%"></div></div>'
+    +'<span class="air-num">'+G.air+'<small>／25</small></span></div>'
+    +'<div class="turn-banner">'+turnText+'</div></div>'
+    +'<div class="players">'+pcards+'</div>'
+    +'<div class="sea">'+pathHTML+'</div>'
+    +'<div class="log">'+logHTML+'</div>'
+    +'<div class="action-bar" id="action-bar">'+actionBarHTML()+'</div>';
+
+  if(scrollToPawn){
+    scrollToPawn=false;
+    var target=p.pos>=0?document.getElementById("space-"+p.pos):null;
+    if(target) target.scrollIntoView({behavior:"smooth",block:"center"});
+  }
+}
+function diceHTML(dice,rolling){
+  function die(v){
+    var pips={1:[4],2:[0,8],3:[0,4,8]};
+    var cells="";
+    for(var i=0;i<9;i++) cells+='<i style="visibility:'+(pips[v].indexOf(i)>=0?"visible":"hidden")+'"></i>';
+    return '<span class="die'+(rolling?" rolling":"")+'">'+cells+'</span>';
+  }
+  return '<div class="dice-row">'+die(dice[0])+die(dice[1])+'</div>';
+}
+function actionBarHTML(){
+  var p=currentPlayer();
+  if(G.phase==="roundEnd"||G.phase==="final"){
+    return '<div class="action-msg">ラウンドが終わりました。</div><div class="action-btns"><button class="act-btn act-roll" data-act="show-summary">結果を見る</button></div>';
+  }
+  if(!p.human){
+    var msg=esc(p.name)+"（CPU）が考えています…";
+    if(G.phase==="roll") msg=esc(p.name)+"（CPU）のダイス";
+    if(G.phase==="action"&&G.dice) msg=esc(p.name)+"（CPU）は"+G.dice[0]+"＋"+G.dice[1]+"を出した。";
+    return '<div class="action-msg">'+msg+'</div>'+(G.dice?diceHTML(G.dice,false):"");
+  }
+  if(G.phase==="declare"){
+    var h=p.held.length;
+    if(p.pos<0){
+      return '<div class="action-msg">'+esc(p.name)+'の番。潜水艦から出発しよう。</div>'
+        +'<div class="action-btns"><button class="act-btn act-out" data-act="declare-out">進む<small>深いほど高得点の宝がある</small></button></div>';
+    }
+    if(p.dir==="back"){
+      return '<div class="action-msg">'+esc(p.name)+'の番。帰る途中なので、方向は変えられない。'+(h>0?"空気が"+h+"減る。":"")+'</div>'
+        +'<div class="action-btns"><button class="act-btn act-back" data-act="declare-back">戻る<small>宝'+h+'個を持っている</small></button></div>';
+    }
+    return '<div class="action-msg">'+esc(p.name)+'の番。進むか、戻るか？'+(h>0?"（どちらでも空気が"+h+"減る）":"（宝を持っていないので空気は減らない）")+'</div>'
+      +'<div class="action-btns">'
+      +'<button class="act-btn act-out" data-act="declare-out">進む<small>もっと深くへ</small></button>'
+      +'<button class="act-btn act-back" data-act="declare-back">戻る<small>宝'+h+'個を持ち帰る</small></button></div>';
+  }
+  if(G.phase==="roll"){
+    var h2=p.held.length;
+    return '<div class="action-msg">'+(p.dir==="back"?"潜水艦へ戻る。":"さらに進む。")+'ダイスを振ろう。'+(h2>0?"出目から宝"+h2+"個ぶん引かれる。":"")+'</div>'
+      +'<div class="action-btns"><button class="act-btn act-roll" data-act="roll">ダイスを振る</button></div>';
+  }
+  if(G.phase==="action"){
+    var space=G.path[p.pos];
+    var dicePart=G.dice?diceHTML(G.dice,false):"";
+    if(space){
+      var lv=Math.max.apply(null,space.t.map(function(t){return t.l;}));
+      var desc=space.t.length>1?("宝の束（"+space.t.length+"枚）"):("宝（"+LEVEL_NAMES[lv]+"・"+LEVEL_RANGES[lv]+"）");
+      return '<div class="action-msg">'+desc+'のマスに止まった。拾うと重くなって動きにくく、空気も余分に減る。</div>'+dicePart
+        +'<div class="action-btns"><button class="act-btn act-pick" data-act="pick">宝を拾う<small>持ち物は'+(p.held.length+1)+'個になる</small></button>'
+        +'<button class="act-btn act-none" data-act="none">拾わない</button></div>';
+    }
+    if(p.held.length>0){
+      var choices=p.held.map(function(stack,i){
+        var lvs=stack.map(function(t){return LEVEL_NAMES[t.l];}).join("・");
+        return '<button class="drop-choice" data-act="drop" data-idx="'+i+'">'+miniTokens([stack])+' '+lvs+(stack.length>1?"の束":"")+'を置く</button>';
+      }).join("");
+      return '<div class="action-msg">空きマスに止まった。宝を1個置いて身軽になれる。</div>'+dicePart
+        +'<div class="drop-choices">'+choices+'</div>'
+        +'<div class="action-btns" style="margin-top:10px"><button class="act-btn act-none" data-act="none">置かない</button></div>';
+    }
+    return '<div class="action-msg">空きマスに止まった。置く宝もない。</div>'+dicePart
+      +'<div class="action-btns"><button class="act-btn act-none" data-act="none">次へ</button></div>';
+  }
+  return "";
+}
+
+/* ---------- ターン進行 ---------- */
+function afterTurnChange(isStart){
+  if(!G) return;
+  if(G.phase==="roundEnd"){ showRoundEnd(); return; }
+  if(G.phase==="final"){ showFinal(); return; }
+  var p=currentPlayer();
+  if(!p.human){ runCpu(); return; }
+  if(G.cfg.humans>1 && (isStart||lastHumanIdx!==G.current)){
+    showHandoff();
+  }
+}
+function humanAct(fn){
+  var actor=G.current;
+  fn();
+  lastHumanIdx=actor;
+  persist(); renderGame();
+  afterTurnChange(false);
+}
+async function animateDice(){
+  var bar=document.getElementById("action-bar");
+  if(!bar) return;
+  var msg=bar.querySelector(".action-msg");
+  var holder=document.createElement("div");
+  if(msg) msg.after(holder); else bar.prepend(holder);
+  for(var i=0;i<6;i++){
+    holder.innerHTML=diceHTML([1+Math.floor(Math.random()*3),1+Math.floor(Math.random()*3)],true);
+    await sleep(70);
+  }
+}
+async function runCpu(){
+  if(cpuRunning) return;
+  cpuRunning=true;
+  var token=gameToken;
+  try{
+    while(G && token===gameToken && !currentPlayer().human &&
+          (G.phase==="declare"||G.phase==="roll"||G.phase==="action")){
+      await sleep(850);
+      if(!G||token!==gameToken) break;
+      if(G.phase==="declare"){
+        doDeclare(G,cpuDeclare(G));
+        persist(); renderGame();
+      }else if(G.phase==="roll"){
+        await animateDice();
+        if(!G||token!==gameToken) break;
+        scrollToPawn=true;
+        doRoll(G);
+        persist(); renderGame();
+      }else if(G.phase==="action"){
+        await sleep(650);
+        if(!G||token!==gameToken) break;
+        doAction(G,cpuAction(G));
+        persist(); renderGame();
+      }
+    }
+  }finally{ cpuRunning=false; }
+  if(G&&token===gameToken) afterTurnChange(false);
+}
+
+/* ---------- オーバーレイ ---------- */
+function showOverlay(html){
+  overlayRoot.innerHTML='<div class="overlay"><div class="sheet">'+html+'</div></div>';
+}
+function closeOverlay(){ overlayRoot.innerHTML=""; }
+function showHandoff(){
+  var p=currentPlayer();
+  showOverlay('<h2>受け渡し</h2>'
+    +'<div class="big-pawn" style="background:'+PLAYER_COLORS[p.color]+'">'+esc(initialOf(p.name))+'</div>'
+    +'<p class="center"><strong>'+esc(p.name)+'</strong>さんの番です。<br>端末を渡してから始めてください。</p>'
+    +'<button class="btn-main" data-act="handoff-ok">始める</button>');
+}
+function showRules(){
+  showOverlay('<h2>ルール</h2>'
+  +'<p>全員で1つの潜水艦に乗り、海底の宝を探します。空気は全員で共有です。宝を拾うほど重くなって動きにくくなり、空気も早く減ります。欲張りすぎると帰れず、宝は全部没収されます。</p>'
+  +'<h3>準備</h3><ul>'
+  +'<li>宝チップは32枚。深い層ほど高得点です。正確な点数は裏向きで分かりません。</li></ul>'
+  +'<div class="legend">'
+  +'<span><span class="mini-token" style="background:'+LEVEL_COLORS[1]+'"></span>第1層 0〜3点</span>'
+  +'<span><span class="mini-token" style="background:'+LEVEL_COLORS[2]+'"></span>第2層 4〜7点</span>'
+  +'<span><span class="mini-token" style="background:'+LEVEL_COLORS[3]+'"></span>第3層 8〜11点</span>'
+  +'<span><span class="mini-token" style="background:'+LEVEL_COLORS[4]+'"></span>第4層 12〜15点</span></div>'
+  +'<ul><li>空気は25から始まります。3ラウンド行います。</li></ul>'
+  +'<h3>手番の流れ</h3><ul>'
+  +'<li><strong>1. 宣言：</strong>「進む」か「戻る」かを決めます。一度「戻る」と宣言したら、そのラウンドは方向を変えられません。</li>'
+  +'<li><strong>2. 空気消費：</strong>潜水艦の外にいる人は、持っている宝の個数だけ空気を減らします。空気が0になったら、その場でラウンド終了です。</li>'
+  +'<li><strong>3. 移動：</strong>ダイス2個（各1〜3）を振り、出目の合計から持っている宝の個数を引いた数だけ進みます。0以下なら動けません。他の人がいるマスと空きマスは数えずに飛ばします。行き止まりでは一番深いマスで止まります。</li>'
+  +'<li><strong>4. 宝：</strong>止まったマスで、宝を拾う／持っている宝を1個置く（空きマスのみ）／何もしない、のどれか1つを行います。束になっている宝は、まとめて拾い、重さは1個ぶんとして数えます。</li></ul>'
+  +'<h3>ラウンドの終わり</h3><ul>'
+  +'<li>潜水艦に戻った人は、そのラウンド終了です。持ち帰った宝が得点になります。</li>'
+  +'<li>空気が0になるか、全員が戻ったらラウンド終了。戻れなかった人の宝は全て没収され、シャッフルして3枚ずつ束ね、道の一番深いところに置かれます（次のラウンドで拾えます）。空きマスは取り除かれます。</li>'
+  +'<li>次のラウンドは、最後に潜水艦へ戻った人から始まります。誰も戻れなかった場合は同じ人からです。空気は25に戻ります。</li></ul>'
+  +'<h3>勝敗</h3><ul>'
+  +'<li>3ラウンドの合計点が一番高い人の勝ちです。</li>'
+  +'<li>同点の場合は、第4層の宝を多く持ち帰った人が勝ちです。それも同じなら第3層、第2層、第1層の順に比べ、それでも同じなら引き分け（同順位）です。</li></ul>'
+  +'<button class="btn-main" data-act="close-overlay">閉じる</button>');
+}
+function showRoundEnd(){
+  if(!G||!G.roundSummary) return;
+  var s=G.roundSummary;
+  var rows=s.rows.map(function(r){
+    var gained=r.gained.length?r.gained.map(function(t){return t.v+"点";}).join("、"):"なし";
+    var lost=r.lost.length?r.lost.length+"枚没収":"";
+    return '<tr><td><span class="pawn-dot" style="background:'+PLAYER_COLORS[r.color]+'">'+esc(initialOf(r.name))+'</span> '+esc(r.name)+'</td>'
+      +'<td>'+(r.returned?"帰還":"戻れず")+'<br><small>'+gained+(lost?"／"+lost:"")+'</small></td>'
+      +'<td class="num">+'+r.gainedPts+'点<br><small>合計 '+r.total+'点</small></td></tr>';
+  }).join("");
+  var reason=s.reason==="air"?"空気がなくなった。":"全員が潜水艦に戻った。";
+  var lostNote=s.lostCount>0?("没収された宝"+s.lostCount+"枚は、3枚ずつ束ねて道の最深部に置かれました。"):"没収された宝はありませんでした。";
+  showOverlay('<h2>第'+s.round+'ラウンド終了</h2>'
+    +'<p class="center">'+reason+'<br>'+lostNote+'</p>'
+    +'<table class="result"><tr><th>プレイヤー</th><th>持ち帰った宝</th><th class="num">得点</th></tr>'+rows+'</table>'
+    +(s.round>=3
+      ?'<button class="btn-main" data-act="to-final">最終結果を見る</button>'
+      :'<p class="center">次のラウンドは <strong>'+esc(G.players[s.nextStart].name)+'</strong> から始まります。</p>'
+       +'<button class="btn-main" data-act="next-round">第'+(s.round+1)+'ラウンドへ</button>'));
+}
+function showFinal(){
+  if(!G||!G.finalRanking) return;
+  var rows=G.finalRanking.map(function(r){
+    return '<tr'+(r.rank===1?' class="winner"':'')+'><td class="rank">'+r.rank+'位</td>'
+      +'<td><span class="pawn-dot" style="background:'+PLAYER_COLORS[r.color]+'">'+esc(initialOf(r.name))+'</span> '+esc(r.name)
+      +'<br><small>宝'+r.tokens+'枚（第4層'+r.byLevel[4]+'・第3層'+r.byLevel[3]+'・第2層'+r.byLevel[2]+'・第1層'+r.byLevel[1]+'）</small></td>'
+      +'<td class="num"><strong>'+r.score+'点</strong></td></tr>';
+  }).join("");
+  var winners=G.finalRanking.filter(function(r){return r.rank===1;});
+  var title=winners.length>1?"引き分け":"優勝は "+esc(winners[0].name);
+  showOverlay('<h2>'+title+'</h2>'
+    +'<table class="result"><tr><th>順位</th><th>プレイヤー</th><th class="num">合計</th></tr>'+rows+'</table>'
+    +'<p class="center"><small>同点の場合は深い層の宝の枚数で順位を決めています。</small></p>'
+    +'<button class="btn-main" data-act="again">同じ人数でもう一度</button>'
+    +'<button class="btn-sub" data-act="to-title">タイトルへ</button>');
+}
+function showConfirm(msg, okAct, okLabel){
+  showOverlay('<h2>確認</h2><p class="center">'+msg+'</p>'
+    +'<button class="btn-main" data-act="'+okAct+'">'+okLabel+'</button>'
+    +'<button class="btn-sub" data-act="close-overlay">やめる</button>');
+}
+
+/* ---------- イベント ---------- */
+document.addEventListener("click",function(ev){
+  var btn=ev.target.closest("[data-act]");
+  if(!btn||btn.disabled) return;
+  var act=btn.getAttribute("data-act");
+  if(act==="total-minus"){ readNames(); setup.total=Math.max(2,setup.total-1); setup.humans=Math.min(setup.humans,setup.total); renderSetup(); }
+  else if(act==="total-plus"){ readNames(); setup.total=Math.min(6,setup.total+1); renderSetup(); }
+  else if(act==="humans-minus"){ readNames(); setup.humans=Math.max(1,setup.humans-1); renderSetup(); }
+  else if(act==="humans-plus"){ readNames(); setup.humans=Math.min(setup.total,setup.humans+1); renderSetup(); }
+  else if(act==="start"){
+    if(savedGame()) showConfirm("途中の対局の保存があります。新しく始めると、保存は上書きされます。","start-confirm","新しく始める");
+    else startNewGame();
+  }
+  else if(act==="start-confirm"){ closeOverlay(); startNewGame(); }
+  else if(act==="continue"){ continueGame(); }
+  else if(act==="rules"){ showRules(); }
+  else if(act==="close-overlay"){ closeOverlay(); }
+  else if(act==="quit"){ gameToken++; renderSetup(); }
+  else if(act==="handoff-ok"){ closeOverlay(); }
+  else if(act==="declare-out"){ humanAct(function(){ doDeclare(G,"out"); }); }
+  else if(act==="declare-back"){ humanAct(function(){ doDeclare(G,"back"); }); }
+  else if(act==="roll"){
+    var actor=G.current;
+    btn.disabled=true;
+    animateDice().then(function(){
+      if(!G||G.current!==actor||G.phase!=="roll") return;
+      scrollToPawn=true;
+      doRoll(G); lastHumanIdx=actor;
+      persist(); renderGame(); afterTurnChange(false);
+    });
+  }
+  else if(act==="pick"){ humanAct(function(){ doAction(G,"pick"); }); }
+  else if(act==="none"){ humanAct(function(){ doAction(G,"none"); }); }
+  else if(act==="drop"){ var i=parseInt(btn.getAttribute("data-idx"),10); humanAct(function(){ doAction(G,"drop:"+i); }); }
+  else if(act==="show-summary"){ if(G.phase==="final") showFinal(); else showRoundEnd(); }
+  else if(act==="next-round"){
+    closeOverlay(); startNextRound(G); lastHumanIdx=-1;
+    persist(); renderGame(); afterTurnChange(true);
+  }
+  else if(act==="to-final"){
+    finalize(G); storageDel(); closeOverlay(); renderGame(); showFinal();
+  }
+  else if(act==="again"){
+    setup.total=G.cfg.total; setup.humans=G.cfg.humans;
+    for(var k=0;k<G.cfg.humans;k++) setup.names[k]=G.cfg.names[k];
+    closeOverlay(); startNewGame();
+  }
+  else if(act==="to-title"){ closeOverlay(); renderSetup(); }
+});
+
+renderSetup();
+})();
+}
+</script>
+<style id="bgc-topband">body{padding-top:52px !important}</style>
+<a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
+(function(){
+var KEY="bgc_sound_on";
+function on(){try{return localStorage.getItem(KEY)!=="0"}catch(e){return true}}
+var ctx=null,bgmTimer=null,started=false;
+function ac(){if(!ctx){try{ctx=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ctx&&ctx.state==="suspended")ctx.resume();return ctx}
+function blip(f,t,d,type,g){if(!on()||!ac())return;var o=ctx.createOscillator(),gn=ctx.createGain();o.type=type||"sine";o.frequency.value=f;gn.gain.setValueAtTime(g||0.06,ctx.currentTime);gn.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+(d||0.09));o.connect(gn);gn.connect(ctx.destination);o.start();o.stop(ctx.currentTime+(d||0.09))}
+var NOTES=[262,294,330,392,440,392,330,294,262,294,330,294,262,220,262,0];
+var step=0;
+function bgmTick(){if(!on()||!ac())return;var f=NOTES[step%NOTES.length];step++;if(f)blip(f,0,0.42,"triangle",0.028);if(step%4===0)blip(131,0,0.5,"sine",0.02)}
+function startBgm(){if(started)return;started=true;bgmTimer=setInterval(bgmTick,430);bgmTick()}
+document.addEventListener("pointerdown",function(e){if(!on())return;ac();startBgm();var t=e.target;if(t&&t.closest&&t.closest("button,a,[role=button],input,select,label"))blip(660,0,0.07,"sine",0.05)},true);
+var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=on()?"♪ 音あり":"♪ 音なし";btn.setAttribute("style","position:fixed;top:8px;right:8px;z-index:99999;padding:7px 12px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 12px/1 sans-serif;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:pointer");
+btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
+document.body.appendChild(btn);
+})();
+</script><script>window.__PAGE_KEY__="hai-di-tan-xian";window.__PAGE_VER__="20261212-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</html>

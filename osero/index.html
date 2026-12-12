@@ -1,0 +1,1090 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>オセロ</title>
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2rem; }
+      body { padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)); }
+    </style>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #e7efe4;
+        --panel: #fbfdf9;
+        --panel-edge: #cfdcc9;
+        --ink: #1d2a1e;
+        --ink-soft: #52634f;
+        --accent: #1c7a3f;
+        --accent-ink: #ffffff;
+        --accent-soft: #dcefe0;
+        --board-frame: #4a3520;
+        --board-frame-edge: #33240f;
+        --cell-a: #1e8a4c;
+        --cell-b: #1a7f45;
+        --cell-line: #0e5c2e;
+        --hint: rgba(255, 255, 255, 0.45);
+        --shadow: 0 10px 28px rgba(20, 50, 25, 0.18);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0f1710;
+          --panel: #1a261b;
+          --panel-edge: #2e4230;
+          --ink: #e8f2e6;
+          --ink-soft: #a7bda2;
+          --accent: #2fae5c;
+          --accent-ink: #08130b;
+          --accent-soft: #223d28;
+          --board-frame: #3a2a18;
+          --board-frame-edge: #241a0d;
+          --cell-a: #17703c;
+          --cell-b: #146636;
+          --cell-line: #0a4525;
+          --hint: rgba(255, 255, 255, 0.5);
+          --shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+        }
+      }
+      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+      html { touch-action: manipulation; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+        overscroll-behavior-y: none;
+      }
+      main {
+        max-width: 540px;
+        margin: 0 auto;
+        padding: 18px 16px 28px;
+      }
+      h2 { font-size: 1.05rem; margin: 0 0 12px; letter-spacing: 0.04em; }
+      .hidden { display: none !important; }
+
+      /* ---------- 設定画面 ---------- */
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--panel-edge);
+        border-radius: 18px;
+        padding: 20px 18px;
+        box-shadow: var(--shadow);
+      }
+      .lead { color: var(--ink-soft); font-size: 0.92rem; line-height: 1.6; margin: 0 0 18px; }
+      .field { margin-bottom: 18px; }
+      .field-label { font-size: 0.85rem; font-weight: 700; color: var(--ink-soft); margin-bottom: 8px; letter-spacing: 0.05em; }
+      .seg { display: flex; gap: 8px; flex-wrap: wrap; }
+      .seg button {
+        flex: 1 1 auto;
+        min-height: 48px;
+        padding: 10px 8px;
+        border-radius: 12px;
+        border: 2px solid var(--panel-edge);
+        background: transparent;
+        color: var(--ink);
+        font-size: 0.98rem;
+        font-weight: 700;
+        cursor: pointer;
+        display: flex; align-items: center; justify-content: center; gap: 8px;
+      }
+      .seg button[aria-pressed="true"] {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+        color: var(--ink);
+      }
+      .mini-disc {
+        width: 20px; height: 20px; border-radius: 50%; flex: none;
+        box-shadow: inset 0 -2px 4px rgba(0,0,0,0.35), 0 1px 2px rgba(0,0,0,0.3);
+      }
+      .mini-disc.black { background: radial-gradient(circle at 35% 30%, #5a5a5a, #141414 65%); }
+      .mini-disc.white { background: radial-gradient(circle at 35% 30%, #ffffff, #cfd4cc 70%); border: 1px solid #b9c0b4; }
+      .big-btn {
+        display: block; width: 100%;
+        min-height: 56px;
+        border: none; border-radius: 14px;
+        background: var(--accent); color: var(--accent-ink);
+        font-size: 1.1rem; font-weight: 800; letter-spacing: 0.06em;
+        cursor: pointer;
+        box-shadow: 0 4px 14px rgba(20, 90, 45, 0.35);
+      }
+      .big-btn:active { transform: translateY(1px); }
+      .continue-btn { margin-bottom: 10px; }
+      .continue-detail { display: block; font-size: 0.82rem; font-weight: 600; opacity: 0.85; margin-top: 2px; letter-spacing: 0; }
+      .ghost-btn {
+        display: block; width: 100%;
+        min-height: 48px; margin-top: 10px;
+        border-radius: 14px;
+        border: 2px solid var(--panel-edge);
+        background: transparent; color: var(--ink);
+        font-size: 0.98rem; font-weight: 700;
+        cursor: pointer;
+      }
+
+      /* ---------- 対局画面 ---------- */
+      .scorebar {
+        display: flex; gap: 10px; align-items: stretch;
+        margin-bottom: 10px;
+      }
+      .score {
+        flex: 1;
+        background: var(--panel);
+        border: 2px solid var(--panel-edge);
+        border-radius: 14px;
+        padding: 8px 12px;
+        display: flex; align-items: center; gap: 10px;
+        transition: border-color 0.2s, background 0.2s;
+      }
+      .score.active { border-color: var(--accent); background: var(--accent-soft); }
+      .score .mini-disc { width: 26px; height: 26px; }
+      .score-name { font-size: 0.8rem; color: var(--ink-soft); font-weight: 700; line-height: 1.2; }
+      .score-count { font-size: 1.5rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+      .turn-box {
+        flex: none; width: 92px;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        background: var(--panel); border: 2px solid var(--panel-edge); border-radius: 14px;
+        padding: 6px 4px; text-align: center;
+      }
+      .turn-label { font-size: 0.72rem; color: var(--ink-soft); font-weight: 700; }
+      .turn-value { font-size: 0.95rem; font-weight: 800; line-height: 1.25; }
+      .message {
+        min-height: 1.6em;
+        text-align: center;
+        font-weight: 700;
+        font-size: 0.98rem;
+        margin: 2px 0 10px;
+      }
+      .message .sub { color: var(--ink-soft); font-weight: 600; font-size: 0.85rem; }
+
+      .board-wrap {
+        position: relative;
+        width: min(100%, calc(100dvh - 300px), 500px);
+        min-width: min(100%, 300px);
+        margin: 0 auto;
+      }
+      .board-frame {
+        background: linear-gradient(145deg, var(--board-frame), var(--board-frame-edge));
+        border-radius: 16px;
+        padding: 10px;
+        box-shadow: var(--shadow);
+      }
+      .board {
+        position: relative;
+        display: grid;
+        grid-template-columns: repeat(8, 1fr);
+        grid-template-rows: repeat(8, 1fr);
+        aspect-ratio: 1 / 1;
+        background: var(--cell-line);
+        gap: 2px;
+        border: 2px solid var(--cell-line);
+        border-radius: 6px;
+        overflow: hidden;
+      }
+      .cell {
+        position: relative;
+        border: none; padding: 0; margin: 0;
+        background: var(--cell-a);
+        cursor: default;
+        min-height: 0;
+        display: flex; align-items: center; justify-content: center;
+      }
+      .cell.alt { background: var(--cell-b); }
+      .cell.playable { cursor: pointer; }
+      .cell .hint-dot {
+        width: 30%; height: 30%; border-radius: 50%;
+        background: var(--hint);
+        pointer-events: none;
+      }
+      .board-dots { position: absolute; inset: 0; pointer-events: none; }
+      .board-dots i {
+        position: absolute; width: 7px; height: 7px; border-radius: 50%;
+        background: var(--cell-line);
+        transform: translate(-50%, -50%);
+      }
+      .disc {
+        position: relative;
+        width: 84%; height: 84%;
+        transform-style: preserve-3d;
+        transition: transform 0.42s ease;
+        pointer-events: none;
+      }
+      .disc.is-white { transform: rotateY(180deg); }
+      .disc.no-anim { transition: none; }
+      .disc.pop { animation: pop 0.28s ease; }
+      @keyframes pop {
+        0% { scale: 0.3; }
+        60% { scale: 1.12; }
+        100% { scale: 1; }
+      }
+      .face {
+        position: absolute; inset: 0;
+        border-radius: 50%;
+        backface-visibility: hidden;
+        -webkit-backface-visibility: hidden;
+      }
+      .face.front {
+        background: radial-gradient(circle at 35% 28%, #666, #101010 68%);
+        box-shadow: inset 0 -3px 6px rgba(255,255,255,0.12), 0 2px 4px rgba(0,0,0,0.4);
+      }
+      .face.back {
+        background: radial-gradient(circle at 35% 28%, #ffffff, #ccd2c8 72%);
+        box-shadow: inset 0 -3px 6px rgba(0,0,0,0.15), 0 2px 4px rgba(0,0,0,0.35);
+        transform: rotateY(180deg);
+      }
+      .last-mark {
+        position: absolute; left: 50%; top: 50%;
+        width: 18%; height: 18%; border-radius: 50%;
+        transform: translate(-50%, -50%);
+        pointer-events: none;
+        z-index: 2;
+      }
+      .last-mark.on-black { background: #ffd54d; }
+      .last-mark.on-white { background: #e65100; }
+
+      .controls {
+        display: flex; gap: 8px; margin-top: 14px;
+      }
+      .controls button {
+        flex: 1;
+        min-height: 48px;
+        border-radius: 12px;
+        border: 2px solid var(--panel-edge);
+        background: var(--panel); color: var(--ink);
+        font-size: 0.95rem; font-weight: 700;
+        cursor: pointer;
+      }
+      .controls button:disabled { opacity: 0.4; cursor: default; }
+
+      /* ---------- 結果・ルール ---------- */
+      .overlay {
+        position: fixed; inset: 0;
+        background: rgba(8, 20, 10, 0.55);
+        display: flex; align-items: center; justify-content: center;
+        padding: 18px;
+        z-index: 20;
+      }
+      .sheet {
+        background: var(--panel); color: var(--ink);
+        border-radius: 20px;
+        padding: 24px 20px;
+        width: 100%; max-width: 460px;
+        max-height: calc(100dvh - 48px);
+        overflow-y: auto;
+        box-shadow: var(--shadow);
+      }
+      .result-title { font-size: 1.6rem; font-weight: 800; text-align: center; margin: 0 0 6px; }
+      .result-score {
+        display: flex; align-items: center; justify-content: center; gap: 14px;
+        font-size: 1.3rem; font-weight: 800; margin: 12px 0 20px;
+        font-variant-numeric: tabular-nums;
+      }
+      .result-score .mini-disc { width: 30px; height: 30px; }
+      .result-side { display: flex; align-items: center; gap: 8px; }
+      .rules-body { line-height: 1.75; font-size: 0.95rem; }
+      .rules-body h3 { margin: 18px 0 6px; font-size: 1rem; }
+      .rules-body h3:first-child { margin-top: 0; }
+      .rules-body p { margin: 0 0 8px; }
+      .rules-body ul { margin: 0 0 8px; padding-left: 1.3em; }
+      .rules-body li { margin-bottom: 4px; }
+      @media (prefers-reduced-motion: reduce) {
+        .disc { transition: none; }
+        .disc.pop { animation: none; }
+      }
+    </style>
+  <style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
+  <body>
+    <main>
+      <!-- 設定画面 -->
+      <section id="setupScreen">
+        <div class="panel">
+          <h2>対戦設定</h2>
+          <p class="lead">相手の石をはさんでひっくり返し、最後に自分の色の石が多い方の勝ちです。</p>
+
+          <button id="continueBtn" class="big-btn continue-btn hidden" type="button">
+            つづきから
+            <span id="continueDetail" class="continue-detail"></span>
+          </button>
+
+          <div class="field">
+            <div class="field-label">対戦相手</div>
+            <div class="seg" id="modeSeg">
+              <button type="button" data-mode="cpu" aria-pressed="true">CPUと対戦</button>
+              <button type="button" data-mode="2p" aria-pressed="false">2人で対戦</button>
+            </div>
+          </div>
+
+          <div class="field" id="diffField">
+            <div class="field-label">CPUの強さ</div>
+            <div class="seg" id="diffSeg">
+              <button type="button" data-diff="weak" aria-pressed="false">よわい</button>
+              <button type="button" data-diff="normal" aria-pressed="true">ふつう</button>
+              <button type="button" data-diff="strong" aria-pressed="false">つよい</button>
+            </div>
+          </div>
+
+          <div class="field" id="colorField">
+            <div class="field-label">あなたの色</div>
+            <div class="seg" id="colorSeg">
+              <button type="button" data-color="1" aria-pressed="true"><span class="mini-disc black"></span>黒（先手）</button>
+              <button type="button" data-color="2" aria-pressed="false"><span class="mini-disc white"></span>白（後手）</button>
+            </div>
+          </div>
+
+          <button id="startBtn" class="big-btn" type="button">対局をはじめる</button>
+          <button id="rulesBtnSetup" class="ghost-btn" type="button">ルール</button>
+        </div>
+      </section>
+
+      <!-- 対局画面 -->
+      <section id="gameScreen" class="hidden">
+        <div class="scorebar">
+          <div class="score" id="scoreBlack">
+            <span class="mini-disc black"></span>
+            <div>
+              <div class="score-name" id="nameBlack">黒</div>
+              <div class="score-count" id="countBlack">2</div>
+            </div>
+          </div>
+          <div class="turn-box">
+            <div class="turn-label">手番</div>
+            <div class="turn-value" id="turnValue">黒</div>
+          </div>
+          <div class="score" id="scoreWhite">
+            <span class="mini-disc white"></span>
+            <div>
+              <div class="score-name" id="nameWhite">白</div>
+              <div class="score-count" id="countWhite">2</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="message" id="message"></div>
+
+        <div class="board-wrap">
+          <div class="board-frame">
+            <div class="board" id="board" role="grid" aria-label="オセロ盤"></div>
+          </div>
+        </div>
+
+        <div class="controls">
+          <button id="undoBtn" type="button">待った</button>
+          <button id="rulesBtnGame" type="button">ルール</button>
+          <button id="quitBtn" type="button">設定に戻る</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- 結果 -->
+    <div id="resultOverlay" class="overlay hidden" role="dialog" aria-modal="true">
+      <div class="sheet">
+        <p class="result-title" id="resultTitle">あなたの勝ち</p>
+        <div class="result-score">
+          <span class="result-side"><span class="mini-disc black"></span><span id="resultBlack">0</span></span>
+          <span>−</span>
+          <span class="result-side"><span id="resultWhite">0</span><span class="mini-disc white"></span></span>
+        </div>
+        <button id="rematchBtn" class="big-btn" type="button">もう一度</button>
+        <button id="resultQuitBtn" class="ghost-btn" type="button">設定に戻る</button>
+      </div>
+    </div>
+
+    <!-- ルール -->
+    <div id="rulesOverlay" class="overlay hidden" role="dialog" aria-modal="true">
+      <div class="sheet">
+        <h2>ルール</h2>
+        <div class="rules-body">
+          <h3>目的</h3>
+          <p>8×8の盤に黒と白の石を置き合います。両者とも置けなくなったら終わりで、自分の色の石が多い方の勝ちです。</p>
+          <h3>置き方</h3>
+          <ul>
+            <li>先手は黒です。中央の4石から始まります。</li>
+            <li>置けるのは、相手の石をタテ・ヨコ・ナナメのどれかで自分の石とはさめる場所だけです。置ける場所には薄い丸が表示されます。</li>
+            <li>石を置くと、はさんだ相手の石がすべて自分の色にひっくり返ります。何方向でも同時にはさめます。</li>
+          </ul>
+          <h3>パスと終了</h3>
+          <ul>
+            <li>置ける場所がない手番は自動でパスになり、相手が続けて置きます。</li>
+            <li>盤が埋まるか、両者とも置けなくなったら終了です。空きマスが残っていても終わることがあります。</li>
+            <li>石の数が同じなら引き分けです。</li>
+          </ul>
+          <h3>コツ</h3>
+          <ul>
+            <li>角は絶対にひっくり返されないので、角を取ると有利です。</li>
+            <li>逆に、角のとなりに置くと相手に角を取られやすくなります。</li>
+            <li>序盤は石の数より、置ける場所の多さ（自由度）が大事です。たくさん返せば良いとは限りません。</li>
+          </ul>
+          <h3>このゲームについて</h3>
+          <ul>
+            <li>CPU対戦（よわい／ふつう／つよい）と、1台を交代で使う2人対戦があります。</li>
+            <li>「待った」で1手戻せます（CPU対戦では自分の手番まで戻ります）。</li>
+            <li>対局は自動で保存され、途中で閉じても「つづきから」で再開できます。</li>
+          </ul>
+        </div>
+        <button id="rulesCloseBtn" class="big-btn" type="button" style="margin-top:16px;">閉じる</button>
+      </div>
+    </div>
+
+    <script>
+      "use strict";
+      /* ================= 純粋ロジック（テスト対象） ================= */
+      var EMPTY = 0, BLACK = 1, WHITE = 2;
+      var DIRS = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+      var SAVE_KEY = "bgc_save_osero";
+      /* 各マスから8方向へのマス列（高速化用に事前計算） */
+      var RAYS = [];
+      for (var ri = 0; ri < 64; ri++) {
+        var rr = Math.floor(ri / 8), rc = ri % 8, rays = [];
+        for (var rd = 0; rd < 8; rd++) {
+          var ray = [], nr2 = rr + DIRS[rd][0], nc2 = rc + DIRS[rd][1];
+          while (nr2 >= 0 && nr2 < 8 && nc2 >= 0 && nc2 < 8) {
+            ray.push(nr2 * 8 + nc2);
+            nr2 += DIRS[rd][0]; nc2 += DIRS[rd][1];
+          }
+          rays.push(ray);
+        }
+        RAYS.push(rays);
+      }
+      /* 各マスの隣接マス（合法手の候補を絞る用） */
+      var NEIGHBORS = [];
+      for (var ni = 0; ni < 64; ni++) {
+        var nr3 = Math.floor(ni / 8), nc3 = ni % 8, nb = [];
+        for (var nd = 0; nd < 8; nd++) {
+          var ar = nr3 + DIRS[nd][0], ac = nc3 + DIRS[nd][1];
+          if (ar >= 0 && ar < 8 && ac >= 0 && ac < 8) nb.push(ar * 8 + ac);
+        }
+        NEIGHBORS.push(nb);
+      }
+      /* 相手石に隣接する空きマスだけが候補 */
+      var seenStamp = new Array(64).fill(0), stampCounter = 0;
+      function candidateCells(board, color) {
+        var opp = opponent(color), list = [], stamp = ++stampCounter;
+        for (var i = 0; i < 64; i++) {
+          if (board[i] !== opp) continue;
+          var nb = NEIGHBORS[i];
+          for (var k = 0; k < nb.length; k++) {
+            var j = nb[k];
+            if (board[j] === EMPTY && seenStamp[j] !== stamp) {
+              seenStamp[j] = stamp;
+              list.push(j);
+            }
+          }
+        }
+        return list;
+      }
+
+      function opponent(color) { return color === BLACK ? WHITE : BLACK; }
+      function idxOf(r, c) { return r * 8 + c; }
+
+      function initialBoard() {
+        var b = new Array(64).fill(EMPTY);
+        b[idxOf(3,3)] = WHITE; b[idxOf(3,4)] = BLACK;
+        b[idxOf(4,3)] = BLACK; b[idxOf(4,4)] = WHITE;
+        return b;
+      }
+
+      /* idx に color を置いたとき返る石の配列（置けなければ空） */
+      function flipsFor(board, idx, color) {
+        if (board[idx] !== EMPTY) return [];
+        var opp = opponent(color), result = [], rays = RAYS[idx];
+        for (var d = 0; d < 8; d++) {
+          var ray = rays[d], n = 0;
+          while (n < ray.length && board[ray[n]] === opp) n++;
+          if (n > 0 && n < ray.length && board[ray[n]] === color) {
+            for (var k = 0; k < n; k++) result.push(ray[k]);
+          }
+        }
+        return result;
+      }
+
+      function legalMoves(board, color) {
+        var moves = [], cand = candidateCells(board, color);
+        for (var i = 0; i < cand.length; i++) {
+          var f = flipsFor(board, cand[i], color);
+          if (f.length > 0) moves.push({ idx: cand[i], flips: f });
+        }
+        return moves;
+      }
+
+      function applyMove(board, idx, color) {
+        var flips = flipsFor(board, idx, color);
+        if (flips.length === 0) return null;
+        var next = board.slice();
+        next[idx] = color;
+        for (var i = 0; i < flips.length; i++) next[flips[i]] = color;
+        return { board: next, flips: flips };
+      }
+
+      function countDiscs(board) {
+        var black = 0, white = 0;
+        for (var i = 0; i < 64; i++) {
+          if (board[i] === BLACK) black++;
+          else if (board[i] === WHITE) white++;
+        }
+        return { black: black, white: white, empty: 64 - black - white };
+      }
+
+      /* 終局判定: 両者置けなければ true */
+      function isGameOver(board) {
+        return legalMoves(board, BLACK).length === 0 && legalMoves(board, WHITE).length === 0;
+      }
+
+      /* ---------- CPU ---------- */
+      var WEIGHTS = [
+        120,-20, 20,  5,  5, 20,-20,120,
+        -20,-40, -5, -5, -5, -5,-40,-20,
+         20, -5, 15,  3,  3, 15, -5, 20,
+          5, -5,  3,  3,  3,  3, -5,  5,
+          5, -5,  3,  3,  3,  3, -5,  5,
+         20, -5, 15,  3,  3, 15, -5, 20,
+        -20,-40, -5, -5, -5, -5,-40,-20,
+        120,-20, 20,  5,  5, 20,-20,120
+      ];
+
+      /* idx に置けるかだけを早期終了で判定（評価用） */
+      function hasFlip(board, idx, color) {
+        if (board[idx] !== EMPTY) return false;
+        var opp = opponent(color), rays = RAYS[idx];
+        for (var d = 0; d < 8; d++) {
+          var ray = rays[d], n = 0;
+          while (n < ray.length && board[ray[n]] === opp) n++;
+          if (n > 0 && n < ray.length && board[ray[n]] === color) return true;
+        }
+        return false;
+      }
+      function countMoves(board, color) {
+        var n = 0, cand = candidateCells(board, color);
+        for (var i = 0; i < cand.length; i++) if (hasFlip(board, cand[i], color)) n++;
+        return n;
+      }
+      function applyWithFlips(board, idx, color, flips) {
+        var next = board.slice();
+        next[idx] = color;
+        for (var i = 0; i < flips.length; i++) next[flips[i]] = color;
+        return next;
+      }
+
+      function evaluate(board, color) {
+        var opp = opponent(color), score = 0, i, mine = 0, theirs = 0;
+        for (i = 0; i < 64; i++) {
+          if (board[i] === color) { score += WEIGHTS[i]; mine++; }
+          else if (board[i] === opp) { score -= WEIGHTS[i]; theirs++; }
+        }
+        score += (countMoves(board, color) - countMoves(board, opp)) * 9;
+        /* 終盤は石数そのものを重視 */
+        var empty = 64 - mine - theirs;
+        if (empty <= 14) score += (mine - theirs) * (16 - empty);
+        return score;
+      }
+
+      function search(board, color, depth, alpha, beta, rootColor, deadline) {
+        if (deadline && (search.nodes++ & 255) === 0 && Date.now() > deadline) {
+          search.aborted = true;
+          return 0;
+        }
+        var moves = legalMoves(board, color);
+        if (moves.length === 0) {
+          var oppMoves = legalMoves(board, opponent(color));
+          if (oppMoves.length === 0) {
+            var c = countDiscs(board);
+            var diff = rootColor === BLACK ? c.black - c.white : c.white - c.black;
+            return diff * 10000;
+          }
+          if (depth === 0) return evaluate(board, rootColor);
+          return search(board, opponent(color), depth - 1, alpha, beta, rootColor, deadline);
+        }
+        if (depth === 0) return evaluate(board, rootColor);
+        moves.sort(function (a, b) { return WEIGHTS[b.idx] - WEIGHTS[a.idx]; });
+        var i, val;
+        if (color === rootColor) {
+          var best = -Infinity;
+          for (i = 0; i < moves.length; i++) {
+            val = search(applyWithFlips(board, moves[i].idx, color, moves[i].flips), opponent(color), depth - 1, alpha, beta, rootColor, deadline);
+            if (search.aborted) return 0;
+            if (val > best) best = val;
+            if (best > alpha) alpha = best;
+            if (alpha >= beta) break;
+          }
+          return best;
+        } else {
+          var worst = Infinity;
+          for (i = 0; i < moves.length; i++) {
+            val = search(applyWithFlips(board, moves[i].idx, color, moves[i].flips), opponent(color), depth - 1, alpha, beta, rootColor, deadline);
+            if (search.aborted) return 0;
+            if (val < worst) worst = val;
+            if (worst < beta) beta = worst;
+            if (alpha >= beta) break;
+          }
+          return worst;
+        }
+      }
+      search.nodes = 0;
+      search.aborted = false;
+
+      function bestMoveAtDepth(board, color, depth, deadline) {
+        search.aborted = false;
+        search.nodes = 0;
+        var moves = legalMoves(board, color);
+        if (moves.length === 0) return null;
+        moves.sort(function (a, b) { return WEIGHTS[b.idx] - WEIGHTS[a.idx]; });
+        var bestIdx = moves[0].idx, bestVal = -Infinity, alpha = -Infinity;
+        for (var i = 0; i < moves.length; i++) {
+          var next = applyWithFlips(board, moves[i].idx, color, moves[i].flips);
+          var val = search(next, opponent(color), depth - 1, alpha, Infinity, color, deadline);
+          if (search.aborted) return null;
+          if (val > bestVal) { bestVal = val; bestIdx = moves[i].idx; }
+          if (val > alpha) alpha = val;
+        }
+        return bestIdx;
+      }
+
+      /* 難易度別に CPU の手を選ぶ。合法手がなければ null */
+      function chooseCpuMove(board, color, diff, rand) {
+        rand = rand || Math.random;
+        var moves = legalMoves(board, color);
+        if (moves.length === 0) return null;
+        if (moves.length === 1) return moves[0].idx;
+        if (diff === "weak") {
+          if (rand() < 0.7) return moves[Math.floor(rand() * moves.length)].idx;
+          var greedy = moves.slice().sort(function (a, b) { return b.flips.length - a.flips.length; });
+          return greedy[0].idx;
+        }
+        if (diff === "normal") {
+          /* 浅い読み＋少しのブレ */
+          var scored = moves.map(function (m) {
+            var next = applyMove(board, m.idx, color).board;
+            return { idx: m.idx, v: evaluate(next, color) + rand() * 26 };
+          });
+          scored.sort(function (a, b) { return b.v - a.v; });
+          return scored[0].idx;
+        }
+        /* strong: 反復深化。空きが少なければ完全読み */
+        var empty = countDiscs(board).empty;
+        var maxDepth = empty <= 12 ? empty : 5;
+        var deadline = Date.now() + (empty <= 12 ? 900 : 450);
+        var best = bestMoveAtDepth(board, color, 2, null);
+        for (var d = 4; d <= maxDepth; d += 2) {
+          var cand = bestMoveAtDepth(board, color, Math.min(d, maxDepth), deadline);
+          if (cand === null) break;
+          best = cand;
+          if (d >= maxDepth) break;
+        }
+        if (maxDepth % 2 === 1 && maxDepth > 2) {
+          var last = bestMoveAtDepth(board, color, maxDepth, deadline);
+          if (last !== null) best = last;
+        }
+        if (best === null || !moves.some(function (m) { return m.idx === best; })) {
+          best = moves[0].idx;
+        }
+        return best;
+      }
+
+      /* ---------- 待った・保存の検証 ---------- */
+      /* history: 着手前のスナップショット列。戻り先の添字（なければ -1） */
+      function undoTarget(history, mode, human) {
+        if (!history || history.length === 0) return -1;
+        if (mode === "2p") return history.length - 1;
+        for (var i = history.length - 1; i >= 0; i--) {
+          if (history[i].turn === human) return i;
+        }
+        return -1;
+      }
+
+      function isValidBoard(b) {
+        if (!Array.isArray(b) || b.length !== 64) return false;
+        for (var i = 0; i < 64; i++) if (b[i] !== 0 && b[i] !== 1 && b[i] !== 2) return false;
+        return true;
+      }
+
+      /* 保存データを検証して正規化。壊れていれば null */
+      function validateSave(data) {
+        if (!data || typeof data !== "object") return null;
+        if (data.v !== 1) return null;
+        if (!isValidBoard(data.board)) return null;
+        if (data.turn !== BLACK && data.turn !== WHITE) return null;
+        if (data.mode !== "cpu" && data.mode !== "2p") return null;
+        if (["weak", "normal", "strong"].indexOf(data.diff) < 0) return null;
+        if (data.human !== BLACK && data.human !== WHITE) return null;
+        var counts = countDiscs(data.board);
+        if (counts.black + counts.white < 4) return null;
+        if (isGameOver(data.board)) return null;
+        var history = [];
+        if (Array.isArray(data.history)) {
+          for (var i = 0; i < data.history.length; i++) {
+            var h = data.history[i];
+            if (h && isValidBoard(h.board) && (h.turn === BLACK || h.turn === WHITE)) {
+              history.push({
+                board: h.board.slice(),
+                turn: h.turn,
+                lastMove: (typeof h.lastMove === "number" && h.lastMove >= -1 && h.lastMove < 64) ? h.lastMove : -1
+              });
+            } else {
+              history = [];
+              break;
+            }
+          }
+        }
+        return {
+          board: data.board.slice(),
+          turn: data.turn,
+          mode: data.mode,
+          diff: data.diff,
+          human: data.human,
+          history: history,
+          lastMove: (typeof data.lastMove === "number" && data.lastMove >= -1 && data.lastMove < 64) ? data.lastMove : -1
+        };
+      }
+
+      /* ================= UI ================= */
+      if (typeof document !== "undefined") {
+        var $ = function (id) { return document.getElementById(id); };
+
+        var settings = { mode: "cpu", diff: "normal", human: BLACK };
+        var game = null; /* {board, turn, mode, diff, human, history, lastMove, over} */
+        var busy = false;
+        var pendingTimer = null;
+        var messageText = "";
+        var cells = [];
+
+        /* ----- 保存 ----- */
+        function saveGame() {
+          try {
+            if (!game || game.over) return;
+            localStorage.setItem(SAVE_KEY, JSON.stringify({
+              v: 1, board: game.board, turn: game.turn, mode: game.mode,
+              diff: game.diff, human: game.human, history: game.history,
+              lastMove: game.lastMove
+            }));
+          } catch (e) { /* 保存できない環境でも遊べる */ }
+        }
+        function clearSave() {
+          try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+        }
+        function loadSave() {
+          try {
+            var raw = localStorage.getItem(SAVE_KEY);
+            if (!raw) return null;
+            return validateSave(JSON.parse(raw));
+          } catch (e) { return null; }
+        }
+
+        /* ----- 盤面DOM ----- */
+        function buildBoard() {
+          var boardEl = $("board");
+          boardEl.innerHTML = "";
+          cells = [];
+          for (var i = 0; i < 64; i++) {
+            var r = Math.floor(i / 8), c = i % 8;
+            var cell = document.createElement("button");
+            cell.type = "button";
+            cell.className = "cell" + ((r + c) % 2 === 1 ? " alt" : "");
+            cell.setAttribute("aria-label", (c + 1) + "列" + (r + 1) + "行");
+            cell.dataset.idx = i;
+            var disc = document.createElement("div");
+            disc.className = "disc hidden";
+            disc.innerHTML = '<div class="face front"></div><div class="face back"></div>';
+            var hint = document.createElement("div");
+            hint.className = "hint-dot hidden";
+            var mark = document.createElement("div");
+            mark.className = "last-mark hidden";
+            cell.appendChild(hint);
+            cell.appendChild(disc);
+            cell.appendChild(mark);
+            cell.addEventListener("click", onCellClick);
+            boardEl.appendChild(cell);
+            cells.push({ cell: cell, disc: disc, hint: hint, mark: mark });
+          }
+          var dots = document.createElement("div");
+          dots.className = "board-dots";
+          [[25,25],[75,25],[25,75],[75,75]].forEach(function (p) {
+            var d = document.createElement("i");
+            d.style.left = p[0] + "%";
+            d.style.top = p[1] + "%";
+            dots.appendChild(d);
+          });
+          boardEl.appendChild(dots);
+        }
+
+        function colorName(color) { return color === BLACK ? "黒" : "白"; }
+        function sideName(color) {
+          if (game && game.mode === "cpu") return color === game.human ? "あなた" : "CPU";
+          return colorName(color);
+        }
+        function isCpuTurn() {
+          return game && game.mode === "cpu" && game.turn !== game.human && !game.over;
+        }
+        function isHumanTurn() {
+          return game && !game.over && (game.mode === "2p" || game.turn === game.human);
+        }
+
+        /* flipDelays: {idx: 秒} ひっくり返しアニメの遅延。placedIdx: 置いた石 */
+        function render(flipDelays, placedIdx, noAnim) {
+          if (!game) return;
+          var counts = countDiscs(game.board);
+          $("countBlack").textContent = counts.black;
+          $("countWhite").textContent = counts.white;
+          $("nameBlack").textContent = game.mode === "cpu" ? (game.human === BLACK ? "あなた" : "CPU") : "黒";
+          $("nameWhite").textContent = game.mode === "cpu" ? (game.human === WHITE ? "あなた" : "CPU") : "白";
+          $("scoreBlack").classList.toggle("active", !game.over && game.turn === BLACK);
+          $("scoreWhite").classList.toggle("active", !game.over && game.turn === WHITE);
+          $("turnValue").textContent = game.over ? "終了" : sideName(game.turn) + (game.mode === "cpu" ? "" : "");
+          $("message").innerHTML = messageText ||
+            (game.over ? "" : '<span class="sub">残り ' + counts.empty + ' マス</span>');
+
+          var hints = {};
+          if (isHumanTurn() && !busy) {
+            legalMoves(game.board, game.turn).forEach(function (m) { hints[m.idx] = true; });
+          }
+          for (var i = 0; i < 64; i++) {
+            var ui = cells[i], v = game.board[i];
+            if (v === EMPTY) {
+              ui.disc.classList.add("hidden");
+              ui.mark.classList.add("hidden");
+              ui.hint.classList.toggle("hidden", !hints[i]);
+              ui.cell.classList.toggle("playable", !!hints[i]);
+            } else {
+              ui.hint.classList.add("hidden");
+              ui.cell.classList.remove("playable");
+              ui.disc.classList.remove("hidden");
+              ui.disc.classList.toggle("no-anim", !!noAnim);
+              ui.disc.style.transitionDelay = (flipDelays && flipDelays[i]) ? flipDelays[i] + "s" : "0s";
+              ui.disc.classList.toggle("is-white", v === WHITE);
+              if (i === placedIdx) {
+                ui.disc.classList.remove("pop");
+                void ui.disc.offsetWidth;
+                ui.disc.classList.add("pop");
+              }
+              var isLast = i === game.lastMove;
+              ui.mark.classList.toggle("hidden", !isLast);
+              ui.mark.className = "last-mark" + (isLast ? (v === BLACK ? " on-black" : " on-white") : " hidden");
+            }
+          }
+          $("undoBtn").disabled = busy || game.over || undoTarget(game.history, game.mode, game.human) < 0;
+        }
+
+        /* ----- 進行 ----- */
+        function later(fn, ms) {
+          clearTimeout(pendingTimer);
+          pendingTimer = setTimeout(fn, ms);
+        }
+
+        function doMove(idx) {
+          var color = game.turn;
+          var result = applyMove(game.board, idx, color);
+          if (!result) return false;
+          game.history.push({ board: game.board.slice(), turn: color, lastMove: game.lastMove });
+          game.board = result.board;
+          game.lastMove = idx;
+          game.turn = opponent(color);
+          messageText = "";
+          /* 置いた石から近い順に少しずつ返す */
+          var delays = {};
+          var pr = Math.floor(idx / 8), pc = idx % 8;
+          result.flips.forEach(function (f) {
+            var dist = Math.max(Math.abs(Math.floor(f / 8) - pr), Math.abs((f % 8) - pc));
+            delays[f] = dist * 0.07;
+          });
+          busy = true;
+          render(delays, idx, false);
+          saveGame();
+          later(advance, 620);
+          return true;
+        }
+
+        /* 手番側が置けるか確認し、パス・終了・CPU手番を処理 */
+        function advance() {
+          if (!game || game.over) return;
+          var moves = legalMoves(game.board, game.turn);
+          if (moves.length === 0) {
+            if (legalMoves(game.board, opponent(game.turn)).length === 0) {
+              finishGame();
+              return;
+            }
+            messageText = sideName(game.turn) + "（" + colorName(game.turn) + "）は置ける場所がないのでパス";
+            game.turn = opponent(game.turn);
+            busy = true;
+            render(null, -1, true);
+            saveGame();
+            later(advance, 1100);
+            return;
+          }
+          if (isCpuTurn()) {
+            busy = true;
+            render(null, -1, true);
+            later(cpuPlay, 420);
+          } else {
+            busy = false;
+            render(null, -1, true);
+          }
+        }
+
+        function cpuPlay() {
+          if (!game || game.over || !isCpuTurn()) return;
+          var idx = chooseCpuMove(game.board, game.turn, game.diff);
+          if (idx === null) { advance(); return; }
+          doMove(idx);
+        }
+
+        function finishGame() {
+          game.over = true;
+          busy = false;
+          clearSave();
+          render(null, -1, true);
+          var counts = countDiscs(game.board);
+          var title;
+          if (counts.black === counts.white) {
+            title = "引き分け";
+          } else {
+            var winner = counts.black > counts.white ? BLACK : WHITE;
+            if (game.mode === "cpu") title = winner === game.human ? "あなたの勝ち" : "CPUの勝ち";
+            else title = colorName(winner) + "の勝ち";
+          }
+          $("resultTitle").textContent = title;
+          $("resultBlack").textContent = counts.black;
+          $("resultWhite").textContent = counts.white;
+          later(function () { $("resultOverlay").classList.remove("hidden"); }, 650);
+        }
+
+        function onCellClick(ev) {
+          if (!game || busy || game.over || !isHumanTurn()) return;
+          var idx = Number(ev.currentTarget.dataset.idx);
+          if (flipsFor(game.board, idx, game.turn).length === 0) return;
+          doMove(idx);
+        }
+
+        function startGame(fromSave) {
+          clearTimeout(pendingTimer);
+          if (fromSave) {
+            game = {
+              board: fromSave.board, turn: fromSave.turn, mode: fromSave.mode,
+              diff: fromSave.diff, human: fromSave.human,
+              history: fromSave.history, lastMove: fromSave.lastMove, over: false
+            };
+            settings = { mode: game.mode, diff: game.diff, human: game.human };
+            syncSettingsUI();
+          } else {
+            game = {
+              board: initialBoard(), turn: BLACK,
+              mode: settings.mode, diff: settings.diff, human: settings.human,
+              history: [], lastMove: -1, over: false
+            };
+            saveGame();
+          }
+          messageText = "";
+          busy = true;
+          $("setupScreen").classList.add("hidden");
+          $("gameScreen").classList.remove("hidden");
+          $("resultOverlay").classList.add("hidden");
+          render(null, -1, true);
+          later(advance, 350);
+        }
+
+        function backToSetup() {
+          clearTimeout(pendingTimer);
+          busy = false;
+          $("resultOverlay").classList.add("hidden");
+          $("gameScreen").classList.add("hidden");
+          $("setupScreen").classList.remove("hidden");
+          refreshContinue();
+        }
+
+        /* ----- 設定UI ----- */
+        function segWire(segId, attr, onPick) {
+          var seg = $(segId);
+          seg.querySelectorAll("button").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              seg.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", "false"); });
+              btn.setAttribute("aria-pressed", "true");
+              onPick(btn.dataset[attr]);
+            });
+          });
+        }
+        function syncSettingsUI() {
+          document.querySelectorAll("#modeSeg button").forEach(function (b) {
+            b.setAttribute("aria-pressed", b.dataset.mode === settings.mode ? "true" : "false");
+          });
+          document.querySelectorAll("#diffSeg button").forEach(function (b) {
+            b.setAttribute("aria-pressed", b.dataset.diff === settings.diff ? "true" : "false");
+          });
+          document.querySelectorAll("#colorSeg button").forEach(function (b) {
+            b.setAttribute("aria-pressed", Number(b.dataset.color) === settings.human ? "true" : "false");
+          });
+          var cpu = settings.mode === "cpu";
+          $("diffField").classList.toggle("hidden", !cpu);
+          $("colorField").classList.toggle("hidden", !cpu);
+        }
+
+        function refreshContinue() {
+          var save = loadSave();
+          var btn = $("continueBtn");
+          if (!save) { btn.classList.add("hidden"); return; }
+          var counts = countDiscs(save.board);
+          var modeText = save.mode === "cpu"
+            ? "CPU対戦（" + { weak: "よわい", normal: "ふつう", strong: "つよい" }[save.diff] + "）"
+            : "2人対戦";
+          var turnText = save.mode === "cpu"
+            ? (save.turn === save.human ? "あなたの番" : "CPUの番")
+            : colorName(save.turn) + "の番";
+          $("continueDetail").textContent =
+            modeText + " ・ 黒 " + counts.black + " − 白 " + counts.white + " ・ " + turnText;
+          btn.classList.remove("hidden");
+        }
+
+        /* ----- 初期化 ----- */
+        buildBoard();
+        segWire("modeSeg", "mode", function (v) { settings.mode = v; syncSettingsUI(); });
+        segWire("diffSeg", "diff", function (v) { settings.diff = v; });
+        segWire("colorSeg", "color", function (v) { settings.human = Number(v); });
+        syncSettingsUI();
+        refreshContinue();
+
+        $("startBtn").addEventListener("click", function () { startGame(null); });
+        $("continueBtn").addEventListener("click", function () {
+          var save = loadSave();
+          if (save) startGame(save);
+          else refreshContinue();
+        });
+        $("undoBtn").addEventListener("click", function () {
+          if (!game || busy || game.over) return;
+          var target = undoTarget(game.history, game.mode, game.human);
+          if (target < 0) return;
+          var snap = game.history[target];
+          game.board = snap.board.slice();
+          game.turn = snap.turn;
+          game.lastMove = snap.lastMove;
+          game.history = game.history.slice(0, target);
+          messageText = "";
+          saveGame();
+          render(null, -1, true);
+        });
+        $("quitBtn").addEventListener("click", backToSetup);
+        $("resultQuitBtn").addEventListener("click", backToSetup);
+        $("rematchBtn").addEventListener("click", function () { startGame(null); });
+        $("rulesBtnSetup").addEventListener("click", function () { $("rulesOverlay").classList.remove("hidden"); });
+        $("rulesBtnGame").addEventListener("click", function () { $("rulesOverlay").classList.remove("hidden"); });
+        $("rulesCloseBtn").addEventListener("click", function () { $("rulesOverlay").classList.add("hidden"); });
+        $("rulesOverlay").addEventListener("click", function (ev) {
+          if (ev.target === ev.currentTarget) $("rulesOverlay").classList.add("hidden");
+        });
+      }
+    </script>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
+<a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
+(function(){
+var KEY="bgc_sound_on";
+function on(){try{return localStorage.getItem(KEY)!=="0"}catch(e){return true}}
+var ctx=null,bgmTimer=null,started=false;
+function ac(){if(!ctx){try{ctx=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ctx&&ctx.state==="suspended")ctx.resume();return ctx}
+function blip(f,t,d,type,g){if(!on()||!ac())return;var o=ctx.createOscillator(),gn=ctx.createGain();o.type=type||"sine";o.frequency.value=f;gn.gain.setValueAtTime(g||0.06,ctx.currentTime);gn.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+(d||0.09));o.connect(gn);gn.connect(ctx.destination);o.start();o.stop(ctx.currentTime+(d||0.09))}
+var NOTES=[262,294,330,392,440,392,330,294,262,294,330,294,262,220,262,0];
+var step=0;
+function bgmTick(){if(!on()||!ac())return;var f=NOTES[step%NOTES.length];step++;if(f)blip(f,0,0.42,"triangle",0.028);if(step%4===0)blip(131,0,0.5,"sine",0.02)}
+function startBgm(){if(started)return;started=true;bgmTimer=setInterval(bgmTick,430);bgmTick()}
+document.addEventListener("pointerdown",function(e){if(!on())return;ac();startBgm();var t=e.target;if(t&&t.closest&&t.closest("button,a,[role=button],input,select,label"))blip(660,0,0.07,"sine",0.05)},true);
+var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=on()?"♪ 音あり":"♪ 音なし";btn.setAttribute("style","position:fixed;top:8px;right:8px;z-index:99999;padding:7px 12px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 12px/1 sans-serif;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:pointer");
+btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
+document.body.appendChild(btn);
+})();
+</script><script>window.__PAGE_KEY__="osero";window.__PAGE_VER__="20261212-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</html>
