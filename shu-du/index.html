@@ -1,0 +1,1150 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>数独</title>
+    <style>
+      /* Phone tap targets: at least 32px tall. */
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2rem; }
+      /* The phone host's bottom bar covers the end of the page; it reports its
+         height as --bottom-padding, and on iPhone as the bottom safe-area inset. */
+      body { padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)); }
+    </style>
+    <style>
+      * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
+      :root {
+        --bg: #edf0f5;
+        --surface: #ffffff;
+        --ink: #1d2735;
+        --muted: #68758a;
+        --line: #c9d2e0;
+        --line-strong: #33415c;
+        --accent: #2f5fd0;
+        --accent-ink: #ffffff;
+        --accent-soft: #d9e6fd;
+        --peer: #eef3fc;
+        --same: #cfe0fb;
+        --error: #cf3f38;
+        --error-bg: #fbe3e1;
+        --hint: #0e7c66;
+        --given: #1d2735;
+        --user: #2f5fd0;
+        --btn: #ffffff;
+        --btn-border: #c9d2e0;
+        --shadow: 0 10px 30px rgba(29, 39, 53, 0.10);
+        --backdrop: rgba(20, 28, 40, 0.45);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0f141c;
+          --surface: #18202d;
+          --ink: #e9eff8;
+          --muted: #93a2b8;
+          --line: #2c3a4f;
+          --line-strong: #8fa5c4;
+          --accent: #7aa5ff;
+          --accent-ink: #0d1524;
+          --accent-soft: #24365c;
+          --peer: #1c2940;
+          --same: #2a4470;
+          --error: #ff8a80;
+          --error-bg: #452726;
+          --hint: #4cc9a8;
+          --given: #e9eff8;
+          --user: #8fb2ff;
+          --btn: #1b2536;
+          --btn-border: #2c3a4f;
+          --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+          --backdrop: rgba(0, 0, 0, 0.6);
+        }
+      }
+      html { touch-action: manipulation; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+        -webkit-tap-highlight-color: transparent;
+        overscroll-behavior-y: none;
+      }
+      button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; touch-action: manipulation; }
+      .wrap { max-width: 560px; margin: 0 auto; padding: 18px 16px 28px; }
+
+      /* ---------- title ---------- */
+      .title-inner { max-width: 520px; margin: 0 auto; text-align: center; padding-top: 10px; }
+      .logo-grid {
+        display: grid; grid-template-columns: repeat(3, 36px); grid-template-rows: repeat(3, 36px);
+        width: max-content; margin: 6px auto 14px; background: var(--surface);
+        border: 2.5px solid var(--line-strong); border-radius: 6px; overflow: hidden;
+        box-shadow: var(--shadow);
+        font-family: "Avenir Next", "Hiragino Kaku Gothic ProN", system-ui, sans-serif;
+        font-size: 19px; line-height: 36px;
+      }
+      .logo-grid span { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+      .logo-grid span:nth-child(3n) { border-right: none; }
+      .logo-grid span:nth-child(n+7) { border-bottom: none; }
+      .logo-grid .g { font-weight: 700; color: var(--given); }
+      .logo-grid .u { color: var(--user); font-weight: 500; }
+      h1 {
+        margin: 0; font-size: 58px; font-weight: 800; letter-spacing: 0.22em; text-indent: 0.22em;
+        line-height: 1.15;
+      }
+      .tagline { margin: 8px 0 26px; color: var(--muted); font-size: 15px; }
+      .continue-btn {
+        display: block; width: 100%; padding: 16px; margin-bottom: 22px;
+        background: var(--accent); color: var(--accent-ink);
+        border-radius: 14px; font-size: 18px; font-weight: 700;
+        box-shadow: var(--shadow);
+      }
+      .continue-btn small { display: block; margin-top: 3px; font-size: 13px; font-weight: 500; opacity: 0.85; }
+      .continue-btn:active { transform: scale(0.99); }
+      .diff-heading { margin: 0 0 10px; font-size: 14px; font-weight: 700; color: var(--muted); text-align: left; }
+      .diff-list { display: grid; gap: 10px; }
+      .diff-btn {
+        display: flex; align-items: center; gap: 12px; text-align: left;
+        width: 100%; padding: 15px 16px;
+        background: var(--btn); border: 1.5px solid var(--btn-border); border-radius: 14px;
+      }
+      .diff-btn:hover { border-color: var(--accent); }
+      .diff-btn:active { transform: scale(0.99); }
+      .diff-btn .name { font-size: 18px; font-weight: 700; }
+      .diff-btn .desc { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); }
+      .diff-btn .clues {
+        margin-left: auto; flex: none; font-size: 12.5px; font-weight: 700; color: var(--accent);
+        background: var(--accent-soft); border-radius: 999px; padding: 4px 10px;
+      }
+      .ghost-btn {
+        display: inline-block; margin-top: 20px; padding: 10px 18px;
+        border: 1.5px solid var(--btn-border); border-radius: 999px;
+        background: var(--btn); font-size: 15px; font-weight: 600;
+      }
+      .ghost-btn:hover { border-color: var(--accent); }
+
+      /* ---------- play ---------- */
+      .play-top {
+        display: flex; align-items: center; gap: 10px; margin-bottom: 12px;
+      }
+      .nav-btn {
+        padding: 8px 14px; border: 1.5px solid var(--btn-border); border-radius: 999px;
+        background: var(--btn); font-size: 14px; font-weight: 600;
+      }
+      .nav-btn:hover { border-color: var(--accent); }
+      .diff-chip {
+        margin: 0 auto; font-size: 15px; font-weight: 700;
+        background: var(--accent-soft); color: var(--accent);
+        border-radius: 999px; padding: 6px 16px;
+      }
+      .status {
+        display: flex; justify-content: space-between; gap: 8px;
+        width: min(92vw, 500px); margin: 0 auto 10px;
+        font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums;
+      }
+      .status b { color: var(--ink); font-size: 16px; }
+      .board {
+        display: grid; grid-template-columns: repeat(9, 1fr);
+        width: min(92vw, 500px); margin: 0 auto;
+        background: var(--surface);
+        border: 2.5px solid var(--line-strong); border-radius: 8px; overflow: hidden;
+        box-shadow: var(--shadow);
+        -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+      }
+      .cell {
+        position: relative; aspect-ratio: 1; padding: 0; min-height: 0;
+        border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
+        font-family: "Avenir Next", "Hiragino Kaku Gothic ProN", system-ui, sans-serif;
+        font-size: clamp(17px, 5.6vw, 28px); line-height: 1;
+        display: flex; align-items: center; justify-content: center;
+        background: transparent;
+      }
+      .cell:nth-child(9n) { border-right: none; }
+      .cell:nth-child(n+73) { border-bottom: none; }
+      .cell.br { border-right: 2px solid var(--line-strong); }
+      .cell.bb { border-bottom: 2px solid var(--line-strong); }
+      .cell.peer { background: var(--peer); }
+      .cell.same { background: var(--same); }
+      .cell.selected { background: var(--accent-soft); box-shadow: inset 0 0 0 2.5px var(--accent); }
+      .cell .val { pointer-events: none; }
+      .cell.given .val { color: var(--given); font-weight: 700; }
+      .cell.user .val { color: var(--user); font-weight: 500; }
+      .cell.hinted .val { color: var(--hint); font-weight: 600; }
+      .cell.error { background: var(--error-bg); }
+      .cell.error .val { color: var(--error); font-weight: 600; }
+      .cell .notes {
+        position: absolute; inset: 1px; display: grid;
+        grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
+        pointer-events: none;
+      }
+      .cell .notes span {
+        display: flex; align-items: center; justify-content: center;
+        font-size: clamp(8px, 2.3vw, 11.5px); color: var(--muted); line-height: 1;
+      }
+      .cell .notes span.hit { color: var(--accent); font-weight: 700; }
+      .board.won .cell { animation: cell-pop 0.55s ease both; animation-delay: calc(var(--i) * 11ms); }
+      @keyframes cell-pop {
+        0% { transform: scale(1); }
+        40% { transform: scale(1.14); background: var(--same); }
+        100% { transform: scale(1); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .board.won .cell { animation: none; }
+        .spinner { animation-duration: 2.4s; }
+      }
+      .message {
+        min-height: 1.5em; margin: 10px auto 2px; text-align: center;
+        font-size: 14px; color: var(--muted); width: min(92vw, 500px);
+      }
+      .tools {
+        display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+        width: min(92vw, 500px); margin: 6px auto 10px;
+      }
+      .tool-btn {
+        display: flex; flex-direction: column; align-items: center; gap: 3px;
+        padding: 9px 2px 7px; border: 1.5px solid var(--btn-border); border-radius: 12px;
+        background: var(--btn); font-size: 13px; font-weight: 600;
+        -webkit-user-select: none; user-select: none;
+      }
+      .tool-btn svg { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+      .tool-btn .state { font-size: 11px; font-weight: 700; color: var(--muted); }
+      .tool-btn.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+      .tool-btn.active .state { color: var(--accent-ink); opacity: 0.85; }
+      .tool-btn:active { transform: scale(0.97); }
+      .numpad {
+        display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px;
+        width: min(92vw, 500px); margin: 0 auto;
+        -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+      }
+      .num-btn {
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+        height: 56px; padding: 4px 0;
+        background: var(--btn); border: 1.5px solid var(--btn-border); border-radius: 12px;
+        font-family: "Avenir Next", "Hiragino Kaku Gothic ProN", system-ui, sans-serif;
+      }
+      .num-btn .d { font-size: 22px; font-weight: 600; line-height: 1.1; }
+      .num-btn .left { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+      .num-btn.done { opacity: 0.35; }
+      .num-btn:active { transform: scale(0.95); border-color: var(--accent); }
+      .reset-row { text-align: center; }
+      .reset-row .ghost-btn { margin-top: 16px; font-size: 14px; }
+
+      @media (min-width: 900px) {
+        .wrap { max-width: 980px; }
+        .play-layout { display: flex; gap: 34px; align-items: flex-start; justify-content: center; }
+        .board, .status, .message { width: min(58vh, 560px); }
+        .cell { font-size: 30px; }
+        .cell .notes span { font-size: 12px; }
+        .side-col { width: 300px; padding-top: 34px; }
+        .tools { width: 100%; grid-template-columns: repeat(2, 1fr); }
+        .numpad { width: 100%; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+        .num-btn { height: 68px; }
+        .num-btn .d { font-size: 26px; }
+      }
+
+      /* ---------- modals ---------- */
+      .overlay {
+        position: fixed; inset: 0; z-index: 40;
+        background: var(--backdrop);
+        display: flex; align-items: center; justify-content: center;
+        padding: 18px 16px calc(18px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+      }
+      .panel {
+        background: var(--surface); color: var(--ink);
+        width: 100%; max-width: 520px; max-height: 86dvh; overflow-y: auto;
+        border-radius: 18px; padding: 24px 22px; box-shadow: var(--shadow);
+      }
+      .panel h2 { margin: 0 0 14px; font-size: 22px; }
+      .panel h3 { margin: 20px 0 6px; font-size: 16px; }
+      .panel p, .panel li { font-size: 15px; line-height: 1.75; }
+      .panel p { margin: 6px 0; }
+      .panel ul { margin: 6px 0; padding-left: 1.3em; }
+      .panel .close-row { margin-top: 22px; display: flex; gap: 10px; flex-wrap: wrap; }
+      .primary-btn {
+        flex: 1; padding: 14px 16px; border-radius: 12px;
+        background: var(--accent); color: var(--accent-ink);
+        font-size: 16px; font-weight: 700;
+      }
+      .secondary-btn {
+        flex: 1; padding: 14px 16px; border-radius: 12px;
+        border: 1.5px solid var(--btn-border); background: var(--btn);
+        font-size: 16px; font-weight: 600;
+      }
+      .result-title { text-align: center; font-size: 30px !important; letter-spacing: 0.08em; }
+      .result-stats {
+        display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 16px 0 4px;
+      }
+      .result-stats .stat {
+        background: var(--peer); border-radius: 12px; padding: 12px; text-align: center;
+      }
+      .result-stats .stat .k { font-size: 12.5px; color: var(--muted); font-weight: 700; }
+      .result-stats .stat .v { font-size: 22px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+      .generating-panel { text-align: center; max-width: 320px; }
+      .spinner {
+        width: 42px; height: 42px; margin: 6px auto 14px; border-radius: 50%;
+        border: 4px solid var(--accent-soft); border-top-color: var(--accent);
+        animation: spin 0.8s linear infinite;
+      }
+      @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+  <style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
+  <body>
+    <main class="wrap">
+      <!-- title / difficulty -->
+      <section id="screen-title">
+        <div class="title-inner">
+          <div class="logo-grid" aria-hidden="true">
+            <span class="g">5</span><span class="u">3</span><span class="g">4</span>
+            <span class="g">6</span><span></span><span class="u">8</span>
+            <span></span><span class="g">9</span><span class="u">1</span>
+          </div>
+          <h1>数独</h1>
+          <p class="tagline">9×9のマスに1〜9を入れる数字パズル</p>
+          <button id="btn-continue" class="continue-btn" hidden>
+            つづきから
+            <small id="continue-detail"></small>
+          </button>
+          <h2 class="diff-heading">難易度を選んでスタート</h2>
+          <div class="diff-list">
+            <button class="diff-btn" data-diff="easy">
+              <span><span class="name">やさしい</span><span class="desc">はじめての人向け</span></span>
+              <span class="clues">数字 約40個</span>
+            </button>
+            <button class="diff-btn" data-diff="normal">
+              <span><span class="name">ふつう</span><span class="desc">慣れてきたらこちら</span></span>
+              <span class="clues">数字 約32個</span>
+            </button>
+            <button class="diff-btn" data-diff="hard">
+              <span><span class="name">むずかしい</span><span class="desc">しっかり考えたい人向け</span></span>
+              <span class="clues">数字 約27個</span>
+            </button>
+            <button class="diff-btn" data-diff="master">
+              <span><span class="name">達人</span><span class="desc">最少のヒントで挑戦</span></span>
+              <span class="clues">数字 約23個</span>
+            </button>
+          </div>
+          <button id="btn-rules-title" class="ghost-btn">ルールを見る</button>
+        </div>
+      </section>
+
+      <!-- play -->
+      <section id="screen-play" hidden>
+        <div class="play-top">
+          <button id="btn-to-title" class="nav-btn">← タイトル</button>
+          <span id="play-diff" class="diff-chip">ふつう</span>
+          <button id="btn-rules-play" class="nav-btn">ルール</button>
+        </div>
+        <div class="play-layout">
+          <div class="board-col">
+            <div class="status">
+              <span>タイム <b id="status-time">00:00</b></span>
+              <span>ミス <b id="status-mistakes">0</b></span>
+              <span>ヒント <b id="status-hints">0</b></span>
+            </div>
+            <div id="board" class="board" role="group" aria-label="数独の盤面"></div>
+            <p id="message" class="message" aria-live="polite"></p>
+          </div>
+          <div class="side-col">
+            <div class="tools">
+              <button id="btn-memo" class="tool-btn" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                メモ<span class="state" id="memo-state">OFF</span>
+              </button>
+              <button id="btn-erase" class="tool-btn">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 5H9.5L4 12l5.5 7H21a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1Z"/><path d="m12 9.5 5 5M17 9.5l-5 5"/></svg>
+                消す<span class="state">&nbsp;</span>
+              </button>
+              <button id="btn-hint" class="tool-btn">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.8.7 1 1.5 1 2.5h6c0-1 .2-1.8 1-2.5A6 6 0 0 0 12 3Z"/></svg>
+                ヒント<span class="state">&nbsp;</span>
+              </button>
+              <button id="btn-check" class="tool-btn" aria-pressed="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5 9.5 18 20 6.5"/></svg>
+                チェック<span class="state" id="check-state">ON</span>
+              </button>
+            </div>
+            <div id="numpad" class="numpad" role="group" aria-label="数字ボタン"></div>
+            <div class="reset-row">
+              <button id="btn-reset" class="ghost-btn">この問題をやり直す</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- rules -->
+    <div id="modal-rules" class="overlay" hidden>
+      <div class="panel" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+        <h2 id="rules-title">数独のルール</h2>
+        <p>9×9の盤面の空きマスに、1から9までの数字を入れていくパズルです。最初から入っている太字の数字は変えられません。</p>
+        <h3>完成の条件</h3>
+        <ul>
+          <li>横の列（行）ごとに、1〜9が1回ずつ入る</li>
+          <li>縦の列ごとに、1〜9が1回ずつ入る</li>
+          <li>太い線で区切られた3×3のブロックごとに、1〜9が1回ずつ入る</li>
+        </ul>
+        <p>答えは必ず1通りだけになるように問題を作っています。勘で入れなくても、理屈で解けます。</p>
+        <h3>遊び方</h3>
+        <ul>
+          <li>マスをタップして選び、下の数字ボタンで数字を入れます。同じ数字をもう一度押すと消えます。</li>
+          <li>選んだマスと同じ行・列・ブロックと、同じ数字のマスが色で示されます。</li>
+          <li>数字ボタンの下の小さい数は、その数字の残りの個数です。</li>
+        </ul>
+        <h3>便利な機能</h3>
+        <ul>
+          <li><b>メモ</b>：ONにすると、候補の数字を小さく書き込めます。数字を確定すると、周りのメモからその数字が自動で消えます。</li>
+          <li><b>消す</b>：選んだマスの数字やメモを消します。</li>
+          <li><b>ヒント</b>：選んだマス（空きか間違いのマス）に正しい数字を1つ入れます。緑色の数字はヒントで入れたもので、消せません。</li>
+          <li><b>チェック</b>：ONのとき、間違った数字が赤くなり、ミスの回数に数えられます。OFFにすると色もミス数も出ないので、自分の力だけで解けます。</li>
+        </ul>
+        <h3>難易度</h3>
+        <p>やさしい（数字約40個）／ふつう（約32個）／むずかしい（約27個）／達人（約23個）。最初に入っている数字が少ないほど難しくなります。</p>
+        <h3>自動保存</h3>
+        <p>途中の盤面は自動で保存されます。画面を閉じても、次に開いたとき「つづきから」で続きを遊べます。</p>
+        <div class="close-row">
+          <button id="btn-rules-close" class="primary-btn">閉じる</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- confirm -->
+    <div id="modal-confirm" class="overlay" hidden>
+      <div class="panel" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+        <h2 id="confirm-title">確認</h2>
+        <p id="confirm-body"></p>
+        <div class="close-row">
+          <button id="btn-confirm-cancel" class="secondary-btn">やめる</button>
+          <button id="btn-confirm-ok" class="primary-btn">OK</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- result -->
+    <div id="modal-result" class="overlay" hidden>
+      <div class="panel" role="dialog" aria-modal="true" aria-labelledby="result-title">
+        <h2 id="result-title" class="result-title">クリア！</h2>
+        <div class="result-stats">
+          <div class="stat"><div class="k">難易度</div><div class="v" id="result-diff">ふつう</div></div>
+          <div class="stat"><div class="k">タイム</div><div class="v" id="result-time">00:00</div></div>
+          <div class="stat"><div class="k">ミス</div><div class="v" id="result-mistakes">0回</div></div>
+          <div class="stat"><div class="k">ヒント</div><div class="v" id="result-hints">0回</div></div>
+        </div>
+        <div class="close-row">
+          <button id="btn-result-board" class="secondary-btn">盤面を見る</button>
+          <button id="btn-result-next" class="primary-btn">もう一問</button>
+        </div>
+        <div class="close-row">
+          <button id="btn-result-title" class="secondary-btn">タイトルへ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- generating -->
+    <div id="overlay-generating" class="overlay" hidden>
+      <div class="panel generating-panel" role="status">
+        <div class="spinner" aria-hidden="true"></div>
+        <p>問題を作成中…</p>
+      </div>
+    </div>
+
+    <script>
+      /* ================= core logic (pure, testable) ================= */
+      var SudokuCore = (function () {
+        var FULL = 0x1ff;
+        var DIFFS = {
+          easy:   { label: 'やさしい',   target: 40 },
+          normal: { label: 'ふつう',     target: 32 },
+          hard:   { label: 'むずかしい', target: 27 },
+          master: { label: '達人',       target: 23 }
+        };
+
+        function shuffle(a) {
+          for (var i = a.length - 1; i > 0; i--) {
+            var j = Math.floor(Math.random() * (i + 1));
+            var t = a[i]; a[i] = a[j]; a[j] = t;
+          }
+          return a;
+        }
+        function bitCount(x) { var c = 0; while (x) { x &= x - 1; c++; } return c; }
+        function rowOf(i) { return (i / 9) | 0; }
+        function colOf(i) { return i % 9; }
+        function boxOf(i) { return ((rowOf(i) / 3) | 0) * 3 + ((colOf(i) / 3) | 0); }
+
+        var PEERS = [];
+        for (var pi = 0; pi < 81; pi++) {
+          var set = {};
+          for (var pj = 0; pj < 81; pj++) {
+            if (pj !== pi && (rowOf(pj) === rowOf(pi) || colOf(pj) === colOf(pi) || boxOf(pj) === boxOf(pi))) set[pj] = true;
+          }
+          PEERS.push(Object.keys(set).map(Number));
+        }
+
+        function masksFrom(grid) {
+          var rows = [0,0,0,0,0,0,0,0,0], cols = [0,0,0,0,0,0,0,0,0], boxes = [0,0,0,0,0,0,0,0,0];
+          for (var i = 0; i < 81; i++) {
+            var v = grid[i];
+            if (!v) continue;
+            var bit = 1 << (v - 1), r = rowOf(i), c = colOf(i), b = boxOf(i);
+            if ((rows[r] & bit) || (cols[c] & bit) || (boxes[b] & bit)) return null;
+            rows[r] |= bit; cols[c] |= bit; boxes[b] |= bit;
+          }
+          return { rows: rows, cols: cols, boxes: boxes };
+        }
+
+        /* Count solutions up to `limit` (MRV backtracking). */
+        function countSolutions(grid, limit) {
+          var m = masksFrom(grid);
+          if (!m) return 0;
+          var g = grid.slice();
+          var count = 0;
+          (function solve() {
+            if (count >= limit) return;
+            var best = -1, bestMask = 0, bestN = 10;
+            for (var i = 0; i < 81; i++) {
+              if (g[i]) continue;
+              var avail = FULL & ~(m.rows[rowOf(i)] | m.cols[colOf(i)] | m.boxes[boxOf(i)]);
+              var n = bitCount(avail);
+              if (n === 0) return;
+              if (n < bestN) { bestN = n; best = i; bestMask = avail; if (n === 1) break; }
+            }
+            if (best === -1) { count++; return; }
+            var r = rowOf(best), c = colOf(best), b = boxOf(best), rest = bestMask;
+            while (rest) {
+              var bit = rest & -rest;
+              rest &= rest - 1;
+              g[best] = 32 - Math.clz32(bit);
+              m.rows[r] |= bit; m.cols[c] |= bit; m.boxes[b] |= bit;
+              solve();
+              g[best] = 0;
+              m.rows[r] &= ~bit; m.cols[c] &= ~bit; m.boxes[b] &= ~bit;
+              if (count >= limit) return;
+            }
+          })();
+          return count;
+        }
+
+        function generateSolution() {
+          var g = new Array(81).fill(0);
+          var m = { rows: [0,0,0,0,0,0,0,0,0], cols: [0,0,0,0,0,0,0,0,0], boxes: [0,0,0,0,0,0,0,0,0] };
+          (function fill() {
+            var best = -1, bestMask = 0, bestN = 10;
+            for (var i = 0; i < 81; i++) {
+              if (g[i]) continue;
+              var avail = FULL & ~(m.rows[rowOf(i)] | m.cols[colOf(i)] | m.boxes[boxOf(i)]);
+              var n = bitCount(avail);
+              if (n === 0) return false;
+              if (n < bestN) { bestN = n; best = i; bestMask = avail; if (n === 1) break; }
+            }
+            if (best === -1) return true;
+            var digits = [];
+            for (var d = 1; d <= 9; d++) if (bestMask & (1 << (d - 1))) digits.push(d);
+            shuffle(digits);
+            var r = rowOf(best), c = colOf(best), b = boxOf(best);
+            for (var k = 0; k < digits.length; k++) {
+              var bit = 1 << (digits[k] - 1);
+              g[best] = digits[k];
+              m.rows[r] |= bit; m.cols[c] |= bit; m.boxes[b] |= bit;
+              if (fill()) return true;
+              g[best] = 0;
+              m.rows[r] &= ~bit; m.cols[c] &= ~bit; m.boxes[b] &= ~bit;
+            }
+            return false;
+          })();
+          return g;
+        }
+
+        /* Dig holes while keeping the solution unique. A removal that breaks
+           uniqueness now can never succeed later (fewer clues only adds
+           solutions), so one pass per attempt is enough. Retry whole attempts
+           within a time budget to get close to the clue target. */
+        function generatePuzzle(diffKey) {
+          var target = DIFFS[diffKey].target;
+          var budget = diffKey === 'master' ? 3000 : diffKey === 'hard' ? 2000 : 1200;
+          var deadline = Date.now() + budget;
+          var best = null;
+          do {
+            var sol = generateSolution();
+            var puz = sol.slice();
+            var clues = 81;
+            var order = shuffle(Array.from({ length: 81 }, function (_, i) { return i; }));
+            for (var k = 0; k < 81 && clues > target; k++) {
+              var idx = order[k];
+              var bak = puz[idx];
+              puz[idx] = 0;
+              if (countSolutions(puz, 2) === 1) clues--;
+              else puz[idx] = bak;
+            }
+            if (!best || clues < best.clues) best = { puzzle: puz, solution: sol, clues: clues };
+          } while (best.clues > target + 1 && Date.now() < deadline);
+          return best;
+        }
+
+        function isValidSolution(grid) {
+          if (!Array.isArray(grid) || grid.length !== 81) return false;
+          for (var i = 0; i < 81; i++) {
+            if (!Number.isInteger(grid[i]) || grid[i] < 1 || grid[i] > 9) return false;
+          }
+          var m = masksFrom(grid);
+          if (!m) return false;
+          for (var u = 0; u < 9; u++) {
+            if (m.rows[u] !== FULL || m.cols[u] !== FULL || m.boxes[u] !== FULL) return false;
+          }
+          return true;
+        }
+
+        function isComplete(values, solution) {
+          for (var i = 0; i < 81; i++) if (values[i] !== solution[i]) return false;
+          return true;
+        }
+
+        function isDigitArray(a, max) {
+          if (!Array.isArray(a) || a.length !== 81) return false;
+          for (var i = 0; i < 81; i++) {
+            if (!Number.isInteger(a[i]) || a[i] < 0 || a[i] > max) return false;
+          }
+          return true;
+        }
+
+        /* Validate + normalize a saved game. Returns null for anything
+           broken or from an old format, so the game just starts fresh. */
+        function validateSave(obj) {
+          if (!obj || typeof obj !== 'object' || obj.v !== 1) return null;
+          if (!DIFFS[obj.difficulty]) return null;
+          if (!isValidSolution(obj.solution)) return null;
+          if (!isDigitArray(obj.puzzle, 9) || !isDigitArray(obj.values, 9)) return null;
+          if (!isDigitArray(obj.notes, FULL) || !isDigitArray(obj.hinted, 1)) return null;
+          var clues = 0;
+          for (var i = 0; i < 81; i++) {
+            if (obj.puzzle[i]) {
+              clues++;
+              if (obj.puzzle[i] !== obj.solution[i]) return null;
+              if (obj.values[i] !== obj.puzzle[i]) return null;
+              if (obj.hinted[i]) return null;
+            }
+            if (obj.hinted[i] && obj.values[i] !== obj.solution[i]) return null;
+            if (obj.values[i] && obj.notes[i]) return null;
+          }
+          if (clues < 17 || clues > 60) return null;
+          if (countSolutions(obj.puzzle, 2) !== 1) return null;
+          function nonNegInt(x, cap) {
+            return Number.isFinite(x) && x >= 0 ? Math.min(Math.floor(x), cap) : null;
+          }
+          var mistakes = nonNegInt(obj.mistakes, 9999);
+          var hints = nonNegInt(obj.hints, 9999);
+          var elapsed = nonNegInt(obj.elapsed, 359999);
+          if (mistakes === null || hints === null || elapsed === null) return null;
+          return {
+            v: 1,
+            difficulty: obj.difficulty,
+            puzzle: obj.puzzle.slice(),
+            solution: obj.solution.slice(),
+            values: obj.values.slice(),
+            notes: obj.notes.slice(),
+            hinted: obj.hinted.slice(),
+            mistakes: mistakes,
+            hints: hints,
+            elapsed: elapsed,
+            checkOn: obj.checkOn !== false,
+            memoMode: obj.memoMode === true
+          };
+        }
+
+        return {
+          DIFFS: DIFFS,
+          PEERS: PEERS,
+          rowOf: rowOf, colOf: colOf, boxOf: boxOf,
+          countSolutions: countSolutions,
+          generateSolution: generateSolution,
+          generatePuzzle: generatePuzzle,
+          isValidSolution: isValidSolution,
+          isComplete: isComplete,
+          validateSave: validateSave
+        };
+      })();
+
+      /* ================= UI ================= */
+      if (typeof document !== 'undefined' && document.getElementById) {
+        (function initUI() {
+          var SAVE_KEY = 'bgc_save_shu-du';
+          var $ = function (id) { return document.getElementById(id); };
+
+          var S = null;          /* current game state */
+          var playing = false;   /* timer running */
+          var cellEls = [];
+          var numBtns = [];
+          var confirmCallback = null;
+          var messageTimer = null;
+          var lastTick = Date.now();
+          var lastSaveAt = 0;
+
+          /* ---------- storage (best effort) ---------- */
+          function storageGet() {
+            try {
+              var raw = window.localStorage.getItem(SAVE_KEY);
+              if (!raw) return null;
+              return SudokuCore.validateSave(JSON.parse(raw));
+            } catch (e) { return null; }
+          }
+          function storageSet(save) {
+            try { window.localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* play on without saving */ }
+          }
+          function storageClear() {
+            try { window.localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ }
+          }
+          function saveNow() {
+            if (!S || S.finished) return;
+            storageSet({
+              v: 1,
+              difficulty: S.difficulty,
+              puzzle: S.puzzle,
+              solution: S.solution,
+              values: S.values,
+              notes: S.notes,
+              hinted: S.hinted,
+              mistakes: S.mistakes,
+              hints: S.hints,
+              elapsed: Math.floor(S.elapsed),
+              checkOn: S.checkOn,
+              memoMode: S.memoMode,
+              savedAt: Date.now()
+            });
+            lastSaveAt = Date.now();
+          }
+
+          /* ---------- helpers ---------- */
+          function fmtTime(sec) {
+            sec = Math.floor(sec);
+            var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+            var mm = (m < 10 ? '0' : '') + m, ss = (s < 10 ? '0' : '') + s;
+            return h > 0 ? h + ':' + mm + ':' + ss : mm + ':' + ss;
+          }
+          function showMessage(text) {
+            $('message').textContent = text;
+            if (messageTimer) clearTimeout(messageTimer);
+            if (text) {
+              messageTimer = setTimeout(function () { $('message').textContent = ''; }, 3500);
+            }
+          }
+          function anyModalOpen() {
+            return !$('modal-rules').hidden || !$('modal-confirm').hidden ||
+                   !$('modal-result').hidden || !$('overlay-generating').hidden;
+          }
+          function askConfirm(title, body, okLabel, cb) {
+            $('confirm-title').textContent = title;
+            $('confirm-body').textContent = body;
+            $('btn-confirm-ok').textContent = okLabel;
+            confirmCallback = cb;
+            $('modal-confirm').hidden = false;
+          }
+
+          /* ---------- build board + numpad once ---------- */
+          (function buildBoard() {
+            var board = $('board');
+            for (var i = 0; i < 81; i++) {
+              var btn = document.createElement('button');
+              btn.className = 'cell';
+              btn.type = 'button';
+              btn.style.setProperty('--i', i);
+              if (SudokuCore.colOf(i) === 2 || SudokuCore.colOf(i) === 5) btn.classList.add('br');
+              if (SudokuCore.rowOf(i) === 2 || SudokuCore.rowOf(i) === 5) btn.classList.add('bb');
+              var val = document.createElement('span');
+              val.className = 'val';
+              btn.appendChild(val);
+              var notes = document.createElement('span');
+              notes.className = 'notes';
+              for (var d = 0; d < 9; d++) notes.appendChild(document.createElement('span'));
+              btn.appendChild(notes);
+              (function (idx) {
+                btn.addEventListener('click', function () { selectCell(idx); });
+              })(i);
+              board.appendChild(btn);
+              cellEls.push(btn);
+            }
+            var pad = $('numpad');
+            for (var n = 1; n <= 9; n++) {
+              var nb = document.createElement('button');
+              nb.className = 'num-btn';
+              nb.type = 'button';
+              nb.innerHTML = '<span class="d">' + n + '</span><span class="left"></span>';
+              (function (digit) {
+                nb.addEventListener('click', function () { inputDigit(digit); });
+              })(n);
+              pad.appendChild(nb);
+              numBtns.push(nb);
+            }
+          })();
+
+          /* ---------- rendering ---------- */
+          function render() {
+            if (!S) return;
+            var sel = S.selected;
+            var selVal = S.values[sel];
+            var peerSet = {};
+            SudokuCore.PEERS[sel].forEach(function (p) { peerSet[p] = true; });
+            for (var i = 0; i < 81; i++) {
+              var el = cellEls[i];
+              var v = S.values[i];
+              var cls = 'cell';
+              if (SudokuCore.colOf(i) === 2 || SudokuCore.colOf(i) === 5) cls += ' br';
+              if (SudokuCore.rowOf(i) === 2 || SudokuCore.rowOf(i) === 5) cls += ' bb';
+              if (S.puzzle[i]) cls += ' given';
+              else if (S.hinted[i]) cls += ' hinted';
+              else if (v) cls += ' user';
+              if (S.checkOn && v && !S.puzzle[i] && v !== S.solution[i]) cls += ' error';
+              if (i === sel) cls += ' selected';
+              else if (selVal && v === selVal) cls += ' same';
+              else if (peerSet[i]) cls += ' peer';
+              el.className = cls;
+              el.children[0].textContent = v ? String(v) : '';
+              var noteSpans = el.children[1].children;
+              for (var d = 1; d <= 9; d++) {
+                var has = !v && (S.notes[i] & (1 << (d - 1)));
+                noteSpans[d - 1].textContent = has ? String(d) : '';
+                noteSpans[d - 1].className = has && selVal === d ? 'hit' : '';
+              }
+              var label = (SudokuCore.rowOf(i) + 1) + '行' + (SudokuCore.colOf(i) + 1) + '列';
+              if (S.puzzle[i]) label += '、最初から入っている数字 ' + v;
+              else if (v) label += '、' + v + (S.hinted[i] ? '（ヒント）' : '');
+              else label += '、空き';
+              if (i === sel) label += '、選択中';
+              el.setAttribute('aria-label', label);
+            }
+            var counts = [0,0,0,0,0,0,0,0,0,0];
+            S.values.forEach(function (v) { if (v) counts[v]++; });
+            for (var n = 1; n <= 9; n++) {
+              var left = 9 - counts[n];
+              numBtns[n - 1].children[1].textContent = '残り' + left;
+              numBtns[n - 1].classList.toggle('done', left <= 0);
+              numBtns[n - 1].setAttribute('aria-label', n + 'を入れる（残り' + left + '個）');
+            }
+            $('play-diff').textContent = SudokuCore.DIFFS[S.difficulty].label;
+            $('status-time').textContent = fmtTime(S.elapsed);
+            $('status-mistakes').textContent = S.mistakes;
+            $('status-hints').textContent = S.hints;
+            $('btn-memo').classList.toggle('active', S.memoMode);
+            $('btn-memo').setAttribute('aria-pressed', S.memoMode ? 'true' : 'false');
+            $('memo-state').textContent = S.memoMode ? 'ON' : 'OFF';
+            $('btn-check').classList.toggle('active', S.checkOn);
+            $('btn-check').setAttribute('aria-pressed', S.checkOn ? 'true' : 'false');
+            $('check-state').textContent = S.checkOn ? 'ON' : 'OFF';
+            $('board').classList.toggle('won', S.finished);
+          }
+
+          function refreshContinue() {
+            var save = storageGet();
+            var btn = $('btn-continue');
+            if (save) {
+              btn.hidden = false;
+              $('continue-detail').textContent =
+                SudokuCore.DIFFS[save.difficulty].label + '・経過 ' + fmtTime(save.elapsed) +
+                '・ミス ' + save.mistakes + '回';
+            } else {
+              btn.hidden = true;
+            }
+          }
+
+          function showScreen(name) {
+            $('screen-title').hidden = name !== 'title';
+            $('screen-play').hidden = name !== 'play';
+            if (name === 'title') refreshContinue();
+          }
+
+          /* ---------- game flow ---------- */
+          function startState(save) {
+            S = {
+              difficulty: save.difficulty,
+              puzzle: save.puzzle,
+              solution: save.solution,
+              values: save.values,
+              notes: save.notes,
+              hinted: save.hinted,
+              mistakes: save.mistakes,
+              hints: save.hints,
+              elapsed: save.elapsed,
+              checkOn: save.checkOn,
+              memoMode: save.memoMode,
+              selected: 0,
+              finished: false
+            };
+            for (var i = 0; i < 81; i++) {
+              if (!S.values[i]) { S.selected = i; break; }
+            }
+            playing = true;
+            lastTick = Date.now();
+            showMessage('');
+            showScreen('play');
+            render();
+          }
+
+          function newGame(diffKey) {
+            $('overlay-generating').hidden = false;
+            setTimeout(function () {
+              var gen = SudokuCore.generatePuzzle(diffKey);
+              $('overlay-generating').hidden = true;
+              startState({
+                difficulty: diffKey,
+                puzzle: gen.puzzle,
+                solution: gen.solution,
+                values: gen.puzzle.slice(),
+                notes: new Array(81).fill(0),
+                hinted: new Array(81).fill(0),
+                mistakes: 0,
+                hints: 0,
+                elapsed: 0,
+                checkOn: S ? S.checkOn : true,
+                memoMode: false
+              });
+              saveNow();
+            }, 40);
+          }
+
+          function finishGame() {
+            S.finished = true;
+            playing = false;
+            storageClear();
+            render();
+            $('result-diff').textContent = SudokuCore.DIFFS[S.difficulty].label;
+            $('result-time').textContent = fmtTime(S.elapsed);
+            $('result-mistakes').textContent = S.mistakes + '回';
+            $('result-hints').textContent = S.hints + '回';
+            setTimeout(function () { $('modal-result').hidden = false; }, 650);
+          }
+
+          function checkFinished() {
+            if (SudokuCore.isComplete(S.values, S.solution)) {
+              finishGame();
+              return true;
+            }
+            if (S.values.every(function (v) { return v !== 0; })) {
+              showMessage('マスは全部埋まりました。どこか間違っているようです。');
+            }
+            return false;
+          }
+
+          function clearPeerNotes(idx, digit) {
+            var bit = 1 << (digit - 1);
+            SudokuCore.PEERS[idx].forEach(function (p) { S.notes[p] &= ~bit; });
+          }
+
+          /* ---------- input ---------- */
+          function selectCell(idx) {
+            if (!S) return;
+            S.selected = idx;
+            render();
+          }
+
+          function inputDigit(digit) {
+            if (!S || S.finished) return;
+            var i = S.selected;
+            if (S.puzzle[i]) { showMessage('最初から入っている数字は変えられません。'); return; }
+            if (S.hinted[i]) { showMessage('ヒントで入れた数字は変えられません。'); return; }
+            if (S.memoMode) {
+              if (S.values[i]) { showMessage('数字が入っているマスにはメモできません。先に消してください。'); return; }
+              S.notes[i] ^= 1 << (digit - 1);
+              render();
+              saveNow();
+              return;
+            }
+            if (S.values[i] === digit) {
+              S.values[i] = 0;
+              render();
+              saveNow();
+              return;
+            }
+            var prev = S.values[i];
+            S.values[i] = digit;
+            S.notes[i] = 0;
+            clearPeerNotes(i, digit);
+            if (S.checkOn && digit !== S.solution[i] && prev !== digit) {
+              S.mistakes++;
+              showMessage('その数字は違います。');
+            }
+            render();
+            if (!checkFinished()) saveNow();
+          }
+
+          function eraseCell() {
+            if (!S || S.finished) return;
+            var i = S.selected;
+            if (S.puzzle[i]) { showMessage('最初から入っている数字は消せません。'); return; }
+            if (S.hinted[i]) { showMessage('ヒントで入れた数字は消せません。'); return; }
+            if (!S.values[i] && !S.notes[i]) return;
+            S.values[i] = 0;
+            S.notes[i] = 0;
+            render();
+            saveNow();
+          }
+
+          function useHint() {
+            if (!S || S.finished) return;
+            var target = -1;
+            var sel = S.selected;
+            if (!S.puzzle[sel] && !S.hinted[sel] && S.values[sel] !== S.solution[sel]) {
+              target = sel;
+            } else {
+              var candidates = [];
+              for (var i = 0; i < 81; i++) {
+                if (!S.puzzle[i] && !S.hinted[i] && S.values[i] !== S.solution[i]) candidates.push(i);
+              }
+              if (!candidates.length) return;
+              target = candidates[Math.floor(Math.random() * candidates.length)];
+            }
+            S.values[target] = S.solution[target];
+            S.hinted[target] = 1;
+            S.notes[target] = 0;
+            clearPeerNotes(target, S.solution[target]);
+            S.hints++;
+            S.selected = target;
+            showMessage('ヒントを使いました（緑色の数字）。');
+            render();
+            if (!checkFinished()) saveNow();
+          }
+
+          /* ---------- events ---------- */
+          Array.prototype.forEach.call(document.querySelectorAll('.diff-btn'), function (btn) {
+            btn.addEventListener('click', function () {
+              var diffKey = btn.getAttribute('data-diff');
+              if (storageGet()) {
+                askConfirm('新しい問題を始めますか？',
+                  '途中の問題が保存されています。新しい問題を始めると、途中の記録は消えます。',
+                  '新しく始める',
+                  function () { newGame(diffKey); });
+              } else {
+                newGame(diffKey);
+              }
+            });
+          });
+          $('btn-continue').addEventListener('click', function () {
+            var save = storageGet();
+            if (save) startState(save);
+            else refreshContinue();
+          });
+          $('btn-to-title').addEventListener('click', function () {
+            saveNow();
+            playing = false;
+            showScreen('title');
+          });
+          $('btn-rules-title').addEventListener('click', function () { $('modal-rules').hidden = false; });
+          $('btn-rules-play').addEventListener('click', function () { $('modal-rules').hidden = false; });
+          $('btn-rules-close').addEventListener('click', function () { $('modal-rules').hidden = true; });
+          $('modal-rules').addEventListener('click', function (e) {
+            if (e.target === $('modal-rules')) $('modal-rules').hidden = true;
+          });
+          $('btn-confirm-cancel').addEventListener('click', function () {
+            $('modal-confirm').hidden = true;
+            confirmCallback = null;
+          });
+          $('btn-confirm-ok').addEventListener('click', function () {
+            $('modal-confirm').hidden = true;
+            var cb = confirmCallback;
+            confirmCallback = null;
+            if (cb) cb();
+          });
+          $('btn-memo').addEventListener('click', function () {
+            if (!S) return;
+            S.memoMode = !S.memoMode;
+            render();
+            saveNow();
+          });
+          $('btn-erase').addEventListener('click', eraseCell);
+          $('btn-hint').addEventListener('click', useHint);
+          $('btn-check').addEventListener('click', function () {
+            if (!S) return;
+            S.checkOn = !S.checkOn;
+            showMessage(S.checkOn
+              ? 'チェックON：間違った数字が赤くなります。'
+              : 'チェックOFF：間違いは表示されません。');
+            render();
+            saveNow();
+          });
+          $('btn-reset').addEventListener('click', function () {
+            if (!S || S.finished) return;
+            askConfirm('この問題をやり直しますか？',
+              '入れた数字・メモ・ミス数・タイムがすべてリセットされます。問題自体は同じです。',
+              'やり直す',
+              function () {
+                S.values = S.puzzle.slice();
+                S.notes = new Array(81).fill(0);
+                S.hinted = new Array(81).fill(0);
+                S.mistakes = 0;
+                S.hints = 0;
+                S.elapsed = 0;
+                for (var i = 0; i < 81; i++) if (!S.values[i]) { S.selected = i; break; }
+                showMessage('');
+                render();
+                saveNow();
+              });
+          });
+          $('btn-result-next').addEventListener('click', function () {
+            $('modal-result').hidden = true;
+            newGame(S.difficulty);
+          });
+          $('btn-result-board').addEventListener('click', function () {
+            $('modal-result').hidden = true;
+          });
+          $('btn-result-title').addEventListener('click', function () {
+            $('modal-result').hidden = true;
+            showScreen('title');
+          });
+
+          document.addEventListener('keydown', function (e) {
+            if (anyModalOpen()) {
+              if (e.key === 'Escape') {
+                $('modal-rules').hidden = true;
+                $('modal-confirm').hidden = true;
+                confirmCallback = null;
+              }
+              return;
+            }
+            if (!S || $('screen-play').hidden) return;
+            if (e.key >= '1' && e.key <= '9') { inputDigit(Number(e.key)); return; }
+            var r = SudokuCore.rowOf(S.selected), c = SudokuCore.colOf(S.selected);
+            if (e.key === 'ArrowUp') { selectCell(((r + 8) % 9) * 9 + c); e.preventDefault(); }
+            else if (e.key === 'ArrowDown') { selectCell(((r + 1) % 9) * 9 + c); e.preventDefault(); }
+            else if (e.key === 'ArrowLeft') { selectCell(r * 9 + ((c + 8) % 9)); e.preventDefault(); }
+            else if (e.key === 'ArrowRight') { selectCell(r * 9 + ((c + 1) % 9)); e.preventDefault(); }
+            else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') { eraseCell(); e.preventDefault(); }
+            else if (e.key === 'm' || e.key === 'M') { $('btn-memo').click(); }
+            else if (e.key === 'h' || e.key === 'H') { useHint(); }
+          });
+
+          /* ---------- timer + autosave ---------- */
+          setInterval(function () {
+            var now = Date.now();
+            var dt = Math.min((now - lastTick) / 1000, 1);
+            lastTick = now;
+            if (!playing || !S || S.finished || anyModalOpen() || document.hidden) return;
+            S.elapsed += dt;
+            $('status-time').textContent = fmtTime(S.elapsed);
+            if (now - lastSaveAt > 5000) saveNow();
+          }, 250);
+          document.addEventListener('visibilitychange', function () {
+            if (document.hidden) saveNow();
+            lastTick = Date.now();
+          });
+          window.addEventListener('beforeunload', saveNow);
+
+          refreshContinue();
+        })();
+      }
+    </script>
+  <style id="bgc-topband">body{padding-top:52px !important}</style>
+<a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
+(function(){
+var KEY="bgc_sound_on";
+function on(){try{return localStorage.getItem(KEY)!=="0"}catch(e){return true}}
+var ctx=null,bgmTimer=null,started=false;
+function ac(){if(!ctx){try{ctx=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ctx&&ctx.state==="suspended")ctx.resume();return ctx}
+function blip(f,t,d,type,g){if(!on()||!ac())return;var o=ctx.createOscillator(),gn=ctx.createGain();o.type=type||"sine";o.frequency.value=f;gn.gain.setValueAtTime(g||0.06,ctx.currentTime);gn.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+(d||0.09));o.connect(gn);gn.connect(ctx.destination);o.start();o.stop(ctx.currentTime+(d||0.09))}
+var NOTES=[262,294,330,392,440,392,330,294,262,294,330,294,262,220,262,0];
+var step=0;
+function bgmTick(){if(!on()||!ac())return;var f=NOTES[step%NOTES.length];step++;if(f)blip(f,0,0.42,"triangle",0.028);if(step%4===0)blip(131,0,0.5,"sine",0.02)}
+function startBgm(){if(started)return;started=true;bgmTimer=setInterval(bgmTick,430);bgmTick()}
+document.addEventListener("pointerdown",function(e){if(!on())return;ac();startBgm();var t=e.target;if(t&&t.closest&&t.closest("button,a,[role=button],input,select,label"))blip(660,0,0.07,"sine",0.05)},true);
+var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=on()?"♪ 音あり":"♪ 音なし";btn.setAttribute("style","position:fixed;top:8px;right:8px;z-index:99999;padding:7px 12px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 12px/1 sans-serif;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:pointer");
+btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
+document.body.appendChild(btn);
+})();
+</script><script>window.__PAGE_KEY__="shu-du";window.__PAGE_VER__="20261212-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</html>

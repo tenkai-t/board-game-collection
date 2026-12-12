@@ -1,0 +1,619 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>マインスイーパ</title>
+<style>
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2rem; }
+  body { padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)); }
+</style>
+<style>
+  :root{
+    --bg:#dfe5ea; --panel:#c3ccd4; --panel-hi:#f4f7f9; --panel-lo:#7d8894;
+    --cell:#c3ccd4; --cell-hi:#f7fafc; --cell-lo:#79838e; --open:#d7dee5;
+    --ink:#1c2733; --sub:#4c5a68; --accent:#1668b4; --accent-ink:#fff;
+    --card:#eef2f5; --line:#9aa7b3;
+    --n1:#1668d8; --n2:#177245; --n3:#d42a2a; --n4:#1b2a8f; --n5:#8f1d1d; --n6:#0e7c86; --n7:#222; --n8:#5c6a76;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#161c22; --panel:#2b343d; --panel-hi:#4a5764; --panel-lo:#10151a;
+      --cell:#39434e; --cell-hi:#5a6875; --cell-lo:#141a20; --open:#232b33;
+      --ink:#e8eef3; --sub:#a7b4c0; --accent:#2f8fe0; --accent-ink:#fff;
+      --card:#212a32; --line:#45525e;
+      --n1:#5ea8ff; --n2:#4cc38a; --n3:#ff7b72; --n4:#9db4ff; --n5:#ff9d8a; --n6:#4fd1c5; --n7:#e8eef3; --n8:#9fb0be;
+    }
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; padding:0;}
+  body{background:var(--bg); color:var(--ink);
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
+    touch-action:manipulation; overscroll-behavior-y:none;}
+  .wrap{max-width:760px; margin:0 auto; padding:14px 12px 28px;}
+  h1{font-size:1.55rem; margin:6px 2px 2px; letter-spacing:.04em;}
+  .lead{color:var(--sub); margin:0 2px 16px; font-size:.92rem; line-height:1.6;}
+  .hidden{display:none !important;}
+  .btn{font:inherit; font-weight:700; border:2px solid var(--panel-lo); border-radius:10px;
+    background:var(--card); color:var(--ink); padding:10px 16px; cursor:pointer;
+    box-shadow:inset 2px 2px 0 var(--panel-hi), inset -2px -2px 0 var(--panel-lo);}
+  .btn:active{box-shadow:inset -2px -2px 0 var(--panel-hi), inset 2px 2px 0 var(--panel-lo);}
+  .btn.primary{background:var(--accent); color:var(--accent-ink); border-color:var(--accent); box-shadow:none; font-size:1.05rem;}
+  .btn.big{width:100%; padding:14px; font-size:1.1rem; border-radius:12px;}
+  .btn.toggle[aria-pressed="true"]{background:var(--accent); color:var(--accent-ink); border-color:var(--accent); box-shadow:none;}
+  #continueBtn{margin-bottom:12px;}
+  #continueBtn small{display:block; font-weight:400; font-size:.82rem; opacity:.9; margin-top:2px;}
+  .diffs{display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:0 0 14px;}
+  @media (max-width:480px){ .diffs{grid-template-columns:1fr;} }
+  .diff{font:inherit; text-align:left; cursor:pointer; color:var(--ink);
+    background:var(--card); border:2px solid var(--line); border-radius:12px; padding:12px 14px;}
+  .diff .name{font-size:1.1rem; font-weight:800;}
+  .diff .spec{color:var(--sub); font-size:.86rem; margin-top:3px; line-height:1.5;}
+  .diff[aria-checked="true"]{border-color:var(--accent); outline:2px solid var(--accent); outline-offset:-2px;}
+  .row{display:flex; gap:10px; flex-wrap:wrap; align-items:center;}
+  .row .spacer{flex:1;}
+  .hud{display:flex; align-items:center; gap:10px; padding:10px 12px; margin-bottom:10px;
+    background:var(--panel); border-radius:12px;
+    box-shadow:inset 3px 3px 0 var(--panel-hi), inset -3px -3px 0 var(--panel-lo);}
+  .led{background:#0a0a0a; color:#ff3b30; font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    font-size:1.7rem; font-weight:700; letter-spacing:.12em; line-height:1;
+    padding:6px 8px 4px; border-radius:6px; min-width:4.6rem; text-align:center;
+    box-shadow:inset 2px 2px 0 var(--panel-lo), inset -2px -2px 0 var(--panel-hi);}
+  .led-label{font-size:.68rem; color:var(--sub); text-align:center; margin-top:3px; font-weight:700;}
+  #faceBtn{margin:0 auto; width:52px; height:52px; padding:4px; border-radius:10px; cursor:pointer;
+    background:var(--cell); border:2px solid var(--panel-lo);
+    box-shadow:inset 3px 3px 0 var(--cell-hi), inset -3px -3px 0 var(--cell-lo);}
+  #faceBtn:active{box-shadow:inset -3px -3px 0 var(--cell-hi), inset 3px 3px 0 var(--cell-lo);}
+  #faceBtn svg{width:100%; height:100%; display:block;}
+  .controls{display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px;}
+  .controls .btn{padding:8px 12px; font-size:.92rem;}
+  .zoomgrp{display:flex; gap:6px; align-items:center; color:var(--sub); font-size:.85rem; font-weight:700;}
+  .board-scroll{overflow:auto; -webkit-overflow-scrolling:touch; border-radius:12px; padding:10px;
+    background:var(--panel);
+    box-shadow:inset 3px 3px 0 var(--panel-hi), inset -3px -3px 0 var(--panel-lo);
+    max-height:calc(100dvh - 230px); min-height:120px;}
+  #board{display:grid; gap:0; width:max-content; margin:0 auto;
+    user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;}
+  .cell{width:var(--cs,32px); height:var(--cs,32px); padding:0; margin:0; border:0; cursor:pointer;
+    background:var(--cell); color:var(--ink); font:inherit; font-weight:800;
+    font-size:calc(var(--cs,32px) * .58); line-height:1;
+    display:flex; align-items:center; justify-content:center;
+    box-shadow:inset calc(var(--cs,32px) * .1) calc(var(--cs,32px) * .1) 0 var(--cell-hi),
+               inset calc(var(--cs,32px) * -.1) calc(var(--cs,32px) * -.1) 0 var(--cell-lo);
+    touch-action:manipulation;}
+  .cell.open{background:var(--open); cursor:default; box-shadow:inset 0 0 0 1px var(--line);}
+  .cell.open.num{cursor:pointer;}
+  .cell.pressed{background:var(--open); box-shadow:inset 0 0 0 1px var(--line);}
+  .cell.boom{background:#e5484d !important;}
+  .cell svg{width:78%; height:78%; display:block; pointer-events:none;}
+  .n1{color:var(--n1);} .n2{color:var(--n2);} .n3{color:var(--n3);} .n4{color:var(--n4);}
+  .n5{color:var(--n5);} .n6{color:var(--n6);} .n7{color:var(--n7);} .n8{color:var(--n8);}
+  .hint{color:var(--sub); font-size:.85rem; margin:10px 2px 0; line-height:1.6;}
+  .overlay{position:fixed; inset:0; background:rgba(10,16,22,.55); z-index:50;
+    display:flex; align-items:center; justify-content:center; padding:16px;}
+  .sheet{background:var(--card); color:var(--ink); border-radius:16px; max-width:560px; width:100%;
+    max-height:calc(100dvh - 48px); overflow:auto; padding:20px 20px 16px;
+    box-shadow:0 12px 40px rgba(0,0,0,.35);}
+  .sheet h2{margin:0 0 10px; font-size:1.3rem;}
+  .sheet h3{margin:16px 0 6px; font-size:1rem;}
+  .sheet p, .sheet li{line-height:1.75; font-size:.94rem;}
+  .sheet ul{margin:4px 0; padding-left:1.3em;}
+  .sheet .row{margin-top:16px;}
+  .result-big{font-size:1.5rem; font-weight:800; text-align:center; margin:4px 0;}
+  .result-sub{text-align:center; color:var(--sub); margin:0 0 6px; line-height:1.7;}
+</style>
+<style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
+<body>
+<div class="wrap">
+  <section id="titleScreen">
+    <h1>マインスイーパ</h1>
+    <p class="lead">地雷を踏まないように、すべてのマスを開けよう。数字は「周り8マスにある地雷の数」です。</p>
+    <button id="continueBtn" class="btn primary big hidden" type="button">つづきから<small id="continueInfo"></small></button>
+    <div class="diffs" role="radiogroup" aria-label="難易度">
+      <button class="diff" type="button" role="radio" aria-checked="true" data-diff="beginner">
+        <div class="name">初級</div><div class="spec">9 × 9 マス<br>地雷 10個</div>
+      </button>
+      <button class="diff" type="button" role="radio" aria-checked="false" data-diff="intermediate">
+        <div class="name">中級</div><div class="spec">16 × 16 マス<br>地雷 40個</div>
+      </button>
+      <button class="diff" type="button" role="radio" aria-checked="false" data-diff="expert">
+        <div class="name">上級</div><div class="spec">30 × 16 マス<br>地雷 99個</div>
+      </button>
+    </div>
+    <button id="startBtn" class="btn primary big" type="button">はじめる</button>
+    <div class="row" style="margin-top:12px;">
+      <button class="btn" type="button" data-rules>ルール</button>
+    </div>
+  </section>
+
+  <section id="playScreen" class="hidden">
+    <div class="hud">
+      <div><div class="led" id="mineCount">010</div><div class="led-label">のこりの地雷</div></div>
+      <button id="faceBtn" type="button" aria-label="最初からやり直す"></button>
+      <div><div class="led" id="timer">000</div><div class="led-label">タイム（秒）</div></div>
+    </div>
+    <div class="controls">
+      <button id="flagModeBtn" class="btn toggle" type="button" aria-pressed="false">旗モード</button>
+      <button class="btn" type="button" data-rules>ルール</button>
+      <button id="toTitleBtn" class="btn" type="button">タイトルへ</button>
+      <span style="flex:1"></span>
+      <span class="zoomgrp">大きさ
+        <button id="zoomOut" class="btn" type="button" aria-label="マスを小さく">−</button>
+        <button id="zoomIn" class="btn" type="button" aria-label="マスを大きく">＋</button>
+      </span>
+    </div>
+    <div class="board-scroll" id="boardScroll">
+      <div id="board" role="grid" aria-label="盤面"></div>
+    </div>
+    <p class="hint" id="playHint">タップで開ける／長押しで旗。数字をタップすると、周りの旗が数字と合っていれば残りを一括で開けます。最初のタップでは地雷を踏みません。</p>
+  </section>
+</div>
+
+<div id="rulesOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+  <div class="sheet">
+    <h2 id="rulesTitle">ルール</h2>
+    <h3>目的</h3>
+    <p>盤面のどこかに地雷が隠れています。地雷を踏まずに、地雷以外のすべてのマスを開けたらクリアです。地雷のマスを開けてしまうと負けです。</p>
+    <h3>数字の意味</h3>
+    <p>マスを開けると数字が出ることがあります。その数字は「周り8マス（上下左右と斜め）にある地雷の数」です。たとえば「1」の周りには地雷が1個だけあります。周りに地雷が1つもないマスは空白になり、周りも自動で開きます。</p>
+    <h3>操作</h3>
+    <ul>
+      <li><b>タップ</b>：マスを開ける</li>
+      <li><b>長押し</b>：旗を立てる／外す。地雷だと思うマスに旗を立てて目印にしましょう（旗のマスは開けられません）</li>
+      <li><b>旗モード</b>：オンにすると、タップで旗を立てられます</li>
+      <li><b>数字をタップ</b>：周りの旗の数が数字と合っているとき、残りのマスを一括で開けます（旗の位置が間違っていると地雷を踏むので注意）</li>
+    </ul>
+    <h3>その他</h3>
+    <ul>
+      <li>最初のタップでは絶対に地雷を踏みません。最初に開けたマスの周りも安全です。</li>
+      <li>左上の数字は「地雷の数 − 旗の数」です。右上は経過時間（秒）です。</li>
+      <li>顔のボタンを押すと、同じ難易度で最初からやり直せます。</li>
+      <li>途中で閉じても大丈夫です。次に開いたとき「つづきから」で再開できます。</li>
+      <li>上級は盤面が大きいので、スクロールしたり「大きさ」ボタンでマスを拡大したりできます。</li>
+    </ul>
+    <h3>コツ</h3>
+    <p>「1」の周りで開いていないマスが1つだけなら、そこが地雷です。壁際の数字から考えると分かりやすいですよ。</p>
+    <div class="row"><span class="spacer"></span><button class="btn primary" type="button" id="rulesClose">とじる</button></div>
+  </div>
+</div>
+
+<div id="resultOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+  <div class="sheet">
+    <div class="result-big" id="resultTitle"></div>
+    <p class="result-sub" id="resultSub"></p>
+    <div class="row">
+      <button class="btn" type="button" id="resultView">盤面を見る</button>
+      <span class="spacer"></span>
+      <button class="btn" type="button" id="resultTitleBtn">タイトルへ</button>
+      <button class="btn primary" type="button" id="resultAgain">もう一度</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ===== コアロジック（DOM非依存・自己テスト対象） ===== */
+var DIFFS = {
+  beginner:     { label: "初級", cols: 9,  rows: 9,  mines: 10 },
+  intermediate: { label: "中級", cols: 16, rows: 16, mines: 40 },
+  expert:       { label: "上級", cols: 30, rows: 16, mines: 99 }
+};
+var SAVE_KEY = "bgc_save_mainsuipa";
+
+function createGame(diffKey) {
+  var d = DIFFS[diffKey], n = d.cols * d.rows;
+  return {
+    diff: diffKey, cols: d.cols, rows: d.rows, minesTotal: d.mines,
+    mines: new Array(n).fill(false), revealed: new Array(n).fill(false),
+    flags: new Array(n).fill(false), counts: new Array(n).fill(0),
+    placed: false, status: "ready", exploded: -1, elapsed: 0
+  };
+}
+function neighbors(g, idx) {
+  var x = idx % g.cols, y = Math.floor(idx / g.cols), out = [];
+  for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+    if (!dx && !dy) continue;
+    var nx = x + dx, ny = y + dy;
+    if (nx >= 0 && nx < g.cols && ny >= 0 && ny < g.rows) out.push(ny * g.cols + nx);
+  }
+  return out;
+}
+function computeCounts(g) {
+  for (var c = 0; c < g.counts.length; c++) {
+    g.counts[c] = neighbors(g, c).filter(function (i) { return g.mines[i]; }).length;
+  }
+}
+function placeMines(g, safeIdx, rng) {
+  rng = rng || Math.random;
+  var safe = {}; safe[safeIdx] = true;
+  neighbors(g, safeIdx).forEach(function (i) { safe[i] = true; });
+  var pool = [];
+  for (var i = 0; i < g.cols * g.rows; i++) if (!safe[i]) pool.push(i);
+  for (var k = pool.length - 1; k > 0; k--) {
+    var j = Math.floor(rng() * (k + 1)), t = pool[k]; pool[k] = pool[j]; pool[j] = t;
+  }
+  g.mines.fill(false);
+  for (var m = 0; m < g.minesTotal; m++) g.mines[pool[m]] = true;
+  computeCounts(g);
+  g.placed = true;
+}
+function flagCount(g) { return g.flags.filter(Boolean).length; }
+function revealedCount(g) { return g.revealed.filter(Boolean).length; }
+function checkWin(g) {
+  if (g.status === "playing" && revealedCount(g) === g.cols * g.rows - g.minesTotal) {
+    g.status = "won";
+    for (var i = 0; i < g.mines.length; i++) if (g.mines[i]) g.flags[i] = true;
+    return true;
+  }
+  return false;
+}
+function openCell(g, idx) {
+  if (g.status === "won" || g.status === "lost") return "noop";
+  if (g.revealed[idx] || g.flags[idx]) return "noop";
+  if (!g.placed) { placeMines(g, idx); g.status = "playing"; }
+  if (g.mines[idx]) { g.status = "lost"; g.exploded = idx; g.revealed[idx] = true; return "boom"; }
+  var stack = [idx];
+  while (stack.length) {
+    var cur = stack.pop();
+    if (g.revealed[cur] || g.flags[cur] || g.mines[cur]) continue;
+    g.revealed[cur] = true;
+    if (g.counts[cur] === 0) {
+      neighbors(g, cur).forEach(function (nb) { if (!g.revealed[nb]) stack.push(nb); });
+    }
+  }
+  checkWin(g);
+  return "opened";
+}
+function toggleFlag(g, idx) {
+  if (g.status === "won" || g.status === "lost" || g.revealed[idx]) return false;
+  g.flags[idx] = !g.flags[idx];
+  return true;
+}
+function chord(g, idx) {
+  if (g.status !== "playing" || !g.revealed[idx] || g.counts[idx] === 0) return "noop";
+  var nbs = neighbors(g, idx);
+  var fc = nbs.filter(function (i) { return g.flags[i]; }).length;
+  if (fc !== g.counts[idx]) return "noop";
+  var result = "opened";
+  for (var k = 0; k < nbs.length; k++) {
+    var i2 = nbs[k];
+    if (!g.revealed[i2] && !g.flags[i2]) {
+      if (openCell(g, i2) === "boom") result = "boom";
+      if (g.status === "lost") break;
+    }
+  }
+  return result;
+}
+function serialize(g) {
+  function bits(a) { return a.map(function (b) { return b ? "1" : "0"; }).join(""); }
+  return JSON.stringify({ v: 1, diff: g.diff, placed: g.placed, status: g.status,
+    mines: bits(g.mines), revealed: bits(g.revealed), flags: bits(g.flags),
+    elapsed: Math.floor(g.elapsed) });
+}
+function deserialize(str) {
+  try {
+    var o = JSON.parse(str);
+    if (!o || o.v !== 1 || !DIFFS[o.diff]) return null;
+    if (o.status !== "ready" && o.status !== "playing") return null;
+    var g = createGame(o.diff), n = g.cols * g.rows;
+    function unbits(s) {
+      if (typeof s !== "string" || s.length !== n || /[^01]/.test(s)) return null;
+      return s.split("").map(function (c) { return c === "1"; });
+    }
+    var mines = unbits(o.mines), rev = unbits(o.revealed), fl = unbits(o.flags);
+    if (!mines || !rev || !fl) return null;
+    if (o.placed && mines.filter(Boolean).length !== g.minesTotal) return null;
+    if (typeof o.elapsed !== "number" || !(o.elapsed >= 0) || o.elapsed > 86400) return null;
+    g.mines = mines; g.revealed = rev; g.flags = fl;
+    g.placed = !!o.placed; g.status = o.status; g.elapsed = o.elapsed;
+    if (g.placed) computeCounts(g);
+    return g;
+  } catch (e) { return null; }
+}
+var MS = { DIFFS: DIFFS, createGame: createGame, neighbors: neighbors, placeMines: placeMines,
+  openCell: openCell, toggleFlag: toggleFlag, chord: chord, flagCount: flagCount,
+  revealedCount: revealedCount, serialize: serialize, deserialize: deserialize };
+if (typeof globalThis !== "undefined") globalThis.MS = MS;
+
+/* ===== UI ===== */
+if (typeof document !== "undefined") (function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var titleScreen = $("titleScreen"), playScreen = $("playScreen");
+  var boardEl = $("board"), boardScroll = $("boardScroll");
+  var mineCountEl = $("mineCount"), timerEl = $("timer"), faceBtn = $("faceBtn");
+  var flagModeBtn = $("flagModeBtn"), continueBtn = $("continueBtn");
+  var game = null, selectedDiff = "beginner", flagMode = false;
+  var cellSize = 32, timerId = null, startStamp = 0, saveTick = 0;
+
+  var MINE_SVG = '<svg viewBox="0 0 40 40" aria-hidden="true"><g stroke="#1c2733" stroke-width="3.4" stroke-linecap="round">' +
+    '<line x1="20" y1="3" x2="20" y2="37"/><line x1="3" y1="20" x2="37" y2="20"/>' +
+    '<line x1="8" y1="8" x2="32" y2="32"/><line x1="32" y1="8" x2="8" y2="32"/></g>' +
+    '<circle cx="20" cy="20" r="10.5" fill="#1c2733"/><circle cx="16" cy="15.5" r="3" fill="#fff"/></svg>';
+  var FLAG_SVG = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M13 4 L13 36" stroke="#1c2733" stroke-width="3.4" stroke-linecap="round"/>' +
+    '<path d="M13 5 L32 12 L13 20 Z" fill="#d42a2a"/><path d="M6 36 L22 36" stroke="#1c2733" stroke-width="3.4" stroke-linecap="round"/></svg>';
+  var WRONG_SVG = '<svg viewBox="0 0 40 40" aria-hidden="true"><g stroke="#1c2733" stroke-width="3.2" stroke-linecap="round">' +
+    '<line x1="20" y1="5" x2="20" y2="35"/><line x1="5" y1="20" x2="35" y2="20"/></g>' +
+    '<circle cx="20" cy="20" r="9.5" fill="#1c2733"/>' +
+    '<g stroke="#d42a2a" stroke-width="4" stroke-linecap="round"><line x1="6" y1="6" x2="34" y2="34"/><line x1="34" y1="6" x2="6" y2="34"/></g></svg>';
+
+  function faceSVG(kind) {
+    var eyes, mouth, extra = "";
+    if (kind === "dead") {
+      eyes = '<g stroke="#1c2733" stroke-width="3" stroke-linecap="round"><path d="M11 13 l6 6 M17 13 l-6 6"/><path d="M27 13 l6 6 M33 13 l-6 6"/></g>';
+      mouth = '<path d="M14 33 Q22 27 30 33" fill="none" stroke="#1c2733" stroke-width="3" stroke-linecap="round"/>';
+    } else if (kind === "cool") {
+      eyes = ""; extra = '<g fill="#1c2733"><rect x="7" y="12" width="13" height="8" rx="2"/><rect x="24" y="12" width="13" height="8" rx="2"/><rect x="19" y="14" width="6" height="3"/></g>';
+      mouth = '<path d="M14 29 Q22 36 30 29" fill="none" stroke="#1c2733" stroke-width="3" stroke-linecap="round"/>';
+    } else if (kind === "o") {
+      eyes = '<circle cx="15" cy="17" r="2.6" fill="#1c2733"/><circle cx="29" cy="17" r="2.6" fill="#1c2733"/>';
+      mouth = '<circle cx="22" cy="30" r="4" fill="none" stroke="#1c2733" stroke-width="3"/>';
+    } else {
+      eyes = '<circle cx="15" cy="17" r="2.6" fill="#1c2733"/><circle cx="29" cy="17" r="2.6" fill="#1c2733"/>';
+      mouth = '<path d="M14 28 Q22 35 30 28" fill="none" stroke="#1c2733" stroke-width="3" stroke-linecap="round"/>';
+    }
+    return '<svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19" fill="#ffd83d" stroke="#1c2733" stroke-width="2.4"/>' + eyes + extra + mouth + '</svg>';
+  }
+
+  function storageOK() { try { return !!window.localStorage; } catch (e) { return false; } }
+  function save() {
+    if (!storageOK() || !game) return;
+    try {
+      if (game.status === "won" || game.status === "lost") localStorage.removeItem(SAVE_KEY);
+      else localStorage.setItem(SAVE_KEY, serialize(game));
+    } catch (e) {}
+  }
+  function clearSave() { if (storageOK()) { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} } }
+  function loadSave() {
+    if (!storageOK()) return null;
+    try {
+      var raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return null;
+      var g = deserialize(raw);
+      if (!g) { clearSave(); return null; }
+      return g;
+    } catch (e) { return null; }
+  }
+  function refreshContinue() {
+    var g = loadSave();
+    if (g) {
+      continueBtn.classList.remove("hidden");
+      $("continueInfo").textContent = DIFFS[g.diff].label + "・" + fmtTime(g.elapsed) + "経過";
+      $("startBtn").textContent = "あたらしく始める";
+    } else {
+      continueBtn.classList.add("hidden");
+      $("startBtn").textContent = "はじめる";
+    }
+  }
+  function fmtLED(n) {
+    if (n < 0) return "-" + String(Math.min(99, -n)).padStart(2, "0");
+    return String(Math.min(999, n)).padStart(3, "0");
+  }
+  function fmtTime(sec) {
+    sec = Math.floor(sec);
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return m > 0 ? m + "分" + s + "秒" : s + "秒";
+  }
+  function currentElapsed() {
+    if (!game) return 0;
+    if (game.status === "playing" && startStamp) return game.elapsed + (Date.now() - startStamp) / 1000;
+    return game.elapsed;
+  }
+  function startTimer() {
+    stopTimer(); startStamp = Date.now();
+    timerId = setInterval(function () {
+      timerEl.textContent = fmtLED(Math.floor(currentElapsed()));
+      if (++saveTick % 20 === 0 && game && game.status === "playing") {
+        game.elapsed = currentElapsed(); startStamp = Date.now(); save();
+      }
+    }, 250);
+  }
+  function stopTimer() { if (timerId) { clearInterval(timerId); timerId = null; } }
+  function freezeElapsed() { if (game) game.elapsed = currentElapsed(); startStamp = 0; stopTimer(); }
+
+  function fitCellSize() {
+    var avail = Math.min(window.innerWidth, 760) - 44;
+    var fit = Math.floor(avail / game.cols);
+    cellSize = Math.max(24, Math.min(40, fit));
+    if (game.diff === "expert") cellSize = Math.max(cellSize, 28);
+  }
+  function render() {
+    var g = game;
+    boardEl.style.gridTemplateColumns = "repeat(" + g.cols + ", var(--cs))";
+    boardEl.style.setProperty("--cs", cellSize + "px");
+    var html = "";
+    for (var i = 0; i < g.cols * g.rows; i++) {
+      var cls = "cell", inner = "";
+      var label = (Math.floor(i / g.cols) + 1) + "行" + ((i % g.cols) + 1) + "列";
+      if (g.status === "lost" && g.mines[i] && !g.flags[i]) {
+        cls += " open" + (i === g.exploded ? " boom" : ""); inner = MINE_SVG; label += " 地雷";
+      } else if (g.status === "lost" && g.flags[i] && !g.mines[i]) {
+        cls += " open"; inner = WRONG_SVG; label += " 旗（間違い）";
+      } else if (g.revealed[i]) {
+        cls += " open";
+        if (g.counts[i] > 0) { cls += " num n" + g.counts[i]; inner = String(g.counts[i]); label += " 数字" + g.counts[i]; }
+        else label += " 空白";
+      } else if (g.flags[i]) { inner = FLAG_SVG; label += " 旗"; }
+      else label += " 未開封";
+      html += '<button type="button" class="' + cls + '" data-i="' + i + '" aria-label="' + label + '">' + inner + "</button>";
+    }
+    boardEl.innerHTML = html;
+    mineCountEl.textContent = fmtLED(g.minesTotal - flagCount(g));
+    timerEl.textContent = fmtLED(Math.floor(currentElapsed()));
+    faceBtn.innerHTML = faceSVG(g.status === "lost" ? "dead" : g.status === "won" ? "cool" : "smile");
+  }
+  function afterAction(result) {
+    if (result === "boom") {
+      freezeElapsed(); save(); render();
+      if (navigator.vibrate) { try { navigator.vibrate(200); } catch (e) {} }
+      showResult(false);
+    } else if (game.status === "won") {
+      freezeElapsed(); save(); render(); showResult(true);
+    } else {
+      if (game.status === "playing" && !timerId) startTimer();
+      game.elapsed = currentElapsed(); if (timerId) startStamp = Date.now();
+      save(); render();
+    }
+  }
+  function showResult(won) {
+    $("resultTitle").textContent = won ? "クリア！" : "地雷を踏んでしまった…";
+    $("resultSub").textContent = DIFFS[game.diff].label + " ／ タイム " + fmtTime(game.elapsed) +
+      (won ? "" : " ／ 開けたマス " + revealedCount(game) + " / " + (game.cols * game.rows - game.minesTotal));
+    $("resultOverlay").classList.remove("hidden");
+  }
+  function startGame(diffKey, restored) {
+    freezeElapsed();
+    game = restored || createGame(diffKey);
+    selectedDiff = game.diff;
+    flagMode = false; flagModeBtn.setAttribute("aria-pressed", "false");
+    titleScreen.classList.add("hidden");
+    playScreen.classList.remove("hidden");
+    $("resultOverlay").classList.add("hidden");
+    fitCellSize();
+    boardScroll.scrollLeft = 0; boardScroll.scrollTop = 0;
+    if (game.status === "playing") startTimer();
+    save(); render();
+  }
+  function toTitle() {
+    freezeElapsed(); save();
+    playScreen.classList.add("hidden");
+    titleScreen.classList.remove("hidden");
+    $("resultOverlay").classList.add("hidden");
+    refreshContinue();
+  }
+  function cellAction(idx, viaFlag) {
+    if (!game || game.status === "won" || game.status === "lost") return;
+    var g = game, result = "noop";
+    if (g.revealed[idx] && g.counts[idx] > 0) result = chord(g, idx);
+    else if (viaFlag) { if (toggleFlag(g, idx)) result = "flag"; }
+    else result = openCell(g, idx);
+    if (result !== "noop") afterAction(result);
+  }
+
+  var press = null;
+  function clearPressed() {
+    boardEl.querySelectorAll(".pressed").forEach(function (el) { el.classList.remove("pressed"); });
+    if (game && game.status !== "won" && game.status !== "lost") faceBtn.innerHTML = faceSVG("smile");
+  }
+  boardEl.addEventListener("pointerdown", function (e) {
+    var btn = e.target.closest(".cell"); if (!btn || !game) return;
+    if (game.status === "won" || game.status === "lost") return;
+    var idx = Number(btn.dataset.i);
+    press = { idx: idx, x: e.clientX, y: e.clientY, longDone: false, moved: false, button: e.button };
+    faceBtn.innerHTML = faceSVG("o");
+    if (!game.revealed[idx]) btn.classList.add("pressed");
+    else if (game.counts[idx] > 0) {
+      neighbors(game, idx).forEach(function (nb) {
+        if (!game.revealed[nb] && !game.flags[nb]) {
+          var el = boardEl.children[nb]; if (el) el.classList.add("pressed");
+        }
+      });
+    }
+    press.timer = setTimeout(function () {
+      if (!press) return;
+      press.longDone = true;
+      clearPressed();
+      cellAction(idx, true);
+      if (navigator.vibrate) { try { navigator.vibrate(30); } catch (err) {} }
+    }, 380);
+  });
+  boardEl.addEventListener("pointermove", function (e) {
+    if (!press) return;
+    if (Math.abs(e.clientX - press.x) > 12 || Math.abs(e.clientY - press.y) > 12) {
+      clearTimeout(press.timer); press.moved = true; clearPressed();
+    }
+  });
+  boardEl.addEventListener("pointerup", function () {
+    if (!press) return;
+    var p = press; press = null;
+    clearTimeout(p.timer); clearPressed();
+    if (p.longDone || p.moved || p.button === 2) return;
+    cellAction(p.idx, flagMode);
+  });
+  boardEl.addEventListener("pointercancel", function () {
+    if (press) clearTimeout(press.timer);
+    press = null; clearPressed();
+  });
+  boardEl.addEventListener("contextmenu", function (e) {
+    e.preventDefault();
+    var btn = e.target.closest(".cell"); if (!btn) return;
+    cellAction(Number(btn.dataset.i), true);
+  });
+  boardEl.addEventListener("click", function (e) {
+    if (e.detail !== 0) return;
+    var btn = e.target.closest(".cell"); if (!btn) return;
+    cellAction(Number(btn.dataset.i), flagMode);
+  });
+  boardEl.addEventListener("keydown", function (e) {
+    if (e.key.toLowerCase() !== "f") return;
+    var btn = e.target.closest(".cell"); if (!btn) return;
+    cellAction(Number(btn.dataset.i), true);
+  });
+  document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
+  document.addEventListener("dblclick", function (e) { e.preventDefault(); });
+
+  document.querySelectorAll(".diff").forEach(function (el) {
+    el.addEventListener("click", function () {
+      selectedDiff = el.dataset.diff;
+      document.querySelectorAll(".diff").forEach(function (d) {
+        d.setAttribute("aria-checked", d === el ? "true" : "false");
+      });
+    });
+  });
+  $("startBtn").addEventListener("click", function () { startGame(selectedDiff); });
+  continueBtn.addEventListener("click", function () {
+    var g = loadSave();
+    if (g) startGame(g.diff, g); else refreshContinue();
+  });
+  faceBtn.addEventListener("click", function () { if (game) startGame(game.diff); });
+  $("toTitleBtn").addEventListener("click", toTitle);
+  flagModeBtn.addEventListener("click", function () {
+    flagMode = !flagMode;
+    flagModeBtn.setAttribute("aria-pressed", flagMode ? "true" : "false");
+    $("playHint").textContent = flagMode
+      ? "旗モード中：タップで旗を立てたり外したりできます。開けるには旗モードをオフにしてください。"
+      : "タップで開ける／長押しで旗。数字をタップすると、周りの旗が数字と合っていれば残りを一括で開けます。最初のタップでは地雷を踏みません。";
+  });
+  $("zoomIn").addEventListener("click", function () { cellSize = Math.min(48, cellSize + 4); render(); });
+  $("zoomOut").addEventListener("click", function () { cellSize = Math.max(20, cellSize - 4); render(); });
+  document.querySelectorAll("[data-rules]").forEach(function (el) {
+    el.addEventListener("click", function () { $("rulesOverlay").classList.remove("hidden"); });
+  });
+  $("rulesClose").addEventListener("click", function () { $("rulesOverlay").classList.add("hidden"); });
+  $("rulesOverlay").addEventListener("click", function (e) {
+    if (e.target === e.currentTarget) e.currentTarget.classList.add("hidden");
+  });
+  $("resultView").addEventListener("click", function () { $("resultOverlay").classList.add("hidden"); });
+  $("resultAgain").addEventListener("click", function () { startGame(game.diff); });
+  $("resultTitleBtn").addEventListener("click", toTitle);
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden && game && game.status === "playing") {
+      game.elapsed = currentElapsed(); startStamp = Date.now(); save();
+    }
+  });
+  window.addEventListener("pagehide", function () {
+    if (game && game.status === "playing") { game.elapsed = currentElapsed(); save(); }
+  });
+  refreshContinue();
+})();
+</script>
+<style id="bgc-topband">body{padding-top:52px !important}</style>
+<a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
+(function(){
+var KEY="bgc_sound_on";
+function on(){try{return localStorage.getItem(KEY)!=="0"}catch(e){return true}}
+var ctx=null,bgmTimer=null,started=false;
+function ac(){if(!ctx){try{ctx=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ctx&&ctx.state==="suspended")ctx.resume();return ctx}
+function blip(f,t,d,type,g){if(!on()||!ac())return;var o=ctx.createOscillator(),gn=ctx.createGain();o.type=type||"sine";o.frequency.value=f;gn.gain.setValueAtTime(g||0.06,ctx.currentTime);gn.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+(d||0.09));o.connect(gn);gn.connect(ctx.destination);o.start();o.stop(ctx.currentTime+(d||0.09))}
+var NOTES=[262,294,330,392,440,392,330,294,262,294,330,294,262,220,262,0];
+var step=0;
+function bgmTick(){if(!on()||!ac())return;var f=NOTES[step%NOTES.length];step++;if(f)blip(f,0,0.42,"triangle",0.028);if(step%4===0)blip(131,0,0.5,"sine",0.02)}
+function startBgm(){if(started)return;started=true;bgmTimer=setInterval(bgmTick,430);bgmTick()}
+document.addEventListener("pointerdown",function(e){if(!on())return;ac();startBgm();var t=e.target;if(t&&t.closest&&t.closest("button,a,[role=button],input,select,label"))blip(660,0,0.07,"sine",0.05)},true);
+var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=on()?"♪ 音あり":"♪ 音なし";btn.setAttribute("style","position:fixed;top:8px;right:8px;z-index:99999;padding:7px 12px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 12px/1 sans-serif;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:pointer");
+btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
+document.body.appendChild(btn);
+})();
+</script><script>window.__PAGE_KEY__="mainsuipa";window.__PAGE_VER__="20261212-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</html>
