@@ -86,6 +86,14 @@
       .btn:disabled { opacity: 0.45; cursor: not-allowed; }
       .btn svg { width: 20px; height: 20px; flex: none; }
       .row-btns { display: flex; gap: 10px; margin-top: 12px; }
+      .name-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 12px; }
+      .name-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+      .name-row label { flex: 0 0 92px; font-weight: 800; font-size: 14px; color: var(--ink-soft); }
+      .name-row input {
+        flex: 1; min-width: 0; min-height: 48px; border-radius: 10px; border: 2px solid var(--line);
+        background: var(--panel2); color: var(--ink); font: inherit; font-size: 16px; font-weight: 700; padding: 8px 12px;
+      }
+      .name-row input:focus { outline: 3px solid rgba(232,163,61,0.45); border-color: var(--accent); }
       .row-btns .btn { flex: 1; }
 
       /* ---------- game ---------- */
@@ -234,6 +242,7 @@
             <button type="button" data-n="3">3人</button>
             <button type="button" data-n="4">4人</button>
           </div>
+          <div class="name-fields" id="nameFields"></div>
           <button class="btn primary big" id="btnStart" type="button">ゲームスタート</button>
         </div>
         <footer class="note">カードの絵はすべてオリジナルです。遊び方の仕組みだけを再現しています。</footer>
@@ -365,7 +374,7 @@
 
         <h3>この再現版について</h3>
         <ul>
-          <li>1人でも遊べます（1人のときは渡し直し画面は出ません）。</li>
+          <li>1人でも遊べます（1人のときは渡し直し画面は出ません）。プレイヤーの名前は、タイトル画面の人数設定の下にある入力欄で変更できます。空欄のときは「プレイヤー1」などの名前になります。</li>
           <li>対局は自動で保存されます。途中で閉じても、次に開いたときにタイトル画面の「つづきから再開する」ボタンで続きから遊べます（複数人のときは、手札が見えないよう受け渡し画面から再開します）。対局が終わると保存は消えます。</li>
           <li>カードは全69枚＋スタートカード1枚です。道の本数ごとに、1本道9枚（3種×3枚）、2本道21枚（×3枚が3種・×2枚が6種）、3本道21枚（×3枚が1種・×2枚が9種）、4本道18枚（×2枚が9種）の、全31種の構成です。絵はすべてオリジナルで、公式の絵は使っていません。</li>
         </ul>
@@ -629,6 +638,54 @@
         var $ = function (id) { return document.getElementById(id); };
         var state = null;
         var numPlayersSel = 2;
+        function defaultPlayerName(i) { return "プレイヤー" + (i + 1); }
+        var playerNamesSel = [defaultPlayerName(0), defaultPlayerName(1), defaultPlayerName(2), defaultPlayerName(3)];
+        function normalizePlayerNames(names, count) {
+          var out = [];
+          for (var i = 0; i < count; i++) {
+            var n = names && typeof names[i] === "string" ? names[i].trim().slice(0, 16) : "";
+            out.push(n || defaultPlayerName(i));
+          }
+          return out;
+        }
+        function playerNameAt(names, i) {
+          var n = names && typeof names[i] === "string" ? names[i].trim() : "";
+          return n || defaultPlayerName(i);
+        }
+        function currentPlayerName(i) { return playerNameAt(state && state.playerNames, i); }
+        function escapeHtml(t) {
+          return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+        }
+        function renderNameFields() {
+          var box = $("nameFields");
+          if (!box) return;
+          box.innerHTML = "";
+          for (var i = 0; i < numPlayersSel; i++) {
+            (function (idx) {
+              var row = document.createElement("div");
+              row.className = "name-row";
+              var lab = document.createElement("label");
+              lab.htmlFor = "nameInput" + idx;
+              lab.textContent = "プレイヤー" + (idx + 1) + "の名前";
+              var inp = document.createElement("input");
+              inp.type = "text";
+              inp.id = "nameInput" + idx;
+              inp.maxLength = 16;
+              inp.value = playerNamesSel[idx] || defaultPlayerName(idx);
+              inp.placeholder = defaultPlayerName(idx);
+              inp.setAttribute("aria-label", "プレイヤー" + (idx + 1) + "の名前");
+              inp.addEventListener("input", function () { playerNamesSel[idx] = inp.value; });
+              row.appendChild(lab);
+              row.appendChild(inp);
+              box.appendChild(row);
+            })(i);
+          }
+        }
+        function syncNamesFromState() {
+          if (!state || !state.playerNames) return;
+          var names = normalizePlayerNames(state.playerNames, state.numPlayers);
+          for (var i = 0; i < names.length; i++) playerNamesSel[i] = names[i];
+        }
         var selIdx = 0, selRot = 0;
         var preview = null; // {x, y} anchor of the pre-confirmation preview, or null
 
@@ -646,6 +703,7 @@
             v: SAVE_VERSION,
             savedAt: Date.now(),
             numPlayers: state.numPlayers,
+            playerNames: normalizePlayerNames(state.playerNames, state.numPlayers),
             deck: state.deck.map(shapeIndex),
             board: boardArr,
             hands: state.hands.map(function (h) { return h.map(shapeIndex); }),
@@ -712,6 +770,7 @@
             });
             if (countExits(board) === 0) return null;
             if (d.deck.length === 0 && handCards === 0) return null;
+            d.playerNames = normalizePlayerNames(Array.isArray(d.playerNames) ? d.playerNames : null, d.numPlayers);
             if (!isInt(d.selIdx) || d.selIdx < 0) d.selIdx = 0;
             if (!isInt(d.selRot) || d.selRot < 0 || d.selRot > 3) d.selRot = 0;
             return d;
@@ -723,7 +782,7 @@
           if (!d) { panel.classList.add("hidden"); return; }
           panel.classList.remove("hidden");
           $("continueInfo").textContent =
-            d.numPlayers + "人プレイ・プレイヤー" + (d.current + 1) + "の番／置いたカード " + d.placed +
+            d.numPlayers + "人プレイ・" + playerNameAt(d.playerNames, d.current) + "の番／置いたカード " + d.placed +
             "枚・山札 " + d.deck.length + "枚";
         }
         function resumeGame() {
@@ -735,6 +794,7 @@
           });
           state = {
             numPlayers: d.numPlayers,
+            playerNames: normalizePlayerNames(d.playerNames, d.numPlayers),
             deck: d.deck.map(function (i) { return DECK_SPEC[i]; }),
             board: board,
             hands: d.hands.map(function (h) { return h.map(function (i) { return DECK_SPEC[i]; }); }),
@@ -748,6 +808,8 @@
           Array.prototype.forEach.call($("segPlayers").children, function (c) {
             c.classList.toggle("sel", +c.getAttribute("data-n") === numPlayersSel);
           });
+          syncNamesFromState();
+          renderNameFields();
           selIdx = Math.min(d.selIdx, Math.max(0, currentHand().length - 1));
           selRot = d.selRot;
           preview = null;
@@ -855,13 +917,21 @@
         function closeRules() { $("rulesModal").classList.add("hidden"); }
 
         function startGame() {
+          // Read the latest input values (in case of autofill / no input event).
+          for (var ni = 0; ni < numPlayersSel; ni++) {
+            var inp = $("nameInput" + ni);
+            if (inp) playerNamesSel[ni] = inp.value;
+          }
+          var names = normalizePlayerNames(playerNamesSel, numPlayersSel);
+          for (var nj = 0; nj < names.length; nj++) playerNamesSel[nj] = names[nj];
           state = createGame(numPlayersSel);
+          state.playerNames = names;
           selIdx = 0; selRot = 0; preview = null;
           saveGame();
           if (state.numPlayers > 1) showPass(); else { show("scr-game"); renderGame("ゲーム開始。置くカードを選んでください。"); }
         }
         function showPass() {
-          $("passTitle").textContent = "プレイヤー" + (state.current + 1) + "の番です";
+          $("passTitle").textContent = currentPlayerName(state.current) + "の番です";
           show("scr-pass");
         }
         function currentHand() { return state.hands[state.current]; }
@@ -873,7 +943,9 @@
           exEl.textContent = exits + "か所";
           exEl.classList.toggle("warn", exits >= 8);
           $("stPlaced").textContent = state.placed + "枚";
-          $("turnBanner").textContent = state.numPlayers > 1 ? ("プレイヤー" + (state.current + 1) + "の番") : "あなたの番";
+          $("turnBanner").textContent = state.numPlayers > 1
+            ? (currentPlayerName(state.current) + "の番")
+            : (currentPlayerName(0) !== defaultPlayerName(0) ? currentPlayerName(0) + "の番" : "あなたの番");
           renderBoard();
           renderHand();
           $("confirmBar").classList.toggle("hidden", !preview);
@@ -1044,9 +1116,12 @@
           $("resultBox").className = "panel center-box " + (win ? "result-win" : "result-lose");
           $("resultArt").innerHTML = rectCardSVG(win ? shapeByPorts(["R"]) : shapeByPorts(["L", "R", "TB", "BB"]), 0).replace("<svg", '<svg style="width:150px;height:75px"');
           $("resultTitle").textContent = win ? "脱走を阻止！全員の勝ち" : "バンディドが脱走…全員の負け";
-          $("resultText").innerHTML = win
+          syncNamesFromState();
+          var namesText = normalizePlayerNames(state.playerNames, state.numPlayers).map(escapeHtml).join("、");
+          $("resultText").innerHTML = (win
             ? "すべての出口をふさぎました。トンネルの先は全部行き止まりです。"
-            : "山札と手札が尽き、出口が <strong>" + countExits(state.board) + "か所</strong> 残ったままバンディドが逃げ切りました。";
+            : "山札と手札が尽き、出口が <strong>" + countExits(state.board) + "か所</strong> 残ったままバンディドが逃げ切りました。")
+            + "<br>参加プレイヤー：" + namesText;
           $("rsPlaced").textContent = state.placed + "枚";
           $("rsTurns").textContent = state.turns + 1 + "ターン";
           $("rsExits").textContent = countExits(state.board) + "か所";
@@ -1074,6 +1149,7 @@
           if (!b) return;
           numPlayersSel = +b.getAttribute("data-n");
           Array.prototype.forEach.call($("segPlayers").children, function (c) { c.classList.toggle("sel", c === b); });
+          renderNameFields();
         });
         $("btnStart").addEventListener("click", startGame);
         $("btnPassOk").addEventListener("click", function () { show("scr-game"); renderGame(selectionMsg()); });
@@ -1090,21 +1166,22 @@
           if (state.numPlayers > 1) showPass();
           else renderGame("1枚捨てて引き直しました。");
         });
-        $("btnQuit").addEventListener("click", function () { saveGame(); show("scr-setup"); refreshContinue(); });
+        $("btnQuit").addEventListener("click", function () { saveGame(); syncNamesFromState(); renderNameFields(); show("scr-setup"); refreshContinue(); });
         $("btnAgain").addEventListener("click", startGame);
-        $("btnBackSetup").addEventListener("click", function () { show("scr-setup"); refreshContinue(); });
+        $("btnBackSetup").addEventListener("click", function () { syncNamesFromState(); renderNameFields(); show("scr-setup"); refreshContinue(); });
         ["btnRulesSetup", "btnRulesPass", "btnRulesGame", "btnRulesResult"].forEach(function (id) { $(id).addEventListener("click", openRules); });
         $("btnRulesClose").addEventListener("click", closeRules);
         $("btnRulesCloseTop").addEventListener("click", closeRules);
         $("rulesModal").addEventListener("click", function (ev) { if (ev.target === $("rulesModal")) closeRules(); });
 
+        renderNameFields();
         $("btnContinue").addEventListener("click", resumeGame);
         $("btnDeleteSave").addEventListener("click", function () { clearSave(); refreshContinue(); });
         refreshContinue();
 
         // exposed for automated verification in the audit probe
         window.BD = { createGame: createGame, canPlace: canPlace, countExits: countExits, validPlacementsFor: validPlacementsFor, placementCellCount: placementCellCount, doPlace: doPlace, doDiscard: doDiscard, rotateEdges: rotateEdges, rotateMask: rotateEdges, countState: countState, buildDeck: buildDeck, mulberry32: mulberry32, handHasMove: handHasMove, getCells: getCells, cardCells: getCells, baseCells: baseCells, DECK_SPEC: DECK_SPEC };
-        window.BD.ui = { tapCell: onCellTap, confirmPlace: confirmPlace, cancelPreview: cancelPreview, previewValid: previewValid, getPreview: function () { return preview; }, getState: function () { return state; }, startGame: startGame, saveGame: saveGame, clearSave: clearSave, loadSaveData: loadSaveData, resumeGame: resumeGame, refreshContinue: refreshContinue, serializeState: serializeState, SAVE_KEY: SAVE_KEY };
+        window.BD.ui = { tapCell: onCellTap, confirmPlace: confirmPlace, cancelPreview: cancelPreview, previewValid: previewValid, getPreview: function () { return preview; }, getState: function () { return state; }, startGame: startGame, saveGame: saveGame, clearSave: clearSave, loadSaveData: loadSaveData, resumeGame: resumeGame, refreshContinue: refreshContinue, serializeState: serializeState, SAVE_KEY: SAVE_KEY, renderNameFields: renderNameFields, getPlayerNames: function () { return state ? normalizePlayerNames(state.playerNames, state.numPlayers) : playerNamesSel.slice(0, numPlayersSel); } };
       }
     </script>
   <style id="bgc-topband">body{padding-top:52px !important}</style>
@@ -1124,5 +1201,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="bandeido";window.__PAGE_VER__="20261211-6";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="bandeido";window.__PAGE_VER__="20261215-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

@@ -47,7 +47,7 @@
       .band .sub{color:var(--muted); font-size:.85rem; letter-spacing:.08em;}
       .laurel{color:var(--gold); display:inline-block; vertical-align:-3px;}
       /* ---------- generic ---------- */
-      .card{background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); padding:14px;}
+      .card{min-width:0; background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); padding:14px;}
       .btn{
         appearance:none; border:1px solid var(--gold); background:var(--panel2); color:var(--ink);
         border-radius:6px; padding:9px 16px; font-size:.95rem; font-weight:700; cursor:pointer; min-height:44px;
@@ -62,8 +62,8 @@
       .muted{color:var(--muted);} .small{font-size:.82rem;} .center{text-align:center;}
       .hidden{display:none !important;}
       /* ---------- setup ---------- */
-      .setup-grid{display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:12px;}
-      @media (max-width:640px){ .setup-grid{grid-template-columns:1fr;} }
+      .setup-grid{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; margin-top:12px;}
+      @media (max-width:640px){ .setup-grid{grid-template-columns:minmax(0,1fr);} }
       .seg{display:flex; gap:8px; flex-wrap:wrap;}
       .seg button{
         flex:1; min-width:64px; min-height:48px; border-radius:6px; border:1px solid var(--line);
@@ -159,6 +159,12 @@
       .topbar{display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:12px;}
       .round-badge{font-weight:800; letter-spacing:.06em; border:1px solid var(--gold); border-radius:20px; padding:6px 14px; background:var(--panel); font-size:.9rem;}
       .owned{font-size:.78rem; color:var(--muted); line-height:1.5;}
+      .hero-row{display:flex; align-items:center; gap:8px; margin:6px 0;}
+      .hero-row .swatch{flex:none; font-size:1rem;}
+      .hero-row .role{flex:none;}
+      .name-input{flex:1 1 auto; width:100%; min-width:0; min-height:44px; padding:8px 10px; border:1px solid var(--line); border-radius:6px; background:var(--panel2); color:var(--ink); font:inherit; font-size:.95rem; font-weight:700;}
+      .name-input:focus{outline:2px solid var(--gold); outline-offset:1px; border-color:var(--gold);}
+      .hero-fixed{flex:1; min-width:0; font-weight:700; color:var(--ink); padding:8px 2px;}
       .owned b{color:var(--ink);}
     </style>
   <style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
@@ -190,8 +196,9 @@
             <p class="small muted">「全員人間」は1台を回して遊ぶ形式です。手番の前に受け渡し画面が入ります。</p>
           </div>
           <div class="card">
-            <label class="lbl">英雄たち</label>
+            <label class="lbl">英雄たち（人間の名前は変更できます）</label>
             <div id="setup-heroes" class="owned"></div>
+            <p class="small muted" style="margin-top:6px;">名前を空欄にすると、もとの英雄の名前で遊びます。</p>
             <p class="small muted" style="margin-top:10px;">各英雄は2個のダイスを持ちます。ラウンドごとに全員がダイスを振って資源を得て、手番に「鍛造（面の買い替え）」か「英雄の偉業（カード）」のどちらかを行います。</p>
             <div class="row hidden" id="continue-row" style="margin-top:12px;">
               <button type="button" class="btn primary grow" id="btn-continue" style="min-height:52px; font-size:1.02rem;">つづきから</button>
@@ -347,6 +354,9 @@ function svgIcon(kind){
   if(kind==='moon') return '<svg class="ic moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4 6.8 6.8 0 0 0 20 14.5Z" fill="currentColor"/></svg>';
   return '<svg class="ic glory" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20 Q3 11 9 6 M7.5 17 Q7 11 12 8 M19 20 Q21 11 15 6 M16.5 17 Q17 11 12 8" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round"/><path d="M12 21 v-5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 }
+function escHtml(x){
+  return String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
 function resHTML(g,s,m,v){
   var out='';
   if(g) out+='<span>'+svgIcon('gold')+g+'</span>';
@@ -411,18 +421,23 @@ var CAP={gold:12, sun:6, moon:6};
 
 /* ================= core logic (testable) ================= */
 function cloneFace(f){ return F(f.g,f.s,f.m,f.v,f.x3); }
-function makePlayer(hi, isHuman){
+function resolvePlayerName(hi, isHuman, customName){
+  if(!isHuman) return HEROES[hi].name; /* CPU names are fixed */
+  var n=(typeof customName==='string') ? customName.trim() : '';
+  return n ? n.slice(0,16) : HEROES[hi].name;
+}
+function makePlayer(hi, isHuman, customName){
   return {
-    name:HEROES[hi].name, color:HEROES[hi].color, isHuman:!!isHuman,
+    name:resolvePlayerName(hi, isHuman, customName), color:HEROES[hi].color, isHuman:!!isHuman,
     gold:3, sun:0, moon:0, glory:0,
     dice:[startDie1(), startDie2()],
     cards:[], vpDice:0, vpCards:0,
     lastRoll:null
   };
 }
-function createGame(numPlayers, humanFlags){
+function createGame(numPlayers, humanFlags, customNames){
   var players=[];
-  for(var i=0;i<numPlayers;i++) players.push(makePlayer(i, humanFlags[i]));
+  for(var i=0;i<numPlayers;i++) players.push(makePlayer(i, humanFlags[i], customNames ? customNames[i] : null));
   return {
     players:players,
     roundsTotal: numPlayers===4 ? 9 : 10,
@@ -648,10 +663,18 @@ function runTests(){
     }
   }catch(e){ simOk=false; simMsg=String(e&&e.message||e); }
   t('全CPUシミュレーション60戦が正常終了'+(simMsg?'（'+simMsg+'）':''), simOk);
+  /* player names: custom, empty fallback, CPU fixed */
+  var NG=createGame(4,[true,true,false,true],[' たろう ','','CPU改名','はなこ']);
+  t('人間の名前を変更できる', NG.players[0].name==='たろう' && NG.players[3].name==='はなこ');
+  t('空欄の名前はデフォルト名になる', NG.players[1].name===HEROES[1].name);
+  t('空白だけの名前もデフォルト名になる', createGame(2,[true,false],['   ',null]).players[0].name===HEROES[0].name);
+  t('CPUの名前は固定', NG.players[2].name===HEROES[2].name);
+  t('変更した名前が順位表示にも出る', rankPlayers(NG).some(function(e){ return e.p.name==='たろう'; }));
+  t('名前のHTMLはエスケープされる', escHtml('<b>"x"</b>')==='&lt;b&gt;&quot;x&quot;&lt;/b&gt;');
   /* autosave: mid-game save -> reload -> same scene; finish clears the save */
   var TEST_KEY=SAVE_KEY+'_selftest';
   try{
-    var MG=createGame(3,[true,true,false]);
+    var MG=createGame(3,[true,true,false],['たろう','はなこ','CPU改名']);
     MG.round=4;
     for(var mi=0;mi<MG.players.length;mi++) rollPlayerDice(MG,mi,rng);
     MG.players[0].gold=7; MG.players[1].glory=11; MG.players[1].cards.push('c1');
@@ -665,7 +688,7 @@ function runTests(){
       wrote && !!loaded && loaded.G.round===4 && loaded.phase==='action' &&
       loaded.turn.current===1 && loaded.turn.mainType==='forge' && loaded.turn.extraUnlocked===true &&
       loaded.passPending===true && loaded.curTab==='feat' &&
-      loaded.G.players.length===3 && loaded.G.players[1].glory===11 &&
+      loaded.G.players.length===3 && loaded.G.players[0].name==='たろう' && loaded.G.players[1].name==='はなこ' && loaded.G.players[2].name===HEROES[2].name && loaded.G.players[1].glory===11 &&
       loaded.G.players[0].dice[0][0].v===2 && loaded.log.length===2);
     storageRemove(TEST_KEY); /* what finishGame does */
     t('対局終了後は保存が消える', storageGet(TEST_KEY)===null && parseSave(storageGet(TEST_KEY))===null);
@@ -683,6 +706,7 @@ try{ window.__DF_TESTS=TEST_RESULT; console.log('[DiceForge tests]', TEST_RESULT
 /* ================= UI state ================= */
 var $=function(id){ return document.getElementById(id); };
 var setupPlayers=4, setupAllHuman=false;
+var setupNames=HEROES.map(function(h){ return h.name; });
 var G=null;
 var turn={ current:0, mainType:null, extraUnlocked:false, extraUsed:false };
 var curTab='forge';
@@ -725,17 +749,30 @@ function log(msg){
 }
 function showScreen(name){
   ['setup','game','result'].forEach(function(s){ $('screen-'+s).classList.toggle('hidden', s!==name); });
-  if(name==='setup') refreshContinue();
+  if(name==='setup'){ renderSetupHeroes(); refreshContinue(); }
 }
 
 /* ---------- setup ---------- */
 function renderSetupHeroes(){
   var n=setupPlayers, out='';
   for(var i=0;i<n;i++){
-    var role = setupAllHuman ? '人間' : (i===0 ? '人間' : 'CPU');
-    out+='<div style="margin:3px 0;"><b style="color:'+HEROES[i].color+'">■</b> '+HEROES[i].name+' <span class="muted">（'+role+'）</span></div>';
+    var isHuman = setupAllHuman || i===0;
+    var role = isHuman ? '人間' : 'CPU';
+    out+='<div class="hero-row"><b class="swatch" style="color:'+HEROES[i].color+'" aria-hidden="true">■</b>';
+    if(isHuman){
+      out+='<input type="text" class="name-input" data-name-idx="'+i+'" maxlength="16" autocomplete="off"'
+        +' aria-label="プレイヤー'+(i+1)+'の名前" placeholder="'+escHtml(HEROES[i].name)+'" value="'+escHtml(setupNames[i])+'">';
+    } else {
+      out+='<span class="hero-fixed">'+escHtml(HEROES[i].name)+'</span>';
+    }
+    out+='<span class="muted role">（'+role+'）</span></div>';
   }
   $('setup-heroes').innerHTML=out;
+  $('setup-heroes').querySelectorAll('.name-input').forEach(function(inp){
+    inp.addEventListener('input', function(){
+      setupNames[parseInt(inp.getAttribute('data-name-idx'),10)]=inp.value;
+    });
+  });
 }
 function bindSeg(id, fn){
   $(id).querySelectorAll('button').forEach(function(b){
@@ -750,7 +787,7 @@ bindSeg('seg-humans', function(b){ setupAllHuman = b.getAttribute('data-n')==='0
 renderSetupHeroes();
 var testText='内蔵自己テスト：'+TEST_RESULT.passed+'／'+TEST_RESULT.total+'項目合格';
 $('test-line').textContent=testText;
-$('rules-test-line').textContent=testText+'（資源の上限・面の購入・カード効果・×3の計算・自動保存と再開・全CPUシミュレーションで確認）';
+$('rules-test-line').textContent=testText+'（資源の上限・面の購入・カード効果・×3の計算・名前変更と空欄時のデフォルト名・自動保存と再開・全CPUシミュレーションで確認）';
 
 $('btn-start').addEventListener('click', startGame);
 $('btn-continue').addEventListener('click', restoreGame);
@@ -768,7 +805,8 @@ $('btn-rules-close').addEventListener('click', closeRules);
 function startGame(){
   var flags=[];
   for(var i=0;i<setupPlayers;i++) flags.push(setupAllHuman ? true : i===0);
-  G=createGame(setupPlayers, flags);
+  G=createGame(setupPlayers, flags, setupNames);
+  G.players.forEach(function(p,i){ if(p.isHuman) setupNames[i]=p.name; });
   showScreen('game');
   $('game-log').innerHTML='';
   log('対戦開始：'+G.players.map(function(p){return p.name;}).join('、')+'。全'+G.roundsTotal+'ラウンド。');
@@ -785,6 +823,7 @@ function restoreGame(){
   if(d.pendingFaceId) G.shop.forEach(function(s){ if(s.id===d.pendingFaceId) pendingFace=s; });
   setupPlayers=G.players.length;
   setupAllHuman=G.players.every(function(p){ return p.isHuman; });
+  G.players.forEach(function(p,i){ setupNames[i]=p.isHuman ? p.name : HEROES[i].name; });
   $('seg-players').querySelectorAll('button').forEach(function(b){
     b.classList.toggle('on', parseInt(b.getAttribute('data-n'),10)===setupPlayers);
   });
@@ -834,7 +873,7 @@ function renderBlessing(){
   var html='';
   G.players.forEach(function(p){
     var lr=p.lastRoll;
-    html+='<div class="bless"><div class="nm" style="color:'+p.color+'">'+p.name+(p.isHuman?'（人間）':'（CPU）')+'</div>'
+    html+='<div class="bless"><div class="nm" style="color:'+p.color+'">'+escHtml(p.name)+(p.isHuman?'（人間）':'（CPU）')+'</div>'
       +'<div class="big-dice" style="justify-content:flex-start; margin:2px 0;">'
       +'<div class="big-die" style="width:64px;height:64px;border-radius:10px;"><span class="fic">'+faceParts(lr.faces[0])+'</span></div>'
       +'<div class="big-die" style="width:64px;height:64px;border-radius:10px;"><span class="fic">'+faceParts(lr.faces[1])+'</span></div>'
@@ -1117,7 +1156,7 @@ function renderPlayers(){
   var html='';
   G.players.forEach(function(p,i){
     html+='<div class="pcard'+(i===turn.current && !$('panel-action').classList.contains('hidden')?' active':'')+'" style="--pc:'+p.color+'">'
-      +'<div class="nm"><span>'+p.name+'</span><span class="tag">'+(p.isHuman?'人間':'CPU')+'</span></div>'
+      +'<div class="nm"><span>'+escHtml(p.name)+'</span><span class="tag">'+(p.isHuman?'人間':'CPU')+'</span></div>'
       +'<div class="res"><span>'+svgIcon('gold')+p.gold+'</span><span>'+svgIcon('sun')+p.sun+'</span><span>'+svgIcon('moon')+p.moon+'</span><span class="vp">'+svgIcon('glory')+p.glory+'</span></div>'
       +'</div>';
   });
@@ -1138,7 +1177,7 @@ function finishGame(){
   rk.forEach(function(e,idx){
     var p=e.p;
     html+='<div class="rank-row"><div class="rank-num">'+(idx+1)+'</div>'
-      +'<div class="grow"><b style="color:'+p.color+'">'+p.name+'</b>'+(p.isHuman?'（人間）':'（CPU）')
+      +'<div class="grow"><b style="color:'+p.color+'">'+escHtml(p.name)+'</b>'+(p.isHuman?'（人間）':'（CPU）')
       +'<div class="small muted">ダイスの栄光 '+p.vpDice+' ＋ 偉業の栄光 '+p.vpCards+' ／ 残した資源：金'+p.gold+'・太陽'+p.sun+'・月'+p.moon+'（同点判定用）</div></div>'
       +'<div class="vp" style="font-size:1.25rem;">'+svgIcon('glory')+p.glory+'</div></div>';
   });
@@ -1165,5 +1204,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="daisuhuozi";window.__PAGE_VER__="20261210-14";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="daisuhuozi";window.__PAGE_VER__="20261215-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

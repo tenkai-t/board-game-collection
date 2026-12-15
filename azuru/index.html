@@ -105,6 +105,13 @@
       }
       .seat-dot{ width:18px; height:18px; border-radius:50%; flex:none; box-shadow:inset 0 0 0 2px rgba(255,255,255,.55), 0 0 0 1px rgba(0,0,0,.2); }
       .seat-name{ font-weight:700; flex:1; text-align:left; }
+      .seat-name-input{
+        font-family:inherit; font-weight:700; font-size:1rem; color:var(--ink);
+        flex:1; min-width:0; background:var(--panel); border:1px solid var(--line);
+        border-radius:6px; padding:6px 10px; min-height:38px;
+      }
+      .seat-name-input:focus{ outline:2px solid var(--cobalt); outline-offset:1px; }
+      @media (max-width:420px){ .seat-row .seg button{ padding:6px 10px; } }
       .seat-row .seg button{ padding:6px 14px; min-height:38px; font-size:.9rem; }
       .setup-actions{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:22px; }
       .continue-box{ margin-top:20px; }
@@ -286,7 +293,7 @@
             <button type="button" data-count="4">4人</button>
           </div>
 
-          <div class="setup-sec">参加者（人間 / CPU）</div>
+          <div class="setup-sec">参加者（名前を変更できます）</div>
           <div class="seats" id="seats"></div>
 
           <div class="continue-box hidden" id="continue-box">
@@ -736,7 +743,30 @@ var SEAT_COLORS = ["#1d4e9e", "#b03a2e", "#2e7d4f", "#7a4fa3"];
    UI
    ===================================================================== */
 var $ = function (id) { return document.getElementById(id); };
-var setup = { count: 2, seats: [false, true, true, true] }; // seats[i] = isCPU
+var setup = { count: 2, seats: [false, true, true, true], names: ["プレイヤー1", "プレイヤー2", "プレイヤー3", "プレイヤー4"] }; // seats[i] = isCPU
+function esc(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function defaultName(i) { return "プレイヤー" + (i + 1); }
+function collectNames() {
+  var inputs = $("seats").querySelectorAll("input[data-name-seat]");
+  for (var i = 0; i < inputs.length; i++) {
+    setup.names[parseInt(inputs[i].getAttribute("data-name-seat"), 10)] = inputs[i].value;
+  }
+}
+function syncSetupFromGame() {
+  if (!G) return;
+  setup.count = G.numPlayers;
+  for (var i = 0; i < G.players.length; i++) {
+    setup.seats[i] = G.players[i].isCPU;
+    if (!G.players[i].isCPU) setup.names[i] = G.players[i].name;
+  }
+  var all = $("count-seg").querySelectorAll("button");
+  for (var j = 0; j < all.length; j++) {
+    all[j].classList.toggle("on", parseInt(all[j].getAttribute("data-count"), 10) === setup.count);
+  }
+  renderSeats();
+}
 var G = null;       // game state
 var sel = null;     // {source, color, count}
 var busy = false;   // CPU turn / modal in progress
@@ -851,17 +881,30 @@ function renderSeats() {
   var box = $("seats"), html = "";
   for (var i = 0; i < setup.count; i++) {
     html += '<div class="seat-row">' +
-      '<span class="seat-dot" style="background:' + SEAT_COLORS[i] + '"></span>' +
-      '<span class="seat-name">プレイヤー' + (i + 1) + "</span>" +
-      '<span class="seg" role="group" aria-label="プレイヤー' + (i + 1) + 'の種類">' +
+      '<span class="seat-dot" style="background:' + SEAT_COLORS[i] + '"></span>';
+    if (setup.seats[i]) {
+      html += '<span class="seat-name">CPU ' + (i + 1) + "</span>";
+    } else {
+      html += '<input type="text" class="seat-name-input" data-name-seat="' + i + '" maxlength="16" ' +
+        'value="' + esc(setup.names[i]) + '" placeholder="' + defaultName(i) + '" ' +
+        'aria-label="プレイヤー' + (i + 1) + 'の名前" autocomplete="off">';
+    }
+    html += '<span class="seg" role="group" aria-label="プレイヤー' + (i + 1) + 'の種類">' +
       '<button type="button" data-seat="' + i + '" data-cpu="0" class="' + (!setup.seats[i] ? "on" : "") + '">人間</button>' +
       '<button type="button" data-seat="' + i + '" data-cpu="1" class="' + (setup.seats[i] ? "on" : "") + '">CPU</button>' +
       "</span></div>";
   }
   box.innerHTML = html;
+  var inputs = box.querySelectorAll("input[data-name-seat]");
+  for (var n = 0; n < inputs.length; n++) {
+    inputs[n].addEventListener("input", function () {
+      setup.names[parseInt(this.getAttribute("data-name-seat"), 10)] = this.value;
+    });
+  }
   var btns = box.querySelectorAll("button[data-seat]");
   for (var b = 0; b < btns.length; b++) {
     btns[b].addEventListener("click", function () {
+      collectNames();
       setup.seats[parseInt(this.getAttribute("data-seat"), 10)] = this.getAttribute("data-cpu") === "1";
       renderSeats();
     });
@@ -871,6 +914,7 @@ function renderSeats() {
 $("count-seg").addEventListener("click", function (e) {
   var btn = e.target.closest("button[data-count]");
   if (!btn) return;
+  collectNames();
   setup.count = parseInt(btn.getAttribute("data-count"), 10);
   var all = $("count-seg").querySelectorAll("button");
   for (var i = 0; i < all.length; i++) all[i].classList.toggle("on", all[i] === btn);
@@ -878,23 +922,31 @@ $("count-seg").addEventListener("click", function (e) {
 });
 
 $("btn-start").addEventListener("click", function () {
+  collectNames();
   var names = [], cpus = [];
   for (var i = 0; i < setup.count; i++) {
     cpus.push(setup.seats[i]);
-    names.push(setup.seats[i] ? "CPU " + (i + 1) : "プレイヤー" + (i + 1));
+    if (setup.seats[i]) {
+      names.push("CPU " + (i + 1));
+    } else {
+      var nm = (setup.names[i] || "").trim() || defaultName(i);
+      setup.names[i] = nm;
+      names.push(nm);
+    }
   }
   G = createGame(setup.count, names, cpus, Math.random);
   sel = null; busy = false;
   $("screen-setup").classList.add("hidden");
   $("screen-game").classList.remove("hidden");
   $("log").innerHTML = "";
-  logMsg("ゲーム開始。第1ラウンド、<b>" + G.players[0].name + "</b>から始まります。");
+  logMsg("ゲーム開始。第1ラウンド、<b>" + esc(G.players[0].name) + "</b>から始まります。");
   saveGame();
   renderAll();
   maybeCPU();
 });
 
 $("btn-quit").addEventListener("click", function () {
+  syncSetupFromGame();
   G = null; sel = null; busy = false;
   $("screen-game").classList.add("hidden");
   $("screen-setup").classList.remove("hidden");
@@ -928,9 +980,9 @@ function renderAll() {
 function renderBanner() {
   var p = G.players[G.current];
   var txt;
-  if (p.isCPU) txt = '<span class="who">' + p.name + '</span> の番です（考え中…）';
-  else if (sel) txt = '<span class="who">' + p.name + '</span> の番です ― 置く行を選んでください';
-  else txt = '<span class="who">' + p.name + '</span> の番です ― 工房か中央から1色を選んでください';
+  if (p.isCPU) txt = '<span class="who">' + esc(p.name) + '</span> の番です（考え中…）';
+  else if (sel) txt = '<span class="who">' + esc(p.name) + '</span> の番です ― 置く行を選んでください';
+  else txt = '<span class="who">' + esc(p.name) + '</span> の番です ― 工房か中央から1色を選んでください';
   $("turn-banner").innerHTML = txt;
 }
 
@@ -1002,7 +1054,7 @@ function renderBoards() {
     var isCurrent = (p === G.current);
     html += '<div class="board' + (isCurrent ? " active" : "") + '">';
     html += '<div class="board-head"><span class="seat-dot" style="background:' + SEAT_COLORS[p] + '"></span>' +
-      '<span class="board-name">' + pl.name + '</span>' +
+      '<span class="board-name">' + esc(pl.name) + '</span>' +
       '<span class="board-type">' + (pl.isCPU ? "CPU" : "人間") + "</span>" +
       (isCurrent ? '<span class="board-type" style="border-color:var(--gold); color:var(--gold); font-weight:700;">手番</span>' : "") +
       '<span class="board-score"><span class="num">' + pl.score + "</span> 点</span></div>";
@@ -1102,7 +1154,7 @@ $("btn-to-floor").addEventListener("click", function () { if (sel) onChooseDest(
 function describeMove(p, source, color, dest, res) {
   var src = source.type === "factory" ? "工房" + (source.idx + 1) : "中央";
   var dst = dest === -1 ? "床ライン" : "模様ライン" + (dest + 1) + "行目";
-  var s = "<b>" + p.name + "</b>：" + src + "から" + COLOR_NAMES[COLORS[color]] + "タイル" + res.taken + "枚を取り、" + dst + "へ";
+  var s = "<b>" + esc(p.name) + "</b>：" + src + "から" + COLOR_NAMES[COLORS[color]] + "タイル" + res.taken + "枚を取り、" + dst + "へ";
   if (dest >= 0 && res.overflow > 0) s += "（" + res.overflow + "枚は床へ）";
   return s + "。";
 }
@@ -1156,7 +1208,7 @@ function showScoreModal(details, wasFinal, bonuses) {
   var html = "";
   if (wasFinal) {
     var winners = winnerIndices(G);
-    var names = winners.map(function (i) { return G.players[i].name; }).join(" と ");
+    var names = winners.map(function (i) { return esc(G.players[i].name); }).join(" と ");
     html += '<div class="winner-banner">' + names + " の勝利！</div>";
   }
   html += '<table class="score-table"><tr><th>プレイヤー</th><th>内訳</th><th class="r">合計</th></tr>';
@@ -1179,11 +1231,11 @@ function showScoreModal(details, wasFinal, bonuses) {
         lines.push("終了ボーナス " + parts.join("・"));
       } else lines.push("終了ボーナスなし");
     }
-    html += "<tr><td><b>" + pl.name + '</b></td><td class="detail-line">' + lines.join("<br>") +
+    html += "<tr><td><b>" + esc(pl.name) + '</b></td><td class="detail-line">' + lines.join("<br>") +
       '</td><td class="r">' + pl.score + "点</td></tr>";
   }
   html += "</table>";
-  if (!wasFinal) html += '<p class="detail-line">次のラウンドは <b>' + G.players[G.tokenHolder].name + "</b> から始まります（先手マーカー所持）。</p>";
+  if (!wasFinal) html += '<p class="detail-line">次のラウンドは <b>' + esc(G.players[G.tokenHolder].name) + "</b> から始まります（先手マーカー所持）。</p>";
   $("score-body").innerHTML = html;
   $("btn-score-next").textContent = wasFinal ? "設定に戻る" : "次のラウンドへ";
   $("score-back").classList.add("show");
@@ -1195,6 +1247,7 @@ $("btn-score-next").addEventListener("click", function () {
   busy = false;
   if (!G) return;
   if (G.gameOver) {
+    syncSetupFromGame();
     G = null; sel = null;
     clearSave();
     $("screen-game").classList.add("hidden");
@@ -1204,7 +1257,7 @@ $("btn-score-next").addEventListener("click", function () {
   }
   G.round++;
   setupRound(G, G.tokenHolder);
-  logMsg("第" + G.round + "ラウンド開始。<b>" + G.players[G.current].name + "</b>から。");
+  logMsg("第" + G.round + "ラウンド開始。<b>" + esc(G.players[G.current].name) + "</b>から。");
   saveGame();
   renderAll();
   maybeCPU();
@@ -1232,5 +1285,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="azuru";window.__PAGE_VER__="20261210-11";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="azuru";window.__PAGE_VER__="20261215-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

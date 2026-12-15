@@ -51,6 +51,11 @@ button{font-family:inherit;cursor:pointer;min-height:36px}
 .btn-continue{background:linear-gradient(180deg,#37507a,#2a3f61);color:#fdf3e0}
 .btn-rules{background:#fffdf4;color:#5a4a22;border:1.5px solid #b39b5e;box-shadow:0 3px 0 rgba(0,0,0,.25);font-size:15px;padding:11px}
 .continue-note{font-size:12px;color:#6d5620;text-align:center;margin-top:6px}
+.name-grid{display:flex;gap:8px}
+.name-field{flex:1;min-width:0}
+.name-field label{display:block;font-size:12px;font-weight:700;color:#6d5620;margin-bottom:4px}
+.name-field input{width:100%;padding:10px 12px;border:1.5px solid #b39b5e;border-radius:8px;background:#fffdf4;
+  font-family:inherit;font-size:15px;color:#2b2418}
 
 /* ---------- game ---------- */
 #scr-game{padding:6px 6px 8px;gap:5px}
@@ -237,6 +242,13 @@ body.mode-2p #kami-rot{display:block}
         <div class="seg" id="seg-mode">
           <button data-v="cpu" class="sel">CPUと対戦</button>
           <button data-v="2p">2人で対面対戦</button>
+        </div></div>
+      <div class="opt-row"><div class="opt-label">プレイヤーの名前</div>
+        <div class="name-grid">
+          <div class="name-field"><label for="name-p1" id="label-name-p1">あなたの名前</label>
+            <input id="name-p1" type="text" maxlength="12" value="あなた" autocomplete="off"></div>
+          <div class="name-field" id="field-name-p2" style="display:none"><label for="name-p2">上のプレイヤーの名前</label>
+            <input id="name-p2" type="text" maxlength="12" value="上のプレイヤー" autocomplete="off"></div>
         </div></div>
       <div class="opt-row" id="row-diff"><div class="opt-label">CPUの強さ</div>
         <div class="seg" id="seg-diff">
@@ -667,9 +679,58 @@ var paused=false;
 function $(id){return document.getElementById(id);}
 function shuffle(a,rng){rng=rng||Math.random;for(var i=a.length-1;i>0;i--){var j=Math.floor(rng()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}return a;}
 function charMs(){return settings.speed==="slow"?430:(settings.speed==="fast"?195:300);}
-function nameOf(p){
-  if(settings.mode==="2p")return p==="p1"?"下のプレイヤー":"上のプレイヤー";
+function defaultName(p,mode){
+  if(mode==="2p")return p==="p1"?"下のプレイヤー":"上のプレイヤー";
   return p==="p1"?"あなた":"CPU";
+}
+function cleanName(v){return String(v==null?"":v).trim().slice(0,12);}
+function effectiveName(p,raw,mode){return cleanName(raw)||defaultName(p,mode);}
+function normalizeNames(names,mode){
+  return {p1:effectiveName("p1",names&&names.p1,mode),
+          p2:mode==="2p"?effectiveName("p2",names&&names.p2,mode):"CPU"};
+}
+function escHtml(t){
+  return String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+    .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+function nameOf(p){
+  if(S&&S.names&&S.names[p])return S.names[p];
+  return defaultName(p,settings.mode);
+}
+var NAMES_KEY="bgc_names_bai-ren-yi-shou";
+function loadStoredNames(){
+  try{
+    var d=JSON.parse(localStorage.getItem(NAMES_KEY)||"null");
+    if(d&&typeof d==="object")return {p1:cleanName(d.p1),p2:cleanName(d.p2)};
+  }catch(e){}
+  return {p1:"",p2:""};
+}
+var storedNames=loadStoredNames();
+function persistStoredNames(){
+  try{localStorage.setItem(NAMES_KEY,JSON.stringify(storedNames));}catch(e){}
+}
+function updateNameRow(){
+  var is2p=settings.mode==="2p";
+  $("field-name-p2").style.display=is2p?"block":"none";
+  $("label-name-p1").textContent=is2p?"下のプレイヤーの名前":"あなたの名前";
+}
+function fillNameInputs(){
+  $("name-p1").value=storedNames.p1||defaultName("p1",settings.mode);
+  $("name-p2").value=storedNames.p2||defaultName("p2","2p");
+  updateNameRow();
+}
+function syncStoredNamesFromInputs(){
+  var v1=cleanName($("name-p1").value),v2=cleanName($("name-p2").value);
+  storedNames.p1=(v1&&v1!==defaultName("p1",settings.mode))?v1:"";
+  storedNames.p2=(v2&&v2!==defaultName("p2","2p"))?v2:"";
+  persistStoredNames();
+}
+function readNamesFromInputs(){
+  syncStoredNamesFromInputs();
+  var names=normalizeNames({p1:$("name-p1").value,p2:$("name-p2").value},settings.mode);
+  $("name-p1").value=names.p1;
+  if(settings.mode==="2p")$("name-p2").value=names.p2;
+  return names;
 }
 function currentId(){return S.queue[S.qi];}
 
@@ -681,6 +742,7 @@ function newGame(){
   var emptyIds=ids.slice(per*2,per*2+emptyCount);
   S={
     mode:settings.mode,diff:settings.diff,perSide:per,speed:settings.speed,voice:settings.voice,
+    names:readNamesFromInputs(),
     fields:{p1:fieldIds.slice(0,per),p2:fieldIds.slice(per)},
     queue:shuffle(fieldIds.concat(emptyIds)),
     qi:0,taken:{p1:0,p2:0},otetsuki:{p1:0,p2:0},
@@ -690,8 +752,21 @@ function newGame(){
   enterGame();
   startReading();
 }
+function syncSeg(id,value){
+  $(id).querySelectorAll("button").forEach(function(b){
+    b.classList.toggle("sel",b.dataset.v===String(value));
+  });
+}
 function enterGame(){
   settings.mode=S.mode;settings.diff=S.diff;settings.perSide=S.perSide;settings.speed=S.speed;settings.voice=S.voice;
+  S.names=normalizeNames(S.names,S.mode);
+  syncSeg("seg-mode",S.mode);syncSeg("seg-diff",S.diff);syncSeg("seg-per",S.perSide);
+  syncSeg("seg-speed",S.speed);syncSeg("seg-voice",S.voice?"on":"off");
+  $("row-diff").style.opacity=S.mode==="cpu"?"1":".35";
+  $("seg-diff").querySelectorAll("button").forEach(function(b){b.disabled=S.mode!=="cpu";});
+  $("name-p1").value=S.names.p1;
+  $("name-p2").value=S.mode==="2p"?S.names.p2:(storedNames.p2||defaultName("p2","2p"));
+  updateNameRow();
   document.body.className="per"+S.perSide+(S.mode==="2p"?" mode-2p":"");
   $("scr-title").classList.remove("on");
   $("scr-game").classList.add("on");
@@ -705,7 +780,7 @@ function save(){
   if(!S||S.phase==="over")return;
   try{
     localStorage.setItem(SAVE_KEY,JSON.stringify({v:1,savedAt:Date.now(),S:{
-      mode:S.mode,diff:S.diff,perSide:S.perSide,speed:S.speed,voice:S.voice,
+      mode:S.mode,diff:S.diff,perSide:S.perSide,speed:S.speed,voice:S.voice,names:S.names,
       fields:S.fields,queue:S.queue,qi:S.qi,taken:S.taken,otetsuki:S.otetsuki,reads:S.reads
     }}));
   }catch(e){}
@@ -731,7 +806,8 @@ function refreshContinue(){
   var btn=$("btn-continue"),note=$("continue-note");
   if(s){
     btn.style.display="block";
-    note.textContent=(s.mode==="2p"?"2人対面対戦":"CPU対戦")+"・残り札 下"+s.fields.p1.length+"枚／上"+s.fields.p2.length+"枚・"+(s.qi+1)+"首目から";
+    var nm=normalizeNames(s.names,s.mode);
+    note.textContent=(s.mode==="2p"?"2人対面対戦":"CPU対戦")+"・"+nm.p1+" 対 "+nm.p2+"・残り札 下"+s.fields.p1.length+"枚／上"+s.fields.p2.length+"枚・"+(s.qi+1)+"首目から";
   }else{
     btn.style.display="none";note.textContent="";
   }
@@ -740,6 +816,7 @@ function resumeGame(){
   var s=loadSave();
   if(!s){refreshContinue();return;}
   S={mode:s.mode,diff:s.diff,perSide:s.perSide,speed:s.speed,voice:s.voice,
+     names:normalizeNames(s.names,s.mode),
      fields:s.fields,queue:s.queue,qi:s.qi,taken:s.taken,otetsuki:s.otetsuki,
      phase:"idle",revealed:0,locked:{p1:false,p2:false},winner:null,reads:s.reads||0};
   flash={};paused=false;
@@ -779,7 +856,7 @@ function renderHeads(){
   ["p1","p2"].forEach(function(p){
     var el=$("head-"+p);
     el.className="field-head"+((S.mode==="2p"&&p==="p2")?" flip":"");
-    el.innerHTML='<span class="who"><span class="dot '+p+'"></span>'+nameOf(p)+'</span>'
+    el.innerHTML='<span class="who"><span class="dot '+p+'"></span>'+escHtml(nameOf(p))+'</span>'
       +'<span class="counts">残り <b>'+S.fields[p].length+'</b> 枚 ・ 取った '+S.taken[p]+' 枚'
       +(S.otetsuki[p]?' ・ お手つき '+S.otetsuki[p]:'')+'</span>';
   });
@@ -922,7 +999,7 @@ function resolveTake(p,cardId){
   if(res&&res.sent!==null)flash[res.sent]="flash-sent";
   renderAll();
   var msg;
-  if(S.mode==="cpu")msg=(p==="p1"?"あなたが取った！":"CPUに取られた…");
+  if(S.mode==="cpu"&&p==="p2")msg=nameOf(p)+"に取られた…";
   else msg=nameOf(p)+"が取った！";
   if(res&&res.sent!==null)msg+=" 送り札あり";
   endReading("take",msg,p,res?res.winner:null);
@@ -934,7 +1011,7 @@ function resolveOtetsuki(p,cardId){
   flash={};flash[cardId]="flash-bad";
   if(res&&res.sent!==null)flash[res.sent]="flash-sent";
   renderAll();save();
-  var who=(S.mode==="cpu")?(p==="p1"?"あなたの":"CPUの"):nameOf(p)+"の";
+  var who=escHtml(nameOf(p))+"の";
   setStatus("<b>"+who+"お手つき！</b> 札を1枚送られました");
   if(res&&res.winner){
     clearTimers();stopVoice();
@@ -1014,11 +1091,9 @@ function showResult(byCount){
   var w=S.winner;
   var title,sub;
   if(w==="draw"){title="引き分け";sub="残りの札が同じ枚数でした。";}
-  else if(S.mode==="cpu"){
-    title=(w==="p1"?"あなたの勝ち！":"CPUの勝ち");
-    sub=(w==="p1"?"見事、札を取り切りました。":"次は決まり字を先に覚えて挑みましょう。");
-  }else{
-    title=nameOf(w)+"の勝ち！";sub="見事、札を取り切りました。";
+  else{
+    title=nameOf(w)+"の勝ち！";
+    sub=(S.mode==="cpu"&&w==="p2")?"次は決まり字を先に覚えて挑みましょう。":"見事、札を取り切りました。";
   }
   if(byCount&&w!=="draw")sub="読み札が尽き、残りの札が少ない方の勝ちです。";
   $("result-title").textContent=title;
@@ -1361,6 +1436,19 @@ function segWire(id,key,parse,after){
 segWire("seg-mode","mode",null,function(){
   $("row-diff").style.opacity=settings.mode==="cpu"?"1":".35";
   $("seg-diff").querySelectorAll("button").forEach(function(b){b.disabled=settings.mode!=="cpu";});
+  var v=cleanName($("name-p1").value);
+  if(!v||v==="あなた"||v==="下のプレイヤー")$("name-p1").value=defaultName("p1",settings.mode);
+  if(!cleanName($("name-p2").value))$("name-p2").value=defaultName("p2","2p");
+  updateNameRow();
+});
+["name-p1","name-p2"].forEach(function(id){
+  $(id).addEventListener("input",syncStoredNamesFromInputs);
+  $(id).addEventListener("blur",function(){
+    if(!cleanName($(id).value)){
+      $(id).value=id==="name-p1"?defaultName("p1",settings.mode):defaultName("p2","2p");
+      syncStoredNamesFromInputs();
+    }
+  });
 });
 segWire("seg-diff","diff");
 segWire("seg-per","perSide",function(v){return parseInt(v,10);});
@@ -1462,6 +1550,7 @@ $("btn-quiz-learned-toggle").addEventListener("click",function(){
 $("btn-quiz-again").addEventListener("click",openQuiz);
 $("btn-quiz-to-list").addEventListener("click",openList);
 
+fillNameInputs();
 updateLearnProgress();
 refreshContinue();
 
@@ -1558,6 +1647,21 @@ window.__selfTest=function(){
   ok(poemStats[0].seen===4&&poemStats[0].got===1&&poemStats[0].missed===2,
     "対局の印：出た4・取れた1・取り逃した2（空札の見送りは数えない）");
   poemStats=JSON.parse(statsBackup);saveStats();
+  /* ---- プレイヤー名 ---- */
+  ok(effectiveName("p1","","cpu")==="あなた","名前：CPU戦の空欄はデフォルト");
+  ok(effectiveName("p1","  ","2p")==="下のプレイヤー","名前：2人戦・下の空欄はデフォルト");
+  ok(effectiveName("p2","","2p")==="上のプレイヤー","名前：2人戦・上の空欄はデフォルト");
+  ok(effectiveName("p1"," たろう ","cpu")==="たろう","名前：入力名を反映（空白除去）");
+  ok(normalizeNames({p1:"たろう",p2:"はなこ"},"cpu").p2==="CPU","名前：CPU名は固定");
+  var nmRound=normalizeNames(JSON.parse(JSON.stringify(normalizeNames({p1:"たろう",p2:"はなこ"},"2p"))),"2p");
+  ok(nmRound.p1==="たろう"&&nmRound.p2==="はなこ","名前：保存データの往復で復元");
+  ok(normalizeNames(null,"2p").p1==="下のプレイヤー","名前：旧セーブ（名前なし）はデフォルト");
+  var sBackup=S;
+  S={mode:"2p",names:nmRound};
+  ok(nameOf("p1")==="たろう"&&nameOf("p2")==="はなこ","名前：対局表示に反映");
+  S=sBackup;
+  ok(escHtml("<たろう>")==="&lt;たろう&gt;","名前：HTMLエスケープ");
+  ok(!!$("name-p1")&&!!$("name-p2"),"名前：入力欄が2つある");
   return {pass:pass,fail:fail};
 };
 </script>
@@ -1578,5 +1682,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="bai-ren-yi-shou";window.__PAGE_VER__="20261212-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="bai-ren-yi-shou";window.__PAGE_VER__="20261215-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

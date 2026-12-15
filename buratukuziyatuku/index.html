@@ -231,7 +231,7 @@
       .sheet .close-row { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
       .field { margin: 12px 0; }
       .field label { display: block; font-size: 13px; letter-spacing: .06em; margin-bottom: 6px; opacity: .9; }
-      .field select {
+      .field select, .field input[type="text"] {
         width: 100%; background: #0b2417; color: var(--cream); border: 1px solid #ffffff44;
         border-radius: 8px; padding: 8px 10px; font-size: 15px;
       }
@@ -289,7 +289,7 @@
 
         <div class="zone" id="playerZone">
           <div class="zone-head">
-            <span class="zone-name">あなた</span>
+            <span class="zone-name" id="playerZoneName">あなた</span>
           </div>
           <div class="hand-row" id="playerHands"></div>
         </div>
@@ -363,7 +363,12 @@
     <div class="overlay" id="settingsOverlay" role="dialog" aria-modal="true" aria-label="設定">
       <div class="sheet">
         <h2 class="serif">設定</h2>
-        <p class="note">変更は「新しいゲーム」から適用されます。進行中のラウンドには影響しません。</p>
+        <p class="note">名前はすぐ反映されます。その他の変更は「新しいゲーム」から適用され、進行中のラウンドには影響しません。</p>
+        <div class="field">
+          <label for="playerNameInput">プレイヤー名</label>
+          <input type="text" id="playerNameInput" value="あなた" maxlength="12" placeholder="あなた" autocomplete="off" />
+          <p class="note">空欄の場合は「あなた」と表示されます。</p>
+        </div>
         <div class="field">
           <label>デッキ数</label>
           <div class="seg" id="segDecks">
@@ -463,11 +468,29 @@
     // === CORE END ===
 
     /* ================= GAME STATE ================= */
-    var settings = { decks: 6, startBank: 1000, hitSoft17: false };
+    var settings = { decks: 6, startBank: 1000, hitSoft17: false, playerName: 'あなた' };
     var S = null;
+    function playerName() {
+      var n = (settings.playerName || '').trim();
+      return n || 'あなた';
+    }
+    function updatePlayerNameUI() {
+      var el = document.getElementById('playerZoneName');
+      if (el) el.textContent = playerName();
+    }
 
     /* ================= AUTO-SAVE / CONTINUE ================= */
     var SAVE_KEY = 'bgc_save_buratukuziyatuku';
+    var NAME_KEY = 'bgc_name_buratukuziyatuku';
+    function persistName() {
+      try { localStorage.setItem(NAME_KEY, settings.playerName || ''); } catch (e) {}
+    }
+    function loadName() {
+      try {
+        var n = localStorage.getItem(NAME_KEY);
+        if (typeof n === 'string') settings.playerName = n.slice(0, 12);
+      } catch (e) {}
+    }
     var pendingSave = null; // save found at boot, not yet resumed/discarded
     var live = false;       // true once the player acts in this session (boot render must not touch storage)
     var curMsg = { main: '', sub: '' };
@@ -482,6 +505,7 @@
       if ([1, 2, 4, 6].indexOf(st.decks) < 0) return false;
       if ([500, 1000, 5000].indexOf(st.startBank) < 0) return false;
       if (typeof st.hitSoft17 !== 'boolean') return false;
+      if (st.playerName !== undefined && typeof st.playerName !== 'string') return false;
       if (['betting', 'insurance', 'player'].indexOf(s.phase) < 0) return false;
       if (!validNum(s.bankroll) || !validNum(s.bet) || !validNum(s.lastBet) ||
           !validNum(s.insurance) || !validNum(s.cutAt)) return false;
@@ -542,6 +566,9 @@
     function resumeSave() {
       if (!pendingSave) return;
       settings = pendingSave.settings;
+      if (typeof settings.playerName !== 'string') settings.playerName = 'あなた';
+      settings.playerName = settings.playerName.slice(0, 12);
+      persistName();
       S = pendingSave.S;
       var msg = pendingSave.msg;
       pendingSave = null;
@@ -551,7 +578,7 @@
       render();
       if (msg && msg.main) setMsg(msg.main, msg.sub || '');
       else if (S.phase === 'insurance') setMsg('ディーラーの表カードは A です。インシュアランス（保険）を賭けますか？', '');
-      else if (S.phase === 'player') setMsg('あなたの番です', '');
+      else if (S.phase === 'player') setMsg(playerName() + 'の番です', '');
       else setMsg('チップを選んでベットし、「配る」を押してください', '');
     }
 
@@ -696,7 +723,7 @@
       }
       S.phase = 'player';
       render();
-      setMsg('あなたの番です', 'ヒット／スタンド／ダブルダウン' + (canSplit(S.hands[0]) ? '／スプリット' : '') + ' を選んでください');
+      setMsg(playerName() + 'の番です', 'ヒット／スタンド／ダブルダウン' + (canSplit(S.hands[0]) ? '／スプリット' : '') + ' を選んでください');
     }
 
     /* ---------- player actions ---------- */
@@ -756,7 +783,7 @@
             if (handValue(h.cards).total === 21 || h.splitAces) { h.done = true; S.active++; continue; }
           }
           render();
-          setMsg('あなたの番です（手 ' + (S.active + 1) + ' / ' + S.hands.length + '）', '');
+          setMsg(playerName() + 'の番です（手 ' + (S.active + 1) + ' / ' + S.hands.length + '）', '');
           return;
         }
         S.active++;
@@ -836,6 +863,7 @@
     }
 
     function render() {
+      updatePlayerNameUI();
       $('bankroll').textContent = fmt(S.bankroll);
       var committed = S.bet;
       if (S.phase !== 'betting' && S.phase !== 'settled') committed = S.hands.reduce(function (a, h) { return a + h.bet; }, 0);
@@ -979,13 +1007,31 @@
       mark('segDecks', settings.decks);
       mark('segBank', settings.startBank);
       mark('segSoft', settings.hitSoft17 ? 'hit' : 'stand');
+      var inp = $('playerNameInput');
+      if (inp && document.activeElement !== inp) inp.value = settings.playerName || '';
+      updatePlayerNameUI();
     }
+    $('playerNameInput').addEventListener('input', function (e) {
+      settings.playerName = e.target.value.slice(0, 12);
+      updatePlayerNameUI();
+      persistName();
+      if (pendingSave) {
+        pendingSave.settings.playerName = settings.playerName;
+        try { localStorage.setItem(SAVE_KEY, JSON.stringify(pendingSave)); } catch (err) {}
+      }
+      persist();
+    });
     segWire('segDecks', 'decks', function (v) { return parseInt(v, 10); });
     segWire('segBank', 'startBank', function (v) { return parseInt(v, 10); });
     segWire('segSoft', 'hitSoft17', function (v) { return v === 'hit'; });
     syncSettingsUI();
 
+    loadName();
     pendingSave = loadSave();
+    if (pendingSave && typeof pendingSave.settings.playerName === 'string') {
+      settings.playerName = pendingSave.settings.playerName.slice(0, 12);
+    }
+    syncSettingsUI();
     newGame();
     refreshContinue();
     </script>
@@ -1006,5 +1052,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="buratukuziyatuku";window.__PAGE_VER__="20261211-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="buratukuziyatuku";window.__PAGE_VER__="20261215-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
