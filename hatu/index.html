@@ -103,10 +103,12 @@
         background:rgba(0,0,0,.22);
       }
       .settings-box label{ font-size:14px; display:flex; align-items:center; gap:8px; }
-      .settings-box select{
+      .settings-box select, .settings-box input[type="text"]{
         font:inherit; font-size:14px; color:var(--cream); background:#12351d;
         border:1px solid var(--gold-dim); border-radius:8px; padding:6px 10px; min-height:38px;
       }
+      .settings-box input[type="text"]{ width:10em; max-width:52vw; }
+      .settings-box input[type="text"]:focus-visible{ outline:2px solid var(--gold-hi); outline-offset:2px; }
       .settings-note{ font-size:12.5px; color:var(--cream-dim); width:100%; margin:0; line-height:1.6; }
       .title-btns{ display:flex; flex-direction:column; gap:10px; align-items:stretch; }
       .title-btns .btn{ width:100%; }
@@ -128,7 +130,7 @@
         padding:7px 10px 8px; font-size:12.5px; line-height:1.45; min-width:0;
         transition:border-color .2s, box-shadow .2s;
       }
-      .chip .nm{ font-weight:800; font-size:13.5px; display:flex; align-items:center; gap:6px; white-space:nowrap; overflow:hidden; }
+      .chip .nm{ font-weight:800; font-size:13.5px; display:flex; align-items:center; gap:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
       .chip .tot{ color:var(--cream); }
       .chip .tot b{ font-size:16px; }
       .chip .rnd{ color:var(--cream-dim); display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
@@ -319,6 +321,9 @@
             取らないように逃げ切り、誰かが<strong>100点</strong>に達した時点で、いちばん点数の少ない人の勝ちです。
           </p>
           <div class="settings-box">
+            <label for="opt-name">あなたの名前
+              <input id="opt-name" type="text" value="あなた" maxlength="12" autocomplete="off" />
+            </label>
             <label for="opt-speed">CPUの速さ
               <select id="opt-speed">
                 <option value="1.5">ゆっくり</option>
@@ -618,7 +623,30 @@ function choosePlay(st, p){
 /*__CORE_END__*/
 
 /* ================= 画面まわり ================= */
-const NAMES = ["あなた", "アキ", "ユキ", "ソラ"];
+const DEFAULT_NAMES = ["あなた", "アキ", "ユキ", "ソラ"];
+let NAMES = DEFAULT_NAMES.slice();
+function cleanName(v, fallback){
+  const s = (typeof v === "string" ? v : "").trim().slice(0, 12);
+  return s || fallback;
+}
+function cleanNames(arr){
+  return DEFAULT_NAMES.map(function(def, i){
+    return cleanName(Array.isArray(arr) ? arr[i] : "", def);
+  });
+}
+function esc(s){
+  return String(s).replace(/[&<>"']/g, function(ch){
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+  });
+}
+function readNameInput(){
+  NAMES[0] = cleanName($("#opt-name").value, DEFAULT_NAMES[0]);
+  $("#opt-name").value = NAMES[0];
+  return NAMES[0];
+}
+function syncNameInput(){
+  $("#opt-name").value = NAMES[0];
+}
 const MEDALS = ["あ", "ア", "ユ", "ソ"];
 const SUIT_PATHS = [
   "M32 5c7 12 22 21 22 35a11.5 11.5 0 0 1-19.5 8.2c1 4.8 2.8 8.6 5.5 11.8H24c2.7-3.2 4.5-7 5.5-11.8A11.5 11.5 0 0 1 10 40C10 26 25 17 32 5Z",
@@ -667,7 +695,7 @@ function lsRemove(){ try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* �
 function cardFromId(id){ return { s: Math.floor(id / 13), r: (id % 13) + 2 }; }
 function serializeState(g){
   return {
-    v: 1, speed: ui.speed,
+    v: 1, speed: ui.speed, names: NAMES.slice(),
     round: g.round, totals: g.totals.slice(), phase: g.phase,
     hands: g.hands.map(function(h){ return h.map(cardId); }),
     taken: g.taken.map(function(h){ return h.map(cardId); }),
@@ -722,6 +750,7 @@ function deserializeState(d){
     if (d.busy && (d.trick.length !== 4 || !Number.isInteger(d.winSeat) || d.winSeat < 0 || d.winSeat > 3)) return null;
     const hands = d.hands.map(function(h){ return h.map(cardFromId); });
     return {
+      names: cleanNames(d.names),
       round: d.round, totals: d.totals.slice(), phase: d.phase,
       hands: hands,
       taken: d.taken.map(function(h){ return h.map(cardFromId); }),
@@ -754,13 +783,15 @@ function continueDetail(d){
   if (d.phase === "pass") scene = "カード渡しの途中";
   else if (d.phase === "roundEnd") scene = "ラウンド結果";
   else scene = "トリック " + Math.min(d.trickNo + 1, 13) + " / 13";
-  return "ラウンド " + d.round + "・" + scene + "・あなた " + d.totals[0] + "点";
+  return "ラウンド " + d.round + "・" + scene + "・" + esc(cleanNames(d.names)[0]) + " " + d.totals[0] + "点";
 }
 function refreshContinueBtn(){
   const d = parseSave(lsGet());
   const btn = $("#btn-continue");
   const start = $("#btn-start");
   if (d){
+    NAMES = cleanNames(d.names);
+    syncNameInput();
     btn.hidden = false;
     btn.innerHTML = "つづきから" + '<span class="continue-detail">' + continueDetail(d) + "</span>";
     start.classList.remove("primary");
@@ -778,6 +809,8 @@ function resumeGame(){
   if (!g){ refreshContinueBtn(); return; }
   ui.session++;
   G = g;
+  NAMES = cleanNames(g.names);
+  readNameInput(); /* 設定欄で名前を変えていれば、その名前で再開する */
   if ([1.5, 1, 0.5].indexOf(d.speed) !== -1){
     ui.speed = d.speed;
     $("#opt-speed").value = String(d.speed);
@@ -802,6 +835,7 @@ function resumeGame(){
 
 /* ---------- ゲーム進行 ---------- */
 function newGame(){
+  readNameInput();
   ui.session++;
   G = {
     round: 0, totals: [0, 0, 0, 0], phase: "idle",
@@ -970,7 +1004,7 @@ function renderScores(){
     chip.className = "chip" + ((G.phase === "play" && G.turn === i && !G.busy) || (G.busy && G.winSeat === i) ? " turn" : "");
     const hasQ = G.taken[i].some(isQueenOfSpades);
     chip.innerHTML =
-      '<div class="nm">' + NAMES[i] + '</div>' +
+      '<div class="nm">' + esc(NAMES[i]) + '</div>' +
       '<div class="tot">合計 <b>' + G.totals[i] + '</b> 点</div>' +
       '<div class="rnd">' + suitSVG(SUIT_HEART, "mini-heart") + 'このラウンド ' + roundPointsOf(i) + ' 点' +
       (hasQ ? '<span class="q-badge">Q = 13点</span>' : '') + '</div>';
@@ -985,7 +1019,7 @@ function renderSeats(){
     seat.className = "seat seat-" + (i === 1 ? "left" : i === 2 ? "top" : "right") +
       ((G.phase === "play" && G.turn === i) ? " turn" : "");
     seat.innerHTML =
-      '<div class="who"><span class="medal">' + MEDALS[i] + '</span><span class="nm">' + NAMES[i] + '</span></div>' +
+      '<div class="who"><span class="medal">' + MEDALS[i] + '</span><span class="nm">' + esc(NAMES[i]) + '</span></div>' +
       '<div class="backs">' + backs + '<span class="cnt">' + G.hands[i].length + '枚</span></div>' +
       '<div class="taken">' + (pts > 0 ? '取った点数 ' + pts + '点' : '') + '</div>';
   }
@@ -1071,7 +1105,7 @@ function renderMessage(){
   const m = $("#message");
   if (G.phase === "pass"){
     const off = passOffset(G.round);
-    const dir = off === 1 ? "左の" + NAMES[1] : off === 3 ? "右の" + NAMES[3] : "向かいの" + NAMES[2];
+    const dir = off === 1 ? "左の" + esc(NAMES[1]) : off === 3 ? "右の" + esc(NAMES[3]) : "向かいの" + esc(NAMES[2]);
     m.innerHTML = "渡すカードを3枚選んでください" + '<span class="hint">' + dir + "へ渡します。点数になりにくい手札に整えましょう</span>";
   } else if (G.phase === "play"){
     if (G.busy){
@@ -1088,7 +1122,7 @@ function renderMessage(){
       } else if (!G.heartsBroken){
         hint = "ハートはまだ最初に出せません";
       }
-      m.innerHTML = "あなたの番です" + (hint ? '<span class="hint">' + hint + '</span>' : "");
+      m.innerHTML = esc(NAMES[0]) + "の番です" + (hint ? '<span class="hint">' + hint + '</span>' : "");
     } else {
       m.textContent = NAMES[G.turn] + "の番です";
     }
@@ -1105,13 +1139,13 @@ function renderResult(res){
   btns.innerHTML = "";
   let html = "";
   if (res.shooter >= 0){
-    html += '<div class="shoot-banner">シュート・ザ・ムーン成功：' + NAMES[res.shooter] + "（他の全員に26点）</div>";
+    html += '<div class="shoot-banner">シュート・ザ・ムーン成功：' + esc(NAMES[res.shooter]) + "（他の全員に26点）</div>";
   }
   if (G.over){
     title.textContent = "最終結果";
     const min = Math.min.apply(null, G.totals);
     const winners = NAMES.filter(function(_, i){ return G.totals[i] === min; });
-    html += '<p class="final-winner">優勝は <span class="crown-name">' + winners.join("・") + '</span> です</p>';
+    html += '<p class="final-winner">優勝は <span class="crown-name">' + winners.map(esc).join("・") + '</span> です</p>';
   } else {
     title.textContent = "ラウンド " + G.round + " の結果";
   }
@@ -1119,7 +1153,7 @@ function renderResult(res){
   const min = Math.min.apply(null, G.totals);
   for (let i = 0; i < 4; i++){
     html += '<tr' + (G.over && G.totals[i] === min ? ' class="winner-row"' : '') + '>' +
-      '<td>' + NAMES[i] + '</td>' +
+      '<td>' + esc(NAMES[i]) + '</td>' +
       '<td>' + res.points[i] + ' 点</td>' +
       '<td>' + (res.applied[i] === res.points[i] ? res.applied[i] : "+" + res.applied[i]) + ' 点</td>' +
       '<td><b>' + G.totals[i] + ' 点</b></td></tr>';
@@ -1164,6 +1198,15 @@ function backToTitle(){
 $("#title-suits").innerHTML = [0, 1, 2, 3].map(function(s){
   return suitSVG(s, "suit-" + ["spade", "heart", "diamond", "club"][s]);
 }).join("");
+$("#opt-name").addEventListener("change", function(){
+  readNameInput();
+  const d = parseSave(lsGet());
+  if (d){ /* 保存中の対局にも新しい名前を反映する */
+    d.names = NAMES.slice();
+    lsSet(JSON.stringify(d));
+    refreshContinueBtn();
+  }
+});
 $("#opt-speed").addEventListener("change", function(e){
   ui.speed = Number(e.target.value) || 1;
   saveGame();
@@ -1315,12 +1358,39 @@ $("#btn-quit-yes").addEventListener("click", backToTitle);
       G = Object.assign({}, playState, { phase: "roundEnd", over: true });
       saveGame();
       ok(lsGet() === null, "saveClearedOnGameOver");
+      /* 名前変更: 空欄はデフォルト名、表示反映、保存→復元 */
+      ok(cleanName("", "あなた") === "あなた" && cleanName("   ", "あなた") === "あなた" &&
+         cleanName(" ちむ ", "あなた") === "ちむ", "nameClean");
+      ok(cleanNames(null).join() === DEFAULT_NAMES.join() &&
+         cleanNames(["", "アキ", "ユキ", "ソラ"])[0] === "あなた", "nameDefaults");
+      ok(esc("<b>") === "&lt;b&gt;", "nameEsc");
+      NAMES = ["テスト<太郎>", "アキ", "ユキ", "ソラ"];
+      G = Object.assign({}, playState, { turn: 0 });
+      saveGame();
+      const nameSaved = JSON.parse(lsGet());
+      ok(nameSaved.names && nameSaved.names[0] === "テスト<太郎>", "nameSaved");
+      const nameRestored = deserializeState(nameSaved);
+      ok(nameRestored && nameRestored.names[0] === "テスト<太郎>" &&
+         nameRestored.names[1] === "アキ", "nameRestored");
+      const oldSave = JSON.parse(lsGet());
+      delete oldSave.names;
+      const oldRestored = deserializeState(oldSave);
+      ok(oldRestored && oldRestored.names.join() === DEFAULT_NAMES.join(), "nameOldSaveDefaults");
+      renderAll();
+      ok($("#scores").textContent.indexOf("テスト<太郎>") !== -1 &&
+         $("#scores").innerHTML.indexOf("&lt;太郎&gt;") !== -1, "nameInScores");
+      ok($("#message").textContent.indexOf("テスト<太郎>の番です") !== -1, "nameInMessage");
+      G = Object.assign({}, playState, { phase: "roundEnd", over: true, totals: [10, 20, 30, 40] });
+      renderResult({ points: [0, 26, 0, 0], applied: [0, 26, 26, 26], shooter: 0 });
+      ok($("#result-body").textContent.indexOf("テスト<太郎>") !== -1, "nameInResult");
       /* 壊れた保存・古い形式は無視する */
       ok(parseSave("{broken") === null && parseSave('{"v":0}') === null &&
          parseSave(null) === null, "saveCorruptIgnored");
     } finally {
       G = null;
       if (backup === null) lsRemove(); else lsSet(backup);
+      NAMES = DEFAULT_NAMES.slice();
+      syncNameInput();
       refreshContinueBtn();
     }
     console.log("[hearts selftest] fails=" + fails + " simGames=" + simOk + "/40");
@@ -1346,5 +1416,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="hatu";window.__PAGE_VER__="20261211-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="hatu";window.__PAGE_VER__="20261215-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

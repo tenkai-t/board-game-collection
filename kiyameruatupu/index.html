@@ -63,6 +63,14 @@
   }
   .chip-opt.sel{background:var(--accent);color:#fff;border-color:#8f3517}
   .chip-opt.teal.sel{background:var(--accent2);border-color:#14544a}
+  .name-list{display:flex;flex-direction:column;gap:8px;margin:10px 0 18px;max-width:480px}
+  .name-row{display:flex;align-items:center;gap:10px}
+  .name-row label{font-weight:800;min-width:7.5em;display:flex;align-items:center;gap:7px}
+  .name-row input{
+    flex:1;min-width:0;border:2px solid var(--line);border-radius:12px;background:var(--panel2);
+    color:var(--ink);padding:9px 12px;font-family:inherit;font-weight:700;font-size:1rem;
+  }
+  .name-row input:focus{outline:3px solid var(--gold);outline-offset:1px}
   /* ---------- layout ---------- */
   .game-grid{display:grid;grid-template-columns:1fr 320px;gap:14px;align-items:start}
   @media (max-width:840px){.game-grid{grid-template-columns:1fr}}
@@ -195,6 +203,8 @@
       <button class="chip-opt teal sel" data-v="cpu">CPU対戦（1人＋CPU）</button>
       <button class="chip-opt teal" data-v="pass">みんなで対戦（1台を回す）</button>
     </div>
+    <div class="opt-label">プレイヤー名</div>
+    <div class="name-list" id="name-inputs"></div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
       <button class="btn primary" id="btn-start" style="font-size:1.05rem;padding:12px 26px">レース開始</button>
       <button class="btn" id="btn-rules-setup">ルールを読む</button>
@@ -354,13 +364,34 @@ function camelById(id){ for(var i=0;i<CAMELS.length;i++) if(CAMELS[i].id===id) r
 function rnd(n){ return Math.floor(Math.random()*n); }
 function rollDie(){ return DIE_FACES[rnd(6)]; }
 
+/* ---------- player names ---------- */
+function defaultName(idx, mode){
+  return mode==="cpu" ? (idx===0?"あなた":"CPU "+idx) : ("プレイヤー"+(idx+1));
+}
+function isHumanIdx(idx, mode){ return mode==="pass" || idx===0; }
+/* values: raw input strings by player index; empty/blank -> default, CPU names fixed */
+function resolveNames(values, numPlayers, mode){
+  var out = [];
+  for(var i=0;i<numPlayers;i++){
+    if(!isHumanIdx(i, mode)){ out.push(defaultName(i, mode)); continue; }
+    var v = values && typeof values[i]==="string" ? values[i].trim().slice(0,16) : "";
+    out.push(v || defaultName(i, mode));
+  }
+  return out;
+}
+function esc(s){
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+    .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+
 /* ---------- state ---------- */
-function makeState(numPlayers, mode){
+function makeState(numPlayers, mode, names){
+  var resolved = resolveNames(names, numPlayers, mode);
   var players = [];
   for(var i=0;i<numPlayers;i++){
     players.push({
       idx:i,
-      name: mode==="cpu" ? (i===0?"あなた":"CPU "+i) : ("プレイヤー"+(i+1)),
+      name: resolved[i],
       human: mode==="pass" ? true : (i===0),
       money:3, pyrTiles:0,
       legBets:[],                 /* [{camel, value}] */
@@ -528,7 +559,7 @@ function settleOverall(st){
 /* ================= UI ================= */
 var $ = function(id){ return document.getElementById(id); };
 var G = null;             /* game state */
-var ui = { numPlayers:3, mode:"cpu", placing:null, busy:false, cpuSeq:0 };
+var ui = { numPlayers:3, mode:"cpu", placing:null, busy:false, cpuSeq:0, nameDrafts:{} };
 
 /* ---------- autosave (localStorage) ---------- */
 var SAVE_KEY = "bgc_save_kiyameruatupu";
@@ -615,6 +646,9 @@ function resumeGame(){
   $("opt-mode").querySelectorAll(".chip-opt").forEach(function(b){
     b.classList.toggle("sel", b.getAttribute("data-v")===ui.mode);
   });
+  ui.nameDrafts = {};
+  G.players.forEach(function(pl){ if(pl.human) ui.nameDrafts[pl.idx] = pl.name; });
+  renderNameInputs();
   $("screen-setup").classList.add("hidden");
   $("screen-game").classList.remove("hidden");
   $("btn-restart-top").classList.remove("hidden");
@@ -715,7 +749,7 @@ function render(){
     var bets = pl.legBets.map(function(b){ return camelById(b.camel).name+"("+b.value+"金)"; }).join("、");
     var overall = countOverall(pl.idx);
     return '<li class="player-item'+(G.turn===pl.idx && !G.over?" turn":"")+'">'
-      + '<div class="nm"><span class="pdot" style="background:'+PLAYER_COLORS[pl.idx]+'"></span>'+pl.name
+      + '<div class="nm"><span class="pdot" style="background:'+PLAYER_COLORS[pl.idx]+'"></span>'+esc(pl.name)
       + ' <span class="coin">'+pl.money+'金</span></div>'
       + '<div class="dt">ピラミッド券 '+pl.pyrTiles+'枚'
       + (bets ? '／レッグ賭け：'+bets : '')
@@ -735,7 +769,7 @@ function render(){
     banner.textContent = "レッグ"+G.leg+" ― "+cur.name+" の番です";
     banner.className = "turn-banner"+(cur.human?"":" cpu");
   }
-  $("action-title").textContent = cur.human ? (G.mode==="pass"? cur.name+" の行動" : "あなたの行動") : cur.name+" が考え中…";
+  $("action-title").textContent = cur.human ? cur.name+" の行動" : cur.name+" が考え中…";
   var dis = ui.busy || !cur.human || G.over || !!ui.placing;
   $("act-roll").disabled = dis || G.diceLeft.length===0;
   $("act-legbet").disabled = dis;
@@ -751,13 +785,44 @@ function countOverall(idx){
   return n;
 }
 
+/* ---------- name inputs (setup screen) ---------- */
+function captureNameDrafts(){
+  var box = $("name-inputs");
+  if(!box) return;
+  box.querySelectorAll(".name-input").forEach(function(inp){
+    ui.nameDrafts[+inp.getAttribute("data-idx")] = inp.value;
+  });
+}
+function renderNameInputs(){
+  var box = $("name-inputs");
+  if(!box) return;
+  var html = "";
+  for(var i=0;i<ui.numPlayers;i++){
+    if(!isHumanIdx(i, ui.mode)) continue;
+    var def = defaultName(i, ui.mode);
+    var val = ui.nameDrafts[i]!==undefined ? ui.nameDrafts[i] : def;
+    html += '<div class="name-row">'
+      + '<label for="name-input-'+i+'"><span class="pdot" style="background:'+PLAYER_COLORS[i]+'"></span>'+esc(def)+'</label>'
+      + '<input class="name-input" id="name-input-'+i+'" data-idx="'+i+'" type="text" maxlength="16"'
+      + ' value="'+esc(val)+'" placeholder="'+esc(def)+'" autocomplete="off" />'
+      + '</div>';
+  }
+  box.innerHTML = html;
+}
+function collectNames(){
+  captureNameDrafts();
+  var values = [];
+  for(var i=0;i<ui.numPlayers;i++) values.push(ui.nameDrafts[i]!==undefined ? ui.nameDrafts[i] : "");
+  return resolveNames(values, ui.numPlayers, ui.mode);
+}
+
 /* ---------- turn flow ---------- */
 function startGame(){
   ui.cpuSeq++;
   pendingSettle = null;
   ui.busy = false;
   ui.placing = null;
-  G = makeState(ui.numPlayers, ui.mode);
+  G = makeState(ui.numPlayers, ui.mode, collectNames());
   resetLegTiles(G);
   placeInitial(G);
   G.turn = 0;
@@ -829,10 +894,10 @@ function doRoll(playerIdx){
   pl.pyrTiles += 1;
   G.lastRoll = {camel:pick, value:value};
   var c = camelById(pick);
-  logLine(pl.name+" がダイスをふった："+c.name+" が "+value+" 進む。");
+  logLine(esc(pl.name)+" がダイスをふった："+c.name+" が "+value+" 進む。");
   var evs = moveCamel(G, pick, value);
   evs.forEach(function(e){
-    if(e.type==="tilepay") logLine("砂漠タイルの持ち主 "+G.players[e.player].name+" が1金もらった。");
+    if(e.type==="tilepay") logLine("砂漠タイルの持ち主 "+esc(G.players[e.player].name)+" が1金もらった。");
     if(e.type==="oasis") logLine(camelById(e.camel).name+" がオアシスでさらに1マス進んだ！", true);
     if(e.type==="mirage") logLine(camelById(e.camel).name+" がミラージュで1マス戻された！", true);
   });
@@ -844,12 +909,12 @@ function doTakeLegTile(playerIdx, camelId){
   if(!vals || !vals.length) return false;
   var v = vals.shift();
   G.players[playerIdx].legBets.push({camel:camelId, value:v});
-  logLine(G.players[playerIdx].name+" が "+camelById(camelId).name+" のレッグ賭けチケット（"+v+"金）を取った。");
+  logLine(esc(G.players[playerIdx].name)+" が "+camelById(camelId).name+" のレッグ賭けチケット（"+v+"金）を取った。");
   return true;
 }
 function doPlaceDesert(playerIdx, pos, side){
   G.players[playerIdx].desert = {pos:pos, side:side};
-  logLine(G.players[playerIdx].name+" が "+(pos+1)+"マス目に "+(side==="oasis"?"オアシス":"ミラージュ")+" を置いた。");
+  logLine(esc(G.players[playerIdx].name)+" が "+(pos+1)+"マス目に "+(side==="oasis"?"オアシス":"ミラージュ")+" を置いた。");
 }
 function doOverallBet(playerIdx, camelId, pile){
   var pl = G.players[playerIdx];
@@ -857,7 +922,7 @@ function doOverallBet(playerIdx, camelId, pile){
   if(k<0) return false;
   pl.overallCards.splice(k,1);
   (pile==="winner"?G.winnerPile:G.loserPile).push({player:playerIdx, camel:camelId});
-  logLine(pl.name+" が最終賭けカードを置いた（"+(pile==="winner"?"優勝":"最下位")+"予想）。");
+  logLine(esc(pl.name)+" が最終賭けカードを置いた（"+(pile==="winner"?"優勝":"最下位")+"予想）。");
   return true;
 }
 
@@ -890,7 +955,7 @@ function showSettle(title, detail, onOk){
     var rows = d.rows.length ? d.rows.map(function(r){
       return r.label+' <span class="'+(r.amt>=0?"plus":"minus")+'">'+(r.amt>=0?"+":"")+r.amt+'金</span>';
     }).join("<br>") : "なし";
-    html += '<tr><td>'+pl.name+'</td><td>'+rows+'</td><td class="num"><span class="'+(d.total>=0?"plus":"minus")+'">'+(d.total>=0?"+":"")+d.total+'</span></td><td class="num">'+pl.money+'金</td></tr>';
+    html += '<tr><td>'+esc(pl.name)+'</td><td>'+rows+'</td><td class="num"><span class="'+(d.total>=0?"plus":"minus")+'">'+(d.total>=0?"+":"")+d.total+'</span></td><td class="num">'+pl.money+'金</td></tr>';
   });
   html += "</table>";
   $("settle-body").innerHTML = html;
@@ -912,16 +977,16 @@ function showFinal(legDetail, res){
       var rows = d.rows.length ? d.rows.map(function(r){
         return r.label+' <span class="'+(r.amt>=0?"plus":"minus")+'">'+(r.amt>=0?"+":"")+r.amt+'金</span>';
       }).join("<br>") : "なし";
-      h += '<tr><td>'+G.players[d.player].name+'</td><td>'+rows+'</td><td class="num"><span class="'+(d.total>=0?"plus":"minus")+'">'+(d.total>=0?"+":"")+d.total+'</span></td></tr>';
+      h += '<tr><td>'+esc(G.players[d.player].name)+'</td><td>'+rows+'</td><td class="num"><span class="'+(d.total>=0?"plus":"minus")+'">'+(d.total>=0?"+":"")+d.total+'</span></td></tr>';
     });
     return h + "</table>";
   }
   html += table(legDetail);
   html += '<h3 style="font-family:inherit;color:var(--accent)">最終賭けの清算</h3>' + table(res.detail);
   var sorted = G.players.slice().sort(function(a,b){ return b.money-a.money; });
-  html += '<div class="winner-banner">勝者：'+sorted[0].name+'（'+sorted[0].money+'金）</div>';
+  html += '<div class="winner-banner">勝者：'+esc(sorted[0].name)+'（'+sorted[0].money+'金）</div>';
   html += '<table class="settle-table"><tr><th>順位</th><th>プレイヤー</th><th class="num">所持金</th></tr>'
-    + sorted.map(function(pl,i){ return '<tr><td>'+(i+1)+'位</td><td>'+pl.name+'</td><td class="num">'+pl.money+'金</td></tr>'; }).join("")
+    + sorted.map(function(pl,i){ return '<tr><td>'+(i+1)+'位</td><td>'+esc(pl.name)+'</td><td class="num">'+pl.money+'金</td></tr>'; }).join("")
     + "</table>";
   $("settle-body").innerHTML = html;
   $("ov-settle").classList.add("open");
@@ -1051,8 +1116,19 @@ function chipGroup(id, cb){
     });
   });
 }
-chipGroup("opt-count", function(v){ ui.numPlayers = +v; });
-chipGroup("opt-mode", function(v){ ui.mode = v; });
+chipGroup("opt-count", function(v){
+  captureNameDrafts();
+  ui.numPlayers = +v;
+  renderNameInputs();
+});
+chipGroup("opt-mode", function(v){
+  captureNameDrafts();
+  /* untouched default for player 1 follows the new mode's default name */
+  if(ui.nameDrafts[0]!==undefined && ui.nameDrafts[0].trim()===defaultName(0, ui.mode)) delete ui.nameDrafts[0];
+  ui.mode = v;
+  renderNameInputs();
+});
+renderNameInputs();
 $("btn-start").addEventListener("click", startGame);
 $("btn-handover-ok").addEventListener("click", function(){ $("ov-handover").classList.remove("open"); render(); });
 $("btn-restart-top").addEventListener("click", function(){
@@ -1208,6 +1284,37 @@ function runTests(){
     }
     n++;
   })();
+  /* player names: custom, empty fallback, CPU fixed, input fields follow setup */
+  (function(){
+    eq("names pass custom/empty", resolveNames([" たろう ","","はなこ"],3,"pass"), ["たろう","プレイヤー2","はなこ"]);
+    eq("names cpu fixed", resolveNames(["じぶん","かってに変更"],3,"cpu"), ["じぶん","CPU 1","CPU 2"]);
+    eq("names blank cpu default", resolveNames(["   "],2,"cpu"), ["あなた","CPU 1"]);
+    eq("names pass defaults", resolveNames(null,2,"pass"), ["プレイヤー1","プレイヤー2"]);
+    var st = makeState(3,"pass",["あきら","","ゆき"]);
+    eq("makeState names", st.players.map(function(p){return p.name;}), ["あきら","プレイヤー2","ゆき"]);
+    eq("esc name", esc('<b>"x"</b>'), "&lt;b&gt;&quot;x&quot;&lt;/b&gt;");
+    /* setup inputs: count follows players/mode, collectNames reads them (restore ui after) */
+    var prevNum = ui.numPlayers, prevMode = ui.mode, prevDrafts = ui.nameDrafts;
+    try{
+      ui.numPlayers = 4; ui.mode = "pass"; ui.nameDrafts = {};
+      renderNameInputs();
+      var inputs = $("name-inputs").querySelectorAll(".name-input");
+      eq("name inputs pass x4", inputs.length, 4);
+      eq("name input defaults", [inputs[0].value, inputs[3].value], ["プレイヤー1","プレイヤー4"]);
+      inputs[0].value = "たろう"; inputs[1].value = ""; inputs[2].value = "はなこ";
+      eq("collectNames pass", collectNames(), ["たろう","プレイヤー2","はなこ","プレイヤー4"]);
+      ui.numPlayers = 3; ui.mode = "cpu"; ui.nameDrafts = {};
+      renderNameInputs();
+      inputs = $("name-inputs").querySelectorAll(".name-input");
+      eq("name inputs cpu x1", inputs.length, 1);
+      eq("name input cpu default", inputs[0].value, "あなた");
+      inputs[0].value = "じぶん";
+      eq("collectNames cpu", collectNames(), ["じぶん","CPU 1","CPU 2"]);
+    } finally {
+      ui.numPlayers = prevNum; ui.mode = prevMode; ui.nameDrafts = prevDrafts;
+      renderNameInputs();
+    }
+  })();
   /* autosave: roundtrip, pending settlement, clear on game over, corrupt data */
   (function(){
     var realKey = SAVE_KEY, prevG = G, prevPending = pendingSettle;
@@ -1216,7 +1323,7 @@ function runTests(){
     if(!storageOk){ ok("autosave skipped (no storage)", true); return; }
     SAVE_KEY = "bgc_save_kiyameruatupu_selftest";
     try{
-      var st = makeState(3,"pass"); resetLegTiles(st);
+      var st = makeState(3,"pass",["たろう","はなこ",""]); resetLegTiles(st);
       st.stacks = {3:["red","blue"], 5:["green"], 1:["yellow","purple"]};
       st.turn = 1; st.leg = 2; st.players[0].money = 7;
       st.players[1].legBets = [{camel:"blue", value:5}];
@@ -1235,6 +1342,7 @@ function runTests(){
         eq("save desert", loaded.game.players[2].desert, st.players[2].desert);
         eq("save winnerPile", loaded.game.winnerPile, st.winnerPile);
         eq("save mode", loaded.game.mode, "pass");
+        eq("save names", loaded.game.players.map(function(p){return p.name;}), ["たろう","はなこ","プレイヤー3"]);
       }
       pendingSettle = {title:"レッグ2 の清算", detail:[{player:0, rows:[], total:0}]};
       saveGame();
@@ -1275,5 +1383,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="kiyameruatupu";window.__PAGE_VER__="20261211-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="kiyameruatupu";window.__PAGE_VER__="20261215-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

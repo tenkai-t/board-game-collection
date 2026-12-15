@@ -75,7 +75,15 @@
         box-shadow:var(--shadow); padding:16px; margin-bottom:14px;
       }
       .card h2{ margin:0 0 10px; font-size:1.05rem; font-weight:800; }
-      .slot-row{ display:flex; align-items:center; gap:10px; padding:9px 0; border-bottom:1px dashed var(--line); }
+      .slot-row{ display:flex; align-items:center; gap:10px; padding:9px 0; border-bottom:1px dashed var(--line); flex-wrap:wrap; }
+      .slot-name-input-row{ flex:1 1 100%; display:flex; align-items:center; gap:8px; padding-left:40px; }
+      .slot-name-input-row label{ font-size:.85rem; font-weight:700; color:var(--ink-soft); flex:none; }
+      .slot-name-input{
+        flex:1; min-width:0; font-family:inherit; font-weight:700; font-size:1rem; color:var(--ink);
+        background:var(--panel2); border:2px solid var(--line); border-radius:10px;
+        padding:8px 12px; min-height:44px;
+      }
+      .slot-name-input:focus{ outline:3px solid var(--accent); outline-offset:1px; }
       .slot-row:last-child{ border-bottom:none; }
       .chip-color{ width:30px; height:30px; border-radius:8px; flex:none;
         box-shadow: inset 0 2px 3px rgba(255,255,255,.55), inset 0 -3px 4px rgba(0,0,0,.22), 0 2px 4px rgba(0,0,0,.18); }
@@ -243,7 +251,7 @@
         <div class="card">
           <h2>プレイヤー設定</h2>
           <div id="slot-list"></div>
-          <p class="note">4色すべてを使って対戦します。「人間」にした色はこの端末で順番に操作します。「CPU」はコンピュータが自動で置きます。最低1色は人間にしてください。</p>
+          <p class="note">4色すべてを使って対戦します。「人間」にした色はこの端末で順番に操作し、名前を変更できます（空欄の場合は色の名前になります）。「CPU」はコンピュータが自動で置きます。最低1色は人間にしてください。</p>
         </div>
 
         <div class="btn-row hidden" id="continue-row" style="margin-bottom:12px;">
@@ -710,6 +718,12 @@
     "use strict";
     /* ================= ゲーム状態とUI ================= */
     var slotTypes = ["human","cpu","cpu","cpu"]; /* 0=青 1=黄 2=赤 3=緑 */
+    var slotNames = PLAYER_NAMES.slice(); /* 人間プレイヤーの入力名（空欄なら色の名前） */
+    function effectiveName(i){
+      if (slotTypes[i] !== "human") return PLAYER_NAMES[i]; /* CPUの名前は色の名前で固定 */
+      var n = (slotNames[i] || "").trim().slice(0, 12);
+      return n || PLAYER_NAMES[i];
+    }
     var G = null; /* ゲーム状態 */
     var cpuTimer = null;
 
@@ -727,7 +741,7 @@
     function serializeGame(g){
       return {
         v: SAVE_VERSION,
-        board: g.board,
+        board: g.board.map(function(r){ return r.slice(); }),
         players: g.players.map(function(p){
           return { idx:p.idx, name:p.name, type:p.type, remaining:p.remaining.slice(),
                    placedCount:p.placedCount, lastPieceId:p.lastPieceId, finished:!!p.finished };
@@ -769,7 +783,8 @@
           if (p.lastPieceId !== null && !PIECE_MAP[p.lastPieceId]) return null;
           if (p.placedCount===0 && p.lastPieceId !== null) return null;
           if (counts[i] !== 89 - remainSquares) return null;
-          players.push({ idx:i, name:PLAYER_NAMES[i], type:p.type, remaining:p.remaining.slice(),
+          var savedName = (typeof p.name === "string") ? p.name.trim().slice(0, 12) : "";
+          players.push({ idx:i, name:(p.type==="human" && savedName) ? savedName : PLAYER_NAMES[i], type:p.type, remaining:p.remaining.slice(),
                          placedCount:p.placedCount, lastPieceId:p.lastPieceId, finished:!!p.finished });
         }
         if (!humans) return null;
@@ -819,6 +834,7 @@
       clearTimeout(cpuTimer);
       G = saved;
       slotTypes = G.players.map(function(p){ return p.type; });
+      G.players.forEach(function(p){ if (p.type==="human") slotNames[p.idx] = p.name; });
       renderSlots();
       $("screen-setup").classList.add("hidden");
       $("screen-game").classList.remove("hidden");
@@ -848,6 +864,25 @@
           seg.appendChild(b);
         });
         row.appendChild(chip); row.appendChild(name); row.appendChild(corner); row.appendChild(seg);
+        if (slotTypes[i] === "human"){
+          var inputRow = document.createElement("div"); inputRow.className = "slot-name-input-row";
+          var label = document.createElement("label");
+          label.textContent = "名前";
+          label.htmlFor = "slot-name-" + i;
+          var input = document.createElement("input");
+          input.className = "slot-name-input";
+          input.id = "slot-name-" + i;
+          input.type = "text";
+          input.maxLength = 12;
+          input.value = slotNames[i];
+          input.placeholder = nm;
+          input.setAttribute("aria-label", nm + "のプレイヤーの名前");
+          (function(idx, el){
+            el.addEventListener("input", function(){ slotNames[idx] = el.value; });
+          })(i, input);
+          inputRow.appendChild(label); inputRow.appendChild(input);
+          row.appendChild(inputRow);
+        }
         list.appendChild(row);
       });
     }
@@ -874,7 +909,7 @@
         board: emptyBoard(),
         players: PLAYER_NAMES.map(function(nm, i){
           return {
-            idx: i, name: nm, type: slotTypes[i],
+            idx: i, name: effectiveName(i), type: slotTypes[i],
             remaining: PIECES.map(function(p){ return p.id; }),
             placedCount: 0, lastPieceId: null, finished: false
           };
@@ -1109,14 +1144,12 @@
         var p = G.players[idx];
         if (hasAnyMove(G.board, p.idx, p.remaining, isFirstMove(p))){
           G.current = idx;
-          if (skipped.length) toast(skipped.join("、") + "は置ける場所がないためパス");
-          skipped.forEach(function(nm){
-            G.players.forEach(function(pp){ if (pp.name===nm) pp.finished = true; });
-          });
+          if (skipped.length) toast(skipped.map(function(si){ return G.players[si].name; }).join("、") + "は置ける場所がないためパス");
+          skipped.forEach(function(si){ G.players[si].finished = true; });
           startTurn();
           return;
         }
-        if (!p.finished) skipped.push(p.name);
+        if (!p.finished) skipped.push(idx);
       }
       G.players.forEach(function(p){ p.finished = true; });
       endGame();
@@ -1161,7 +1194,10 @@
       rows.forEach(function(r, i){
         var tr = document.createElement("tr");
         if (i===0) tr.className = "winner";
-        var td0 = document.createElement("td"); td0.textContent = (i+1) + "位 " + r.p.name + (r.p.type==="cpu" ? "（CPU）" : "");
+        var td0 = document.createElement("td");
+        td0.textContent = (i+1) + "位 " + r.p.name
+          + (r.p.name !== PLAYER_NAMES[r.p.idx] ? "（" + PLAYER_NAMES[r.p.idx] + "）" : "")
+          + (r.p.type==="cpu" ? "（CPU）" : "");
         var td1 = document.createElement("td"); td1.textContent = r.sc.remain + "マス";
         var td2 = document.createElement("td"); td2.textContent = r.sc.bonus ? "+" + r.sc.bonus : "0";
         var td3 = document.createElement("td"); td3.textContent = r.sc.score + "点";
@@ -1190,9 +1226,33 @@
     function runSaveSelfTests(){
       var passed = 0, failures = [];
       function assert(cond, label){ if (cond) passed++; else failures.push(label); }
-      var backup = null, hadBackup = false, storageOk = true, slotBackup = null;
-      try{ backup = localStorage.getItem(SAVE_KEY); hadBackup = backup !== null; }catch(e){ storageOk = false; }
+      var storageOk = true, slotBackup = null;
+      var origSlotTypes = slotTypes.slice(), origSlotNames = slotNames.slice();
+      /* 本物の保存データを壊さず、同時実行中の別画面とも競合しないよう、テスト専用キーを使う */
+      var realSaveKey = SAVE_KEY;
+      SAVE_KEY = realSaveKey + "__test_" + Date.now() + "_" + Math.floor(Math.random()*1e9);
       try{
+        localStorage.setItem(SAVE_KEY + "__probe", "1");
+        storageOk = localStorage.getItem(SAVE_KEY + "__probe") === "1";
+        localStorage.removeItem(SAVE_KEY + "__probe");
+      }catch(e){ storageOk = false; }
+      try{
+        /* 名前入力欄: 人間の色にだけ出て、入力が slotNames に反映される */
+        slotTypes = ["human","human","cpu","cpu"];
+        slotNames = ["たろう","","赤","緑"];
+        renderSlots();
+        var nameInputs = $("slot-list").querySelectorAll(".slot-name-input");
+        assert(nameInputs.length===2, "名前入力欄は人間の色の数だけ表示される");
+        assert(nameInputs[0].value==="たろう" && nameInputs[1].value==="", "名前入力欄に現在の名前が入っている");
+        nameInputs[1].value = "はな";
+        nameInputs[1].dispatchEvent(new Event("input", { bubbles:true }));
+        assert(slotNames[1]==="はな", "名前の入力が設定に反映される");
+        assert(effectiveName(0)==="たろう" && effectiveName(1)==="はな", "入力した名前が使われる");
+        slotNames[1] = "  ";
+        assert(effectiveName(1)==="黄", "空欄の場合は色の名前が使われる");
+        slotNames[2] = "じろう";
+        assert(effectiveName(2)==="赤", "CPUの名前は色の名前で固定");
+        slotTypes = origSlotTypes.slice(); slotNames = origSlotNames.slice(); renderSlots();
         /* 途中まで進んだ対局を作る: 青がV3を置き、黄の番 */
         var board = emptyBoard();
         board[0][0]=1; board[1][0]=1; board[1][1]=1;
@@ -1200,7 +1260,7 @@
         var testG = {
           board: board,
           players: PLAYER_NAMES.map(function(nm, i){
-            return { idx:i, name:nm, type:(i===0?"human":"cpu"),
+            return { idx:i, name:(i===0?"たろう":nm), type:(i===0?"human":"cpu"),
                      remaining: i===0 ? allIds.filter(function(id){ return id!=="V3"; }) : allIds.slice(),
                      placedCount: i===0?1:0, lastPieceId: i===0?"V3":null, finished:false };
           }),
@@ -1214,7 +1274,19 @@
           assert(restored.board[0][0]===1 && restored.board[1][1]===1 && restored.board[5][5]===0, "復元: 盤面が一致");
           assert(restored.players[0].remaining.length===20 && restored.players[0].lastPieceId==="V3", "復元: 残りピースが一致");
           assert(restored.players[1].type==="cpu", "復元: プレイヤー種別が一致");
+          assert(restored.players[0].name==="たろう", "復元: 変更した名前が一致");
+          assert(restored.players[1].name==="黄", "復元: CPUの名前は色の名前");
         }
+        /* 名前の保存データの扱い */
+        var blankName = serializeGame(testG); blankName.players[0].name = "  ";
+        var blankRestored = deserializeGame(blankName);
+        assert(!!blankRestored && blankRestored.players[0].name==="青", "保存された空欄の名前は色の名前に戻る");
+        var cpuName = serializeGame(testG); cpuName.players[1].name = "じろう";
+        var cpuRestored = deserializeGame(cpuName);
+        assert(!!cpuRestored && cpuRestored.players[1].name==="黄", "保存されたCPUの名前は色の名前に固定される");
+        var noName = serializeGame(testG); delete noName.players[0].name;
+        var noNameRestored = deserializeGame(noName);
+        assert(!!noNameRestored && noNameRestored.players[0].name==="青", "名前のない旧保存データも復元できる");
         /* 壊れたデータは無視 */
         assert(deserializeGame(null)===null, "壊れたデータ(null)を無視");
         assert(deserializeGame({v:999})===null, "古い形式を無視");
@@ -1226,30 +1298,47 @@
           /* localStorage へ保存→読み直し */
           G = testG; saveGame();
           var loaded = loadSavedGame();
-          assert(!!loaded && loaded.current===1 && loaded.board[1][0]===1, "localStorage保存→読み直しで同じ場面");
-          /* 対局終了で保存が消える */
-          buildBoardDom();
-          endGame();
-          assert(loadSavedGame()===null, "対局終了後に保存が消える");
-          $("result-back").classList.remove("open");
+          assert(!!loaded && loaded.current===1 && loaded.board[1][0]===1 && loaded.players[0].name==="たろう",
+                 "localStorage保存→読み直しで同じ場面と名前");
+        }
+        /* 対局終了で保存が消える／結果画面の名前表示 */
+        G = testG;
+        buildBoardDom();
+        endGame();
+        assert($("result-body").textContent.indexOf("たろう（青）")!==-1, "結果画面に変更した名前と色が表示される");
+        if (storageOk) assert(loadSavedGame()===null, "対局終了後に保存が消える");
+        $("result-back").classList.remove("open");
+        if (storageOk){
           /* 新しい対局を始めた直後（最初の操作前）に旧保存が初期状態で上書きされる */
+          testG.over = false; /* endGameで立った終了フラグを戻す */
           G = testG; saveGame();
-          assert(loadSavedGame().current===1, "上書き前は旧対局が保存されている");
-          slotBackup = slotTypes.slice();
-          slotTypes = ["human","cpu","cpu","cpu"];
-          newGame();
+          var beforeFresh = loadSavedGame();
+          assert(!!beforeFresh && beforeFresh.current===1, "上書き前は旧対局が保存されている");
+        }
+        slotBackup = slotTypes.slice();
+        slotTypes = ["human","human","cpu","cpu"];
+        slotNames = ["たろう","","じろう","緑"];
+        newGame();
+        assert(G.players[0].name==="たろう" && G.players[1].name==="黄" && G.players[2].name==="赤",
+               "新規開始: 入力名・空欄時の色名・CPU固定名が使われる");
+        assert($("turn-banner").textContent.indexOf("たろうの番")!==-1, "手番表示に変更した名前が表示される");
+        assert($("scoreboard").textContent.indexOf("たろう")!==-1, "スコアボードに変更した名前が表示される");
+        assert($("tray-title").textContent.indexOf("たろう")!==-1, "ピース一覧に変更した名前が表示される");
+        if (storageOk){
           var fresh = loadSavedGame();
+          assert(!!fresh && fresh.players[0].name==="たろう" && fresh.players[1].name==="黄",
+                 "新規開始直後の保存に名前が含まれ復元される");
           assert(!!fresh && fresh.current===0, "新規開始直後に保存が新しい対局へ上書きされる");
           assert(!!fresh && fresh.players.every(function(p){ return p.placedCount===0 && p.remaining.length===21; }),
                  "新規開始直後の保存は全員未配置");
           assert(!!fresh && fresh.board.every(function(row){ return row.every(function(v){ return v===0; }); }),
                  "新規開始直後の保存は空の盤面");
-          clearTimeout(cpuTimer);
-          slotTypes = slotBackup;
-          renderSlots();
-          $("screen-game").classList.add("hidden");
-          $("screen-setup").classList.remove("hidden");
         }
+        clearTimeout(cpuTimer);
+        slotTypes = slotBackup;
+        renderSlots();
+        $("screen-game").classList.add("hidden");
+        $("screen-setup").classList.remove("hidden");
       }catch(e){
         failures.push("保存テストで例外: " + e.message);
       }finally{
@@ -1258,11 +1347,9 @@
         $("result-back").classList.remove("open");
         $("screen-game").classList.add("hidden");
         $("screen-setup").classList.remove("hidden");
-        if (slotBackup){ slotTypes = slotBackup; renderSlots(); }
-        try{
-          if (hadBackup) localStorage.setItem(SAVE_KEY, backup);
-          else localStorage.removeItem(SAVE_KEY);
-        }catch(e){}
+        slotTypes = origSlotTypes; slotNames = origSlotNames; renderSlots();
+        try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
+        SAVE_KEY = realSaveKey;
       }
       return { passed:passed, failed:failures.length, failures:failures, storageOk:storageOk };
     }
@@ -1332,5 +1419,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="burotukusu";window.__PAGE_VER__="20261210-11";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="burotukusu";window.__PAGE_VER__="20261215-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

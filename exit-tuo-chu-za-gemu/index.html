@@ -86,6 +86,12 @@
       .pbtn{ flex:1 1 64px; min-height:52px; border-radius:8px; border:1px solid var(--line);
         background:var(--panel2); color:var(--ink); font-size:17px; font-weight:700; }
       .pbtn.sel{ border-color:var(--brass); background:#2b2413; color:var(--brass2); box-shadow:inset 0 0 0 1px var(--brass); }
+      .name-fields{ display:grid; gap:8px; margin-top:14px; text-align:left; }
+      .name-field{ display:flex; align-items:center; gap:10px; min-width:0; max-width:100%; }
+      .name-field label{ flex:0 1 92px; min-width:0; font-size:13.5px; color:var(--muted); font-weight:700; }
+      .name-field input{ flex:1 1 0; width:100%; min-width:0; min-height:44px; padding:8px 12px; border-radius:8px;
+        border:1px solid var(--line); background:var(--panel2); color:var(--ink); font:inherit; font-size:15px; }
+      .name-field input:focus{ outline:2px solid var(--brass); outline-offset:1px; }
       .setup-note{ color:var(--faint); font-size:13px; line-height:1.7; margin-top:12px; }
       .title-actions{ display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-top:22px; }
       .candle-glow{ position:absolute; width:340px; height:340px; border-radius:50%; pointer-events:none;
@@ -531,9 +537,19 @@
     /* ================= game state & logic ================= */
     var state = null;
     var timerId = null;
-    function freshState(players){
+    function defaultName(i){ return "プレイヤー" + (i+1); }
+    function normalizeNames(names, count){
+      var out = [];
+      for (var i=0;i<count;i++){
+        var v = (names && typeof names[i] === "string") ? names[i].trim().slice(0,12) : "";
+        out.push(v || defaultName(i));
+      }
+      return out;
+    }
+    function freshState(players, names){
       return {
         players: players,
+        names: normalizeNames(names, players),
         unlocked: { A:true, B:true },
         solved: {},
         hints: {},           // id -> {1:true,2:true,3:true}
@@ -556,6 +572,7 @@
         var data = {
           v: 1,
           players: state.players,
+          names: normalizeNames(state.names, state.players),
           unlocked: state.unlocked,
           solved: state.solved,
           hints: state.hints,
@@ -600,6 +617,7 @@
         if (!Object.keys(unlocked).length) return null;
         return {
           players: d.players,
+          names: normalizeNames(d.names, d.players),
           unlocked: unlocked,
           solved: solved,
           hints: hints,
@@ -655,6 +673,7 @@
     var app = document.getElementById("app");
     var overlayRoot = document.getElementById("overlay-root");
     function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;"); }
+    function escAttr(s){ return esc(s).replace(/"/g,"&quot;"); }
     function toast(msg){
       var t = document.getElementById("toast");
       t.textContent = msg; t.classList.add("show");
@@ -678,6 +697,8 @@
 
     /* ================= title / setup ================= */
     var selPlayers = 2;
+    var selNames = [defaultName(0),defaultName(1),defaultName(2),defaultName(3)];
+    function nameFieldsHTML(count, names, prefix){ var h='<div class="name-fields">'; for(var i=0;i<count;i++){ h+='<div class="name-field"><label for="'+prefix+'-name-'+i+'">'+defaultName(i)+'</label><input id="'+prefix+'-name-'+i+'" data-name-idx="'+i+'" type="text" maxlength="12" value="'+escAttr(names[i]||defaultName(i))+'" autocomplete="off"></div>'; } return h+'</div>'; }
     function renderTitle(){
       stopTimer();
       var saved = loadSave();
@@ -698,12 +719,13 @@
       + '<div class="setup-box">'
       +   '<h3>設定：プレイ人数</h3>'
       +   '<div class="players-row" id="players-row"></div>'
-      +   '<p class="setup-note">全員で同じ画面を見ながら、相談して謎を解く協力ゲームです。人数は記録用で、ルールは変わりません。初めての方は、始める前に「遊び方・ルール」をご覧ください。</p>'
+      +   nameFieldsHTML(selPlayers, selNames, "setup")
+      +   '<p class="setup-note">全員で同じ画面を見ながら、相談して謎を解く協力ゲームです。名前は空欄にすると「プレイヤー1」などのデフォルト名になります。人数は記録用で、ルールは変わりません。初めての方は、始める前に「遊び方・ルール」をご覧ください。</p>'
       + '</div>'
       + (saved
           ? '<div class="setup-box" style="border-color:var(--brass);">'
             + '<h3>途中の脱出があります</h3>'
-            + '<p class="setup-note" style="margin:0 0 14px;">解決 '+savedSolved+' / 8・経過時間 '+fmtTime(saved.elapsed)+'・'+saved.players+'人でプレイ中。自動保存されたところから再開できます。</p>'
+            + '<p class="setup-note" style="margin:0 0 14px;">解決 '+savedSolved+' / 8・経過時間 '+fmtTime(saved.elapsed)+'・'+saved.players+'人（'+esc(normalizeNames(saved.names,saved.players).join('・'))+'）でプレイ中。自動保存されたところから再開できます。</p>'
             + '<button class="btn primary" id="btn-continue" style="width:100%;min-height:56px;font-size:18px;">つづきから再開</button>'
             + '</div>'
           : '')
@@ -719,19 +741,24 @@
         b.addEventListener("click", function(){ selPlayers = n; renderTitle(); });
         row.appendChild(b);
       });
+      Array.prototype.forEach.call(app.querySelectorAll("[data-name-idx]"), function(inp){
+        inp.addEventListener("input", function(){ selNames[parseInt(inp.getAttribute("data-name-idx"),10)] = inp.value; });
+      });
       document.getElementById("btn-rules-title").addEventListener("click", function(){ openRules(); });
       var contBtn = document.getElementById("btn-continue");
       if (contBtn) contBtn.addEventListener("click", function(){
         state = loadSave();
         if (!state) { renderTitle(); return; }
         selPlayers = state.players;
+        selNames = normalizeNames(state.names, 4).concat(selNames.slice(state.players));
+        for (var ni=0;ni<4;ni++) if (!selNames[ni]) selNames[ni]=defaultName(ni);
         if (state.finished) { renderClear(); return; }
         renderGame();
         startTimer();
         toast("保存されたところから再開しました");
       });
       document.getElementById("btn-start").addEventListener("click", function(){
-        state = freshState(selPlayers);
+        state = freshState(selPlayers, selNames);
         saveGame();
         renderGame();
         startTimer();
@@ -842,8 +869,9 @@
         + '<span class="hud-stat"><span class="lab">経過時間</span><b id="hud-time">'+fmtTime(currentElapsed())+'</b></span>'
         + '<span class="hud-stat"><span class="lab">解決</span><b>'+solvedCount+' / 8</b></span>'
         + '<span class="hud-stat"><span class="lab">ヒント使用</span><b>'+h.total+'</b></span>'
-        + '<span class="hud-stat"><span class="lab">人数</span><b>'+state.players+'人</b></span>'
+        + '<span class="hud-stat"><span class="lab">プレイヤー</span><b>'+esc(normalizeNames(state.names,state.players).join('・'))+'</b></span>'
         + '<span class="spacer"></span>'
+        + '<button class="btn small ghost" id="btn-names-game">名前変更</button>'
         + '<button class="btn small ghost" id="btn-rules-game">ルール</button>'
         + '<button class="btn small ghost" id="btn-quit">タイトルへ</button>'
         + '</div>'
@@ -878,6 +906,7 @@
       });
       document.getElementById("btn-draw").addEventListener("click", drawAnswer);
       document.getElementById("btn-rules-game").addEventListener("click", openRules);
+      document.getElementById("btn-names-game").addEventListener("click", openNameEditor);
       document.getElementById("btn-quit").addEventListener("click", function(){
         openOverlay('<div class="sheet-head"><h2>タイトルに戻りますか？</h2></div>'
           + '<p style="line-height:1.9;color:var(--muted);">進行は自動保存されています。タイトル画面の「つづきから再開」で、ここから続けられます。</p>'
@@ -885,6 +914,27 @@
           + '<button class="btn primary" id="quit-yes">タイトルへ戻る</button></div>');
         document.getElementById("quit-no").addEventListener("click", closeOverlay);
         document.getElementById("quit-yes").addEventListener("click", function(){ saveGame(); closeOverlay(); state = null; renderTitle(); });
+      });
+    }
+
+    function openNameEditor(){
+      var names = normalizeNames(state.names, state.players);
+      openOverlay('<div class="sheet-head"><h2>プレイヤー名の変更</h2><button class="xbtn" id="names-close" aria-label="閉じる">×</button></div>'
+        + '<p style="line-height:1.9;color:var(--muted);">空欄にすると「プレイヤー1」などのデフォルト名になります。</p>'
+        + nameFieldsHTML(state.players, names, "edit")
+        + '<div class="sheet-actions"><button class="btn ghost" id="names-cancel">キャンセル</button>'
+        + '<button class="btn primary" id="names-save">名前を保存</button></div>');
+      document.getElementById("names-close").addEventListener("click", closeOverlay);
+      document.getElementById("names-cancel").addEventListener("click", closeOverlay);
+      document.getElementById("names-save").addEventListener("click", function(){
+        var vals = [];
+        Array.prototype.forEach.call(overlayRoot.querySelectorAll("[data-name-idx]"), function(inp){ vals[parseInt(inp.getAttribute("data-name-idx"),10)] = inp.value; });
+        state.names = normalizeNames(vals, state.players);
+        selNames = state.names.concat(selNames.slice(state.players));
+        saveGame();
+        closeOverlay();
+        renderGame();
+        toast("プレイヤー名を変更しました");
       });
     }
 
@@ -1025,7 +1075,7 @@
       app.innerHTML = '<div class="clear-wrap"><div class="clear-card">'
         + '<div class="title-kicker">ESCAPED</div>'
         + '<h2 class="mincho" style="font-size:32px;letter-spacing:.14em;margin-top:8px;">脱出成功！</h2>'
-        + '<p style="color:var(--muted);line-height:1.9;margin-top:10px;">重い扉が開き、朝の光が差し込んだ。'+state.players+'人のチームは、嵐の天文台から無事に脱出した。</p>'
+        + '<p style="color:var(--muted);line-height:1.9;margin-top:10px;">重い扉が開き、朝の光が差し込んだ。'+esc(normalizeNames(state.names,state.players).join('・'))+'（'+state.players+'人）のチームは、嵐の天文台から無事に脱出した。</p>'
         + '<div class="stars-row">'+starsHtml+'</div>'
         + '<div class="mincho" style="font-size:20px;color:var(--brass2);">星 '+sc.stars+' / 10</div>'
         + '<p style="color:var(--muted);margin-top:6px;">'+rankMsg+'</p>'
@@ -1066,5 +1116,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="exit-tuo-chu-za-gemu";window.__PAGE_VER__="20261210-8";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="exit-tuo-chu-za-gemu";window.__PAGE_VER__="20261215-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

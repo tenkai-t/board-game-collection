@@ -112,6 +112,14 @@
       .btn:disabled{ opacity:.45; cursor:default; }
       .btn-row{ display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin-top:14px; }
       .note{ color:var(--ink-soft); font-size:13px; line-height:1.7; }
+      .name-grid{ display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:0 0 6px; }
+      @media (max-width:560px){ .name-grid{ grid-template-columns:1fr; } }
+      .name-field label{ display:block; font-weight:700; font-size:13.5px; margin-bottom:5px; }
+      .name-field input{
+        font:inherit; font-size:16px; width:100%; min-height:44px; padding:9px 12px;
+        color:var(--ink); background:var(--panel); border:1.5px solid var(--line); border-radius:10px;
+      }
+      .name-field input:focus{ outline:2px solid var(--gold); outline-offset:1px; border-color:var(--gold); }
 
       /* ---------- game screen ---------- */
       .topbar{
@@ -298,6 +306,17 @@
               <span class="md">1台をふたりで回して対戦します。手札は受け渡し画面をはさんで本人だけが見られます。</span>
             </button>
           </div>
+          <div class="name-grid">
+            <div class="name-field">
+              <label for="name0" id="name0Label">あなたの名前</label>
+              <input type="text" id="name0" value="あなた" placeholder="あなた" maxlength="12" autocomplete="off" />
+            </div>
+            <div class="name-field hidden" id="name1Wrap">
+              <label for="name1" id="name1Label">プレイヤー2の名前</label>
+              <input type="text" id="name1" value="プレイヤー2" placeholder="プレイヤー2" maxlength="12" autocomplete="off" />
+            </div>
+          </div>
+          <p class="note">名前は空欄のままはじめた場合、デフォルトの名前を使います。</p>
           <p class="note">カードは全33枚（鈴・鍵・月の3スート×1〜11）。おたがいに13枚ずつ配り、1枚を勅令カード（切り札）として表向きに置きます。13トリックを戦い、取ったトリック数で得点が決まります。先に21点に届いた方の勝ちです。</p>
           <div class="btn-row">
             <button type="button" class="btn gold hidden" id="continueBtn">つづきから</button>
@@ -439,6 +458,20 @@
       { id:'moon', name:'月', cls:'s-moon' }
     ];
     function suitOf(id){ for (var i=0;i<SUITS.length;i++) if (SUITS[i].id===id) return SUITS[i]; return SUITS[0]; }
+    /* Player names: defaults per mode; blank input falls back to the default.
+       The CPU name is fixed. */
+    function resolveNames(mode, raw0, raw1){
+      function clean(s, def){
+        s = (s === null || s === undefined ? '' : String(s)).trim().slice(0, 12);
+        return s || def;
+      }
+      if (mode === 'cpu') return [clean(raw0, 'あなた'), 'CPU'];
+      return [clean(raw0, 'プレイヤー1'), clean(raw1, 'プレイヤー2')];
+    }
+    function escHtml(s){
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
     var ABILITY_NAME = { 1:'キツネ', 3:'キツネ', 5:'木こり', 7:'宝物', 9:'魔女', 11:'君主' };
 
     function buildDeck(){
@@ -633,6 +666,16 @@
       function eq(name, got, want){ n++; if (got !== want) fails.push(name + ': got ' + got + ' want ' + want); }
       function ok(name, cond){ n++; if (!cond) fails.push(name); }
       function C(suit, rank){ return { suit:suit, rank:rank }; }
+
+      /* player names */
+      eq('name cpu custom', resolveNames('cpu', 'ちむ', 'x').join(','), 'ちむ,CPU');
+      eq('name cpu blank -> default', resolveNames('cpu', '   ', '').join(','), 'あなた,CPU');
+      eq('name pass both custom', resolveNames('pass', 'あか', 'あお').join(','), 'あか,あお');
+      eq('name pass blank -> defaults', resolveNames('pass', '', null).join(','), 'プレイヤー1,プレイヤー2');
+      eq('name trimmed', resolveNames('pass', '  そら  ', 'うみ')[0], 'そら');
+      eq('name length capped', resolveNames('cpu', 'あいうえおかきくけこさしすせそ', '').length, 2);
+      eq('name length capped value', resolveNames('cpu', 'あいうえおかきくけこさしすせそ', '')[0].length, 12);
+      eq('name escaped for html', escHtml('<b>"x"</b>'), '&lt;b&gt;&quot;x&quot;&lt;/b&gt;');
 
       /* follow obligation */
       eq('follow-suit count', legalPlays([C('bell',2), C('key',5)], C('bell',9)).length, 1);
@@ -838,8 +881,9 @@
       ui.holder = d.ui.holder; ui.pending = d.ui.pending; ui.abilityCard = d.ui.abilityCard;
       ui.lastWinner = d.ui.lastWinner; ui.trickDone = d.ui.trickDone; ui.busy = false;
       curPhase = d.phase; curExtra = d.extra || null;
-      $('modeCpu').classList.toggle('sel', mode === 'cpu');
-      $('modePass').classList.toggle('sel', mode === 'pass');
+      applyModeUI(false);
+      $('name0').value = names[0];
+      if (mode === 'pass') $('name1').value = names[1];
       var seq = gameSeq;
       if (d.phase === 'result'){
         $('resultTitle').textContent = d.result.title;
@@ -898,7 +942,9 @@
         scores: [0, 0], round: 1, dealer: 1, /* round1: player0 leads first trick */
         S: null, gameOver: false, winner: -1
       };
-      names = mode === 'cpu' ? ['あなた', 'CPU'] : ['プレイヤー1', 'プレイヤー2'];
+      names = resolveNames(mode, $('name0').value, $('name1').value);
+      $('name0').value = names[0];
+      if (mode === 'pass') $('name1').value = names[1];
       startRound();
     }
     function startRound(){
@@ -1021,7 +1067,7 @@
         var bonus = countSevens(S.won[p]);
         pts[p] = base + bonus;
         G.scores[p] += pts[p];
-        rows += '<tr><td>' + names[p] + '</td>'
+        rows += '<tr><td>' + escHtml(names[p]) + '</td>'
           + '<td class="num">' + S.tricks[p] + '</td>'
           + '<td class="num">' + base + '点</td>'
           + '<td class="num">' + bonus + '点</td>'
@@ -1033,7 +1079,7 @@
       if (over) G.winner = G.scores[0] > G.scores[1] ? 0 : 1;
       $('resultTitle').textContent = over ? 'ゲーム結果' : 'ラウンド' + G.round + ' の結果';
       var banner = '';
-      if (over) banner = '<p class="winner-banner">' + names[G.winner] + ' の勝ちです</p>';
+      if (over) banner = '<p class="winner-banner">' + escHtml(names[G.winner]) + ' の勝ちです</p>';
       else if (G.scores[0] >= 21 && G.scores[1] >= 21) banner = '<p class="winner-banner">両者21点以上で同点。決着まで続けます。</p>';
       $('resultBody').innerHTML = banner
         + '<table class="result-table"><tr><th></th><th class="num">トリック</th><th class="num">基本点</th><th class="num">7の宝物</th><th class="num">このラウンド</th><th class="num">合計</th></tr>'
@@ -1119,7 +1165,7 @@
     }
     function stripHTML(p, active){
       var S = G.S;
-      return '<span class="turn-dot"></span><span class="pname">' + names[p] + '</span>'
+      return '<span class="turn-dot"></span><span class="pname">' + escHtml(names[p]) + '</span>'
         + pipsHTML(S.tricks[p])
         + '<span class="strip-note">トリック ' + S.tricks[p] + ' ／ 7の宝物 ' + countSevens(S.won[p]) + '枚</span>';
     }
@@ -1127,8 +1173,8 @@
       if (!G || !G.S) return;
       var S = G.S;
       show('game');
-      $('scoreChip0').innerHTML = names[0] + ' <b>' + G.scores[0] + '</b>点';
-      $('scoreChip1').innerHTML = names[1] + ' <b>' + G.scores[1] + '</b>点';
+      $('scoreChip0').innerHTML = escHtml(names[0]) + ' <b>' + G.scores[0] + '</b>点';
+      $('scoreChip1').innerHTML = escHtml(names[1]) + ' <b>' + G.scores[1] + '</b>点';
       $('roundChip').textContent = 'ラウンド' + G.round + '（目標21点）';
 
       var viewer = (mode === 'pass') ? ui.holder : 0;
@@ -1153,8 +1199,8 @@
       $('trumpLabel').innerHTML = '切り札は <b>' + suitOf(S.trump).name + '</b>';
       $('deckLabel').textContent = '山札 残り' + S.drawPile.length + '枚';
       $('roundInfo').innerHTML =
-          names[0] + '：' + S.tricks[0] + 'トリック<br>'
-        + names[1] + '：' + S.tricks[1] + 'トリック<br>'
+          escHtml(names[0]) + '：' + S.tricks[0] + 'トリック<br>'
+        + escHtml(names[1]) + '：' + S.tricks[1] + 'トリック<br>'
         + '残り ' + S.hands[0].length + ' トリック';
 
       /* trick area */
@@ -1163,8 +1209,8 @@
       for (var s2=0;s2<2;s2++){
         var sl = slots[s2];
         var winCls = ui.trickDone && ui.lastWinner === sl.p ? ' win' : '';
-        if (sl.c) ta += '<div class="trick-slot' + winCls + '">' + cardHTML(sl.c, {}) + '<div class="who">' + names[sl.p] + (ui.trickDone && ui.lastWinner === sl.p ? ' のトリック' : '') + '</div></div>';
-        else ta += '<div class="trick-slot"><div class="trick-empty">' + (s2===0 ? 'リード' : '応答') + '</div><div class="who">' + names[sl.p] + '</div></div>';
+        if (sl.c) ta += '<div class="trick-slot' + winCls + '">' + cardHTML(sl.c, {}) + '<div class="who">' + escHtml(names[sl.p]) + (ui.trickDone && ui.lastWinner === sl.p ? ' のトリック' : '') + '</div></div>';
+        else ta += '<div class="trick-slot"><div class="trick-empty">' + (s2===0 ? 'リード' : '応答') + '</div><div class="who">' + escHtml(names[sl.p]) + '</div></div>';
       }
       $('trickArea').innerHTML = ta;
       $('logLine').textContent = logMsg;
@@ -1176,7 +1222,7 @@
         if (t === 'ab1'){ txt = '勅令カード（' + suitOf(S.decree.suit).name + 'の' + S.decree.rank + '）と交換する手札を1枚選んでください。切り札が変わることがあります。'; skip = '<button type="button" class="btn ghost" id="abSkip">交換しない</button>'; }
         if (t === 'ab3'){ txt = '相手と交換する、自分の手札を1枚選んでください。相手のカードはランダムに決まります。'; skip = '<button type="button" class="btn ghost" id="abSkip">交換しない</button>'; }
         if (t === 'ab5'){ txt = '山札から1枚引きました。捨てるカードを1枚選んでください。'; }
-        ab.innerHTML = '<div class="ability-panel"><div class="ap-title">' + ui.abilityCard.rank + ' ' + ABILITY_NAME[ui.abilityCard.rank] + ' の能力（' + names[ui.pending.player] + '）</div><div class="ap-text">' + txt + '</div><div class="btn-row">' + skip + '</div></div>';
+        ab.innerHTML = '<div class="ability-panel"><div class="ap-title">' + ui.abilityCard.rank + ' ' + ABILITY_NAME[ui.abilityCard.rank] + ' の能力（' + escHtml(names[ui.pending.player]) + '）</div><div class="ap-text">' + txt + '</div><div class="btn-row">' + skip + '</div></div>';
         var sk = $('abSkip');
         if (sk) sk.addEventListener('click', humanAbilitySkip);
       } else ab.innerHTML = '';
@@ -1211,8 +1257,22 @@
     }
 
     /* ---------- start / rules wiring ---------- */
-    $('modeCpu').addEventListener('click', function(){ mode = 'cpu'; $('modeCpu').classList.add('sel'); $('modePass').classList.remove('sel'); });
-    $('modePass').addEventListener('click', function(){ mode = 'pass'; $('modePass').classList.add('sel'); $('modeCpu').classList.remove('sel'); });
+    function applyModeUI(adjustDefaults){
+      $('modeCpu').classList.toggle('sel', mode === 'cpu');
+      $('modePass').classList.toggle('sel', mode === 'pass');
+      $('name1Wrap').classList.toggle('hidden', mode === 'cpu');
+      $('name0Label').textContent = mode === 'cpu' ? 'あなたの名前' : 'プレイヤー1の名前';
+      $('name0').placeholder = mode === 'cpu' ? 'あなた' : 'プレイヤー1';
+      $('name1').placeholder = 'プレイヤー2';
+      if (adjustDefaults){
+        var v0 = $('name0').value.trim();
+        if (mode === 'cpu' && (v0 === '' || v0 === 'プレイヤー1')) $('name0').value = 'あなた';
+        if (mode === 'pass' && (v0 === '' || v0 === 'あなた')) $('name0').value = 'プレイヤー1';
+        if (mode === 'pass' && $('name1').value.trim() === '') $('name1').value = 'プレイヤー2';
+      }
+    }
+    $('modeCpu').addEventListener('click', function(){ mode = 'cpu'; applyModeUI(true); });
+    $('modePass').addEventListener('click', function(){ mode = 'pass'; applyModeUI(true); });
     $('startBtn').addEventListener('click', function(){ ui.holder = 0; startGame(); show('game'); });
     $('quitBtn').addEventListener('click', function(){ gameSeq++; G = null; ui.pending = null; show('start'); refreshContinueBtn(); });
     $('continueBtn').addEventListener('click', resumeGame);
@@ -1223,6 +1283,7 @@
     $('rulesBtnResult').addEventListener('click', openRules);
     $('rulesClose').addEventListener('click', closeRules);
     $('rulesModal').addEventListener('click', function(e){ if (e.target === $('rulesModal')) closeRules(); });
+    applyModeUI(false);
     show('start');
     refreshContinueBtn();
     window.__foxSave = { loadSave: loadSave, resumeGame: resumeGame, key: SAVE_KEY };
@@ -1244,5 +1305,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="huotukusu-in-za-huoresuto";window.__PAGE_VER__="20261211-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="huotukusu-in-za-huoresuto";window.__PAGE_VER__="20261215-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

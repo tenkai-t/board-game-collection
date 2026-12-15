@@ -53,6 +53,10 @@
     font-size:16px;font-weight:600;transition:background .15s,border-color .15s;}
   .seg button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff;}
   .seg button small{display:block;font-size:11px;font-weight:400;opacity:.8;margin-top:2px;}
+  .nameInput{display:block;width:100%;padding:12px 14px;border-radius:12px;background:var(--panel2);
+    border:1px solid var(--line);color:var(--ink);font:inherit;font-size:16px;font-weight:600;}
+  .nameInput:focus{outline:2px solid var(--gold);outline-offset:1px;border-color:var(--gold);}
+  .nameInput::placeholder{color:var(--ink-dim);font-weight:400;}
   .bigBtn{display:block;width:100%;padding:16px;border-radius:14px;font-size:19px;font-weight:700;letter-spacing:.1em;
     background:linear-gradient(180deg,#d9553a,var(--accent));color:#fff;margin-top:22px;
     box-shadow:0 6px 18px rgba(200,69,44,.35);}
@@ -69,6 +73,7 @@
   .plate{display:flex;align-items:center;gap:8px;padding:2px 4px;min-height:32px;font-size:15px;font-weight:700;}
   .plate .mark{font-size:13px;}
   .plate .role{color:var(--ink-dim);font-weight:400;font-size:13px;}
+  .plate .playerName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
   .plate .badge{margin-left:auto;font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;
     background:var(--gold);color:#3a2708;display:none;}
   .plate.turn .badge.turnBadge{display:inline-block;}
@@ -214,6 +219,8 @@
         <button data-mode="2p" aria-pressed="false">2人対戦<small>1台を囲んで</small></button>
       </div>
       <div id="cpuOptions">
+        <div class="fieldLabel"><label for="cpuNameInput">あなたの名前</label></div>
+        <input class="nameInput" id="cpuNameInput" type="text" value="あなた" maxlength="12" autocomplete="off" placeholder="あなた">
         <div class="fieldLabel">あなたの手番</div>
         <div class="seg" id="sideSeg">
           <button data-side="0" aria-pressed="true">先手<small>先に指す</small></button>
@@ -226,6 +233,12 @@
           <button data-diff="normal" aria-pressed="false">ふつう<small>数手先まで読む</small></button>
           <button data-diff="strong" aria-pressed="false">つよい<small>深く読んで指す</small></button>
         </div>
+      </div>
+      <div id="twoPlayerOptions" hidden>
+        <div class="fieldLabel"><label for="senteNameInput">先手の名前</label></div>
+        <input class="nameInput" id="senteNameInput" type="text" value="先手" maxlength="12" autocomplete="off" placeholder="先手">
+        <div class="fieldLabel"><label for="goteNameInput">後手の名前</label></div>
+        <input class="nameInput" id="goteNameInput" type="text" value="後手" maxlength="12" autocomplete="off" placeholder="後手">
       </div>
       <button id="startBtn" class="bigBtn">対局開始</button>
       <button id="rulesBtnSetup" class="ghostBtn">ルールと駒の動き</button>
@@ -338,6 +351,7 @@
         <li>成れる手のときは「成る／成らない」を選ぶ画面が出ます。</li>
         <li>CPUの強さは「よわい」「ふつう」「つよい」から選べます。「つよい」は深く先まで読むため、1手に数秒かかることがあります。</li>
         <li>CPU対戦では「待った」で1手（自分の手とCPUの手）戻せます。</li>
+        <li>設定画面でプレイヤーの名前を変更できます。空欄の場合はデフォルト名（あなた／先手／後手）が使われます。</li>
         <li>対局は自動で保存され、途中で閉じても「つづきから」で再開できます。</li>
       </ul>
     </div>
@@ -1234,7 +1248,7 @@ var SAVE_KEY='bgc_save_jiang-qi';
 var $=function(id){return document.getElementById(id);};
 
 var draft={mode:'cpu',side:'0',diff:'weak'};
-var settings={mode:'cpu',humanSide:0,diff:'weak'};
+var settings={mode:'cpu',humanSide:0,diff:'weak',names:['あなた','CPU']};
 var G=null; /* {state, stack:[{state,lastMove}], kifu:[], lastMove, over, winner, reason} */
 var selected=null; /* {kind:'board',idx} | {kind:'hand',t} */
 var legalCache=null, legalCacheFor=null;
@@ -1260,9 +1274,40 @@ function historyCounts(){
 }
 function sideName(side){return side===0?'先手':'後手';}
 function sideMark(side){return side===0?'▲':'△';}
-function roleName(side){
-  if(settings.mode==='cpu') return side===settings.humanSide?'あなた':'CPU';
-  return '';
+function cleanName(value,fallback){
+  var name=typeof value==='string'?value.trim().slice(0,12):'';
+  return name||fallback;
+}
+function defaultNames(mode,humanSide){
+  if(mode==='cpu'){
+    var names=[];
+    names[humanSide]='あなた';
+    names[1-humanSide]='CPU';
+    return names;
+  }
+  return ['先手','後手'];
+}
+function nameFrom(s,side){
+  var fallback=defaultNames(s.mode,s.humanSide)[side];
+  return cleanName(s.names&&s.names[side],fallback);
+}
+function playerName(side){return nameFrom(settings,side);}
+function nameWithSide(side){
+  var name=playerName(side);
+  return name===sideName(side)?name:name+'（'+sideName(side)+'）';
+}
+function escHtml(s){
+  return String(s).replace(/[&<>"']/g,function(ch){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];
+  });
+}
+function syncNameInputs(){
+  if(settings.mode==='cpu'){
+    $('cpuNameInput').value=playerName(settings.humanSide);
+  }else{
+    $('senteNameInput').value=playerName(0);
+    $('goteNameInput').value=playerName(1);
+  }
 }
 
 /* ---- save / load ---- */
@@ -1288,6 +1333,7 @@ function saveGame(){
   try{
     localStorage.setItem(SAVE_KEY,JSON.stringify({
       v:1,mode:settings.mode,humanSide:settings.humanSide,diff:settings.diff,
+      names:[playerName(0),playerName(1)],
       cur:encodeEntry(G.state,G.lastMove),
       stack:G.stack.map(function(e){return encodeEntry(e.state,e.lastMove);}),
       kifu:G.kifu
@@ -1318,7 +1364,11 @@ function loadSave(){
       if(!e) return null;
       stack.push(e);
     }
-    return {settings:{mode:data.mode,humanSide:data.humanSide,diff:data.diff},
+    var defaults=defaultNames(data.mode,data.humanSide);
+    var names=[cleanName(data.names&&data.names[0],defaults[0]),
+               cleanName(data.names&&data.names[1],defaults[1])];
+    if(data.mode==='cpu') names[1-data.humanSide]='CPU';
+    return {settings:{mode:data.mode,humanSide:data.humanSide,diff:data.diff,names:names},
             state:cur.state,lastMove:cur.lastMove,stack:stack,kifu:data.kifu.slice()};
   }catch(e){return null;}
 }
@@ -1360,8 +1410,7 @@ function finish(winner,reason){
 function resultText(){
   var title;
   if(G.winner===null) title='引き分け';
-  else if(settings.mode==='cpu') title=G.winner===settings.humanSide?'あなたの勝ち':'CPUの勝ち';
-  else title=sideName(G.winner)+'の勝ち';
+  else title=playerName(G.winner)+'の勝ち';
   var reason={
     mate:'詰みです。王の逃げ場がなくなりました。',
     nomove:'指せる手がなくなりました。',
@@ -1441,9 +1490,9 @@ function renderPlate(el,side){
   var turn=G.state.turn===side&&!G.over;
   var chk=turn&&inCheck(G.state,side);
   el.className='plate'+(turn?' turn':'')+(chk?' inCheck':'');
-  var role=roleName(side);
-  el.innerHTML='<span class="mark">'+sideMark(side)+'</span><span>'+sideName(side)+'</span>'+
-    (role?'<span class="role">'+role+'</span>':'')+
+  var name=playerName(side);
+  el.innerHTML='<span class="mark">'+sideMark(side)+'</span><span class="playerName">'+escHtml(name)+'</span>'+
+    (name!==sideName(side)?'<span class="role">'+sideName(side)+'</span>':'')+
     '<span class="badge checkBadge">王手</span><span class="badge turnBadge">手番</span>';
 }
 var HAND_ORDER=['HI','KA','KI','GI','KE','KY','FU'];
@@ -1460,7 +1509,7 @@ function renderHand(el,side){
     btn.className='handPiece'+(side!==vs?' flipped':'')+
       (selected&&selected.kind==='hand'&&selected.t===t&&G.state.turn===side?' selected':'');
     btn.disabled=!canSelect;
-    btn.setAttribute('aria-label',sideName(side)+'の持ち駒 '+FULLNAME[t]+' '+n+'枚');
+    btn.setAttribute('aria-label',nameWithSide(side)+'の持ち駒 '+FULLNAME[t]+' '+n+'枚');
     btn.innerHTML='<span class="face">'+KANJI[t]+'</span>'+(n>1?'<span class="cnt">'+n+'</span>':'');
     btn.addEventListener('click',function(){
       if(selected&&selected.kind==='hand'&&selected.t===t) selected=null;
@@ -1511,7 +1560,7 @@ function renderBoard(){
         span.className='piece'+(p.p?' promoted':'')+(p.o!==vs?' flipped':'')+(kanji.length>1?' two':'');
         span.textContent=kanji;
         cell.appendChild(span);
-        label+=' '+sideName(p.o)+'の'+(p.p?PROM_NAME[p.t]:FULLNAME[p.t]);
+        label+=' '+nameWithSide(p.o)+'の'+(p.p?PROM_NAME[p.t]:FULLNAME[p.t]);
       }
       cell.setAttribute('aria-label',label);
       (function(idx){cell.addEventListener('click',function(){onCell(idx);});})(idx);
@@ -1534,7 +1583,7 @@ function renderStatus(){
   var el=$('statusLine');
   if(G.over){
     var t=resultText();
-    el.innerHTML=t.title+'<span class="sub">'+t.reason+'</span>';
+    el.innerHTML=escHtml(t.title)+'<span class="sub">'+escHtml(t.reason)+'</span>';
     return;
   }
   var turn=G.state.turn;
@@ -1543,14 +1592,14 @@ function renderStatus(){
   if(cpuThinking){
     main='CPUが考えています…';
   }else if(settings.mode==='cpu'){
-    main=turn===settings.humanSide?'あなたの手番です':'CPUの手番です';
+    main=playerName(turn)+'の手番です';
   }else{
-    main=sideMark(turn)+' '+sideName(turn)+'の手番です';
+    main=sideMark(turn)+' '+playerName(turn)+'の手番です';
   }
   if(chk&&!cpuThinking) sub='王手がかかっています。王手を解消してください。';
   else if(selected) sub='行き先をタップしてください。';
   else if(!cpuThinking&&(settings.mode==='2p'||turn===settings.humanSide)) sub='駒を選ぶと指せる場所が表示されます。';
-  el.innerHTML=main+(sub?'<span class="sub">'+sub+'</span>':'');
+  el.innerHTML=escHtml(main)+(sub?'<span class="sub">'+escHtml(sub)+'</span>':'');
 }
 function onCell(idx){
   if(!G||G.over||cpuThinking||isCpuTurn()) return;
@@ -1605,8 +1654,9 @@ function refreshContinue(){
   btn.hidden=false;
   var diffText={weak:'よわい',normal:'ふつう',strong:'つよい'}[saved.settings.diff]||'ふつう';
   var modeText=saved.settings.mode==='cpu'
-    ?'CPU対戦（あなたは'+sideName(saved.settings.humanSide)+'・CPUは'+diffText+'）':'2人対戦';
-  $('continueInfo').textContent=modeText+'・'+saved.kifu.length+'手目まで・'+sideName(saved.state.turn)+'の手番';
+    ?'CPU対戦（'+nameFrom(saved.settings,saved.settings.humanSide)+'は'+sideName(saved.settings.humanSide)+'・CPUは'+diffText+'）'
+    :'2人対戦（'+nameFrom(saved.settings,0)+' 対 '+nameFrom(saved.settings,1)+'）';
+  $('continueInfo').textContent=modeText+'・'+saved.kifu.length+'手目まで・'+nameFrom(saved.settings,saved.state.turn)+'の手番';
 }
 
 /* ---- rules diagrams ---- */
@@ -1664,7 +1714,8 @@ function segWire(id,attr,apply){
 }
 segWire('modeSeg','data-mode',function(v){
   draft.mode=v;
-  $('cpuOptions').style.display=v==='cpu'?'':'none';
+  $('cpuOptions').hidden=v!=='cpu';
+  $('twoPlayerOptions').hidden=v!=='2p';
 });
 segWire('sideSeg','data-side',function(v){draft.side=v;});
 segWire('diffSeg','data-diff',function(v){draft.diff=v;});
@@ -1673,6 +1724,14 @@ $('startBtn').addEventListener('click',function(){
   settings.mode=draft.mode;
   settings.diff=draft.diff;
   settings.humanSide=draft.side==='random'?(Math.random()<0.5?0:1):parseInt(draft.side,10);
+  if(settings.mode==='cpu'){
+    settings.names=defaultNames('cpu',settings.humanSide);
+    settings.names[settings.humanSide]=cleanName($('cpuNameInput').value,'あなた');
+  }else{
+    settings.names=[cleanName($('senteNameInput').value,'先手'),
+                    cleanName($('goteNameInput').value,'後手')];
+  }
+  syncNameInputs();
   newGame();
 });
 $('continueBtn').addEventListener('click',function(){
@@ -1681,6 +1740,7 @@ $('continueBtn').addEventListener('click',function(){
   clearTimeout(cpuTimer); clearTimeout(resultTimer);
   cpuThinking=false; selected=null; legalCacheFor=null;
   settings=saved.settings;
+  syncNameInputs();
   G={state:saved.state,stack:saved.stack,kifu:saved.kifu,lastMove:saved.lastMove,
      over:false,winner:null,reason:null};
   showGame();
@@ -1692,8 +1752,8 @@ $('resultUndo').addEventListener('click',undoPair);
 $('resignBtn').addEventListener('click',function(){
   if(!G||G.over||cpuThinking) return;
   $('resignText').textContent=settings.mode==='cpu'
-    ?'投了するとCPUの勝ちになります。'
-    :sideName(G.state.turn)+'が投了し、'+sideName(1-G.state.turn)+'の勝ちになります。';
+    ?playerName(settings.humanSide)+'が投了し、CPUの勝ちになります。'
+    :nameWithSide(G.state.turn)+'が投了し、'+nameWithSide(1-G.state.turn)+'の勝ちになります。';
   $('resignOverlay').classList.add('open');
 });
 $('resignCancel').addEventListener('click',function(){$('resignOverlay').classList.remove('open');});
@@ -1752,5 +1812,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="jiang-qi";window.__PAGE_VER__="20261212-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="jiang-qi";window.__PAGE_VER__="20261215-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

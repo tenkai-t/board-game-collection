@@ -99,13 +99,21 @@
       }
       .seg button.on{ background:var(--green); border-color:var(--green); color:#f4eedd; }
       .seat-row{
-        display:flex; align-items:center; gap:10px; padding:9px 10px;
+        display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:9px 10px;
         border:1px solid var(--line); border-radius:9px; margin-bottom:8px; background:var(--panel2);
       }
       .seat-row .who{ font-weight:900; font-size:15px; }
       .seat-row .tag{ font-size:11px; color:var(--ink2); }
       .seat-row .spacer{ flex:1; }
-      .toggle{ display:flex; border:1.5px solid var(--line2); border-radius:8px; overflow:hidden; }
+      .name-field{ display:flex; align-items:center; gap:8px; flex:1 1 230px; min-width:0; }
+      .name-field label{ font-size:12px; font-weight:900; color:var(--ink2); white-space:nowrap; }
+      .name-input{
+        flex:1; min-width:120px; border:1.5px solid var(--line2); border-radius:8px;
+        background:var(--panel); color:var(--ink); padding:8px 10px;
+        font:inherit; font-weight:700;
+      }
+      .name-input:focus{ outline:2px solid var(--gold); outline-offset:1px; border-color:var(--gold); }
+      .toggle{ display:flex; margin-left:auto; border:1.5px solid var(--line2); border-radius:8px; overflow:hidden; }
       .toggle button{ border:0; background:var(--panel); padding:8px 14px; font-weight:700; font-size:13.5px; color:var(--ink2); }
       .toggle button.on-human{ background:var(--gold); color:#fff8e2; }
       .toggle button.on-cpu{ background:var(--green3); color:#f4eedd; }
@@ -310,7 +318,7 @@
           <h2>ゲームの設定</h2>
           <p class="note" style="margin-top:0">プレイヤー人数（3〜6人）</p>
           <div class="seg" id="seg-count" role="group" aria-label="プレイヤー人数"></div>
-          <p class="note" style="margin:14px 0 8px">各プレイヤーを「人間」か「CPU」にするか選べます。人間が2人以上のときは、1台を回して遊びます。</p>
+          <p class="note" style="margin:14px 0 8px">各プレイヤーを「人間」か「CPU」にするか選べます。人間プレイヤーの名前は変更できます。人間が2人以上のときは、1台を回して遊びます。</p>
           <div id="seat-list"></div>
           <p class="note" id="setup-info"></p>
           <div class="row-btns">
@@ -812,6 +820,12 @@
     var CPU_NAMES = ["タナカ", "サトウ", "ヤマダ", "イトウ", "ワタナベ", "ナカムラ"];
     var setupCount = 4;
     var setupHumans = [true, false, false, false, false, false];
+    var setupNames = [null, null, null, null, null, null];
+    function defaultPlayerName(i){ return "プレイヤー" + (i + 1); }
+    function setupPlayerName(i){
+      var name = setupNames[i];
+      return (typeof name === "string" && name.trim()) ? name.trim() : defaultPlayerName(i);
+    }
     var G = null;           // ゲーム状態
     var uiMode = "idle";    // bid / sellHandover / sellPick / sellReveal / buySummary
     var sellQueue = [];     // 売却で人間の入力待ちキュー
@@ -844,6 +858,8 @@
           var s = g.seats[i];
           if (!s || typeof s.coins !== "number" || !isNumArr(s.props) || !isNumArr(s.checks)) return null;
           if (typeof s.human !== "boolean") return null;
+          if (typeof s.name === "string" && s.name.trim()) s.name = s.name.trim();
+          else delete s.name;
         }
         if (!g.takenBy || typeof g.takenBy !== "object") g.takenBy = {};
         if (!g.choices || typeof g.choices !== "object") g.choices = {};
@@ -893,7 +909,8 @@
       setupCount = G.n;
       for (var i = 0; i < G.n; i++){
         setupHumans[i] = G.seats[i].human;
-        if (!G.seats[i].name) G.seats[i].name = G.seats[i].human ? ("プレイヤー" + (i + 1)) : ("CPU " + CPU_NAMES[i]);
+        if (!G.seats[i].name) G.seats[i].name = G.seats[i].human ? defaultPlayerName(i) : ("CPU " + CPU_NAMES[i]);
+        if (G.seats[i].human) setupNames[i] = G.seats[i].name;
       }
       uiMode = d.uiMode;
       sellQueue = d.sellQueue.slice();
@@ -922,8 +939,37 @@
       for (var i = 0; i < setupCount; i++){
         (function(i){
           var row = document.createElement("div"); row.className = "seat-row";
-          var nm = setupHumans[i] ? ("プレイヤー" + (i + 1)) : ("CPU " + CPU_NAMES[i]);
-          row.innerHTML = '<span class="who">' + esc(nm) + '</span><span class="tag">' + (setupHumans[i] ? "この端末を操作します" : "コンピュータが担当します") + '</span><span class="spacer"></span>';
+          if (setupHumans[i]){
+            var nameField = document.createElement("div"); nameField.className = "name-field";
+            var nameLabel = document.createElement("label");
+            nameLabel.htmlFor = "player-name-" + i;
+            nameLabel.textContent = "名前";
+            var nameInput = document.createElement("input");
+            nameInput.className = "name-input";
+            nameInput.id = "player-name-" + i;
+            nameInput.type = "text";
+            nameInput.maxLength = 20;
+            nameInput.autocomplete = "off";
+            nameInput.value = (typeof setupNames[i] === "string") ? setupNames[i] : defaultPlayerName(i);
+            nameInput.placeholder = defaultPlayerName(i);
+            nameInput.setAttribute("aria-label", defaultPlayerName(i) + "の名前");
+            nameInput.addEventListener("input", function(){ setupNames[i] = nameInput.value; });
+            nameField.appendChild(nameLabel);
+            nameField.appendChild(nameInput);
+            row.appendChild(nameField);
+            var humanTag = document.createElement("span"); humanTag.className = "tag";
+            humanTag.textContent = "この端末を操作します";
+            row.appendChild(humanTag);
+          } else {
+            var cpuName = document.createElement("span"); cpuName.className = "who";
+            cpuName.textContent = "CPU " + CPU_NAMES[i];
+            row.appendChild(cpuName);
+            var cpuTag = document.createElement("span"); cpuTag.className = "tag";
+            cpuTag.textContent = "コンピュータが担当します";
+            row.appendChild(cpuTag);
+          }
+          var spacer = document.createElement("span"); spacer.className = "spacer";
+          row.appendChild(spacer);
           var tog = document.createElement("div"); tog.className = "toggle";
           var bh = document.createElement("button"); bh.type = "button"; bh.textContent = "人間";
           var bc = document.createElement("button"); bc.type = "button"; bc.textContent = "CPU";
@@ -953,7 +999,7 @@
       clearTimers();
       G = fsNewGame(setupCount, setupHumans.slice(0, setupCount));
       for (var i = 0; i < G.n; i++){
-        G.seats[i].name = G.seats[i].human ? ("プレイヤー" + (i + 1)) : ("CPU " + CPU_NAMES[i]);
+        G.seats[i].name = G.seats[i].human ? setupPlayerName(i) : ("CPU " + CPU_NAMES[i]);
       }
       fsLog(G, "ゲーム開始。" + G.n + "人で対戦します。");
       show("screen-game");
@@ -1258,5 +1304,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="huoseru";window.__PAGE_VER__="20261210-9";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="huoseru";window.__PAGE_VER__="20261215-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

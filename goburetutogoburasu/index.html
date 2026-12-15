@@ -98,6 +98,24 @@
       .mode-card .mc-title{ font-weight:800; font-size:1.02rem; display:block; margin-bottom:4px; }
       .mode-card .mc-desc{ font-size:.8rem; color:var(--ink-soft); font-weight:700; line-height:1.45; display:block; }
       .mode-card.selected{ border-color:var(--accent); background:var(--panel); box-shadow:var(--shadow); }
+      #name-block{ margin-top:16px; }
+      .name-fields{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+      .name-fields.single{ grid-template-columns:1fr; }
+      .name-field label{
+        display:flex; align-items:center; gap:7px; white-space:nowrap;
+        font-size:.85rem; font-weight:800; color:var(--ink-soft); margin-bottom:6px;
+      }
+      .name-dot{ width:12px; height:12px; border-radius:50%; flex:0 0 auto; }
+      .name-dot.p0{ background:var(--p0); }
+      .name-dot.p1{ background:var(--p1); }
+      .name-input{
+        width:100%; font-family:inherit; font-size:1rem; font-weight:700;
+        color:var(--ink); background:var(--bg);
+        border:2px solid transparent; border-radius:12px;
+        padding:.55em .75em; min-height:2.75rem;
+      }
+      .name-input:focus{ border-color:var(--accent); outline:none; background:var(--panel); }
+      .name-note{ font-size:.8rem; color:var(--ink-soft); font-weight:700; margin:7px 0 0; }
       #diff-block{ margin-top:16px; }
       .diff-cards{ display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
       .diff-card{ min-height:4.8rem; padding:10px 8px; text-align:center; }
@@ -112,7 +130,7 @@
       .turn-banner{
         text-align:center; font-weight:800; font-size:1.12rem;
         border-radius:999px; padding:.5em 1em; margin:4px 0 10px;
-        transition:background .2s;
+        transition:background .2s; overflow-wrap:anywhere;
       }
       .turn-banner.p0{ background:var(--p0-soft); color:var(--p0-dark); }
       .turn-banner.p1{ background:var(--p1-soft); color:var(--p1-dark); }
@@ -120,7 +138,8 @@
         .turn-banner.p0{ color:#8fd2f2; } .turn-banner.p1{ color:#ffb27a; }
       }
       .reserve-zone{ margin:2px 0; }
-      .reserve-label{ font-size:.8rem; font-weight:800; color:var(--ink-soft); margin:0 2px 4px; display:flex; justify-content:space-between; }
+      .reserve-label{ font-size:.8rem; font-weight:800; color:var(--ink-soft); margin:0 2px 4px; display:flex; justify-content:space-between; gap:8px; }
+      .reserve-label span:first-child{ overflow-wrap:anywhere; }
       .reserve-row{ display:flex; gap:10px; justify-content:center; }
       .reserve-slot{
         position:relative; flex:1; max-width:104px;
@@ -238,6 +257,20 @@
               <span class="mc-title">コンピュータと対戦</span>
               <span class="mc-desc">1人で遊べます。あなたは「あお」モンスターです。</span>
             </button>
+          </div>
+          <div id="name-block">
+            <h2>プレイヤーの名前</h2>
+            <div class="name-fields single" id="name-fields">
+              <div class="name-field" id="name-field-0">
+                <label for="name-0"><span class="name-dot p0" aria-hidden="true"></span><span id="name-label-0">あなた（あお）</span></label>
+                <input class="name-input" id="name-0" type="text" value="あお" maxlength="16" autocomplete="off" />
+              </div>
+              <div class="name-field hidden" id="name-field-1">
+                <label for="name-1"><span class="name-dot p1" aria-hidden="true"></span><span id="name-label-1">後手（オレンジ）</span></label>
+                <input class="name-input" id="name-1" type="text" value="オレンジ" maxlength="16" autocomplete="off" />
+              </div>
+            </div>
+            <p class="name-note">空欄のときは、もとの名前を使います。</p>
           </div>
           <div id="diff-block">
             <h2>コンピュータの強さ</h2>
@@ -625,8 +658,47 @@ function monsterSVG(p, size){
 }
 
 /* ===== UI ===== */
-var PNAME = ["あお", "オレンジ"];
+var DEFAULT_PNAME = ["あお", "オレンジ"];
+var playerNames = DEFAULT_PNAME.slice();
 var SNAME = {1:"小", 2:"中", 3:"大"};
+function normalizeName(value, player){
+  var name = typeof value === "string" ? value.trim() : "";
+  return name || DEFAULT_PNAME[player];
+}
+function playerName(player){
+  /* CPU側の名前は固定する */
+  if (mode === "cpu" && player === 1) return DEFAULT_PNAME[1];
+  return normalizeName(playerNames[player], player);
+}
+function escapeHTML(value){
+  return String(value).replace(/[&<>"']/g, function(ch){
+    return {"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[ch];
+  });
+}
+function syncNameInputs(){
+  $("name-0").value = normalizeName(playerNames[0], 0);
+  $("name-1").value = normalizeName(playerNames[1], 1);
+}
+function readNameInputs(){
+  playerNames = [
+    normalizeName($("name-0").value, 0),
+    normalizeName($("name-1").value, 1)
+  ];
+  syncNameInputs();
+}
+function setPlayerNames(names){
+  playerNames = [
+    normalizeName(Array.isArray(names) ? names[0] : "", 0),
+    normalizeName(Array.isArray(names) ? names[1] : "", 1)
+  ];
+  syncNameInputs();
+}
+function syncNameFields(){
+  var cpu = mode === "cpu";
+  $("name-field-1").classList.toggle("hidden", cpu);
+  $("name-fields").classList.toggle("single", cpu);
+  $("name-label-0").textContent = cpu ? "あなた（あお）" : "先手（あお）";
+}
 var state = null;
 var mode = "cpu";           /* 'cpu' | '2p' */
 var difficulty = "normal";  /* 'easy' | 'normal' | 'hard'（CPU対戦のときだけ使う） */
@@ -641,7 +713,11 @@ var SAVE_KEY = "bgc_save_goburetutogoburasu";
 function saveGame(){
   try{
     if (!state || state.winner !== null || state.draw) return;
-    localStorage.setItem(SAVE_KEY, JSON.stringify({v:1, mode:mode, difficulty:difficulty, state:state}));
+    localStorage.setItem(SAVE_KEY, JSON.stringify({
+      v:1, mode:mode, difficulty:difficulty,
+      names:[normalizeName(playerNames[0], 0), normalizeName(playerNames[1], 1)],
+      state:state
+    }));
   }catch(e){}
 }
 function clearSave(){
@@ -680,6 +756,11 @@ function loadSave(){
       try{ localStorage.removeItem(SAVE_KEY); }catch(e2){}
       return null;
     }
+    /* 名前が無い古い保存データはデフォルト名で補う */
+    d.names = [
+      normalizeName(Array.isArray(d.names) ? d.names[0] : "", 0),
+      normalizeName(Array.isArray(d.names) ? d.names[1] : "", 1)
+    ];
     return d;
   }catch(e){ return null; }
 }
@@ -689,8 +770,9 @@ function refreshContinue(){
   var d = loadSave();
   if (!d){ btn.classList.add("hidden"); return; }
   var diffName = {easy:"よわい", normal:"ふつう", hard:"つよい"}[d.difficulty];
+  var turnName = d.mode === "cpu" && d.state.turn === 1 ? DEFAULT_PNAME[1] : d.names[d.state.turn];
   btn.textContent = "つづきから（" + (d.mode === "cpu" ? "コンピュータ対戦・" + diffName : "2人対戦") +
-    "／" + PNAME[d.state.turn] + "の番）";
+    "／" + turnName + "の番）";
   btn.classList.remove("hidden");
 }
 function resumeGame(){
@@ -698,8 +780,10 @@ function resumeGame(){
   if (!d){ refreshContinue(); return; }
   gameSeq++;
   mode = d.mode; difficulty = d.difficulty; state = d.state;
+  readNameInputs();   /* 入力欄には保存済みの名前が入っている（編集した場合はその名前を使う） */
   sel = null; busy = false; lastMoveTo = -1; msgOverride = null;
   syncSetupUI();
+  saveGame();
   $("stack-info").textContent = "";
   $("result-modal").classList.add("hidden");
   $("screen-setup").classList.add("hidden");
@@ -710,6 +794,7 @@ function resumeGame(){
 function syncSetupUI(){
   $("mode-2p").classList.toggle("selected", mode === "2p");
   $("mode-cpu").classList.toggle("selected", mode === "cpu");
+  syncNameFields();
   $("diff-block").classList.toggle("hidden", mode !== "cpu");
   ["easy","normal","hard"].forEach(function(x){
     $("diff-" + x).classList.toggle("selected", x === difficulty);
@@ -750,7 +835,7 @@ function stackText(c){
   if (!st.length) return "";
   var parts = [];
   for (var i = st.length - 1; i >= 0; i--){
-    parts.push(SNAME[st[i].size] + "（" + PNAME[st[i].p] + "）");
+    parts.push(SNAME[st[i].size] + "（" + playerName(st[i].p) + "）");
   }
   return "このマスは 上から " + parts.join(" → ") + " の順に重なっています。";
 }
@@ -760,13 +845,13 @@ function render(){
   /* ターンバナー */
   var banner = $("turn-banner");
   if (state.winner !== null){
-    banner.textContent = PNAME[state.winner] + "の勝ち！";
+    banner.textContent = playerName(state.winner) + "の勝ち！";
     banner.className = "turn-banner p" + state.winner;
   } else if (state.draw){
     banner.textContent = "引き分けです";
     banner.className = "turn-banner";
   } else {
-    banner.textContent = PNAME[state.turn] + "の番です" + (mode === "cpu" && state.turn === 1 ? "（考え中…）" : "");
+    banner.textContent = playerName(state.turn) + "の番です" + (mode === "cpu" && state.turn === 1 ? "（考え中…）" : "");
     banner.className = "turn-banner p" + state.turn;
   }
   renderReserve($("zone-top"), 1 - state.turn, false);
@@ -777,7 +862,7 @@ function render(){
 function renderReserve(zone, player, isActiveZone){
   var isTurn = state.turn === player && state.winner === null && !state.draw;
   var interactive = isActiveZone && isTurn && isHumanTurn() && !busy;
-  var html = '<div class="reserve-label"><span>' + PNAME[player] + "の手もと" + (isTurn ? "（いまの番）" : "") + '</span><span>' + (isActiveZone ? "下が今のプレイヤー" : "") + "</span></div>";
+  var html = '<div class="reserve-label"><span>' + escapeHTML(playerName(player)) + "の手もと" + (isTurn ? "（いまの番）" : "") + '</span><span>' + (isActiveZone ? "下が今のプレイヤー" : "") + "</span></div>";
   html += '<div class="reserve-row">';
   [3,2,1].forEach(function(size){
     var count = state.reserve[player][size];
@@ -788,7 +873,7 @@ function renderReserve(zone, player, isActiveZone){
     var cls = "reserve-slot" + (count === 0 ? " empty" : "") +
       (sel && sel.kind === "reserve" && isActiveZone && sel.size === size ? " selected" : "");
     if (interactive && count > 0){
-      html += '<button type="button" class="' + cls + '" data-reserve="' + size + '" aria-label="' + PNAME[player] + "の" + SNAME[size] + "コマを選ぶ\">" + inner + "</button>";
+      html += '<button type="button" class="' + cls + '" data-reserve="' + size + '" aria-label="' + escapeHTML(playerName(player)) + "の" + SNAME[size] + "コマを選ぶ\">" + inner + "</button>";
     } else {
       html += '<div class="' + cls + '">' + inner + "</div>";
     }
@@ -839,7 +924,7 @@ function renderMessage(){
   if (state.winner !== null || state.draw){ el.textContent = "おつかれさま！もう一度遊ぶときは下のボタンか、けっか画面からどうぞ。"; return; }
   if (!isHumanTurn()){ el.textContent = "コンピュータが考えています…"; return; }
   if (!sel){
-    el.textContent = PNAME[state.turn] + "の番：手もとのコマか、盤の自分のコマをタップしてね。";
+    el.textContent = playerName(state.turn) + "の番：手もとのコマか、盤の自分のコマをタップしてね。";
   } else if (sel.kind === "reserve"){
     el.textContent = SNAME[sel.size] + "のコマを置くマスをタップしてね（小さいコマには かぶせられるよ）。";
   } else {
@@ -952,12 +1037,12 @@ function showResult(){
     var w = state.winner;
     title.textContent = "けっか";
     monster.innerHTML = '<span style="display:inline-block;width:110px">' + monsterSVG(w, 3) + "</span>";
-    text.textContent = PNAME[w] + "モンスターの勝ち！";
+    text.textContent = playerName(w) + "の勝ち！";
     if (state.winReason === "reveal"){
       var loser = 1 - w;
-      reason.textContent = PNAME[loser] + "がコマを持ち上げたら、下から" + PNAME[w] + "の列がそろって出てきました。";
+      reason.textContent = playerName(loser) + "がコマを持ち上げたら、下から" + playerName(w) + "の列がそろって出てきました。";
     } else {
-      reason.textContent = PNAME[w] + "の色が3つ並びました。";
+      reason.textContent = playerName(w) + "の色が3つ並びました。";
     }
   }
   modal.classList.remove("hidden");
@@ -965,6 +1050,7 @@ function showResult(){
 
 function startGame(){
   gameSeq++;
+  readNameInputs();
   state = coreNewGame();
   sel = null; busy = false; lastMoveTo = -1; msgOverride = null;
   $("stack-info").textContent = "";
@@ -988,12 +1074,14 @@ $("mode-2p").addEventListener("click", function(){
   mode = "2p";
   $("mode-2p").classList.add("selected");
   $("mode-cpu").classList.remove("selected");
+  syncNameFields();
   $("diff-block").classList.add("hidden");   /* 難易度はCPU対戦のときだけ */
 });
 $("mode-cpu").addEventListener("click", function(){
   mode = "cpu";
   $("mode-cpu").classList.add("selected");
   $("mode-2p").classList.remove("selected");
+  syncNameFields();
   $("diff-block").classList.remove("hidden");
 });
 function setDifficulty(d){
@@ -1025,6 +1113,9 @@ document.querySelectorAll("[data-monster]").forEach(function(el){
   el.style.width = w + "px";
   el.innerHTML = monsterSVG(parseInt(parts[0],10), parseInt(parts[1],10));
 });
+syncNameFields();
+var initialSave = loadSave();
+if (initialSave) setPlayerNames(initialSave.names);
 refreshContinue();
 </script>
   <style id="bgc-topband">body{padding-top:52px !important}</style>
@@ -1044,5 +1135,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="goburetutogoburasu";window.__PAGE_VER__="20261211-6";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="goburetutogoburasu";window.__PAGE_VER__="20261215-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
