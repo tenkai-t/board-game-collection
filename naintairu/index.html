@@ -84,6 +84,17 @@
       }
       .seg button.on { background: var(--teal); border-color: var(--teal-dark); color: #fff; }
       .seg button:active { transform: translateY(1px); }
+      .name-list { display: flex; flex-direction: column; gap: 8px; }
+      .name-row { display: flex; align-items: center; gap: 10px; }
+      .name-row .dot { width: 16px; height: 16px; border-radius: 50%; flex: none; border: 2px solid rgba(0,0,0,0.15); }
+      .name-row label { font-weight: 800; font-size: 14px; flex: none; min-width: 96px; }
+      .name-row input {
+        flex: 1; min-width: 0; min-height: 48px; border-radius: 12px; padding: 8px 12px;
+        font-family: inherit; font-size: 16px; font-weight: 700;
+        border: 2px solid var(--card-line); background: var(--bg); color: var(--ink);
+      }
+      .name-row input:focus { outline: 2px solid var(--teal); outline-offset: 1px; border-color: var(--teal); }
+      .name-note { font-size: 12.5px; color: var(--ink-soft); font-weight: 700; margin: 8px 0 0; line-height: 1.5; }
 
       .btn {
         display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -253,6 +264,12 @@
         </div>
 
         <div class="panel">
+          <h2>プレイヤーの名前</h2>
+          <div class="name-list" id="name-list"></div>
+          <p class="name-note">名前は自由に変えられます。空欄のままにすると、最初の名前が使われます。</p>
+        </div>
+
+        <div class="panel">
           <h2>CPUのつよさ</h2>
           <div class="seg" id="seg-diff">
             <button type="button" data-v="easy">やさしい</button>
@@ -291,7 +308,7 @@
         <div class="board-label">お題 <span class="sub">この絵柄にそろえよう</span></div>
         <div class="theme-frame"><div class="grid3" id="theme-grid"></div></div>
 
-        <div class="board-label">あなたのタイル <span class="sub" id="my-progress">0 / 9 こ一致</span></div>
+        <div class="board-label"><span id="my-board-label">あなたのタイル</span> <span class="sub" id="my-progress">0 / 9 こ一致</span></div>
         <div id="my-grid-wrap"><div class="grid3" id="my-grid"></div></div>
 
         <div class="controls">
@@ -427,6 +444,26 @@
         { name: "ミル",   color: "#f2a93b" },
         { name: "ソラ",   color: "#4a90d9" }
       ];
+      var DEFAULT_NAMES = SEATS.map(function (s) { return s.name; });
+      // Trim a typed name; blank (or non-string) falls back to that seat's default name.
+      function effectiveName(raw, seat) {
+        var n = typeof raw === "string" ? raw.trim().slice(0, 12) : "";
+        return n || DEFAULT_NAMES[seat];
+      }
+      function effectiveNames(rawNames) {
+        var out = [];
+        for (var i = 0; i < 4; i++) out.push(effectiveName(rawNames ? rawNames[i] : null, i));
+        return out;
+      }
+      function escHtml(s) {
+        return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+      }
+      // Display name for a seat in the current game (falls back to defaults pre-game).
+      function seatName(seat) {
+        if (G && G.names && G.names[seat]) return G.names[seat];
+        return DEFAULT_NAMES[seat];
+      }
       var TOTAL_ROUNDS = 9;
       var TIME_LIMIT = 90; // seconds
       var RANK_POINTS = [3, 2, 1, 0];
@@ -777,7 +814,15 @@
         check("1位回数が多い方が上", f3[0].seat === 1 && f3[1].seat === 0 && f3[1].rank === 2 && f3[2].rank === 3);
 
         // save / resume: serialize -> JSON -> validate roundtrip
-        var mock = newGame(3, "normal");
+        // player names: custom, blank fallback, trimming
+        check("名前を変えられる", effectiveNames(["たろう", "はな", "", "  "]).join(",") === "たろう,はな,ミル,ソラ");
+        check("空欄・空白だけの名前はデフォルト名になる",
+          effectiveName("", 0) === "あなた" && effectiveName("   ", 1) === "ポム" && effectiveName(null, 2) === "ミル");
+        check("名前の前後の空白は取り除かれる", effectiveName("  じろう  ", 0) === "じろう");
+        check("名前未指定のゲームはデフォルト名", newGame(2, "easy").names.join(",") === "あなた,ポム,ミル,ソラ");
+        check("名前のHTMLはエスケープされる", escHtml("<b>あ</b>") === "&lt;b&gt;あ&lt;/b&gt;");
+
+        var mock = newGame(3, "normal", ["たろう", "はな", ""]);
         mock.round = 4; mock.scores = [5, 3, 2, 0]; mock.firsts = [1, 1, 0, 0];
         mock.theme = generateTheme(rnd); mock.grid = generateGrid(mock.theme, rnd);
         mock.selected = 2; mock.moves = 7; mock.elapsed = 23.5; mock.phase = "playing";
@@ -790,6 +835,16 @@
           JSON.stringify(restored.theme) === JSON.stringify(mock.theme) &&
           JSON.stringify(restored.scores) === JSON.stringify(mock.scores) &&
           restored.finishes[1] === 20.1 && restored.cpus[2].solve === 40);
+        check("変更した名前が保存・復元される（空欄はデフォルト名）",
+          !!restored && restored.names.join(",") === "たろう,はな,ミル,ソラ");
+        var oldSave = JSON.parse(JSON.stringify(serializeGame(mock)));
+        delete oldSave.names;
+        var oldRestored = validateSave(oldSave);
+        check("名前のない旧保存データはデフォルト名で読み直せる",
+          !!oldRestored && oldRestored.names.join(",") === "あなた,ポム,ミル,ソラ");
+        var badNames = JSON.parse(JSON.stringify(serializeGame(mock)));
+        badNames.names = ["たろう", 42, "ミル"];
+        check("名前が壊れた保存データは無視される", validateSave(badNames) === null);
         check("壊れた保存データは無視される", validateSave(null) === null && validateSave({ v: 99 }) === null &&
           validateSave({ v: 1, numPlayers: 9 }) === null);
         var badGrid = JSON.parse(JSON.stringify(serializeGame(mock)));
@@ -812,10 +867,11 @@
 
       /* ================= game state ================= */
       var G = null;
-      function newGame(numPlayers, diffKey) {
+      function newGame(numPlayers, diffKey, names) {
         return {
           numPlayers: numPlayers,
           diffKey: diffKey,
+          names: effectiveNames(names),
           round: 1,
           scores: [0, 0, 0, 0],
           firsts: [0, 0, 0, 0],
@@ -856,6 +912,7 @@
           savedAt: Date.now(),
           numPlayers: g.numPlayers,
           diffKey: g.diffKey,
+          names: effectiveNames(g.names),
           round: g.round,
           scores: deepCopy(g.scores),
           firsts: deepCopy(g.firsts),
@@ -878,6 +935,13 @@
           if (!d || typeof d !== "object" || d.v !== 1) return null;
           if (!isIntIn(d.numPlayers, 2, 4)) return null;
           if (!DIFF[d.diffKey]) return null;
+          if (d.names === undefined) {
+            d.names = DEFAULT_NAMES.slice(); // saves from before name editing
+          } else {
+            if (!Array.isArray(d.names) || d.names.length < d.numPlayers ||
+                !d.names.every(function (n) { return typeof n === "string" && n.length <= 50; })) return null;
+            d.names = effectiveNames(d.names);
+          }
           if (!isIntIn(d.round, 1, TOTAL_ROUNDS)) return null;
           if (["playing", "humanDone", "roundEnd"].indexOf(d.phase) < 0) return null;
           if (!Array.isArray(d.scores) || d.scores.length !== 4 || !d.scores.every(isFiniteNum)) return null;
@@ -945,9 +1009,10 @@
         if (!data) { panel.classList.add("hidden"); return; }
         panel.classList.remove("hidden");
         var diffName = data.diffKey === "easy" ? "やさしい" : data.diffKey === "hard" ? "つよい" : "ふつう";
+        var myName = effectiveName(data.names && data.names[0], 0);
         $("continue-info").textContent =
           data.numPlayers + "人・CPU" + diffName + "／ラウンド" + data.round + " / " + TOTAL_ROUNDS +
-          "／あなたの合計 " + data.scores[0] + "点" +
+          "／" + (myName === DEFAULT_NAMES[0] ? "あなたの" : myName + "の") + "合計 " + data.scores[0] + "点" +
           (data.phase === "roundEnd" ? "（ラウンド結果）" : "／経過 " + data.elapsed.toFixed(1) + "秒");
       }
       function syncSeg(id, value) {
@@ -960,9 +1025,11 @@
         if (!data) return false;
         selPlayers = data.numPlayers;
         selDiff = data.diffKey;
+        selNames = effectiveNames(data.names);
         syncSeg("seg-players", selPlayers);
         syncSeg("seg-diff", selDiff);
-        G = newGame(data.numPlayers, data.diffKey);
+        renderNameInputs();
+        G = newGame(data.numPlayers, data.diffKey, data.names);
         G.round = data.round;
         G.scores = data.scores;
         G.firsts = data.firsts;
@@ -1036,7 +1103,7 @@
           var prog = done ? "完成！" : matched + " / 9 こ一致";
           html += '<div class="chip' + (done ? " done" : "") + (s === 0 ? " me" : "") + '">' +
             '<span class="dot" style="background:' + SEATS[s].color + '"></span>' +
-            '<span><span class="nm">' + SEATS[s].name + '</span><br /><span class="pr">' + prog + "</span></span>" +
+            '<span><span class="nm">' + escHtml(seatName(s)) + '</span><br /><span class="pr">' + prog + "</span></span>" +
             '<span class="sc">' + G.scores[s] + "<small> 点</small></span></div>";
         }
         $("chips").innerHTML = html;
@@ -1049,7 +1116,11 @@
         fill.style.width = Math.min(100, (G.elapsed / TIME_LIMIT) * 100) + "%";
         fill.classList.toggle("danger", G.elapsed >= TIME_LIMIT - 10);
       }
-      function renderAll() { renderTheme(); renderGrid(); renderChips(); renderTimer(); }
+      function renderAll() {
+        var myName = seatName(0);
+        $("my-board-label").textContent = (myName === DEFAULT_NAMES[0] ? "あなたの" : myName + "の") + "タイル";
+        renderTheme(); renderGrid(); renderChips(); renderTimer();
+      }
 
       /* ================= round flow ================= */
       function startRound() {
@@ -1156,7 +1227,7 @@
           html += '<div class="rank-row">' +
             '<span class="rank-no' + (r.rank === 1 ? " r1" : "") + '">' + r.rank + "位</span>" +
             '<span class="dot" style="background:' + SEATS[r.seat].color + '"></span>' +
-            '<span class="who"><span class="nm">' + SEATS[r.seat].name + (r.seat === 0 ? "（あなた）" : "") + '</span><br /><span class="dt">' + detail + "</span></span>" +
+            '<span class="who"><span class="nm">' + escHtml(seatName(r.seat)) + (r.seat === 0 && seatName(0) !== DEFAULT_NAMES[0] ? "（あなた）" : "") + '</span><br /><span class="dt">' + detail + "</span></span>" +
             '<span class="pts">+' + r.points + "点<small>合計 " + G.scores[r.seat] + "点</small></span></div>";
         });
         $("result-list").innerHTML = html;
@@ -1166,16 +1237,16 @@
       function showFinal() {
         var rows = finalStandings(G.scores, G.firsts);
         var top = rows.filter(function (r) { return r.rank === 1; });
-        var names = top.map(function (r) { return SEATS[r.seat].name; }).join("・");
+        var names = top.map(function (r) { return seatName(r.seat); }).join("・");
         $("final-winner").textContent = top.length > 1
           ? names + " の同点優勝！"
-          : (top[0].seat === 0 ? "あなたの優勝！" : names + " の優勝！");
+          : (top[0].seat === 0 && seatName(0) === DEFAULT_NAMES[0] ? "あなたの優勝！" : names + " の優勝！");
         var html = "";
         rows.forEach(function (r) {
           html += '<div class="rank-row">' +
             '<span class="rank-no' + (r.rank === 1 ? " r1" : "") + '">' + r.rank + "位</span>" +
             '<span class="dot" style="background:' + SEATS[r.seat].color + '"></span>' +
-            '<span class="who"><span class="nm">' + SEATS[r.seat].name + (r.seat === 0 ? "（あなた）" : "") + '</span><br /><span class="dt">1位 ' + r.firsts + "回</span></span>" +
+            '<span class="who"><span class="nm">' + escHtml(seatName(r.seat)) + (r.seat === 0 && seatName(0) !== DEFAULT_NAMES[0] ? "（あなた）" : "") + '</span><br /><span class="dt">1位 ' + r.firsts + "回</span></span>" +
             '<span class="pts">' + r.score + "<small>点</small></span></div>";
         });
         $("final-list").innerHTML = html;
@@ -1239,6 +1310,30 @@
 
       /* ================= wiring ================= */
       var selPlayers = 3, selDiff = "normal";
+      var selNames = DEFAULT_NAMES.slice();
+      // One name input per player in the game; count follows the player-count setting.
+      // Typed values are kept in selNames so switching the count never loses them.
+      function renderNameInputs() {
+        var list = $("name-list");
+        if (!list) return;
+        var html = "";
+        for (var i = 0; i < selPlayers; i++) {
+          var label = (i + 1) + "人目（" + (i === 0 ? "あなた" : "CPU") + "）";
+          html += '<div class="name-row">' +
+            '<span class="dot" style="background:' + SEATS[i].color + '"></span>' +
+            '<label for="name-input-' + i + '">' + label + "</label>" +
+            '<input type="text" id="name-input-' + i + '" data-seat="' + i + '" maxlength="12" ' +
+            'autocomplete="off" value="' + escHtml(selNames[i] === undefined ? DEFAULT_NAMES[i] : selNames[i]) + '" ' +
+            'placeholder="' + escHtml(DEFAULT_NAMES[i]) + '" aria-label="' + label + 'の名前" /></div>';
+        }
+        list.innerHTML = html;
+        var inputs = list.querySelectorAll("input");
+        for (var k = 0; k < inputs.length; k++) {
+          inputs[k].addEventListener("input", function (ev) {
+            selNames[parseInt(ev.currentTarget.getAttribute("data-seat"), 10)] = ev.currentTarget.value;
+          });
+        }
+      }
       function segWire(id, cb) {
         var seg = $(id);
         var btns = seg.querySelectorAll("button");
@@ -1251,8 +1346,9 @@
           });
         }
       }
-      segWire("seg-players", function (v) { selPlayers = parseInt(v, 10); });
+      segWire("seg-players", function (v) { selPlayers = parseInt(v, 10); renderNameInputs(); });
       segWire("seg-diff", function (v) { selDiff = v; });
+      renderNameInputs();
 
       $("btn-continue").addEventListener("click", function () {
         var data = loadSaveData();
@@ -1260,7 +1356,9 @@
         else updateContinueButton();
       });
       $("btn-start").addEventListener("click", function () {
-        G = newGame(selPlayers, selDiff);
+        selNames = effectiveNames(selNames); // blank inputs fall back to default names
+        renderNameInputs();
+        G = newGame(selPlayers, selDiff, selNames);
         showScreen("game");
         startRound();
       });
@@ -1279,7 +1377,9 @@
         startRound();
       });
       $("btn-again").addEventListener("click", function () {
-        G = newGame(selPlayers, selDiff);
+        if (G && G.names) selNames = effectiveNames(G.names);
+        renderNameInputs();
+        G = newGame(selPlayers, selDiff, selNames);
         showScreen("game");
         startRound();
       });
@@ -1315,7 +1415,7 @@
         hasSave: function () { return !!loadSaveData(); },
         resumeSaved: function () { var d = loadSaveData(); return d ? resumeGame(d) : false; },
         saveKey: SAVE_KEY,
-        version: "1.1"
+        version: "1.2"
       };
       try {
         var tr = runTests();
@@ -1342,5 +1442,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="naintairu";window.__PAGE_VER__="20261210-12";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="naintairu";window.__PAGE_VER__="20261215-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

@@ -26,6 +26,9 @@
   button.green{background:var(--accent2); border-color:#166534; color:#fff;}
   button.sel{outline:3px solid var(--accent); outline-offset:1px;}
   select{font:inherit; min-height:44px; border-radius:10px; padding:6px 8px; background:var(--chip); color:var(--ink); border:2px solid #b8a888;}
+  .nameRow{display:flex; align-items:center; gap:8px; margin:6px 0;}
+  .nameLabel{font-weight:700; min-width:118px; font-size:14px;}
+  input.nameInput{flex:1; min-width:0; font:inherit; min-height:44px; border-radius:10px; padding:6px 10px; background:var(--chip); color:var(--ink); border:2px solid #b8a888;}
   .wrap{max-width:1120px; margin:0 auto; padding:10px 10px 28px;}
   .panel{background:var(--panel); border:2px solid var(--line); border-radius:16px; box-shadow:var(--shadow); padding:14px;}
   h1{font-size:30px; margin:4px 0 2px; letter-spacing:.06em;}
@@ -126,6 +129,9 @@
     <div class="fieldLabel">人間の人数（残りはCPU）</div>
     <div class="seg" id="humanSeg"></div>
     <p class="sub" id="setupNote"></p>
+    <div class="fieldLabel">プレイヤー名</div>
+    <div id="nameInputs"></div>
+    <p class="sub">空欄のまま始めると、デフォルト名を使います。CPUの名前は固定です。</p>
 
     <button id="startBtn" class="primary">新しい対局をはじめる</button>
     <div class="row" style="margin-top:10px;">
@@ -391,8 +397,7 @@ function viewerIdx(){
   return hs.length===1 ? hs[0] : null;
 }
 
-function newGame(total, humans){
-  var board = generateBoard();
+function seatKinds(total, humans){
   // 席順：人間とCPUをなるべく交互に
   var kinds = [];
   var hLeft=humans, cLeft=total-humans;
@@ -401,10 +406,22 @@ function newGame(total, humans){
     else if(cLeft>0){ kinds.push(false); cLeft--; }
     else { kinds.push(true); hLeft--; }
   }
+  return kinds;
+}
+function defaultHumanName(humans, idx){
+  return humans===1 ? "あなた" : "プレイヤー"+(idx+1);
+}
+function resolveHumanName(raw, humans, idx){
+  var name = (raw===null || raw===undefined) ? "" : String(raw).trim().slice(0,12);
+  return name || defaultHumanName(humans, idx);
+}
+function newGame(total, humans, names){
+  var board = generateBoard();
+  var kinds = seatKinds(total, humans);
   var hNum=0, cNum=0;
   var players = kinds.map(function(human,i){
     var name;
-    if(human){ hNum++; name = humans===1 ? "あなた" : "プレイヤー"+hNum; }
+    if(human){ name = resolveHumanName(names && names[hNum], humans, hNum); hNum++; }
     else { cNum++; name = "CPU"+cNum; }
     return { name:name, human:human, seat:i, res:emptyRes(), dev:[], knights:0 };
   });
@@ -1849,6 +1866,41 @@ document.addEventListener("click", function(ev){
 
 /* 設定画面 */
 var setupTotal=3, setupHumans=1;
+var setupNames=[undefined,undefined,undefined,undefined];
+// 実際に編集した名前だけを保持する。未編集のデフォルト名（あなた／プレイヤー1等）は
+// 人数変更に合わせて新しいデフォルト名へ置き換えるため、保持しない。
+var setupNameEdited=[false,false,false,false];
+function syncNameInputs(){
+  var inputs=document.querySelectorAll("#nameInputs input.nameInput");
+  Array.prototype.forEach.call(inputs,function(inp){
+    var idx=+inp.getAttribute("data-human-idx");
+    if(setupNameEdited[idx]) setupNames[idx]=inp.value;
+    else setupNames[idx]=undefined;
+  });
+}
+function renderNameInputs(){
+  syncNameInputs();
+  var kinds=seatKinds(setupTotal,setupHumans);
+  var hIdx=0, html="";
+  kinds.forEach(function(human,seat){
+    if(!human) return;
+    var def=defaultHumanName(setupHumans,hIdx);
+    var val=setupNames[hIdx]!==undefined ? setupNames[hIdx] : def;
+    html+='<label class="nameRow"><span class="dot" style="background:'+SEATS[seat].color+'"></span>'
+      +'<span class="nameLabel">'+esc(def)+'（'+SEATS[seat].colorName+'）</span>'
+      +'<input class="nameInput" type="text" maxlength="12" data-human-idx="'+hIdx+'" value="'
+      +esc(val).replace(/"/g,"&quot;")+'" placeholder="'+esc(def)+'" aria-label="'+esc(def)+'の名前"></label>';
+    hIdx++;
+  });
+  $("nameInputs").innerHTML=html;
+}
+function collectNames(){
+  syncNameInputs();
+  var out=[];
+  for(var i=0;i<setupHumans;i++)
+    out.push(setupNames[i]!==undefined ? setupNames[i] : defaultHumanName(setupHumans,i));
+  return out;
+}
 function renderSetupSegs(){
   Array.prototype.forEach.call($("totalSeg").children,function(b){
     b.classList.toggle("on",+b.getAttribute("data-total")===setupTotal);
@@ -1858,6 +1910,7 @@ function renderSetupSegs(){
   for(var i=1;i<=setupTotal;i++)
     hs+='<button data-humans="'+i+'" class="'+(i===setupHumans?"on":"")+'">'+i+'人</button>';
   $("humanSeg").innerHTML=hs;
+  renderNameInputs();
   $("setupNote").textContent = setupHumans===1
     ? "人間1人＋CPU"+(setupTotal-1)+"人で対戦します。"
     : "人間"+setupHumans+"人で1台を受け渡して遊びます"+(setupTotal-setupHumans>0?"（CPU"+(setupTotal-setupHumans)+"人が補充）":"")+"。手札は本人の手番だけに表示されます。";
@@ -1870,9 +1923,18 @@ $("humanSeg").addEventListener("click",function(ev){
   var b=ev.target.closest("button"); if(!b) return;
   setupHumans=+b.getAttribute("data-humans"); renderSetupSegs();
 });
+$("nameInputs").addEventListener("input",function(ev){
+  var inp=ev.target;
+  if(inp && inp.getAttribute && inp.getAttribute("data-human-idx")!==null){
+    var idx=+inp.getAttribute("data-human-idx");
+    setupNameEdited[idx]=true;
+    setupNames[idx]=inp.value;
+  }
+});
 $("startBtn").addEventListener("click",function(){
+  var names=collectNames();
   clearSave();
-  newGame(setupTotal,setupHumans);
+  newGame(setupTotal,setupHumans,names);
 });
 $("continueBtn").addEventListener("click",function(){
   var save=loadSave();
@@ -2043,6 +2105,62 @@ function runTests(){
     S.winner=null;
     var round=JSON.parse(JSON.stringify(S));
     ok("状態の保存・復元", round.players.length===4 && round.hexes.length===19);
+    // プレイヤー名の変更
+    newGameSilent(4,2,["たろう",""]);
+    var humanNames=S.players.filter(function(pl){return pl.human;}).map(function(pl){return pl.name;});
+    var cpuNames=S.players.filter(function(pl){return !pl.human;}).map(function(pl){return pl.name;});
+    ok("人間名の変更と空欄デフォルト", humanNames[0]==="たろう" && humanNames[1]==="プレイヤー2");
+    ok("CPU名は固定", cpuNames.join(",")==="CPU1,CPU2");
+    var taroIdx=S.players.findIndex(function(pl){return pl.name==="たろう";});
+    S.phase="preroll"; S.turn=taroIdx; S.passTo=null; S.tradeOffer=null;
+    ok("手番表示に変更名が反映", statusText().indexOf("たろう")>=0);
+    S.tradeOffer={from:taroIdx,to:(taroIdx+1)%4,give:"wood",get:"brick"};
+    ok("交換提示表示に変更名が反映", statusText().indexOf("たろう")>=0);
+    S.tradeOffer=null;
+    saveGame();
+    var restored=loadSave();
+    ok("名前の保存・復元", !!restored
+      && restored.players.filter(function(pl){return pl.human;}).map(function(pl){return pl.name;}).join(",")==="たろう,プレイヤー2");
+    newGameSilent(3,1,["  ちむ  "]);
+    ok("1人用でも名前変更（前後空白除去）",
+      S.players.filter(function(pl){return pl.human;})[0].name==="ちむ");
+    newGameSilent(3,1,["   "]);
+    ok("空白のみはデフォルト名",
+      S.players.filter(function(pl){return pl.human;})[0].name==="あなた");
+    // 未編集のデフォルト名は人数変更に合わせて置き換わり、編集した名前だけ保持される
+    var bkTotal=setupTotal, bkHumans=setupHumans;
+    var bkNames=setupNames.slice(), bkEdited=setupNameEdited.slice();
+    function nameInputValues(){
+      return Array.prototype.map.call(
+        document.querySelectorAll("#nameInputs input.nameInput"),
+        function(inp){ return inp.value; });
+    }
+    setupTotal=3; setupHumans=1;
+    setupNames=[undefined,undefined,undefined,undefined];
+    setupNameEdited=[false,false,false,false];
+    renderSetupSegs();
+    ok("未編集デフォルト名（1人）", nameInputValues().join(",")==="あなた");
+    setupHumans=2; renderSetupSegs();
+    ok("未編集デフォルト名が1人→2人で更新",
+      nameInputValues().join(",")==="プレイヤー1,プレイヤー2"
+      && collectNames().join(",")==="プレイヤー1,プレイヤー2");
+    setupHumans=1; renderSetupSegs();
+    ok("未編集デフォルト名が2人→1人で更新",
+      nameInputValues().join(",")==="あなた"
+      && collectNames().join(",")==="あなた");
+    var firstInput=document.querySelector("#nameInputs input.nameInput");
+    firstInput.value="たろう";
+    firstInput.dispatchEvent(new Event("input",{bubbles:true}));
+    setupHumans=2; renderSetupSegs();
+    ok("編集した名前は人数変更でも保持",
+      nameInputValues().join(",")==="たろう,プレイヤー2");
+    setupHumans=1; renderSetupSegs();
+    ok("編集した名前は1人に戻しても保持",
+      nameInputValues().join(",")==="たろう"
+      && collectNames().join(",")==="たろう");
+    setupTotal=bkTotal; setupHumans=bkHumans;
+    setupNames=bkNames; setupNameEdited=bkEdited;
+    renderSetupSegs();
     renderAll=savedRender;
   }catch(err){
     fails.push("例外："+err.message);
@@ -2055,10 +2173,10 @@ function runTests(){
   if(S) renderAll(); else showTitle();
   return {pass:pass,total:total,fails:fails};
 }
-function newGameSilent(total,humans){
+function newGameSilent(total,humans,names){
   // テスト用：描画とタイマーを止めて状態だけ作る
   var keepTimer=cpuTimer;
-  newGame(total,humans);
+  newGame(total,humans,names);
   if(cpuTimer) clearTimeout(cpuTimer);
   cpuTimer=keepTimer;
   clearSave();
@@ -2120,5 +2238,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="katan";window.__PAGE_VER__="20261212-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="katan";window.__PAGE_VER__="20261215-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

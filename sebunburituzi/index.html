@@ -86,6 +86,14 @@
         border-radius: 10px; padding: 10px 22px; font-size: 1rem; cursor: pointer;
       }
       .setup-note { color: var(--text-dim); font-size: .85rem; margin-top: 16px; line-height: 1.7; }
+      .name-row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-bottom: 20px; }
+      .name-field { text-align: left; }
+      .name-field label { display: block; font-size: .85rem; color: var(--text-dim); margin-bottom: 6px; letter-spacing: .08em; }
+      .name-field input {
+        width: 12rem; max-width: 70vw; border: 1px solid var(--gold-soft); background: rgba(0,0,0,.25);
+        color: var(--text); border-radius: 8px; padding: 6px 12px; font-size: 1rem; font-family: inherit;
+      }
+      .name-field input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 
       /* ---------- game layout ---------- */
       .topbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; }
@@ -241,6 +249,7 @@
               <div class="seg" id="segRounds"></div>
             </div>
           </div>
+          <div class="name-row" id="nameInputs"></div>
           <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
             <button class="big-btn" id="btnStart">ゲーム開始</button>
             <button class="ghost-btn" id="btnRulesSetup">ルールを見る</button>
@@ -274,7 +283,7 @@
           <div id="callArea"></div>
           <div class="my-area">
             <div class="my-head">
-              <span class="p-name">あなた</span>
+              <span class="p-name" id="myName">あなた</span>
               <span class="p-meta" id="myMeta"></span>
               <span class="hint" id="hintLine"></span>
               <span class="p-score" id="myScore"></span>
@@ -642,7 +651,26 @@ function discardScore(state, pIdx, card) {
 "use strict";
 /* ================= game state ================= */
 var CPU_NAMES = ["タロウ", "ハナコ", "ジロウ", "サクラ", "ゴロウ"];
-var settings = { players: 4, rounds: 3 };
+var DEFAULT_HUMAN_NAME = "あなた";
+var settings = { players: 4, rounds: 3, names: [DEFAULT_HUMAN_NAME] };
+function normalizeName(value, fallback) {
+  var v = (value == null ? "" : String(value)).trim().slice(0, 12);
+  return v || fallback || DEFAULT_HUMAN_NAME;
+}
+function escHtml(t) {
+  return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function defaultNames(numPlayers) {
+  var names = [DEFAULT_HUMAN_NAME];
+  for (var i = 1; i < numPlayers; i++) names.push(CPU_NAMES[i - 1]);
+  return names;
+}
+function normalizeNames(names, numPlayers) {
+  var defaults = defaultNames(numPlayers), out = [];
+  for (var i = 0; i < numPlayers; i++) out.push(normalizeName(names && names[i], defaults[i]));
+  return out;
+}
 var G = null; // game state
 
 /* ================= autosave / resume ================= */
@@ -657,6 +685,7 @@ function saveGame(stage) {
   if (!G) return;
   var data = { v: 1, stage: stage, savedAt: Date.now(), numPlayers: G.numPlayers,
     totalRounds: G.totalRounds, round: G.round, dealer: G.dealer,
+    names: normalizeNames(G.names, G.numPlayers),
     totals: G.totals.slice(), state: stage === "betweenRounds" ? null : G.state };
   try { storageWrite(JSON.stringify(data)); } catch (e) {}
 }
@@ -675,6 +704,10 @@ function validateSave(s) {
   if (!Array.isArray(s.totals) || s.totals.length !== s.numPlayers) return false;
   for (var i = 0; i < s.totals.length; i++)
     if (typeof s.totals[i] !== "number" || !isFinite(s.totals[i]) || s.totals[i] < 0) return false;
+  if (s.names !== undefined) {
+    if (!Array.isArray(s.names)) return false;
+    s.names = normalizeNames(s.names, s.numPlayers);
+  }
   if (s.stage === "betweenRounds") return s.round + 1 < s.totalRounds;
   var st = s.state;
   if (!st || typeof st !== "object" || st.phase === "over") return false;
@@ -721,12 +754,15 @@ function refreshContinueButton() {
   var s = loadSave(), area = $("continueArea");
   if (!s) { area.classList.add("hidden"); return; }
   area.classList.remove("hidden");
+  var myName = normalizeNames(s.names || (s.state ? [s.state.players[0].name] : null), s.numPlayers)[0];
   $("continueNote").textContent = s.stage === "betweenRounds"
     ? "第" + (s.round + 1) + "ラウンドが終わったところです。次は第" + (s.round + 2) + "ラウンド（" + s.numPlayers + "人・全" + s.totalRounds + "ラウンド）"
-    : "第" + (s.round + 1) + "ラウンドの途中です（" + s.numPlayers + "人・全" + s.totalRounds + "ラウンド、あなたの合計 " + s.totals[0] + "点）";
+    : "第" + (s.round + 1) + "ラウンドの途中です（" + s.numPlayers + "人・全" + s.totalRounds + "ラウンド、" + myName + "の合計 " + s.totals[0] + "点）";
 }
 function resumeGame(s) {
-  G = newGame(s.numPlayers, s.totalRounds);
+  G = newGame(s.numPlayers, s.totalRounds, s.names || (s.state ? [s.state.players[0].name] : null));
+  settings.names = G.names.slice();
+  refreshNameInputs();
   G.round = s.round; G.dealer = s.dealer; G.totals = s.totals.slice();
   resultShown = false; selected = []; busy = false; humanPhase = "idle";
   $("setupScreen").classList.add("hidden");
@@ -737,6 +773,7 @@ function resumeGame(s) {
     return;
   }
   G.state = s.state;
+  G.state.players[0].name = G.names[0];
   render();
   setLog(G.state.lastEvent || "");
   if (s.stage === "humanAct") gameLoop("humanAct");
@@ -744,9 +781,10 @@ function resumeGame(s) {
   else { setMessage("つづきから再開します。"); gameLoop("turn"); }
 }
 
-function newGame(numPlayers, totalRounds) {
+function newGame(numPlayers, totalRounds, names) {
   return {
     numPlayers: numPlayers, totalRounds: totalRounds, round: 0,
+    names: normalizeNames(names, numPlayers),
     dealer: 0, totals: new Array(numPlayers).fill(0),
     state: null, over: false
   };
@@ -756,7 +794,7 @@ function newRoundState(game) {
   var players = [];
   for (var i = 0; i < game.numPlayers; i++) {
     players.push({
-      name: i === 0 ? "あなた" : CPU_NAMES[i - 1], isHuman: i === 0,
+      name: normalizeNames(game.names, game.numPlayers)[i], isHuman: i === 0,
       hand: deck.splice(0, 7), melds: [], hasMelded: false, meldedBeforeTurn: false
     });
     sortHand(players[i].hand);
@@ -965,7 +1003,7 @@ function render() {
     var box = document.createElement("div");
     box.className = "player-box" + (st.turn === idx && st.phase !== "over" ? " turn" : "") + (st.winner === idx ? " out" : "");
     var head = document.createElement("div"); head.className = "p-head";
-    head.innerHTML = '<span class="p-name">' + p.name + '</span><span class="p-meta">手札' + p.hand.length + '枚</span>' +
+    head.innerHTML = '<span class="p-name">' + escHtml(p.name) + '</span><span class="p-meta">手札' + p.hand.length + '枚</span>' +
       (p.hasMelded ? '<span class="p-meta">メルド済み</span>' : "") +
       '<span class="p-score">合計 ' + G.totals[idx] + "点</span>";
     box.appendChild(head);
@@ -993,6 +1031,7 @@ function render() {
   else dt.innerHTML = '<div class="stock-card empty"></div>';
   $("discardCap").textContent = "捨て札 " + st.discards.length + "枚";
   // me
+  $("myName").textContent = me.name;
   $("myMeta").textContent = "手札" + me.hand.length + "枚" + (me.hasMelded ? "・メルド済み" : "・まだメルドしていません");
   $("myScore").textContent = "合計 " + G.totals[0] + "点";
   var mm = $("myMelds"); mm.innerHTML = "";
@@ -1032,7 +1071,7 @@ function humanLayoff(card, ownerIdx, meldRef) {
   if (err) { setMessage(err); return; }
   selected = [];
   saveGame("humanAct");
-  setLog("あなたの付け札：" + cardName(card));
+  setLog(st.players[0].name + "の付け札：" + cardName(card));
   render();
 }
 
@@ -1081,7 +1120,7 @@ async function humanTurn() {
   var st = G.state;
   humanPhase = "draw"; busy = false; selected = [];
   render();
-  setMessage("あなたの番です。山札をタップして1枚引いてください。");
+  setMessage(st.players[0].name + "の番です。山札をタップして1枚引いてください。");
   await new Promise(function (res) { stockResolver = res; });
   humanPhase = "act";
   saveGame("humanAct");
@@ -1218,12 +1257,12 @@ function showResult(scores) {
   title.textContent = st.drawnRound ? "第" + (G.round + 1) + "ラウンド：流局（山札切れ）" : "第" + (G.round + 1) + "ラウンド結果";
   var html = "";
   if (!st.drawnRound && st.winner >= 0) {
-    html += '<p class="winner-line">' + st.players[st.winner].name + "の上がり" + (st.closedWin ? "（一気上がり）" : "") + "</p>";
+    html += '<p class="winner-line">' + escHtml(st.players[st.winner].name) + "の上がり" + (st.closedWin ? "（一気上がり）" : "") + "</p>";
   }
   html += '<table class="score"><tr><th>プレイヤー</th><th>残った手札</th><th class="num">このラウンド</th><th class="num">合計</th></tr>';
   st.players.forEach(function (p, i) {
     var s = scores[i];
-    html += "<tr><td>" + p.name + (i === st.winner ? "（上がり）" : "") + '</td><td><span class="mini-cards" data-hand="' + i + '"></span>' +
+    html += "<tr><td>" + escHtml(p.name) + (i === st.winner ? "（上がり）" : "") + '</td><td><span class="mini-cards" data-hand="' + i + '"></span>' +
       (s.mult7 ? '<div class="note-small">7を持っていたため2倍</div>' : "") +
       (s.multClosed ? '<div class="note-small">一気上がりのため2倍</div>' : "") +
       '</td><td class="num">' + s.points + '点</td><td class="num">' + G.totals[i] + "点</td></tr>";
@@ -1232,7 +1271,7 @@ function showResult(scores) {
   if (lastRound) {
     var min = Math.min.apply(null, G.totals);
     var winners = st.players.filter(function (p, i) { return G.totals[i] === min; }).map(function (p) { return p.name; });
-    html += '<p class="winner-line">優勝：' + winners.join("・") + "（" + min + "点）</p>";
+    html += '<p class="winner-line">優勝：' + winners.map(escHtml).join("・") + "（" + min + "点）</p>";
   }
   body.innerHTML = html;
   body.querySelectorAll("[data-hand]").forEach(function (span) {
@@ -1256,12 +1295,38 @@ function buildSeg(el, values, current, cb) {
     el.appendChild(b);
   });
 }
+function refreshNameInputs() {
+  var area = $("nameInputs");
+  area.innerHTML = "";
+  // This game has one human player (the rest are CPU with fixed names),
+  // so there is one editable name field regardless of the player count.
+  var field = document.createElement("div");
+  field.className = "name-field";
+  var label = document.createElement("label");
+  label.setAttribute("for", "nameInput0");
+  label.textContent = "プレイヤー名（空欄なら「" + DEFAULT_HUMAN_NAME + "」）";
+  var input = document.createElement("input");
+  input.id = "nameInput0";
+  input.type = "text";
+  input.maxLength = 12;
+  input.value = settings.names[0] || DEFAULT_HUMAN_NAME;
+  input.setAttribute("autocomplete", "off");
+  input.addEventListener("input", function () { settings.names[0] = input.value; });
+  field.appendChild(label);
+  field.appendChild(input);
+  area.appendChild(field);
+}
+function readNameInputs() {
+  var input = $("nameInput0");
+  settings.names = [normalizeName(input ? input.value : settings.names[0], DEFAULT_HUMAN_NAME)];
+  return settings.names.slice();
+}
 function refreshSegs() {
   buildSeg($("segPlayers"), [2, 3, 4, 5, 6].map(function (n) { return { label: n + "人", value: n }; }), settings.players, function (v) { settings.players = v; refreshSegs(); });
   buildSeg($("segRounds"), [1, 3, 5].map(function (n) { return { label: n + "ラウンド", value: n }; }), settings.rounds, function (v) { settings.rounds = v; refreshSegs(); });
 }
 $("btnStart").addEventListener("click", function () {
-  G = newGame(settings.players, settings.rounds);
+  G = newGame(settings.players, settings.rounds, readNameInputs());
   G.round = 0; G.dealer = 0; resultShown = false;
   $("setupScreen").classList.add("hidden");
   $("gameScreen").classList.remove("hidden");
@@ -1294,7 +1359,7 @@ $("btnMeld").addEventListener("click", function () {
   if (err) { setMessage(err); return; }
   selected = [];
   saveGame("humanAct");
-  setLog("あなたが役を晒した");
+  setLog(me.name + "が役を晒した");
   render();
 });
 $("btnDiscard").addEventListener("click", function () {
@@ -1322,6 +1387,7 @@ $("btnResultNext").addEventListener("click", function () {
   startRound();
 });
 refreshSegs();
+refreshNameInputs();
 
 /* ================= self tests ================= */
 function runSelfTests() {
@@ -1439,6 +1505,14 @@ function runSelfTests() {
     }
   } catch (e) { simOk = false; simMsg = "例外: " + e.message; }
   t("全CPUシミュレーション300戦（2〜6人）が正常終了・カード総数保存 " + simMsg, simOk);
+  // ---- player name change ----
+  t("名前：空欄はデフォルト名になる", normalizeName("  ", DEFAULT_HUMAN_NAME) === "あなた");
+  t("名前：前後の空白は取り除かれる", normalizeName("  ちむ  ", DEFAULT_HUMAN_NAME) === "ちむ");
+  var nameGame = newGame(4, 3, ["ちむ"]);
+  var nameState = newRoundState(nameGame);
+  t("名前：入力した名前が人間プレイヤーに反映される", nameState.players[0].name === "ちむ");
+  t("名前：CPUの名前は固定のまま", nameState.players[1].name === "タロウ" && nameState.players[3].name === "ジロウ");
+  t("名前：HTML特殊文字はエスケープされる", escHtml("<b>ちむ</b>") === "&lt;b&gt;ちむ&lt;/b&gt;");
   // ---- autosave / resume (back up and restore any real save) ----
   var saveBackup = storageRead();
   try {
@@ -1474,6 +1548,13 @@ function runSelfTests() {
       saveGame("humanAct");
       var callLoaded = loadSave();
       t("コール直後の保存も再開できる（手番がコールした人）", !!callLoaded && callLoaded.state.turn === 0 && callLoaded.state.players[0].melds.length === 1);
+      // custom name survives save/restore, including between rounds
+      G = newGame(3, 3, ["ちむ"]); G.state = newRoundState(G);
+      render();
+      t("名前：手番エリアの表示名に反映される", $("myName").textContent === "ちむ");
+      saveGame("betweenRounds");
+      var nameLoaded = loadSave();
+      t("名前：自動保存に含まれ再開時に復元できる", !!nameLoaded && nameLoaded.names[0] === "ちむ" && nameLoaded.names[1] === "タロウ");
       storageWrite("{broken json");
       t("壊れた保存データは無視される", loadSave() === null);
       storageWrite(JSON.stringify({ v: 99, stage: "humanAct" }));
@@ -1525,5 +1606,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="sebunburituzi";window.__PAGE_VER__="20261211-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="sebunburituzi";window.__PAGE_VER__="20261215-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

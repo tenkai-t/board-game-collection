@@ -241,6 +241,18 @@
 
       /* ---------- difficulty & fence tray ---------- */
       .diff-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 10px 0 2px; }
+      .name-rows { display: grid; gap: 8px; margin: 10px 0 2px; }
+      .name-row { display: flex; align-items: center; gap: 8px; }
+      .name-row label { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 13.5px; flex: none; }
+      .name-row input {
+        flex: 1; min-width: 0; font: inherit; font-size: 15px; color: var(--ink);
+        background: color-mix(in srgb, var(--panel) 55%, #fff); border: 2px solid var(--panel-edge);
+        border-radius: 10px; padding: 9px 11px;
+      }
+      @media (prefers-color-scheme: dark) {
+        .name-row input { background: color-mix(in srgb, var(--panel) 70%, #000); }
+      }
+      .name-note { font-size: 12px; color: var(--ink-soft); margin: 6px 2px 0; }
       .fence-tray {
         border: 2px dashed var(--panel-edge); border-radius: 10px; background: color-mix(in srgb, var(--panel) 70%, var(--bg));
         padding: 10px; text-align: center;
@@ -324,7 +336,19 @@
               <span class="mode-desc">あなたは下の赤いコマ、CPUは上の青いコマです。ひとりで遊べます。難易度も選べます。</span></span>
             </button>
           </div>
-          <div id="diff-block" class="hidden">
+          <div style="font-weight:900; font-size:15px; margin-top:12px;">プレイヤーの名前</div>
+          <div class="name-rows">
+            <div class="name-row">
+              <label for="input-name-p1"><span class="pawn-dot p1"></span><span id="name-label-p1">プレイヤー1（下・赤）</span></label>
+              <input type="text" id="input-name-p1" value="プレイヤー1" maxlength="12" autocomplete="off" />
+            </div>
+            <div class="name-row" id="name-row-p2">
+              <label for="input-name-p2"><span class="pawn-dot p2"></span><span id="name-label-p2">プレイヤー2（上・青）</span></label>
+              <input type="text" id="input-name-p2" value="プレイヤー2" maxlength="12" autocomplete="off" />
+            </div>
+          </div>
+          <p class="name-note">空欄のときは、もとの名前で表示されます。</p>
+          <div id="diff-block" class="hidden" style="margin-top:12px;">
             <div style="font-weight:900; font-size:15px;">CPUの難易度</div>
             <div class="diff-row">
               <button type="button" class="seg-btn diff-btn" data-diff="weak">よわい</button>
@@ -783,6 +807,7 @@
       var $ = function (id) { return document.getElementById(id); };
       var mode = "2p"; // '2p' | 'cpu'  (CPU plays player 1, top/blue)
       var difficulty = "normal"; // 'weak' | 'normal' | 'strong'
+      var playerNames = ["プレイヤー1", "プレイヤー2"]; // resolved names for the current match
       var S = null;
       var uiMode = "move"; // 'move' | 'fence'
       var orient = "h";
@@ -809,6 +834,7 @@
             v: 1,
             mode: mode,
             difficulty: difficulty,
+            names: [playerName(0), playerName(1)],
             phase: phase,
             uiMode: uiMode,
             orient: orient,
@@ -867,6 +893,14 @@
         clean.moves = st.moves;
         if (!hasPath(clean, 0) || !hasPath(clean, 1)) return bad();
         data.S = clean;
+        // Player names (absent in older saves): keep trimmed strings, else defaults.
+        var savedNames = Array.isArray(data.names) ? data.names : [];
+        data.names = [0, 1].map(function (p) {
+          if (data.mode === "cpu" && p === 1) return "CPU";
+          var n = typeof savedNames[p] === "string" ? savedNames[p].trim().slice(0, 12) : "";
+          if (n) return n;
+          return data.mode === "cpu" ? "あなた" : (p === 0 ? "プレイヤー1" : "プレイヤー2");
+        });
         // A pending fence preview is optional: drop it if it no longer fits.
         if (data.pending) {
           var pd = data.pending;
@@ -885,9 +919,7 @@
         if (!data) { block.classList.add("hidden"); return; }
         var diffName = { weak: "よわい", normal: "ふつう", strong: "つよい" }[data.difficulty];
         var modeName = data.mode === "cpu" ? "CPUと対戦（" + diffName + "）" : "ふたりで対戦";
-        var turnName = data.mode === "cpu"
-          ? (data.S.turn === 0 ? "あなた" : "CPU")
-          : (data.S.turn === 0 ? "プレイヤー1" : "プレイヤー2");
+        var turnName = data.names[data.S.turn];
         $("continue-info").textContent =
           "保存中の対局：" + modeName + "・" + data.S.moves + "手まで進行・" + turnName + "の番";
         block.classList.remove("hidden");
@@ -898,6 +930,10 @@
         if (!data) { refreshContinue(); return; }
         mode = data.mode;
         difficulty = data.difficulty;
+        playerNames = [data.names[0], data.names[1]];
+        $("input-name-p1").value = playerNames[0];
+        $("input-name-p2").value = mode === "cpu" ? "プレイヤー2" : playerNames[1];
+        syncNameSetup();
         S = data.S;
         uiMode = data.phase === "playing" ? data.uiMode : "move";
         orient = data.orient;
@@ -1038,9 +1074,9 @@
         if (S.winner >= 0) {
           banner.innerHTML = "";
         } else if (S.turn === 0) {
-          banner.innerHTML = "<span class='t1'>" + playerName(0) + "</span> の番です";
+          banner.innerHTML = "<span class='t1'>" + escapeHtml(playerName(0)) + "</span> の番です";
         } else {
-          banner.innerHTML = "<span class='t2'>" + playerName(1) + "</span> の番です";
+          banner.innerHTML = "<span class='t2'>" + escapeHtml(playerName(1)) + "</span> の番です";
         }
         // controls state
         $("seg-move").classList.toggle("selected", uiMode === "move");
@@ -1053,7 +1089,7 @@
         $("fence-tray").classList.toggle("hidden", uiMode !== "fence");
         trayPiece.className = "tray-piece " + (orient === "v" ? "v" : "h");
         trayPiece.style.opacity = S.fencesLeft[S.turn] <= 0 ? "0.35" : "1";
-        $("tray-count").textContent = "あなたのフェンス残り " + S.fencesLeft[S.turn] + " 枚";
+        $("tray-count").textContent = playerName(S.turn) + "のフェンス残り " + S.fencesLeft[S.turn] + " 枚";
         $("confirm-row").classList.toggle("hidden", !(uiMode === "fence" && pending));
         if (pending) $("btn-place").disabled = !pending.ok || busy;
         autosave();
@@ -1069,9 +1105,49 @@
         }
       }
 
-      function playerName(p) {
-        if (mode === "cpu") return p === 0 ? "あなた" : "CPU";
+      function defaultName(p, forMode) {
+        var m = forMode || mode;
+        if (m === "cpu") return p === 0 ? "あなた" : "CPU";
         return p === 0 ? "プレイヤー1" : "プレイヤー2";
+      }
+
+      function playerName(p) {
+        if (mode === "cpu" && p === 1) return "CPU";
+        var n = (playerNames[p] || "").trim();
+        return n || defaultName(p);
+      }
+
+      function escapeHtml(s) {
+        return s.replace(/[&<>"']/g, function (ch) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+        });
+      }
+
+      // Reflect the current mode on the name inputs: in CPU mode only the
+      // human's name is editable (the CPU name is fixed). Inputs still
+      // holding the previous mode's default follow the new default, while
+      // a typed custom name is kept across mode switches.
+      function syncNameSetup(prevMode) {
+        var inputs = [$("input-name-p1"), $("input-name-p2")];
+        for (var p = 0; p < 2; p++) {
+          if (prevMode && prevMode !== mode) {
+            var cur = inputs[p].value.trim();
+            if (!cur || cur === defaultName(p, prevMode)) inputs[p].value = defaultName(p);
+          }
+        }
+        $("name-label-p1").textContent = defaultName(0) + "（下・赤）";
+        $("name-label-p2").textContent = defaultName(1) + "（上・青）";
+        $("name-row-p2").classList.toggle("hidden", mode === "cpu");
+      }
+
+      // Read the setup inputs into playerNames; blank means the default name.
+      function readNamesFromInputs() {
+        playerNames = [0, 1].map(function (p) {
+          if (mode === "cpu" && p === 1) return "CPU";
+          var input = $(p === 0 ? "input-name-p1" : "input-name-p2");
+          var n = input.value.trim().slice(0, 12);
+          return n || defaultName(p);
+        });
       }
 
       function setMessage(html) { $("message").innerHTML = html; }
@@ -1342,16 +1418,13 @@
         render();
         var w = S.winner;
         $("win-pawn").className = "pawn " + (w === 0 ? "p1" : "p2");
-        if (mode === "cpu") {
-          $("win-title").textContent = w === 0 ? "あなたの勝ち" : "CPUの勝ち";
-        } else {
-          $("win-title").textContent = playerName(w) + " の勝ち";
-        }
+        $("win-title").textContent = playerName(w) === "あなた" ? "あなたの勝ち" : playerName(w) + " の勝ち";
         $("win-detail").textContent = "合計" + S.moves + "手で決着しました。";
         $("overlay-win").classList.remove("hidden");
       }
 
       function startGame() {
+        readNamesFromInputs();
         clearSave(); // a new match overwrites any saved one
         refreshContinue();
         S = newState();
@@ -1382,16 +1455,20 @@
       // ---- wiring ----
       buildBoard();
       $("mode-2p").addEventListener("click", function () {
+        var prev = mode;
         mode = "2p";
         $("mode-2p").classList.add("selected");
         $("mode-cpu").classList.remove("selected");
         $("diff-block").classList.add("hidden");
+        syncNameSetup(prev);
       });
       $("mode-cpu").addEventListener("click", function () {
+        var prev = mode;
         mode = "cpu";
         $("mode-cpu").classList.add("selected");
         $("mode-2p").classList.remove("selected");
         $("diff-block").classList.remove("hidden");
+        syncNameSetup(prev);
       });
       var diffBtns = document.querySelectorAll(".diff-btn");
       for (var db = 0; db < diffBtns.length; db++) {
@@ -1465,5 +1542,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="koridoru";window.__PAGE_VER__="20261211-6";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="koridoru";window.__PAGE_VER__="20261215-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

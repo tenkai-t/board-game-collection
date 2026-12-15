@@ -136,6 +136,13 @@
       .count-btn small { display: block; font-weight: 500; color: var(--ink-soft); font-size: .72rem; }
       .count-btn.sel { background: var(--sea); border-color: var(--sea-dark); color: #eafffb; }
       .count-btn.sel small { color: #bfe8e2; }
+      .name-input {
+        width: min(280px, 100%); padding: 10px 14px; border-radius: 12px;
+        border: 2px solid var(--line-strong); background: var(--panel); color: var(--ink);
+        font: inherit; font-weight: 700; text-align: center;
+      }
+      .name-input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+      .name-note { margin: 6px 0 0; color: var(--ink-soft); font-size: .82rem; }
       .setup-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 30px; }
       .save-info { margin: 26px auto 0; font-weight: 700; color: var(--accent-dark); }
       .save-info:not(.hidden) + .setup-actions { margin-top: 12px; }
@@ -339,6 +346,11 @@
             <div class="count-row" id="count-row" role="group" aria-label="対戦人数"></div>
           </div>
           <div class="setup-sec">
+            <h2>あなたの名前</h2>
+            <input type="text" class="name-input" id="player-name" value="あなた" maxlength="12" autocomplete="off" aria-label="あなたの名前" />
+            <p class="name-note">空欄の場合は「あなた」と表示されます。</p>
+          </div>
+          <div class="setup-sec">
             <h2>持ちダイス</h2>
             <p style="margin:0;color:var(--ink-soft);font-size:.92rem;">全員5個からスタート。負けるたびに1個ずつ減り、0個で脱落。</p>
           </div>
@@ -377,8 +389,8 @@
 
         <!-- 自分の手番 -->
         <div class="action-panel hidden" id="panel-action">
-          <h2>あなたの手番</h2>
-          <div class="my-dice-label">あなたのダイス（他の人には見えていない）</div>
+          <h2 id="action-title">あなたの手番</h2>
+          <div class="my-dice-label" id="my-dice-label">あなたのダイス（他の人には見えていない）</div>
           <div class="my-dice" id="my-dice"></div>
           <div class="bid-controls">
             <div class="ctl-group">
@@ -405,7 +417,7 @@
         <!-- CPUの手番 -->
         <div class="action-panel hidden" id="panel-wait">
           <p class="wait-msg" id="wait-msg">相手の手番です…</p>
-          <div class="my-dice-label">あなたのダイス</div>
+          <div class="my-dice-label" id="my-dice-label-wait">あなたのダイス</div>
           <div class="my-dice" id="my-dice-wait"></div>
         </div>
 
@@ -671,6 +683,20 @@
       var timerIds = [];
 
       function $(id) { return document.getElementById(id); }
+      function escHtml(s) {
+        return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+      }
+      var DEFAULT_HUMAN_NAME = "あなた";
+      function normalizeHumanName(raw) {
+        if (typeof raw !== "string") return DEFAULT_HUMAN_NAME;
+        var name = raw.trim().slice(0, 12);
+        return name || DEFAULT_HUMAN_NAME;
+      }
+      function getHumanName() {
+        var input = $("player-name");
+        return normalizeHumanName(input ? input.value : "");
+      }
       function later(fn, ms) { var id = setTimeout(fn, ms); timerIds.push(id); return id; }
       function clearTimers() { for (var i = 0; i < timerIds.length; i++) clearTimeout(timerIds[i]); timerIds = []; }
       function rollOne() { return 1 + Math.floor(Math.random() * 6); }
@@ -728,7 +754,7 @@
             if (!p.alive && p.dice.length !== 0 && st.phase !== "reveal") return null;
             if (p.alive) aliveCount++;
             players.push({
-              name: i === 0 ? "あなた" : CPU_NAMES[i - 1],
+              name: i === 0 ? normalizeHumanName(p.name) : CPU_NAMES[i - 1],
               isHuman: i === 0,
               dice: p.dice.slice(),
               diceCount: p.diceCount,
@@ -776,8 +802,8 @@
       // （実保存には触らず、文字列を直接 loadSaveData に渡す）
       function runSaveSelfTests() {
         function wrap(state) { return JSON.stringify({ v: 1, savedAt: 0, state: state }); }
-        function basePlayer(dice, diceCount, alive) {
-          return { dice: dice, diceCount: diceCount, alive: alive, lastAction: "" };
+        function basePlayer(dice, diceCount, alive, name) {
+          return { dice: dice, diceCount: diceCount, alive: alive, lastAction: "", name: name };
         }
         var cases = [];
         // 1) 脱落直後の公開画面：敗者は diceCount 0 / alive false だが公開用ダイスが残る
@@ -830,6 +856,32 @@
           }),
           ok: function (st) { return st && st.phase === "bid" && st.bid.qty === 3 && st.turnIdx === 0; }
         });
+        // 5) 入力した名前が保存から復元される（CPU名は固定のまま）
+        cases.push({
+          name: "名前の保存・復元",
+          raw: wrap({
+            players: [basePlayer([2, 5], 2, true, "ちむ"), basePlayer([1, 4, 4], 3, true, "書き換え試行")],
+            round: 2, bid: null, bidderIdx: -1, turnIdx: 0, phase: "bid",
+            reveal: null, nextStarter: 0, log: [], finishOrder: []
+          }),
+          ok: function (st) {
+            return st && st.players[0].name === "ちむ" && st.players[1].name === CPU_NAMES[0];
+          }
+        });
+        // 6) 空欄・空白のみの名前はデフォルト名になる
+        cases.push({
+          name: "空欄の名前はデフォルト",
+          raw: wrap({
+            players: [basePlayer([2, 5], 2, true, "   "), basePlayer([1, 4, 4], 3, true)],
+            round: 2, bid: null, bidderIdx: -1, turnIdx: 0, phase: "bid",
+            reveal: null, nextStarter: 0, log: [], finishOrder: []
+          }),
+          ok: function (st) {
+            return st && st.players[0].name === DEFAULT_HUMAN_NAME &&
+              normalizeHumanName("") === DEFAULT_HUMAN_NAME &&
+              normalizeHumanName("  ちむ  ") === "ちむ";
+          }
+        });
         var failed = [];
         for (var i = 0; i < cases.length; i++) {
           var pass = false;
@@ -861,6 +913,7 @@
         clearTimers();
         S = st;
         selPlayers = S.players.length;
+        $("player-name").value = S.players[0].name;
         buildSetup();
         $("screen-setup").classList.add("hidden");
         $("screen-result").classList.add("hidden");
@@ -904,7 +957,7 @@
 
       function newGame() {
         clearTimers();
-        var players = [{ name: "あなた", isHuman: true, dice: [], diceCount: START_DICE, alive: true, color: PLAYER_COLORS[0], cup: CUP_COLORS[0] }];
+        var players = [{ name: getHumanName(), isHuman: true, dice: [], diceCount: START_DICE, alive: true, color: PLAYER_COLORS[0], cup: CUP_COLORS[0] }];
         for (var i = 1; i < selPlayers; i++) {
           players.push({ name: CPU_NAMES[i - 1], isHuman: false, dice: [], diceCount: START_DICE, alive: true, color: PLAYER_COLORS[i], cup: CUP_COLORS[i] });
         }
@@ -1040,9 +1093,12 @@
         $("panel-action").classList.toggle("hidden", !humanTurn);
         $("panel-wait").classList.toggle("hidden", S.phase !== "bid" || humanTurn);
         $("panel-reveal").classList.toggle("hidden", S.phase !== "reveal");
+        $("action-title").textContent = S.players[0].name + "の手番";
+        $("my-dice-label").textContent = S.players[0].name + "のダイス（他の人には見えていない）";
+        $("my-dice-label-wait").textContent = S.players[0].name + "のダイス";
         if (S.phase === "bid") {
           $("turn-msg").textContent = S.players[S.turnIdx].isHuman
-            ? "あなたの手番です"
+            ? S.players[0].name + "の手番です"
             : S.players[S.turnIdx].name + " の手番…";
         } else if (S.phase === "reveal") {
           $("turn-msg").textContent = "全員のダイスを公開！";
@@ -1061,7 +1117,7 @@
             (S.phase === "bid" && S.turnIdx === i && p.alive ? " active" : "") +
             (!p.alive && !showRevealDice ? " dead" : "") + '">';
           html += '<div class="p-head">' + avatarSVG(p.color) +
-            '<span class="p-name">' + p.name + "</span>" +
+            '<span class="p-name">' + escHtml(p.name) + "</span>" +
             '<span class="p-tag' + (p.isHuman ? "" : " cpu") + '">' + (p.isHuman ? "あなた" : "CPU") + "</span></div>";
           if (!p.alive && !showRevealDice) {
             html += '<div class="p-cup"></div><div class="dead-label">脱落</div>';
@@ -1103,7 +1159,7 @@
         view.innerHTML = '<div class="bid-main"><span class="bid-qty">' + S.bid.qty + '個</span>' +
           dieHTML(S.bid.face, "") +
           '<span class="bid-qty">の目</span></div>' +
-          '<div class="bid-who">' + S.players[S.bidderIdx].name + " のビッド" +
+          '<div class="bid-who">' + escHtml(S.players[S.bidderIdx].name) + " のビッド" +
           (S.bid.face !== 1 ? "（「1」はワイルドとして数える）" : "（「1」のダイスだけを数える）") + "</div>";
       }
 
@@ -1128,24 +1184,24 @@
           if (rv.bidTrue) {
             title.textContent = "ビッドは本当だった！";
             detail.innerHTML = faceTxt + "は <span class=\"big\">" + rv.actual + "個</span>（ビッド " + rv.bid.qty + "個以上）→ ダウトした <b>" +
-              S.players[rv.callerIdx].name + "</b> がダイスを1個失う。";
+              escHtml(S.players[rv.callerIdx].name) + "</b> がダイスを1個失う。";
             banner.classList.add(rv.loserIdx === 0 ? "lose" : "win");
           } else {
             title.textContent = "ビッドはウソだった！";
             detail.innerHTML = faceTxt + "は <span class=\"big\">" + rv.actual + "個</span>（ビッド " + rv.bid.qty + "個未満）→ ビッドした <b>" +
-              S.players[rv.bidderIdx].name + "</b> がダイスを1個失う。";
+              escHtml(S.players[rv.bidderIdx].name) + "</b> がダイスを1個失う。";
             banner.classList.add(rv.loserIdx === 0 ? "win" : "lose");
           }
         } else {
           if (rv.exactHit) {
             title.textContent = "ピッタリ的中！";
             detail.innerHTML = faceTxt + "は <span class=\"big\">" + rv.actual + "個</span>でビッドと完全一致 → <b>" +
-              S.players[rv.callerIdx].name + "</b> がダイスを1個取り戻す。";
+              escHtml(S.players[rv.callerIdx].name) + "</b> がダイスを1個取り戻す。";
             banner.classList.add(rv.callerIdx === 0 ? "win" : "lose");
           } else {
             title.textContent = "ピッタリならず…";
             detail.innerHTML = faceTxt + "は <span class=\"big\">" + rv.actual + "個</span>（ビッド " + rv.bid.qty + "個）→ 宣言した <b>" +
-              S.players[rv.callerIdx].name + "</b> がダイスを1個失う。";
+              escHtml(S.players[rv.callerIdx].name) + "</b> がダイスを1個失う。";
             banner.classList.add(rv.callerIdx === 0 ? "lose" : "win");
           }
         }
@@ -1229,7 +1285,9 @@
         $("screen-game").classList.add("hidden");
         $("screen-result").classList.remove("hidden");
         if (winner && winner.isHuman) {
-          $("result-title").textContent = "優勝！ 海賊酒場の覇者だ！";
+          $("result-title").textContent = winner.name === DEFAULT_HUMAN_NAME
+            ? "優勝！ 海賊酒場の覇者だ！"
+            : winner.name + " の優勝！ 海賊酒場の覇者だ！";
           $("result-sub").textContent = "ブラフと読みで全員を出し抜きました。";
         } else if (winner) {
           $("result-title").textContent = winner.name + " の優勝…";
@@ -1252,7 +1310,7 @@
           html += '<div class="stand-row' + (i === 0 ? " first" : "") + '">' +
             '<span class="stand-rank">' + (i + 1) + "</span>" +
             avatarSVG(p.color) +
-            '<span class="stand-name">' + p.name + (p.isHuman ? "（あなた）" : "") + "</span>" +
+            '<span class="stand-name">' + escHtml(p.name) + (p.isHuman && p.name !== DEFAULT_HUMAN_NAME ? "（あなた）" : "") + "</span>" +
             '<span class="stand-dice">' + (p.alive ? "ダイス " + p.diceCount + "個" : "脱落") + "</span></div>";
         }
         $("standings").innerHTML = html;
@@ -1339,5 +1397,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="raiazudaisu";window.__PAGE_VER__="20261210-13";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="raiazudaisu";window.__PAGE_VER__="20261215-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

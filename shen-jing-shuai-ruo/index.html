@@ -121,6 +121,15 @@
         .seg button.on { background: #3a3210; color: var(--gold-soft); }
       }
       .setup-actions { display: grid; gap: 10px; margin-top: 22px; }
+      .name-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+      .name-row label { font-weight: 700; font-size: 14px; white-space: nowrap; color: var(--ink); }
+      .name-row input {
+        flex: 1; min-width: 0; min-height: 48px; font-family: inherit; font-size: 16px; font-weight: 700;
+        border: 2px solid var(--panel-line); border-radius: 10px;
+        background: var(--paper); color: var(--ink); padding: 8px 12px;
+      }
+      .name-row input:focus { outline: none; border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+      .field-note { font-size: 12.5px; color: var(--ink-soft); margin: 2px 0 0; }
 
       /* ---------- ゲーム画面 ---------- */
       .topbar {
@@ -136,7 +145,7 @@
         padding: 8px 12px; color: var(--text-on-felt);
         display: flex; align-items: baseline; gap: 8px;
       }
-      .chip .nm { font-weight: 900; font-size: 15px; white-space: nowrap; }
+      .chip .nm { font-weight: 900; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
       .chip .pr { margin-left: auto; font-family: "Shippori Mincho B1", serif; font-weight: 800; font-size: 20px; color: var(--gold-soft); }
       .chip .pr small { font-size: 11px; color: var(--text-on-felt-dim); font-family: inherit; font-weight: 500; }
       .chip.turn { border-color: var(--gold); background: rgba(201,162,39,.22); box-shadow: 0 0 0 1px var(--gold); }
@@ -264,6 +273,12 @@
           </div>
 
           <div class="field">
+            <div class="label">プレイヤー名</div>
+            <div id="name-inputs"></div>
+            <p class="field-note">空欄の場合はデフォルト名になります。</p>
+          </div>
+
+          <div class="field">
             <div class="label">カードの枚数</div>
             <div class="seg" id="seg-size">
               <button type="button" data-v="13" class="on">26枚<small>13ペア・気軽に</small></button>
@@ -369,6 +384,20 @@
         normal: { remember: 0.78, forget: 0.05 },
         hard:   { remember: 1.00, forget: 0.00 }
       };
+
+      var DEFAULT_HUMAN_NAMES = ["あなた"];
+      var NAME_MAX = 12;
+      // 入力された名前を整える。空欄ならデフォルト名を使う。
+      function resolveName(raw, def) {
+        var t = (typeof raw === "string" ? raw : "").trim();
+        if (!t) return def;
+        return t.slice(0, NAME_MAX);
+      }
+      function escapeHtml(s) {
+        return String(s).replace(/[&<>"']/g, function (c) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+        });
+      }
 
       function shuffle(arr, rnd) {
         for (var i = arr.length - 1; i > 0; i--) {
@@ -604,7 +633,7 @@
           var pairSum = 0;
           for (var pi = 0; pi < data.players.length; pi++) {
             var pl = data.players[pi];
-            if (!pl || typeof pl.name !== "string") return null;
+            if (!pl || typeof pl.name !== "string" || !pl.name.trim()) return null;
             if (pl.type !== (pi === 0 ? "human" : "cpu")) return null;
             if (!Number.isInteger(pl.pairs) || pl.pairs < 0) return null;
             if (!Number.isInteger(pl.moves) || pl.moves < 0) return null;
@@ -858,6 +887,25 @@
           fake.setItem(SAVE_KEY, JSON.stringify({ v: 0, deck: [] }));
           check("古い形式の保存は無視される", readSaveFrom(fake) === null);
         })();
+        // 9) プレイヤー名の変更・空欄時のデフォルト・保存復元
+        (function () {
+          check("名前: 入力した名前が使われる", resolveName("たろう", "あなた") === "たろう");
+          check("名前: 前後の空白は取り除かれる", resolveName("  たろう  ", "あなた") === "たろう");
+          check("名前: 空欄ならデフォルト名", resolveName("", "あなた") === "あなた" && resolveName("   ", "あなた") === "あなた");
+          check("名前: 長すぎる名前は切り詰められる", resolveName("あ".repeat(20), "あなた").length === NAME_MAX);
+          check("名前: HTML特殊文字がエスケープされる", escapeHtml("<b>&") === "&lt;b&gt;&amp;");
+          var cfg = { opp: 2, pairs: 13, diff: "normal" };
+          var st = createGame({ pairs: 13, diff: "normal", rng: mulberry(51),
+            players: [{ name: resolveName("たろう", DEFAULT_HUMAN_NAMES[0]), type: "human" },
+                      { name: "CPU 1", type: "cpu" }, { name: "CPU 2", type: "cpu" }] });
+          var loaded = deserializeGame(JSON.parse(JSON.stringify(serializeGame(st, cfg))));
+          check("名前: 保存→復元で変更した名前が戻る", !!loaded && loaded.state.players[0].name === "たろう" &&
+            loaded.state.players[1].name === "CPU 1");
+          var st2 = createGame({ pairs: 13, diff: "normal", rng: mulberry(52),
+            players: [{ name: resolveName("", DEFAULT_HUMAN_NAMES[0]), type: "human" }] });
+          var loaded2 = deserializeGame(JSON.parse(JSON.stringify(serializeGame(st2, { opp: 0, pairs: 13, diff: "normal" }))));
+          check("名前: 空欄時はデフォルト名で保存・復元される", !!loaded2 && loaded2.state.players[0].name === "あなた");
+        })();
         var failed = results.filter(function (r) { return !r.ok; });
         return { total: results.length, passed: results.length - failed.length, failed: failed, results: results };
       }
@@ -869,6 +917,50 @@
       var gameConfig = null; // 進行中対局の設定（設定画面の変更に影響されない保存用）
       var G = null;         // ゲーム状態
       var timers = [];
+      var humanNameRaw = DEFAULT_HUMAN_NAMES.slice(); // 入力欄の生の値（人間は1人）
+
+      // 人間プレイヤーの人数分だけ名前入力欄を作る（このゲームは人間1人＋CPU）。
+      // 対戦相手の設定を変えても入力中の名前は保持する。
+      function renderNameInputs() {
+        var box = $("name-inputs");
+        box.querySelectorAll("input").forEach(function (inp, i) { humanNameRaw[i] = inp.value; });
+        box.innerHTML = "";
+        DEFAULT_HUMAN_NAMES.forEach(function (def, i) {
+          var row = document.createElement("div");
+          row.className = "name-row";
+          var label = document.createElement("label");
+          label.textContent = def;
+          label.htmlFor = "name-input-" + i;
+          var inp = document.createElement("input");
+          inp.type = "text";
+          inp.id = "name-input-" + i;
+          inp.maxLength = NAME_MAX;
+          inp.autocomplete = "off";
+          inp.placeholder = def;
+          inp.value = humanNameRaw[i] != null ? humanNameRaw[i] : def;
+          inp.setAttribute("aria-label", def + "の名前");
+          inp.addEventListener("input", function () { humanNameRaw[i] = inp.value; });
+          row.appendChild(label);
+          row.appendChild(inp);
+          box.appendChild(row);
+        });
+      }
+      function getHumanName() {
+        var inp = $("name-input-0");
+        var raw = inp ? inp.value : humanNameRaw[0];
+        return resolveName(raw, DEFAULT_HUMAN_NAMES[0]);
+      }
+      function syncNameInput(name) {
+        humanNameRaw[0] = name;
+        var inp = $("name-input-0");
+        if (inp) inp.value = name;
+      }
+      function humanTurnText() {
+        var name = G.players[0].name;
+        return name === DEFAULT_HUMAN_NAMES[0]
+          ? "あなたの番です。カードを2枚めくってください。"
+          : name + " の番です。カードを2枚めくってください。";
+      }
 
       function bindSeg(id, key, parse) {
         var seg = $(id);
@@ -878,7 +970,10 @@
           seg.querySelectorAll("button").forEach(function (b) { b.classList.remove("on"); });
           btn.classList.add("on");
           config[key] = parse(btn.dataset.v);
-          if (key === "opp") $("field-diff").style.display = config.opp === 0 ? "none" : "";
+          if (key === "opp") {
+            $("field-diff").style.display = config.opp === 0 ? "none" : "";
+            renderNameInputs();
+          }
         });
       }
       bindSeg("seg-opp", "opp", function (v) { return parseInt(v, 10); });
@@ -928,6 +1023,7 @@
         config = { opp: loaded.config.opp, pairs: loaded.config.pairs, diff: loaded.config.diff };
         gameConfig = { opp: config.opp, pairs: config.pairs, diff: config.diff };
         syncSegUI();
+        syncNameInput(G.players[0].name);
         $("screen-setup").classList.add("hidden");
         $("screen-game").classList.remove("hidden");
         $("overlay-result").classList.remove("open");
@@ -957,7 +1053,7 @@
       }
 
       function startGame() {
-        var players = [{ name: "あなた", type: "human" }];
+        var players = [{ name: getHumanName(), type: "human" }];
         for (var i = 0; i < config.opp; i++) players.push({ name: "CPU " + (i + 1), type: "cpu" });
         G = createGame({ pairs: config.pairs, diff: config.diff, players: players });
         gameConfig = { opp: config.opp, pairs: config.pairs, diff: config.diff };
@@ -966,7 +1062,7 @@
         $("screen-game").classList.remove("hidden");
         $("overlay-result").classList.remove("open");
         renderBoard();
-        renderScore("あなたの番です。カードを2枚めくってください。");
+        renderScore(humanTurnText());
         saveCurrent();
         window.scrollTo(0, 0);
       }
@@ -1005,7 +1101,7 @@
         G.players.forEach(function (p, i) {
           var chip = document.createElement("div");
           chip.className = "chip" + (i === G.current && !G.finished ? " turn" : "");
-          chip.innerHTML = '<span class="nm">' + p.name + '</span>' +
+          chip.innerHTML = '<span class="nm">' + escapeHtml(p.name) + '</span>' +
             '<span class="pr">' + p.pairs + " <small>ペア</small></span>";
           sb.appendChild(chip);
         });
@@ -1066,7 +1162,7 @@
         if (!G || G.finished) return;
         var p = G.players[G.current];
         if (p.type === "human") {
-          setStatus("あなたの番です。カードを2枚めくってください。");
+          setStatus(humanTurnText());
         } else {
           setStatus(p.name + " の番です。");
           later(cpuStep, 800);
@@ -1122,7 +1218,9 @@
           headline = "全部のペアを取り終えました（" + totalMoves + "手）";
           note = "手数が少ないほど好記録です。もう一度挑戦して記録更新を狙いましょう。";
         } else if (w.indexOf(0) !== -1 && w.length === 1) {
-          headline = "あなたの勝ちです！";
+          headline = G.players[0].name === DEFAULT_HUMAN_NAMES[0]
+            ? "あなたの勝ちです！"
+            : G.players[0].name + " の勝ちです！";
         } else if (w.indexOf(0) !== -1) {
           headline = "同点優勝です。";
           note = "1位が " + w.length + "人います。";
@@ -1144,7 +1242,7 @@
           lastPairs = p.pairs; lastRank = rank;
           var tr = document.createElement("tr");
           if (w.indexOf(pi) !== -1 && !solo) tr.className = "winner";
-          tr.innerHTML = "<td>" + rank + "位</td><td>" + p.name + "</td>" +
+          tr.innerHTML = "<td>" + rank + "位</td><td>" + escapeHtml(p.name) + "</td>" +
             '<td class="num">' + p.pairs + "</td>" + '<td class="num">' + p.moves + "</td>";
           body.appendChild(tr);
         });
@@ -1182,6 +1280,7 @@
       document.addEventListener("visibilitychange", function () {
         if (document.visibilityState === "hidden") saveCurrent();
       });
+      renderNameInputs();
       refreshContinueButton();
 
       // 起動時に自己テストを実行（結果はコンソールへ）
@@ -1210,5 +1309,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="shen-jing-shuai-ruo";window.__PAGE_VER__="20261211-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="shen-jing-shuai-ruo";window.__PAGE_VER__="20261215-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

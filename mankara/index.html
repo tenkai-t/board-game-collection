@@ -90,6 +90,19 @@
         color: var(--accent-ink);
       }
       .seg button:disabled { opacity: .35; cursor: default; }
+      .name-input {
+        width: 100%;
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 2px solid var(--panel-line);
+        background: transparent;
+        color: var(--ink);
+        font: inherit;
+        font-weight: 700;
+        font-size: .95rem;
+      }
+      .name-input:focus { border-color: var(--accent); outline: none; }
+      .name-hint { font-size: .8rem; color: var(--ink-soft); margin-top: 5px; line-height: 1.5; }
       .btn-main {
         display: block; width: 100%;
         padding: 14px;
@@ -345,6 +358,15 @@
               <button type="button" data-v="2p" aria-pressed="false">2人対戦（1台で交代）</button>
             </div>
           </div>
+          <div class="opt-group">
+            <div class="opt-label" id="label-name-0">あなたの名前（下段）</div>
+            <input type="text" class="name-input" id="name-p0" value="あなた" maxlength="12" autocomplete="off" aria-label="下段プレイヤーの名前" />
+            <div class="name-hint">名前は自由に変えられます。空欄の場合はデフォルト名を使います。</div>
+          </div>
+          <div class="opt-group" id="group-name-1" hidden>
+            <div class="opt-label" id="label-name-1">プレイヤー2の名前（上段）</div>
+            <input type="text" class="name-input" id="name-p1" value="プレイヤー2" maxlength="12" autocomplete="off" aria-label="上段プレイヤーの名前" />
+          </div>
           <div class="opt-group" id="group-cpu">
             <div class="opt-label">CPUの強さ</div>
             <div class="seg" id="seg-level">
@@ -403,7 +425,7 @@
       <div class="modal" role="dialog" aria-modal="true" aria-labelledby="rules-title">
         <h2 id="rules-title">マンカラベーシックのルール</h2>
         <h3>目的</h3>
-        <p><strong>先に自分の陣地の石をすべて無くした方が勝ち</strong>です。下段の6ポケットと右側のストアがプレイヤー1、上段の6ポケットと左側のストアがプレイヤー2の陣地です。ストア（ゴール）に入った石の数は、勝敗には関係ありません。</p>
+        <p><strong>先に自分の陣地の石をすべて無くした方が勝ち</strong>です。下段の6ポケットと右側のストアが<span id="rules-name-0">あなた</span>、上段の6ポケットと左側のストアが<span id="rules-name-1">CPU</span>の陣地です。ストア（ゴール）に入った石の数は、勝敗には関係ありません。</p>
         <h3>石のまき方</h3>
         <ol>
           <li>自分の番になったら、自分のポケットを1つ選びます。中の石を<strong>すべて取り</strong>、そこから<strong>反時計回りに1つずつ</strong>石を置いていきます（まきます）。</li>
@@ -641,7 +663,20 @@
 
       /* ================= UI ================= */
       var $ = function (id) { return document.getElementById(id); };
-      var settings = { mode: "cpu", level: "hard", first: "first", stones: 4 };
+      var settings = { mode: "cpu", level: "hard", first: "first", stones: 4, names: ["あなた", "プレイヤー2"] };
+      var lastMode = settings.mode;
+      function defaultNameFor(mode, p) {
+        if (mode === "cpu") return p === 0 ? "あなた" : "CPU";
+        return p === 0 ? "プレイヤー1" : "プレイヤー2";
+      }
+      function effectiveName(mode, names, p) {
+        if (mode === "cpu" && p === 1) return "CPU";
+        var n = names && typeof names[p] === "string" ? names[p].trim() : "";
+        return n || defaultNameFor(mode, p);
+      }
+      function escHtml(s) {
+        return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      }
       var G = null; /* {board, turn, over, busy, seq} */
       var gameSeq = 0; /* bumped on start/resume/quit so stale async moves abort */
 
@@ -656,7 +691,7 @@
         try {
           localStorage.setItem(SAVE_KEY, JSON.stringify({
             v: 1,
-            settings: { mode: settings.mode, level: settings.level, first: settings.first, stones: settings.stones },
+            settings: { mode: settings.mode, level: settings.level, first: settings.first, stones: settings.stones, names: [String(settings.names[0] || "").trim(), String(settings.names[1] || "").trim()] },
             board: G.board.slice(),
             turn: G.turn,
             soundOn: soundOn
@@ -682,6 +717,10 @@
         if (s.level !== "easy" && s.level !== "hard") return null;
         if (s.first !== "first" && s.first !== "second") return null;
         if (s.stones !== 3 && s.stones !== 4 && s.stones !== 5) return null;
+        if (s.names !== undefined &&
+            (!Array.isArray(s.names) || s.names.length !== 2 ||
+             typeof s.names[0] !== "string" || typeof s.names[1] !== "string" ||
+             s.names[0].length > 40 || s.names[1].length > 40)) return null;
         /* a finished board (either side empty) is not resumable */
         if (sideSum(d.board, 0) === 0 || sideSum(d.board, 1) === 0) return null;
         if (legalMoves(d.board, d.turn).length === 0) return null;
@@ -694,9 +733,7 @@
         var modeLabel = d.settings.mode === "cpu"
           ? "CPU対戦（" + (d.settings.level === "easy" ? "かんたん" : "つよい") + "）"
           : "2人対戦";
-        var turnLabel = d.settings.mode === "cpu"
-          ? (d.turn === 0 ? "あなたの番" : "CPUの番")
-          : (d.turn === 0 ? "プレイヤー1の番" : "プレイヤー2の番");
+        var turnLabel = effectiveName(d.settings.mode, d.settings.names, d.turn) + "の番";
         $("continue-detail").textContent =
           "前回の対局：" + modeLabel + "・" + turnLabel +
           "（下段の石 " + sideSum(d.board, 0) + " 個／上段の石 " + sideSum(d.board, 1) + " 個）";
@@ -720,9 +757,15 @@
         }
       })();
 
-      function playerName(p) {
-        if (settings.mode === "cpu") return p === 0 ? "あなた" : "CPU";
-        return p === 0 ? "プレイヤー1" : "プレイヤー2";
+      function playerName(p) { return effectiveName(settings.mode, settings.names, p); }
+      function readNameInputs() {
+        settings.names[0] = $("name-p0").value;
+        settings.names[1] = $("name-p1").value;
+      }
+      function syncNameInputs() {
+        $("name-p0").value = settings.names[0] && settings.names[0].trim() ? settings.names[0] : defaultNameFor(settings.mode, 0);
+        $("name-p1").value = settings.names[1] && settings.names[1].trim() ? settings.names[1] : defaultNameFor("2p", 1);
+        readNameInputs();
       }
       function isHuman(p) { return settings.mode === "2p" || p === 0; }
 
@@ -807,14 +850,14 @@
           G.over = true; G.busy = false;
           clearSave();
           renderBoard(null);
-          setMessage("<strong>" + playerName(res.winner) + "</strong> が自分の陣地を空にしました！");
+          setMessage("<strong>" + escHtml(playerName(res.winner)) + "</strong> が自分の陣地を空にしました！");
           await sleep(900);
           if (!G || G.seq !== seq) return;
           showResult(res);
           return;
         }
-        if (res.extraTurn) setMessage("<strong>" + who + "</strong>：最後の石がストアに入りました。<strong>もう一度</strong>打てます。");
-        else setMessage("<strong>" + who + "</strong> は " + posLabel + " のポケットからまきました。次は <strong>" + playerName(1 - player) + "</strong> の番です。");
+        if (res.extraTurn) setMessage("<strong>" + escHtml(who) + "</strong>：最後の石がストアに入りました。<strong>もう一度</strong>打てます。");
+        else setMessage("<strong>" + escHtml(who) + "</strong> は " + posLabel + " のポケットからまきました。次は <strong>" + escHtml(playerName(1 - player)) + "</strong> の番です。");
         G.turn = res.extraTurn ? player : 1 - player;
         G.busy = false;
         saveGame();
@@ -841,8 +884,8 @@
       }
 
       function enterGameScreen() {
-        $("label-top").textContent = settings.mode === "cpu" ? "CPU（上段）" : "プレイヤー2（上段）";
-        $("label-bottom").textContent = settings.mode === "cpu" ? "あなた（下段）" : "プレイヤー1（下段）";
+        $("label-top").textContent = playerName(1) + "（上段）";
+        $("label-bottom").textContent = playerName(0) + "（下段）";
         $("screen-setup").hidden = true;
         $("screen-game").hidden = false;
         $("result-modal").hidden = true;
@@ -850,16 +893,15 @@
         renderBoard(null);
       }
       function startGame() {
+        readNameInputs();
         G = { board: newBoard(settings.stones), turn: settings.mode === "cpu" && settings.first === "second" ? 1 : 0, over: false, busy: false, seq: ++gameSeq };
         enterGameScreen();
         saveGame(); /* a new game overwrites any previous save */
         if (settings.mode === "cpu" && G.turn === 1) {
           setMessage("対局開始。CPUが先手です。先に自分の陣地を空にした方が勝ちです。");
           maybeCpu();
-        } else if (settings.mode === "cpu") {
-          setMessage("対局開始。あなたの番です。下段の光っているポケットをタップしてください。先に自分の陣地を空にした方が勝ちです。");
         } else {
-          setMessage("対局開始。プレイヤー1の番です。下段の光っているポケットをタップしてください。先に自分の陣地を空にした方が勝ちです。");
+          setMessage("対局開始。<strong>" + escHtml(playerName(0)) + "</strong> の番です。下段の光っているポケットをタップしてください。先に自分の陣地を空にした方が勝ちです。");
         }
       }
       function resumeGame() {
@@ -869,6 +911,10 @@
         settings.level = d.settings.level;
         settings.first = d.settings.first;
         settings.stones = d.settings.stones;
+        settings.names = Array.isArray(d.settings.names)
+          ? [d.settings.names[0], d.settings.names[1]]
+          : [defaultNameFor(settings.mode, 0), defaultNameFor("2p", 1)];
+        lastMode = settings.mode;
         if (typeof d.soundOn === "boolean") {
           soundOn = d.soundOn;
           $("btn-sound").textContent = soundOn ? "音 オン" : "音 オフ";
@@ -881,7 +927,7 @@
           setMessage("つづきから再開しました。CPUの番です。");
           maybeCpu();
         } else {
-          setMessage("つづきから再開しました。<strong>" + playerName(G.turn) + "</strong> の番です。光っているポケットをタップしてください。");
+          setMessage("つづきから再開しました。<strong>" + escHtml(playerName(G.turn)) + "</strong> の番です。光っているポケットをタップしてください。");
         }
       }
       function showResult(res) {
@@ -909,6 +955,20 @@
       }
       function applyModeUI() {
         var cpu = settings.mode === "cpu";
+        if (lastMode !== settings.mode) {
+          readNameInputs();
+          /* untouched default name follows the mode (あなた <-> プレイヤー1);
+             a custom name is kept as-is */
+          var cur0 = settings.names[0].trim();
+          if (cur0 === "" || cur0 === defaultNameFor(lastMode, 0)) {
+            settings.names[0] = defaultNameFor(settings.mode, 0);
+          }
+          lastMode = settings.mode;
+          syncNameInputs();
+        }
+        $("group-name-1").hidden = cpu;
+        $("label-name-0").textContent = cpu ? "あなたの名前（下段）" : "プレイヤー1の名前（下段）";
+        $("label-name-1").textContent = "プレイヤー2の名前（上段）";
         $("group-cpu").style.opacity = cpu ? "1" : ".4";
         $("group-first").style.opacity = cpu ? "1" : ".4";
         $("seg-level").querySelectorAll("button").forEach(function (b) { b.disabled = !cpu; });
@@ -922,7 +982,10 @@
           });
         });
         applyModeUI();
+        syncNameInputs();
       }
+      $("name-p0").addEventListener("input", function () { settings.names[0] = this.value; });
+      $("name-p1").addEventListener("input", function () { settings.names[1] = this.value; });
       wireSeg("seg-mode", "mode", applyModeUI);
       wireSeg("seg-level", "level");
       wireSeg("seg-first", "first");
@@ -943,12 +1006,18 @@
         $("result-modal").hidden = true;
         $("screen-game").hidden = true;
         $("screen-setup").hidden = false;
+        syncNameInputs();
         refreshContinue(); /* mid-game quit keeps the save for つづきから */
       }
       $("btn-quit").addEventListener("click", backToTitle);
       $("btn-rematch").addEventListener("click", startGame);
       $("btn-result-title").addEventListener("click", backToTitle);
-      function openRules() { $("rules-modal").hidden = false; }
+      function openRules() {
+        if (!$("screen-setup").hidden) readNameInputs();
+        $("rules-name-0").textContent = playerName(0);
+        $("rules-name-1").textContent = playerName(1);
+        $("rules-modal").hidden = false;
+      }
       function closeRules() { $("rules-modal").hidden = true; }
       $("btn-rules-setup").addEventListener("click", openRules);
       $("btn-rules-game").addEventListener("click", openRules);
@@ -975,5 +1044,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="mankara";window.__PAGE_VER__="20261211-6";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="mankara";window.__PAGE_VER__="20261215-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

@@ -76,6 +76,22 @@
       .lead { color: var(--ink-soft); font-size: 0.92rem; line-height: 1.6; margin: 0 0 18px; }
       .field { margin-bottom: 18px; }
       .field-label { font-size: 0.85rem; font-weight: 700; color: var(--ink-soft); margin-bottom: 8px; letter-spacing: 0.05em; }
+      .name-row { display: flex; gap: 8px; }
+      .name-row .name-cell { flex: 1; min-width: 0; }
+      .name-sub { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; font-weight: 700; color: var(--ink-soft); margin-bottom: 6px; }
+      .name-sub .mini-disc { width: 16px; height: 16px; }
+      .name-input {
+        width: 100%; min-height: 48px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        border: 2px solid var(--panel-edge);
+        background: transparent;
+        color: var(--ink);
+        font-size: 1rem; font-weight: 700;
+        font-family: inherit;
+      }
+      .name-input:focus { outline: none; border-color: var(--accent); background: var(--accent-soft); }
+      .name-input::placeholder { color: var(--ink-soft); opacity: 0.7; font-weight: 600; }
       .seg { display: flex; gap: 8px; flex-wrap: wrap; }
       .seg button {
         flex: 1 1 auto;
@@ -139,7 +155,8 @@
       }
       .score.active { border-color: var(--accent); background: var(--accent-soft); }
       .score .mini-disc { width: 26px; height: 26px; }
-      .score-name { font-size: 0.8rem; color: var(--ink-soft); font-weight: 700; line-height: 1.2; }
+      .score > div { min-width: 0; }
+      .score-name { font-size: 0.8rem; color: var(--ink-soft); font-weight: 700; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .score-count { font-size: 1.5rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
       .turn-box {
         flex: none; width: 92px;
@@ -148,7 +165,7 @@
         padding: 6px 4px; text-align: center;
       }
       .turn-label { font-size: 0.72rem; color: var(--ink-soft); font-weight: 700; }
-      .turn-value { font-size: 0.95rem; font-weight: 800; line-height: 1.25; }
+      .turn-value { font-size: 0.95rem; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
       .message {
         min-height: 1.6em;
         text-align: center;
@@ -281,7 +298,8 @@
         font-variant-numeric: tabular-nums;
       }
       .result-score .mini-disc { width: 30px; height: 30px; }
-      .result-side { display: flex; align-items: center; gap: 8px; }
+      .result-side { display: flex; align-items: center; gap: 8px; min-width: 0; }
+      .result-name { font-size: 0.9rem; color: var(--ink-soft); max-width: 7em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .rules-body { line-height: 1.75; font-size: 0.95rem; }
       .rules-body h3 { margin: 18px 0 6px; font-size: 1rem; }
       .rules-body h3:first-child { margin-top: 0; }
@@ -329,6 +347,25 @@
             <div class="seg" id="colorSeg">
               <button type="button" data-color="1" aria-pressed="true"><span class="mini-disc black"></span>黒（先手）</button>
               <button type="button" data-color="2" aria-pressed="false"><span class="mini-disc white"></span>白（後手）</button>
+            </div>
+          </div>
+
+          <div class="field" id="humanNameField">
+            <div class="field-label"><label for="humanNameInput">あなたの名前</label></div>
+            <input id="humanNameInput" class="name-input" type="text" value="あなた" placeholder="あなた" maxlength="12" autocomplete="off" />
+          </div>
+
+          <div class="field hidden" id="twoPNameField">
+            <div class="field-label">プレイヤーの名前</div>
+            <div class="name-row">
+              <div class="name-cell">
+                <div class="name-sub"><span class="mini-disc black"></span><label for="blackNameInput">黒（先手）</label></div>
+                <input id="blackNameInput" class="name-input" type="text" value="黒" placeholder="黒" maxlength="12" autocomplete="off" />
+              </div>
+              <div class="name-cell">
+                <div class="name-sub"><span class="mini-disc white"></span><label for="whiteNameInput">白（後手）</label></div>
+                <input id="whiteNameInput" class="name-input" type="text" value="白" placeholder="白" maxlength="12" autocomplete="off" />
+              </div>
             </div>
           </div>
 
@@ -381,9 +418,9 @@
       <div class="sheet">
         <p class="result-title" id="resultTitle">あなたの勝ち</p>
         <div class="result-score">
-          <span class="result-side"><span class="mini-disc black"></span><span id="resultBlack">0</span></span>
+          <span class="result-side"><span class="mini-disc black"></span><span class="result-name" id="resultNameBlack">黒</span><span id="resultBlack">0</span></span>
           <span>−</span>
-          <span class="result-side"><span id="resultWhite">0</span><span class="mini-disc white"></span></span>
+          <span class="result-side"><span id="resultWhite">0</span><span class="result-name" id="resultNameWhite">白</span><span class="mini-disc white"></span></span>
         </div>
         <button id="rematchBtn" class="big-btn" type="button">もう一度</button>
         <button id="resultQuitBtn" class="ghost-btn" type="button">設定に戻る</button>
@@ -691,6 +728,13 @@
         return -1;
       }
 
+      /* 名前を正規化。空欄・不正ならデフォルト名 */
+      function cleanName(value, fallback) {
+        if (typeof value !== "string") return fallback;
+        var name = value.trim().slice(0, 12);
+        return name || fallback;
+      }
+
       function isValidBoard(b) {
         if (!Array.isArray(b) || b.length !== 64) return false;
         for (var i = 0; i < 64; i++) if (b[i] !== 0 && b[i] !== 1 && b[i] !== 2) return false;
@@ -732,7 +776,10 @@
           diff: data.diff,
           human: data.human,
           history: history,
-          lastMove: (typeof data.lastMove === "number" && data.lastMove >= -1 && data.lastMove < 64) ? data.lastMove : -1
+          lastMove: (typeof data.lastMove === "number" && data.lastMove >= -1 && data.lastMove < 64) ? data.lastMove : -1,
+          humanName: cleanName(data.humanName, "あなた"),
+          blackName: cleanName(data.blackName, "黒"),
+          whiteName: cleanName(data.whiteName, "白")
         };
       }
 
@@ -740,7 +787,7 @@
       if (typeof document !== "undefined") {
         var $ = function (id) { return document.getElementById(id); };
 
-        var settings = { mode: "cpu", diff: "normal", human: BLACK };
+        var settings = { mode: "cpu", diff: "normal", human: BLACK, humanName: "あなた", blackName: "黒", whiteName: "白" };
         var game = null; /* {board, turn, mode, diff, human, history, lastMove, over} */
         var busy = false;
         var pendingTimer = null;
@@ -754,7 +801,8 @@
             localStorage.setItem(SAVE_KEY, JSON.stringify({
               v: 1, board: game.board, turn: game.turn, mode: game.mode,
               diff: game.diff, human: game.human, history: game.history,
-              lastMove: game.lastMove
+              lastMove: game.lastMove,
+              humanName: game.humanName, blackName: game.blackName, whiteName: game.whiteName
             }));
           } catch (e) { /* 保存できない環境でも遊べる */ }
         }
@@ -807,10 +855,12 @@
         }
 
         function colorName(color) { return color === BLACK ? "黒" : "白"; }
-        function sideName(color) {
-          if (game && game.mode === "cpu") return color === game.human ? "あなた" : "CPU";
-          return colorName(color);
+        function nameFor(state, color) {
+          if (!state) return colorName(color);
+          if (state.mode === "cpu") return color === state.human ? cleanName(state.humanName, "あなた") : "CPU";
+          return color === BLACK ? cleanName(state.blackName, "黒") : cleanName(state.whiteName, "白");
         }
+        function sideName(color) { return nameFor(game, color); }
         function isCpuTurn() {
           return game && game.mode === "cpu" && game.turn !== game.human && !game.over;
         }
@@ -824,8 +874,8 @@
           var counts = countDiscs(game.board);
           $("countBlack").textContent = counts.black;
           $("countWhite").textContent = counts.white;
-          $("nameBlack").textContent = game.mode === "cpu" ? (game.human === BLACK ? "あなた" : "CPU") : "黒";
-          $("nameWhite").textContent = game.mode === "cpu" ? (game.human === WHITE ? "あなた" : "CPU") : "白";
+          $("nameBlack").textContent = sideName(BLACK);
+          $("nameWhite").textContent = sideName(WHITE);
           $("scoreBlack").classList.toggle("active", !game.over && game.turn === BLACK);
           $("scoreWhite").classList.toggle("active", !game.over && game.turn === WHITE);
           $("turnValue").textContent = game.over ? "終了" : sideName(game.turn) + (game.mode === "cpu" ? "" : "");
@@ -901,7 +951,8 @@
               finishGame();
               return;
             }
-            messageText = sideName(game.turn) + "（" + colorName(game.turn) + "）は置ける場所がないのでパス";
+            var passName = sideName(game.turn);
+            messageText = passName + (passName === colorName(game.turn) ? "" : "（" + colorName(game.turn) + "）") + "は置ける場所がないのでパス";
             game.turn = opponent(game.turn);
             busy = true;
             render(null, -1, true);
@@ -937,10 +988,11 @@
             title = "引き分け";
           } else {
             var winner = counts.black > counts.white ? BLACK : WHITE;
-            if (game.mode === "cpu") title = winner === game.human ? "あなたの勝ち" : "CPUの勝ち";
-            else title = colorName(winner) + "の勝ち";
+            title = sideName(winner) + "の勝ち";
           }
           $("resultTitle").textContent = title;
+          $("resultNameBlack").textContent = sideName(BLACK);
+          $("resultNameWhite").textContent = sideName(WHITE);
           $("resultBlack").textContent = counts.black;
           $("resultWhite").textContent = counts.white;
           later(function () { $("resultOverlay").classList.remove("hidden"); }, 650);
@@ -959,15 +1011,24 @@
             game = {
               board: fromSave.board, turn: fromSave.turn, mode: fromSave.mode,
               diff: fromSave.diff, human: fromSave.human,
-              history: fromSave.history, lastMove: fromSave.lastMove, over: false
+              history: fromSave.history, lastMove: fromSave.lastMove, over: false,
+              humanName: cleanName(fromSave.humanName, "あなた"),
+              blackName: cleanName(fromSave.blackName, "黒"),
+              whiteName: cleanName(fromSave.whiteName, "白")
             };
-            settings = { mode: game.mode, diff: game.diff, human: game.human };
+            settings = {
+              mode: game.mode, diff: game.diff, human: game.human,
+              humanName: game.humanName, blackName: game.blackName, whiteName: game.whiteName
+            };
             syncSettingsUI();
           } else {
             game = {
               board: initialBoard(), turn: BLACK,
               mode: settings.mode, diff: settings.diff, human: settings.human,
-              history: [], lastMove: -1, over: false
+              history: [], lastMove: -1, over: false,
+              humanName: cleanName(settings.humanName, "あなた"),
+              blackName: cleanName(settings.blackName, "黒"),
+              whiteName: cleanName(settings.whiteName, "白")
             };
             saveGame();
           }
@@ -1013,6 +1074,11 @@
           var cpu = settings.mode === "cpu";
           $("diffField").classList.toggle("hidden", !cpu);
           $("colorField").classList.toggle("hidden", !cpu);
+          $("humanNameField").classList.toggle("hidden", !cpu);
+          $("twoPNameField").classList.toggle("hidden", cpu);
+          if (document.activeElement !== $("humanNameInput")) $("humanNameInput").value = settings.humanName;
+          if (document.activeElement !== $("blackNameInput")) $("blackNameInput").value = settings.blackName;
+          if (document.activeElement !== $("whiteNameInput")) $("whiteNameInput").value = settings.whiteName;
         }
 
         function refreshContinue() {
@@ -1023,9 +1089,7 @@
           var modeText = save.mode === "cpu"
             ? "CPU対戦（" + { weak: "よわい", normal: "ふつう", strong: "つよい" }[save.diff] + "）"
             : "2人対戦";
-          var turnText = save.mode === "cpu"
-            ? (save.turn === save.human ? "あなたの番" : "CPUの番")
-            : colorName(save.turn) + "の番";
+          var turnText = nameFor(save, save.turn) + "の番";
           $("continueDetail").textContent =
             modeText + " ・ 黒 " + counts.black + " − 白 " + counts.white + " ・ " + turnText;
           btn.classList.remove("hidden");
@@ -1036,6 +1100,9 @@
         segWire("modeSeg", "mode", function (v) { settings.mode = v; syncSettingsUI(); });
         segWire("diffSeg", "diff", function (v) { settings.diff = v; });
         segWire("colorSeg", "color", function (v) { settings.human = Number(v); });
+        $("humanNameInput").addEventListener("input", function (ev) { settings.humanName = ev.target.value; });
+        $("blackNameInput").addEventListener("input", function (ev) { settings.blackName = ev.target.value; });
+        $("whiteNameInput").addEventListener("input", function (ev) { settings.whiteName = ev.target.value; });
         syncSettingsUI();
         refreshContinue();
 
@@ -1086,5 +1153,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="osero";window.__PAGE_VER__="20261212-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="osero";window.__PAGE_VER__="20261215-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

@@ -95,6 +95,12 @@
         border:2px solid rgba(120,110,70,.45); background:transparent; color:inherit;
       }
       .seg button.on{ border-color:var(--brass-dark); background:rgba(201,162,39,.18); }
+      .name-input{
+        width:100%; font:inherit; font-weight:700; color:inherit;
+        padding:.55rem .8rem; min-height:44px; border-radius:10px;
+        border:2px solid rgba(120,110,70,.45); background:rgba(201,162,39,.08);
+      }
+      .name-input:focus{ outline:2px solid var(--brass); outline-offset:1px; border-color:var(--brass-dark); }
       .setup-actions{ display:flex; gap:10px; flex-wrap:wrap; margin-top:6px; }
       .continue-box{
         margin:0 0 20px; padding:14px; border:2px solid var(--brass);
@@ -248,6 +254,10 @@
         <h1>ラミィキューブ</h1>
         <p class="lead">数字タイルを「ラン（同じ色の連番）」と「グループ（同じ数字・違う色）」の役にして場に出し、手持ちタイルをすべてなくした人の勝ちです。CPUと対戦します。</p>
         <div class="setup-tile-row" id="setupTiles" aria-hidden="true"></div>
+        <div class="field">
+          <label class="label" for="playerName">あなたの名前</label>
+          <input type="text" class="name-input" id="playerName" value="あなた" maxlength="12" autocomplete="off" placeholder="あなた">
+        </div>
         <div class="field">
           <span class="label" id="lblCpuCount">CPUの人数（合計2〜4人）</span>
           <div class="seg" role="group" aria-labelledby="lblCpuCount" id="segCpuCount">
@@ -720,7 +730,7 @@ function rcComputeScores(state, exhaustion) {
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  const settings = { cpuCount: 2, level: 'normal' };
+  const settings = { cpuCount: 2, level: 'normal', playerName: 'あなた' };
   let S = null;               // ゲーム状態
   let ui = null;              // 人間ターン用の一時状態
   let busy = false;           // CPU進行中フラグ
@@ -775,7 +785,7 @@ function rcComputeScores(state, exhaustion) {
     try {
       storageSet(JSON.stringify({
         v: 1,
-        settings: { cpuCount: settings.cpuCount, level: settings.level },
+        settings: { cpuCount: settings.cpuCount, level: settings.level, playerName: (S && S.players[0] ? S.players[0].name : settings.playerName) },
         S: S,
         ui: ui ? {
           selected: Array.from(ui.selected),
@@ -877,6 +887,11 @@ function rcComputeScores(state, exhaustion) {
       st.passes = Number.isInteger(st.passes) ? st.passes : 0;
       const maxSetId = st.table.reduce((m, set) => Math.max(m, set.id), 0);
       st.nextSetId = Math.max(Number.isInteger(st.nextSetId) ? st.nextSetId : 1, maxSetId + 1);
+      if (typeof d.settings.playerName !== 'string' || !d.settings.playerName.trim()) {
+        d.settings.playerName = st.players[0].name;
+      } else {
+        d.settings.playerName = d.settings.playerName.trim().slice(0, 12);
+      }
       const logs = Array.isArray(d.logLines)
         ? d.logLines.filter(x => typeof x === 'string').slice(0, 3) : [];
       return { settings: d.settings, S: st, ui: restoredUi, logLines: logs };
@@ -893,12 +908,14 @@ function rcComputeScores(state, exhaustion) {
     const d = loadSave();
     const box = $('continueBox');
     if (!d) { box.classList.add('hidden'); return; }
+    settings.playerName = d.settings.playerName || d.S.players[0].name;
+    $('playerName').value = settings.playerName;
     const st = d.S;
-    const turnName = st.turn === 0 ? 'あなたの番' : st.players[st.turn].name + ' の番';
+    const turnName = st.players[st.turn].name + 'の番';
     $('continueInfo').textContent =
       '保存された対局があります（' + st.players.length + '人対戦・CPUの強さ：' +
       (d.settings.level === 'strong' ? 'つよい' : 'ふつう') + '）。' +
-      turnName + 'から再開します。あなたのタイル ' + st.players[0].rack.length +
+      turnName + 'から再開します。' + st.players[0].name + 'のタイル ' + st.players[0].rack.length +
       ' 枚、山札 ' + st.pool.length + ' 枚。';
     box.classList.remove('hidden');
   }
@@ -907,6 +924,8 @@ function rcComputeScores(state, exhaustion) {
     if (!d) { refreshContinue(); return; }
     settings.cpuCount = d.settings.cpuCount;
     settings.level = d.settings.level;
+    settings.playerName = d.settings.playerName || d.S.players[0].name;
+    $('playerName').value = settings.playerName;
     syncSeg('segCpuCount', String(settings.cpuCount));
     syncSeg('segCpuLevel', settings.level);
     S = d.S;
@@ -959,7 +978,7 @@ function rcComputeScores(state, exhaustion) {
     saveGame();
     $('poolInfo').textContent = '山札 ' + S.pool.length + ' 枚';
     const cur = S.players[S.turn];
-    $('turnText').textContent = S.over ? 'ゲーム終了' : (S.turn === 0 ? 'あなたの番です' : cur.name + ' の番です');
+    $('turnText').textContent = S.over ? 'ゲーム終了' : (cur.name + 'の番です');
     const h = human();
     $('turnSub').textContent = S.over ? '' :
       (h.melded ? '初回メルド済み' : '初回メルドには合計30点以上が必要です') +
@@ -970,7 +989,7 @@ function rcComputeScores(state, exhaustion) {
       const d = document.createElement('div');
       d.className = 'opp' + (S.turn === i && !S.over ? ' active' : '');
       const back = document.createElement('span'); back.className = 'tileback';
-      const nm = document.createElement('span'); nm.textContent = (i === 0 ? 'あなた' : p.name) + ' ・ ' + p.rack.length + ' 枚';
+      const nm = document.createElement('span'); nm.textContent = p.name + ' ・ ' + p.rack.length + ' 枚';
       const badge = document.createElement('span');
       badge.className = 'meld-badge' + (p.melded ? ' done' : '');
       badge.textContent = p.melded ? 'メルド済み' : '未メルド';
@@ -1013,7 +1032,7 @@ function rcComputeScores(state, exhaustion) {
       te.addEventListener('click', () => toggleSelect(t.id));
       rr.appendChild(te);
     });
-    $('rackLabel').firstChild.textContent = 'あなたのタイル（' + h.rack.length + ' 枚）';
+    $('rackLabel').firstChild.textContent = h.name + 'のタイル（' + h.rack.length + ' 枚）';
 
     const myTurn = isHumanTurn();
     const changed = ui ? (rcSerializeTable(S.table) !== ui.snapshotSer || ui.holding.length > 0) : false;
@@ -1192,7 +1211,7 @@ function rcComputeScores(state, exhaustion) {
     S.over = true;
     storageRemove();
     const r = rcComputeScores(S, exhaustion);
-    const names = r.winners.map(i => S.players[i].name === 'あなた' ? 'あなた' : S.players[i].name);
+    const names = r.winners.map(i => S.players[i].name);
     $('winnerLine').textContent = exhaustion
       ? '山札が尽きて全員パス：' + names.join(' と ') + ' の勝ち'
       : names.join('') + ' の上がり！';
@@ -1216,12 +1235,16 @@ function rcComputeScores(state, exhaustion) {
 
   /* ---------- ゲーム開始 ---------- */
   function startGame() {
-    const defs = [{ name: 'あなた', cpu: false }];
+    const input = $('playerName');
+    const entered = (input.value || '').trim().slice(0, 12);
+    settings.playerName = entered || 'あなた';
+    input.value = settings.playerName;
+    const defs = [{ name: settings.playerName, cpu: false }];
     for (let i = 1; i <= settings.cpuCount; i++) defs.push({ name: 'CPU ' + i, cpu: true });
     S = rcNewGame(defs);
     sortRack(human().rack, 'num');
     logLines = [];
-    log('ゲーム開始。あなたの番です。初回メルドは合計30点以上です。');
+    log('ゲーム開始。' + settings.playerName + 'の番です。初回メルドは合計30点以上です。');
     $('setupScreen').classList.add('hidden');
     $('gameScreen').classList.remove('hidden');
     $('resultModal').classList.add('hidden');
@@ -1314,5 +1337,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="ramiikiyubu";window.__PAGE_VER__="20261211-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="ramiikiyubu";window.__PAGE_VER__="20261215-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

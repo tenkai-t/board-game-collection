@@ -47,7 +47,7 @@
       button, select, input{ font-family:inherit; }
       button{ min-height:2.75rem; }
       .wrap{ max-width:680px; margin:0 auto; padding:14px 14px 40px; }
-      h1.game-title{ font-size:1.9rem; font-weight:800; text-align:center; margin:10px 0 2px; letter-spacing:.03em; }
+      h1.game-title{ font-size:min(1.9rem,7.3vw); font-weight:800; text-align:center; margin:10px 0 2px; letter-spacing:.03em; white-space:nowrap; }
       h1.game-title .t-red{ color:var(--red); }
       .tagline{ text-align:center; color:var(--ink-soft); font-weight:700; margin:0 0 16px; font-size:.92rem; }
       .panel{
@@ -172,9 +172,16 @@
       }
       details.rules summary{ font-weight:800; cursor:pointer; font-size:1.02rem; }
       details.rules li{ margin-bottom:6px; font-weight:600; }
+      .pname-input{
+        flex:1 1 120px; min-width:0; font-weight:800; font-size:1rem; color:var(--ink);
+        background:var(--panel); border:2.5px solid var(--line); border-radius:10px;
+        padding:8px 10px; min-height:2.5rem;
+      }
+      .pname-input::placeholder{ color:var(--ink-soft); }
+      #btn-continue{ margin-bottom:10px; }
       [hidden]{ display:none !important; }
     </style>
-  </head>
+  <style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
   <body>
     <div class="wrap">
       <h1 class="game-title">ウォンテッド<span class="t-red">ウォンバット</span></h1>
@@ -187,7 +194,8 @@
           <div class="count-row" id="count-row"></div>
           <div style="height:12px"></div>
           <div id="player-rows"></div>
-          <p class="small">各プレイヤーを人間／CPUで選べます。1台を回して遊ぶ受け渡し形式です。</p>
+          <p class="small">各プレイヤーを人間／CPUで選べます。人間プレイヤーの名前は変更できます。1台を回して遊ぶ受け渡し形式です。</p>
+          <button class="btn btn-green btn-big" id="btn-continue" hidden>つづきから再開</button>
           <button class="btn btn-red btn-big" id="btn-start">捜索開始！</button>
         </div>
         <div class="panel">
@@ -406,6 +414,35 @@
         return { winner: state.winner, score: wwScoreOf(state.players[state.winner].secured), steps: steps, state: state };
       }
 
+      /* ===== 名前・保存（DOM非依存） ===== */
+      function wwDefaultName(i) { return "プレイヤー" + (i + 1); }
+      function wwResolveName(name, i) {
+        var n = String(name == null ? "" : name).trim();
+        return n ? n.slice(0, 12) : wwDefaultName(i);
+      }
+      function wwMakeSave(setup, meta, game, logHtml, poster) {
+        return { v: 1, setup: setup, meta: meta, game: game, logHtml: logHtml || "", poster: poster || null };
+      }
+      function wwValidSave(s) {
+        try {
+          if (!s || s.v !== 1 || !s.game || !Array.isArray(s.meta)) return false;
+          var g = s.game, n = g.players && g.players.length;
+          if (!(n >= 2 && n <= 5) || s.meta.length !== n) return false;
+          if (g.winner !== -1 || !(g.current >= 0 && g.current < n)) return false;
+          var piles = [g.deck, g.discard, g.captured];
+          g.players.forEach(function (p) { piles.push(p.secured); });
+          for (var i = 0; i < piles.length; i++) {
+            if (!Array.isArray(piles[i])) return false;
+            for (var j = 0; j < piles[i].length; j++) if (WW_VALUES.indexOf(piles[i][j]) < 0) return false;
+          }
+          if (wwTotalCards(g) !== 30) return false;
+          return s.meta.every(function (m) {
+            return m && typeof m.name === "string" && m.name.length > 0 &&
+              (m.kind === "human" || m.kind === "cpu") && typeof m.color === "string";
+          });
+        } catch (e) { return false; }
+      }
+
       /* ===== 自己テスト ===== */
       (function () {
         var passed = 0, failed = 0;
@@ -459,6 +496,26 @@
         g5.captured = [5000, 1000];
         var ev5 = wwDeclare(g5, 1000, seeded(8)); /* 3000が出て外れ */
         ok(ev5 && !ev5.hit && g5.captured.length === 0 && g5.discard.length === 3, "外れたら捕獲中も捨て札");
+        /* 名前解決 */
+        ok(wwResolveName("", 0) === "プレイヤー1", "空欄はデフォルト名");
+        ok(wwResolveName("   ", 2) === "プレイヤー3", "空白のみはデフォルト名");
+        ok(wwResolveName("  ちむ  ", 0) === "ちむ", "名前の前後空白を除去");
+        ok(wwResolveName("あいうえおかきくけこさしすせそ", 0).length === 12, "名前は12文字まで");
+        /* 保存・復元 */
+        var gs = wwCreateGame(3, seeded(11));
+        gs.captured = [gs.deck.pop()];
+        var metaS = [
+          { name: "ちむ", kind: "human", color: "#c8402a" },
+          { name: "CPU・あお", kind: "cpu", color: "#14707e" },
+          { name: "CPU・みどり", kind: "cpu", color: "#1d7a4a" }
+        ];
+        var saveS = wwMakeSave({ count: 3, kinds: ["human", "cpu", "cpu"], names: ["ちむ", "", ""] }, metaS, gs, "<li>ログ</li>", { value: 1000, stamp: "逮捕！", cls: "" });
+        var restored = JSON.parse(JSON.stringify(saveS));
+        ok(wwValidSave(restored), "保存データが妥当");
+        ok(restored.meta[0].name === "ちむ" && restored.game.captured.length === 1 && wwTotalCards(restored.game) === 30, "名前と盤面が復元できる");
+        restored.game.deck.pop();
+        ok(!wwValidSave(restored), "枚数が合わない保存は無効");
+        ok(!wwValidSave(null) && !wwValidSave({ v: 2 }), "壊れた保存は無効");
         /* CPU同士シミュレーション */
         var simOk = true, simCount = 0, totalSteps = 0;
         [2, 3, 4, 5].forEach(function (np) {
@@ -482,7 +539,9 @@
       var $ = function (id) { return document.getElementById(id); };
       var COLORS = ["#c8402a", "#14707e", "#1d7a4a", "#7040a8", "#d97706"];
       var CPU_NAMES = ["CPU・あか", "CPU・あお", "CPU・みどり", "CPU・むらさき", "CPU・きいろ"];
-      var setup = { count: 3, kinds: ["human", "cpu", "cpu", "cpu", "cpu"] };
+      var setup = { count: 3, kinds: ["human", "cpu", "cpu", "cpu", "cpu"], names: ["", "", "", "", ""] };
+      var SAVE_KEY = "wanted-wombat-save-v1";
+      var lastPoster = null;
       var game = null;      /* wwCreateGameの状態 */
       var meta = [];        /* {name, kind, color} */
       var phase = "idle";   /* declare: 宣言待ち / busy: 演出中 / over */
@@ -561,9 +620,23 @@
           (function (i) {
             var div = document.createElement("div");
             div.className = "prow";
-            var name = setup.kinds[i] === "cpu" ? CPU_NAMES[i] : "プレイヤー" + (i + 1);
-            div.innerHTML = '<span class="pnum" style="background:' + COLORS[i] + '">' + (i + 1) + '</span>' +
-              '<span class="pname">' + esc(name) + '</span>';
+            div.innerHTML = '<span class="pnum" style="background:' + COLORS[i] + '">' + (i + 1) + '</span>';
+            if (setup.kinds[i] === "cpu") {
+              var nm = document.createElement("span");
+              nm.className = "pname";
+              nm.textContent = CPU_NAMES[i];
+              div.appendChild(nm);
+            } else {
+              var inp = document.createElement("input");
+              inp.className = "pname-input";
+              inp.type = "text";
+              inp.maxLength = 12;
+              inp.value = setup.names[i] || "";
+              inp.placeholder = wwDefaultName(i);
+              inp.setAttribute("aria-label", (i + 1) + "人目の名前");
+              inp.oninput = function () { setup.names[i] = inp.value; };
+              div.appendChild(inp);
+            }
             var seg = document.createElement("span");
             seg.className = "seg";
             [["human", "人間"], ["cpu", "CPU"]].forEach(function (pair) {
@@ -579,6 +652,52 @@
         }
       }
 
+      /* ===== 自動保存・つづきから ===== */
+      function loadSave() {
+        try {
+          var raw = localStorage.getItem(SAVE_KEY);
+          if (!raw) return null;
+          var s = JSON.parse(raw);
+          return wwValidSave(s) ? s : null;
+        } catch (e) { return null; }
+      }
+      function updateContinueBtn() { $("btn-continue").hidden = !loadSave(); }
+      function saveGame() {
+        if (!game) return;
+        if (game.winner >= 0) { clearSave(); return; }
+        try {
+          localStorage.setItem(SAVE_KEY, JSON.stringify(wwMakeSave(
+            { count: setup.count, kinds: setup.kinds.slice(), names: setup.names.slice() },
+            meta, game, $("log").innerHTML, lastPoster)));
+        } catch (e) {}
+        updateContinueBtn();
+      }
+      function clearSave() {
+        try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+        updateContinueBtn();
+      }
+      function continueGame() {
+        var s = loadSave();
+        if (!s) { updateContinueBtn(); return; }
+        clearTimers();
+        setup = { count: s.setup.count, kinds: s.setup.kinds.slice(), names: (s.setup.names || []).slice() };
+        while (setup.names.length < 5) setup.names.push("");
+        meta = s.meta;
+        game = s.game;
+        lastPoster = s.poster;
+        phase = "declare";
+        $("screen-setup").hidden = true;
+        $("screen-game").hidden = false;
+        $("winner-banner").hidden = true;
+        $("btn-again").hidden = true;
+        $("log").innerHTML = s.logHtml || "";
+        $("poster").innerHTML = lastPoster ? posterHtml(lastPoster.value, lastPoster.stamp, lastPoster.cls) : posterHtml(null);
+        log("つづきから再開しました。");
+        render();
+        saveGame();
+        maybeCpu();
+      }
+
       /* ===== ゲーム進行 ===== */
       function startGame() {
         clearTimers();
@@ -586,7 +705,7 @@
         for (var i = 0; i < setup.count; i++) {
           meta.push({
             kind: setup.kinds[i],
-            name: setup.kinds[i] === "cpu" ? CPU_NAMES[i] : "プレイヤー" + (i + 1),
+            name: setup.kinds[i] === "cpu" ? CPU_NAMES[i] : wwResolveName(setup.names[i], i),
             color: COLORS[i]
           });
         }
@@ -598,8 +717,10 @@
         $("btn-again").hidden = true;
         $("log").innerHTML = "";
         $("poster").innerHTML = posterHtml(null);
+        lastPoster = null;
         log("捜索開始！ 山札30枚、目標は15000バット。");
         render();
+        saveGame();
         maybeCpu();
       }
       function isHumanTurn() {
@@ -655,6 +776,7 @@
         $("btn-stop").disabled = !(human && phase === "declare" && game.captured.length > 0);
       }
       function showPoster(value, stampText, stampClass) {
+        lastPoster = { value: value, stamp: stampText || "", cls: stampClass || "" };
         var poster = $("poster");
         poster.innerHTML = posterHtml(value, stampText, stampClass);
         poster.classList.remove("flip");
@@ -676,6 +798,7 @@
             log("めくれたのは " + fmt(ev.drawn) + "バット。当たり！ 捕獲中に入りました。");
             phase = "declare";
             render();
+            saveGame();
             maybeCpu();
           } else if (ev.bossEscape) {
             showPoster(ev.drawn, "逃亡！", "escape");
@@ -683,6 +806,7 @@
               (ev.lostCaptured.length ? "捕獲中の " + ev.lostCaptured.map(fmt).join("・") + " も逃げました。" : ""));
             phase = "declare";
             render();
+            saveGame();
             later(maybeCpu, 700);
           } else {
             showPoster(ev.drawn, "逃亡！", "escape");
@@ -690,6 +814,7 @@
               (ev.lostCaptured.length ? " 捕獲中の " + ev.lostCaptured.map(fmt).join("・") + " も一緒に逃げました。" : " 手番終了です。"));
             phase = "declare";
             render();
+            saveGame();
             later(maybeCpu, 700);
           }
         }, 650);
@@ -709,7 +834,7 @@
           log("<strong>" + esc(meta[game.winner].name) + " が15000バットに到達して勝ち！</strong>");
         }
         render();
-        if (!res.won) maybeCpu();
+        if (res.won) clearSave(); else { saveGame(); maybeCpu(); }
       }
       function maybeCpu() {
         if (!game || game.winner >= 0 || phase !== "declare") return;
@@ -730,18 +855,33 @@
       $("btn-again").onclick = startGame;
       $("btn-reset").onclick = function () {
         clearTimers();
+        if (game && game.winner < 0) saveGame();
         game = null;
+        phase = "idle";
         $("screen-game").hidden = true;
         $("screen-setup").hidden = false;
         renderSetup();
+        updateContinueBtn();
       };
+      $("btn-continue").onclick = continueGame;
+      (function initFromSave() {
+        var s = loadSave();
+        if (s) {
+          setup.count = s.setup.count;
+          setup.kinds = s.setup.kinds.slice();
+          setup.names = (s.setup.names || []).slice();
+          while (setup.names.length < 5) setup.names.push("");
+          s.meta.forEach(function (m, i) { if (m.kind === "human") setup.names[i] = m.name; });
+        }
+      })();
       renderSetup();
+      updateContinueBtn();
     </script>
   <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
 (function(){
 var KEY="bgc_sound_on";
-function on(){try{return localStorage.getItem(KEY)!="0"}catch(e){return true}}
+function on(){try{return localStorage.getItem(KEY)!=="0"}catch(e){return true}}
 var ctx=null,bgmTimer=null,started=false;
 function ac(){if(!ctx){try{ctx=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ctx&&ctx.state==="suspended")ctx.resume();return ctx}
 function blip(f,t,d,type,g){if(!on()||!ac())return;var o=ctx.createOscillator(),gn=ctx.createGain();o.type=type||"sine";o.frequency.value=f;gn.gain.setValueAtTime(g||0.06,ctx.currentTime);gn.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+(d||0.09));o.connect(gn);gn.connect(ctx.destination);o.start();o.stop(ctx.currentTime+(d||0.09))}
@@ -754,5 +894,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="uonteddo-uonbatto";window.__PAGE_VER__="20261215-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="uonteddo-uonbatto";window.__PAGE_VER__="20261215-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
