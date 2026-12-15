@@ -65,6 +65,15 @@
   }
   .seg button[aria-pressed="true"]{background:var(--accent); color:var(--accent-ink); border-color:var(--accent);}
   .seg button.small{min-width:48px; flex:0 1 auto;}
+  .name-row{display:flex; align-items:center; gap:10px; margin-bottom:8px;}
+  .name-row:last-child{margin-bottom:0;}
+  .name-row label{flex:0 0 auto; min-width:92px; font-weight:700; font-size:14.5px;}
+  .name-row input{
+    flex:1 1 auto; min-width:0; min-height:44px; padding:10px 12px; border-radius:12px;
+    border:1.5px solid var(--line); background:var(--panel2); color:var(--ink);
+    font:inherit; font-weight:700;
+  }
+  .name-row input:focus{outline:2px solid var(--accent); outline-offset:1px;}
   .primary{
     width:100%; padding:14px; border:none; border-radius:14px; font-size:18px; font-weight:800;
     background:var(--accent); color:var(--accent-ink); box-shadow:var(--shadow); letter-spacing:.06em;
@@ -183,6 +192,27 @@
           <button type="button" data-value="2p">2人で対戦</button>
         </div>
         <div class="group-note">2人で対戦は、1台を交代でタップして遊びます。</div>
+      </div>
+
+      <div class="group">
+        <div class="group-label">プレイヤーの名前</div>
+        <div id="nameYouWrap">
+          <div class="name-row">
+            <label for="inputNameYou">あなたの名前</label>
+            <input type="text" id="inputNameYou" value="あなた" maxlength="12" autocomplete="off">
+          </div>
+        </div>
+        <div id="name2pWrap" class="hidden">
+          <div class="name-row">
+            <label for="inputNameBlack">黒の名前</label>
+            <input type="text" id="inputNameBlack" value="黒" maxlength="12" autocomplete="off">
+          </div>
+          <div class="name-row">
+            <label for="inputNameWhite">白の名前</label>
+            <input type="text" id="inputNameWhite" value="白" maxlength="12" autocomplete="off">
+          </div>
+        </div>
+        <div class="group-note">空欄にすると、もとの名前（あなた／黒／白）で表示されます。</div>
       </div>
 
       <div class="group" id="groupColor">
@@ -786,6 +816,14 @@ function validateSave(data){
   if(!Array.isArray(data.hashes)) return null;
   if(!Array.isArray(data.history)) return null;
   if(!Array.isArray(data.dead)) return null;
+  if(data.names !== undefined){
+    if(!data.names || typeof data.names !== "object") return null;
+    var nameKeys = ["you","black","white"];
+    for(var nk=0; nk<nameKeys.length; nk++){
+      var nv = data.names[nameKeys[nk]];
+      if(nv !== undefined && typeof nv !== "string") return null;
+    }
+  }
   return data;
 }
 
@@ -808,8 +846,37 @@ if(typeof document !== "undefined"){
   function $(id){ return document.getElementById(id); }
   function coordName(size,x,y){ return LETTERS[x] + (size - y); }
   function colorName(c){ return c === BLACK ? "黒" : "白"; }
+  function cleanName(v, fallback){
+    var t = (typeof v === "string" ? v : "").trim().slice(0,12);
+    return t || fallback;
+  }
+  function sanitizeNames(names){
+    names = (names && typeof names === "object") ? names : {};
+    return {
+      you: cleanName(names.you, "あなた"),
+      black: cleanName(names.black, "黒"),
+      white: cleanName(names.white, "白")
+    };
+  }
+  function labelFor(mode, humanColor, names, color){
+    var n = sanitizeNames(names);
+    if(mode === "cpu"){
+      if(color !== humanColor) return colorName(color) + "（CPU）";
+      if(n.you === "あなた") return colorName(color) + "（あなた）";
+      return n.you + "（" + colorName(color) + "）";
+    }
+    var bare = color === BLACK ? n.black : n.white;
+    if(bare === colorName(color)) return bare;
+    return bare + "（" + colorName(color) + "）";
+  }
+  function escapeHtml(t){
+    return String(t).replace(/[&<>"']/g, function(ch){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch];
+    });
+  }
 
-  var sel = { mode:"cpu", humanColor:BLACK, size:9, handicap:0, difficulty:"weak", confirmMode:true };
+  var sel = { mode:"cpu", humanColor:BLACK, size:9, handicap:0, difficulty:"weak", confirmMode:true,
+              names:{ you:"あなた", black:"黒", white:"白" } };
   var G = null;            /* 対局状態 */
   var pending = null;      /* 確認待ちの交点 {x,y} */
   var cursor = null;       /* キーボードカーソル */
@@ -842,6 +909,11 @@ if(typeof document !== "undefined"){
     refreshSeg("segDifficulty", sel.difficulty);
     refreshSeg("segConfirm", sel.confirmMode ? 1 : 0);
     var isCpu = sel.mode === "cpu";
+    $("nameYouWrap").classList.toggle("hidden", !isCpu);
+    $("name2pWrap").classList.toggle("hidden", isCpu);
+    if(document.activeElement !== $("inputNameYou")) $("inputNameYou").value = sel.names.you;
+    if(document.activeElement !== $("inputNameBlack")) $("inputNameBlack").value = sel.names.black;
+    if(document.activeElement !== $("inputNameWhite")) $("inputNameWhite").value = sel.names.white;
     $("groupColor").style.opacity = isCpu ? "1" : ".45";
     $("groupDifficulty").style.opacity = isCpu ? "1" : ".45";
     Array.prototype.forEach.call($("segColor").querySelectorAll("button"), function(b){ b.disabled = !isCpu; });
@@ -862,6 +934,16 @@ if(typeof document !== "undefined"){
   segHandler("segHandicap", function(v){ sel.handicap = Number(v); });
   segHandler("segDifficulty", function(v){ sel.difficulty = v; });
   segHandler("segConfirm", function(v){ sel.confirmMode = v === "1"; });
+  function nameInput(id, key, fallback){
+    $(id).addEventListener("input", function(){ sel.names[key] = $(id).value; });
+    $(id).addEventListener("blur", function(){
+      sel.names[key] = cleanName($(id).value, fallback);
+      $(id).value = sel.names[key];
+    });
+  }
+  nameInput("inputNameYou", "you", "あなた");
+  nameInput("inputNameBlack", "black", "黒");
+  nameInput("inputNameWhite", "white", "白");
   refreshSettings();
 
   /* ---------- 保存 ---------- */
@@ -890,7 +972,7 @@ if(typeof document !== "undefined"){
       moveNumber:G.moveNumber, lastMove:G.lastMove, passes:G.passes,
       lastPassColor:G.lastPassColor, phase:G.phase, dead:Array.from(G.dead),
       mode:G.mode, humanColor:G.humanColor, difficulty:G.difficulty,
-      handicap:G.handicap, komi:G.komi, confirmMode:G.confirmMode,
+      handicap:G.handicap, komi:G.komi, confirmMode:G.confirmMode, names:G.names,
       hashes:G.hashes, history:G.history.slice(-12)
     };
     storageSet(JSON.stringify(data));
@@ -899,7 +981,8 @@ if(typeof document !== "undefined"){
     var data = loadSave();
     if(data){
       $("continueCard").classList.remove("hidden");
-      var who = data.phase === "scoring" ? "終局・死に石の確認中" : colorName(data.turn) + "の番";
+      var who = data.phase === "scoring" ? "終局・死に石の確認中" :
+        labelFor(data.mode, data.humanColor || BLACK, data.names, data.turn) + "の番";
       $("continueSummary").textContent =
         data.size + "路盤・" + (data.mode === "cpu" ? "CPU対戦" : "2人対戦") +
         "・" + data.moveNumber + "手まで進行・" + who;
@@ -910,6 +993,8 @@ if(typeof document !== "undefined"){
 
   /* ---------- 対局の開始・再開 ---------- */
   function newGameState(){
+    sel.names = sanitizeNames(sel.names);
+    refreshSettings();
     var size = sel.size;
     var board = new Array(size*size).fill(0);
     if(sel.handicap >= 2){
@@ -924,7 +1009,7 @@ if(typeof document !== "undefined"){
       passes:0, lastPassColor:null, phase:"playing", dead:new Set(),
       mode:sel.mode, humanColor:sel.humanColor, difficulty:sel.difficulty,
       handicap:sel.handicap, komi: sel.handicap >= 2 ? 0.5 : 7.5,
-      confirmMode:sel.confirmMode,
+      confirmMode:sel.confirmMode, names:sanitizeNames(sel.names),
       hashes:[board.join("")], history:[],
       result:null
     };
@@ -932,7 +1017,7 @@ if(typeof document !== "undefined"){
   function restoreGame(data){
     sel = { mode:data.mode, humanColor:data.humanColor || BLACK, size:data.size,
             handicap:data.handicap || 0, difficulty:data.difficulty || "weak",
-            confirmMode: data.confirmMode !== false };
+            confirmMode: data.confirmMode !== false, names:sanitizeNames(data.names) };
     refreshSettings();
     G = {
       size:data.size, board:data.board.slice(), turn:data.turn,
@@ -943,7 +1028,7 @@ if(typeof document !== "undefined"){
       mode:data.mode, humanColor:data.humanColor || BLACK,
       difficulty:data.difficulty || "weak", handicap:data.handicap || 0,
       komi: typeof data.komi === "number" ? data.komi : 7.5,
-      confirmMode: data.confirmMode !== false,
+      confirmMode: data.confirmMode !== false, names:sanitizeNames(data.names),
       hashes:data.hashes.slice(), history:data.history.slice(),
       result:null
     };
@@ -967,7 +1052,8 @@ if(typeof document !== "undefined"){
     G = newGameState();
     saveGame();
     showGame();
-    setMessage(G.handicap >= 2 ? "置き石" + G.handicap + "子で開始。白から打ちます" : "黒から打ちます");
+    setMessage(G.handicap >= 2 ? "置き石" + G.handicap + "子で開始。" + playerLabel(WHITE) + "から打ちます"
+                               : playerLabel(BLACK) + "から打ちます");
     maybeCpuTurn();
   }
 
@@ -1143,13 +1229,12 @@ if(typeof document !== "undefined"){
 
   /* ---------- 画面更新 ---------- */
   function playerLabel(color){
-    if(G.mode === "cpu") return colorName(color) + (color === G.humanColor ? "（あなた）" : "（CPU）");
-    return colorName(color);
+    return labelFor(G.mode, G.humanColor, G.names, color);
   }
   function scoreLinesHtml(sc){
     return "" +
-      '<div class="score-line"><span>黒：石 ' + sc.blackStones + ' ＋ 地 ' + sc.blackTerritory + '</span><b>' + sc.blackTotal + ' 点</b></div>' +
-      '<div class="score-line"><span>白：石 ' + sc.whiteStones + ' ＋ 地 ' + sc.whiteTerritory + ' ＋ コミ ' + sc.komi + '</span><b>' + sc.whiteTotal + ' 点</b></div>';
+      '<div class="score-line"><span>' + escapeHtml(playerLabel(BLACK)) + '：石 ' + sc.blackStones + ' ＋ 地 ' + sc.blackTerritory + '</span><b>' + sc.blackTotal + ' 点</b></div>' +
+      '<div class="score-line"><span>' + escapeHtml(playerLabel(WHITE)) + '：石 ' + sc.whiteStones + ' ＋ 地 ' + sc.whiteTerritory + ' ＋ コミ ' + sc.komi + '</span><b>' + sc.whiteTotal + ' 点</b></div>';
   }
   function render(){
     if(!G) return;
@@ -1248,7 +1333,7 @@ if(typeof document !== "undefined"){
     G.turn = opponent(color);
     pending = null;
     playClick(res.captured.length > 0);
-    setMessage(colorName(color) + " " + coordName(G.size,x,y) +
+    setMessage(playerLabel(color) + " " + coordName(G.size,x,y) +
       (res.captured.length ? "（" + res.captured.length + "子取りました）" : ""));
     saveGame();
     render();
@@ -1272,7 +1357,7 @@ if(typeof document !== "undefined"){
       return;
     }
     G.turn = opponent(color);
-    setMessage(colorName(color) + "はパスしました");
+    setMessage(playerLabel(color) + "はパスしました");
     saveGame();
     render();
     maybeCpuTurn();
@@ -1390,7 +1475,7 @@ if(typeof document !== "undefined"){
     var g = groupAndLiberties(G.board,G.size,p.x,p.y);
     var isDead = G.dead.has(idx(G.size,p.x,p.y));
     g.stones.forEach(function(s){ if(isDead) G.dead.delete(s); else G.dead.add(s); });
-    setMessage(colorName(v) + "の石 " + g.stones.length + "子を" + (isDead ? "生き石" : "死に石") + "にしました");
+    setMessage(playerLabel(v) + "の石 " + g.stones.length + "子を" + (isDead ? "生き石" : "死に石") + "にしました");
     saveGame();
     render();
   }
@@ -1453,14 +1538,14 @@ if(typeof document !== "undefined"){
     if(!isHumanTurn()) return;
     var loser = G.mode === "cpu" ? G.humanColor : G.turn;
     askConfirm("投了しますか？",
-      colorName(loser) + "の負けになります。",
+      playerLabel(loser) + "の負けになります。",
       function(){
         var winner = opponent(loser);
         G.phase = "finished";
         G.result = {
           resigned:true, winner:winner, score:null,
-          title: colorName(winner) + "の勝ち",
-          sub: colorName(loser) + "の投了による勝ちです"
+          title: playerLabel(winner) + "の勝ち",
+          sub: playerLabel(loser) + "の投了による勝ちです"
         };
         pending = null;
         storageRemove();
@@ -1484,7 +1569,7 @@ if(typeof document !== "undefined"){
     G.passes = 0;
     G.dead = new Set();
     G.turn = G.lastPassColor ? opponent(G.lastPassColor) : G.turn;
-    setMessage("対局に戻りました。" + colorName(G.turn) + "の番です");
+    setMessage("対局に戻りました。" + playerLabel(G.turn) + "の番です");
     saveGame();
     render();
     maybeCpuTurn();
@@ -1496,7 +1581,7 @@ if(typeof document !== "undefined"){
     G.phase = "finished";
     G.result = {
       resigned:false, winner:sc.winner, score:sc,
-      title: colorName(sc.winner) + "の勝ち",
+      title: playerLabel(sc.winner) + "の勝ち",
       sub: diff + "目差です"
     };
     pending = null;
@@ -1571,5 +1656,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="wei-qi";window.__PAGE_VER__="20261212-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="wei-qi";window.__PAGE_VER__="20261215-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

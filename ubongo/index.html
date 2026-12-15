@@ -102,6 +102,16 @@
       }
       .seg button.on{ background:var(--teal); border-color:var(--teal-dark); color:#fff; }
       .setting-label{ font-weight:800; font-size:14px; margin:14px 0 6px; color:var(--ink-soft); }
+      .name-list{ display:flex; flex-direction:column; gap:8px; }
+      .name-row{ display:flex; align-items:center; gap:8px; }
+      .name-row .dot{ width:16px; height:16px; border-radius:50%; flex:none; border:2px solid rgba(0,0,0,.2); }
+      .name-row .who-label{ font-weight:800; font-size:13.5px; color:var(--ink-soft); flex:none; width:52px; }
+      .name-row input{
+        font-family:inherit; font-weight:700; font-size:15px; color:var(--ink);
+        background:var(--panel2); border:2px solid var(--line); border-radius:12px;
+        padding:9px 12px; min-height:44px; flex:1; min-width:0;
+      }
+      .name-row input:focus{ outline:3px solid var(--teal); outline-offset:1px; }
       .hidden{ display:none !important; }
 
       /* ===== game header ===== */
@@ -124,7 +134,7 @@
         border:2px solid var(--line); border-radius:14px; padding:7px 10px; min-width:130px;
       }
       .pchip .dot{ width:16px; height:16px; border-radius:50%; flex:none; border:2px solid rgba(0,0,0,.2); }
-      .pchip .nm{ font-weight:800; font-size:14px; white-space:nowrap; }
+      .pchip .nm{ font-weight:800; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
       .pchip .stat{ font-size:12.5px; font-weight:700; color:var(--ink-soft); white-space:nowrap; }
       .pchip .st{ margin-left:auto; text-align:right; font-size:12px; font-weight:700; color:var(--ink-soft); line-height:1.35; white-space:nowrap; flex:none; }
       .pchip .who{ display:flex; flex-direction:column; gap:1px; min-width:0; }
@@ -263,6 +273,11 @@
             <button type="button" data-v="normal" class="on">ふつう</button>
             <button type="button" data-v="hard">つよい</button>
           </div>
+          <div class="setting-label">プレイヤーの名前</div>
+          <div class="name-list" id="name-list"></div>
+          <p style="color:var(--ink-soft); font-weight:700; font-size:13.5px; margin:6px 0 0;">
+            名前は自由に変えられます。空欄の場合はデフォルト名になります。
+          </p>
           <p style="color:var(--ink-soft); font-weight:700; font-size:13.5px;">
             全6ラウンド。本家と同じく、毎ラウンド指定されたピースでシルエットを埋め、
             速く完成させた人から宝石をもらえます。
@@ -649,6 +664,29 @@ const CPU_NAMES = [
   { name:"キリン", color:"#d99a16" }
 ];
 const HUMAN = { name:"あなた", color:"#177e70" };
+const DEFAULT_NAMES = [HUMAN.name].concat(CPU_NAMES.map(c => c.name));
+const PLAYER_COLORS = [HUMAN.color].concat(CPU_NAMES.map(c => c.color));
+let playerNames = DEFAULT_NAMES.slice(); // 入力中の名前（空欄はデフォルト名を使う）
+function esc(s){
+  return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+}
+function resolvedName(i){
+  const v = (playerNames[i] == null ? "" : String(playerNames[i])).trim();
+  return v || DEFAULT_NAMES[i];
+}
+function renderNameInputs(){
+  const box = $("name-list");
+  if (!box) return;
+  const count = 1 + settings.cpuCount;
+  let html = "";
+  for (let i = 0; i < count; i++){
+    html += '<div class="name-row"><span class="dot" style="background:' + PLAYER_COLORS[i] + '"></span>' +
+      '<span class="who-label">' + (i === 0 ? "あなた" : "CPU" + i) + '</span>' +
+      '<input type="text" data-name-idx="' + i + '" maxlength="12" value="' + esc(playerNames[i] == null ? DEFAULT_NAMES[i] : playerNames[i]) +
+      '" placeholder="' + esc(DEFAULT_NAMES[i]) + '" aria-label="' + (i === 0 ? "あなたの名前" : "CPU" + i + "の名前") + '" /></div>';
+  }
+  box.innerHTML = html;
+}
 
 let settings = { cpuCount: 2, difficulty: "normal" };
 let G = null; // ゲーム状態
@@ -661,7 +699,7 @@ function saveGame(){
   try{
     if (!G || (G.phase !== "play" && G.phase !== "gems") || !G.puzzle) return;
     const data = {
-      v: 1, settings: { ...settings },
+      v: 1, settings: { ...settings, names: playerNames.slice() },
       players: G.players.map(pl => ({ name: pl.name, color: pl.color, isCPU: pl.isCPU, gems: pl.gems.slice(), finishTimes: pl.finishTimes.slice() })),
       bag: { ...G.bag }, round: G.round, totalRounds: G.totalRounds, phase: G.phase,
       puzzle: { w: G.puzzle.w, h: G.puzzle.h, region: Array.from(G.puzzle.region), pieceIds: G.puzzle.pieceIds.slice(), solution: G.puzzle.solution },
@@ -710,6 +748,7 @@ function syncSettingsUI(){
   [["seg-cpu", String(settings.cpuCount)], ["seg-diff", settings.difficulty]].forEach(([id, v]) => {
     $(id).querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
   });
+  renderNameInputs();
 }
 function resumeGame(){
   const d = loadSaveData();
@@ -717,6 +756,12 @@ function resumeGame(){
   try{
     if (d.settings && [1,2,3].includes(d.settings.cpuCount)) settings.cpuCount = d.settings.cpuCount;
     if (d.settings && ["easy","normal","hard"].includes(d.settings.difficulty)) settings.difficulty = d.settings.difficulty;
+    // 名前を復元（設定の入力値があればそれを、なければプレイヤーの表示名を使う）
+    playerNames = DEFAULT_NAMES.slice();
+    if (d.settings && Array.isArray(d.settings.names)){
+      d.settings.names.forEach((n, i) => { if (i < 4 && typeof n === "string") playerNames[i] = n; });
+    }
+    d.players.forEach((pl, i) => { if (i < 4) playerNames[i] = pl.name; });
     syncSettingsUI();
     trayState = (d.trayState && typeof d.trayState === "object") ? d.trayState : {};
     G = {
@@ -788,15 +833,16 @@ function setupSeg(id, key){
     $(id).querySelectorAll("button").forEach(x => x.classList.remove("on"));
     b.classList.add("on");
     settings[key] = key === "cpuCount" ? parseInt(b.dataset.v, 10) : b.dataset.v;
+    if (key === "cpuCount") renderNameInputs(); // 人数に連動して名前入力欄の数を変える
   });
 }
 
 // ---- ゲーム開始 ----
 function newGame(){
   const rng = makeRng();
-  const players = [{ name: HUMAN.name, color: HUMAN.color, isCPU: false, gems: [], finishTimes: [] }];
+  const players = [{ name: resolvedName(0), color: HUMAN.color, isCPU: false, gems: [], finishTimes: [] }];
   for (let i = 0; i < settings.cpuCount; i++){
-    players.push({ name: CPU_NAMES[i].name, color: CPU_NAMES[i].color, isCPU: true, gems: [], finishTimes: [] });
+    players.push({ name: resolvedName(i + 1), color: CPU_NAMES[i].color, isCPU: true, gems: [], finishTimes: [] });
   }
   G = {
     rng, players, bag: freshBag(),
@@ -924,7 +970,7 @@ function renderPlayers(){
     }
     return '<div class="pchip' + (order >= 0 ? " finished" : "") + '">' +
       '<span class="dot" style="background:' + p.color + '"></span>' +
-      '<span class="who"><span class="nm">' + p.name + '</span>' + status + '</span>' +
+      '<span class="who"><span class="nm">' + esc(p.name) + '</span>' + status + '</span>' +
       '<span class="st">宝石 ' + p.gems.length + '個<br /><span class="pts">' + pts + '点</span></span></div>';
   }).join("");
 }
@@ -1235,12 +1281,12 @@ function renderGemPhase(){
     const isFirst = rank === 0;
     rows.push('<div class="award-row"><span class="order-badge">' + (rank + 1) + '位</span>' +
       '<span class="dot" style="width:14px;height:14px;border-radius:50%;background:' + p.color + ';display:inline-block;flex:none;margin-top:3px"></span>' +
-      '<div><div style="font-weight:800">' + p.name + '（' + gems.length + '個・' + gemPoints(gems) + '点）' + (isFirst ? ' <span style="color:var(--ink-soft);font-size:12px">袋ボーナス1個含む</span>' : '') + '</div>' +
+      '<div><div style="font-weight:800">' + esc(p.name) + '（' + gems.length + '個・' + gemPoints(gems) + '点）' + (isFirst ? ' <span style="color:var(--ink-soft);font-size:12px">袋ボーナス1個含む</span>' : '') + '</div>' +
       '<div class="award-gems">' + gems.map(g => gemSVG(g, 28)).join("") + '</div></div></div>');
   });
   G.players.forEach((p, i) => {
     if (!G.finishedOrder.includes(i)){
-      rows.push('<div class="award-row"><span style="font-weight:700;color:var(--ink-soft)">' + p.name + '：完成できず（宝石なし）</span></div>');
+      rows.push('<div class="award-row"><span style="font-weight:700;color:var(--ink-soft)">' + esc(p.name) + '：完成できず（宝石なし）</span></div>');
     }
   });
   $("award-list").innerHTML = rows.join("");
@@ -1257,8 +1303,8 @@ function showResult(){
   const top = sorted[0];
   const isDraw = sorted.length > 1 && comparePlayers(sorted[0].p, sorted[1].p) === 0;
   $("winner-banner").innerHTML = isDraw
-    ? "引き分け！<br /><span style='font-size:16px'>" + sorted.filter(s => comparePlayers(s.p, top.p) === 0).map(s => s.p.name).join(" と ") + " が同点です</span>"
-    : "優勝は " + top.p.name + "！<br /><span style='font-size:16px'>宝石 " + gemPoints(top.p.gems) + "点でした</span>";
+    ? "引き分け！<br /><span style='font-size:16px'>" + sorted.filter(s => comparePlayers(s.p, top.p) === 0).map(s => esc(s.p.name)).join(" と ") + " が同点です</span>"
+    : "優勝は " + esc(top.p.name) + "！<br /><span style='font-size:16px'>宝石 " + gemPoints(top.p.gems) + "点でした</span>";
   const rows = sorted.map((s, rank) => {
     const p = s.p;
     const breakdown = GEM_TYPES.map(g => {
@@ -1266,7 +1312,7 @@ function showResult(){
       return c ? gemSVG(g.id, 22) + "×" + c : "";
     }).filter(Boolean).join(" ");
     return '<tr' + (rank === 0 && !isDraw ? ' class="rank-1"' : "") + '><td style="font-weight:800">' + (rank + 1) + '位</td>' +
-      '<td><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:' + p.color + ';margin-right:6px"></span>' + p.name + '<br /><span style="font-size:12.5px">' + (breakdown || "宝石なし") + '</span></td>' +
+      '<td><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:' + p.color + ';margin-right:6px"></span>' + esc(p.name) + '<br /><span style="font-size:12.5px">' + (breakdown || "宝石なし") + '</span></td>' +
       '<td class="num">' + gemPoints(p.gems) + '点</td></tr>';
   }).join("");
   $("result-table").innerHTML = '<table class="score-table"><tr><th>順位</th><th>プレイヤーと宝石</th><th class="num">合計</th></tr>' + rows + '</table>' +
@@ -1287,6 +1333,12 @@ document.addEventListener("DOMContentLoaded", () => {
   renderGemLegends();
   setupSeg("seg-cpu", "cpuCount");
   setupSeg("seg-diff", "difficulty");
+  renderNameInputs();
+  $("name-list").addEventListener("input", e => {
+    const inp = e.target.closest("input[data-name-idx]");
+    if (!inp) return;
+    playerNames[parseInt(inp.dataset.nameIdx, 10)] = inp.value;
+  });
   $("btn-start").addEventListener("click", () => { trayState = {}; newGame(); });
   $("btn-continue").addEventListener("click", resumeGame);
   $("btn-delete-save").addEventListener("click", clearSave);
@@ -1357,5 +1409,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="ubongo";window.__PAGE_VER__="20261210-12";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="ubongo";window.__PAGE_VER__="20261215-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

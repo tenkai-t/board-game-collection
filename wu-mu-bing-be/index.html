@@ -95,6 +95,15 @@
   }
   .stone-dot.black{background:radial-gradient(circle at 35% 30%,#6a6a6a,#111 65%)}
   .stone-dot.white{background:radial-gradient(circle at 35% 30%,#ffffff,#cfc8ba 75%)}
+  .name-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .name-fields.single{grid-template-columns:1fr}
+  .name-field{display:flex;flex-direction:column;gap:6px;font-weight:700;font-size:.92rem}
+  .name-field input{
+    font:inherit;font-weight:400;color:var(--ink);background:var(--panel2);
+    border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px;width:100%;
+  }
+  .name-field input:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+  @media (max-width:420px){.name-fields{grid-template-columns:1fr}}
   .actions{margin-top:26px;display:flex;flex-direction:column;gap:10px}
   .btn{
     border-radius:12px;border:1.5px solid var(--line);background:var(--panel2);
@@ -255,6 +264,23 @@
         </div>
 
         <div class="group">
+          <div class="group-label">プレイヤーの名前<span class="note">空欄ならデフォルト名になります</span></div>
+          <div class="name-fields single" id="nameFieldsCpu">
+            <label class="name-field">あなたの名前
+              <input type="text" id="nameHuman" value="あなた" maxlength="12" autocomplete="off" placeholder="あなた">
+            </label>
+          </div>
+          <div class="name-fields hidden" id="nameFields2p">
+            <label class="name-field"><span><span class="stone-dot black"></span>黒の名前</span>
+              <input type="text" id="nameBlack" value="黒" maxlength="12" autocomplete="off" placeholder="黒">
+            </label>
+            <label class="name-field"><span><span class="stone-dot white"></span>白の名前</span>
+              <input type="text" id="nameWhite" value="白" maxlength="12" autocomplete="off" placeholder="白">
+            </label>
+          </div>
+        </div>
+
+        <div class="group">
           <div class="toggle-row">
             <div>
               <div class="t-label">拡大して確認して置く</div>
@@ -391,6 +417,20 @@ var SIZE = 15;
 var EMPTY = 0, BLACK = 1, WHITE = 2;
 var DIRS = [[1,0],[0,1],[1,1],[1,-1]];
 var SAVE_KEY = "bgc_save_wu-mu-bing-be";
+var DEFAULT_NAMES = { human:"あなた", black:"黒", white:"白" };
+function cleanName(v, def){
+  if(typeof v!=="string") return def;
+  var s = Array.from(v.trim()).slice(0,12).join("");
+  return s || def;
+}
+function normalizeNames(n){
+  n = (n && typeof n==="object") ? n : {};
+  return {
+    human: cleanName(n.human, DEFAULT_NAMES.human),
+    black: cleanName(n.black, DEFAULT_NAMES.black),
+    white: cleanName(n.white, DEFAULT_NAMES.white)
+  };
+}
 
 function idx(x,y){ return y*SIZE + x; }
 function inBoard(x,y){ return x>=0 && x<SIZE && y>=0 && y<SIZE; }
@@ -605,7 +645,8 @@ function validateSaveData(d){
   if(isFull(board)) return null;
   return {
     v:1, mode:d.mode, difficulty:d.difficulty, humanColor:d.humanColor,
-    confirmTap: d.confirmTap!==false, history:history
+    confirmTap: d.confirmTap!==false, history:history,
+    names: normalizeNames(d.names)
   };
 }
 
@@ -616,7 +657,7 @@ if(typeof document !== "undefined" && document.getElementById("board")){
   var $ = function(id){ return document.getElementById(id); };
   var setupScreen=$("setupScreen"), gameScreen=$("gameScreen");
   var boardCanvas=$("board"), loupe=$("loupe"), boardWrap=$("boardWrap");
-  var settings = { mode:"cpu", difficulty:"normal", humanColor:BLACK, confirmTap:true };
+  var settings = { mode:"cpu", difficulty:"normal", humanColor:BLACK, confirmTap:true, names:normalizeNames(null) };
   var game = null;         /* {mode,difficulty,humanColor,confirmTap,history,board,over,winner,winLine,endReason} */
   var candidate = null;    /* {x,y,valid} pending placement */
   var hover = null;
@@ -642,7 +683,7 @@ if(typeof document !== "undefined" && document.getElementById("board")){
     if(!game || game.over) return;
     storageSet({
       v:1, mode:game.mode, difficulty:game.difficulty, humanColor:game.humanColor,
-      confirmTap:game.confirmTap, history:game.history
+      confirmTap:game.confirmTap, history:game.history, names:game.names
     });
   }
 
@@ -842,6 +883,18 @@ if(typeof document !== "undefined" && document.getElementById("board")){
 
   /* ---------- status / UI refresh ---------- */
   function colorName(c){ return c===BLACK?"黒":"白"; }
+  function nameForColor(c, g){
+    g = g || game;
+    if(!g) return colorName(c);
+    var names = normalizeNames(g.names);
+    if(g.mode==="cpu") return c===g.humanColor ? names.human : "CPU";
+    return c===BLACK ? names.black : names.white;
+  }
+  /* "たろう（黒）" — just "黒" when the default name is in use */
+  function turnLabel(c){
+    var n = nameForColor(c);
+    return (game && game.mode==="2p" && n===colorName(c)) ? n : n+"（"+colorName(c)+"）";
+  }
   function difficultyName(d){ return d==="weak"?"よわい":(d==="strong"?"つよい":"ふつう"); }
   function refreshUI(){
     if(!game) return;
@@ -854,11 +907,7 @@ if(typeof document !== "undefined" && document.getElementById("board")){
         text.textContent = "引き分けです";
       }else{
         stone.className = "big-stone " + (game.winner===BLACK?"black":"white");
-        if(game.mode==="cpu"){
-          text.textContent = game.winner===game.humanColor ? "あなたの勝ちです" : "CPUの勝ちです";
-        }else{
-          text.textContent = colorName(game.winner)+"の勝ちです";
-        }
+        text.textContent = nameForColor(game.winner)+"の勝ちです";
       }
     }else if(thinking){
       stone.className = "big-stone " + (turn===BLACK?"black":"white");
@@ -866,15 +915,16 @@ if(typeof document !== "undefined" && document.getElementById("board")){
       text.classList.add("thinking-dots");
     }else{
       stone.className = "big-stone " + (turn===BLACK?"black":"white");
-      if(game.mode==="cpu"){
-        text.textContent = isHumanTurn() ? "あなたの番です（"+colorName(turn)+"）" : "CPUの番です（"+colorName(turn)+"）";
-      }else{
-        text.textContent = colorName(turn)+"の番です";
-      }
+      text.textContent = turnLabel(turn)+"の番です";
     }
-    var modeText = game.mode==="cpu"
-      ? "CPU対戦（"+difficultyName(game.difficulty)+"）・あなたは"+colorName(game.humanColor)
-      : "2人対戦";
+    var modeText;
+    if(game.mode==="cpu"){
+      modeText = "CPU対戦（"+difficultyName(game.difficulty)+"）・"+game.names.human+"は"+colorName(game.humanColor);
+    }else if(game.names.black!==DEFAULT_NAMES.black || game.names.white!==DEFAULT_NAMES.white){
+      modeText = "2人対戦・黒："+game.names.black+"／白："+game.names.white;
+    }else{
+      modeText = "2人対戦";
+    }
     var lastText = game.history.length
       ? "・最後の手 "+coordName(game.history[game.history.length-1][0],game.history[game.history.length-1][1])
       : "";
@@ -898,8 +948,11 @@ if(typeof document !== "undefined" && document.getElementById("board")){
       rc.classList.remove("hidden");
       $("resultTitle").textContent = text.textContent.replace(/です$/,"");
       var detail;
-      if(game.endReason==="five") detail = colorName(game.winner)+"石が5つ以上並びました。";
-      else if(game.endReason==="resign") detail = colorName(other(game.winner))+"の投了で決まりました。";
+      if(game.endReason==="five"){
+        var wn = nameForColor(game.winner);
+        detail = (wn===colorName(game.winner) ? wn+"石" : wn+"（"+colorName(game.winner)+"）の石")+"が5つ以上並びました。";
+      }
+      else if(game.endReason==="resign") detail = nameForColor(other(game.winner))+"の投了で決まりました。";
       else detail = "盤が埋まり、5つ並びませんでした。";
       $("resultDetail").textContent = detail+"（全"+game.history.length+"手）";
       $("resultUndoBtn").classList.toggle("hidden", game.endReason!=="five");
@@ -923,7 +976,7 @@ if(typeof document !== "undefined" && document.getElementById("board")){
     cancelCpu();
     game = {
       mode:cfg.mode, difficulty:cfg.difficulty, humanColor:cfg.humanColor,
-      confirmTap:cfg.confirmTap, history:(history||[]).slice(),
+      confirmTap:cfg.confirmTap, names:normalizeNames(cfg.names), history:(history||[]).slice(),
       board:boardFromHistory(history||[]),
       over:false, winner:EMPTY, winLine:null, endReason:null
     };
@@ -1136,6 +1189,19 @@ if(typeof document !== "undefined" && document.getElementById("board")){
     var cpu = settings.mode==="cpu";
     $("difficultyGroup").classList.toggle("hidden", !cpu);
     $("colorGroup").classList.toggle("hidden", !cpu);
+    $("nameFieldsCpu").classList.toggle("hidden", !cpu);
+    $("nameFields2p").classList.toggle("hidden", cpu);
+  }
+  function readNameInputs(){
+    settings.names = normalizeNames({
+      human:$("nameHuman").value, black:$("nameBlack").value, white:$("nameWhite").value
+    });
+    syncNameInputs();
+  }
+  function syncNameInputs(){
+    $("nameHuman").value = settings.names.human;
+    $("nameBlack").value = settings.names.black;
+    $("nameWhite").value = settings.names.white;
   }
   segWire("modeSeg","data-mode",function(v){ settings.mode=v; syncSetupVisibility(); });
   segWire("difficultySeg","data-difficulty",function(v){ settings.difficulty=v; });
@@ -1163,13 +1229,20 @@ if(typeof document !== "undefined" && document.getElementById("board")){
     savedGame = storageGet();
     var box = $("continueBox");
     if(savedGame){
+      settings.names = normalizeNames(savedGame.names);
+      syncNameInputs();
       box.classList.remove("hidden");
       var turn = (savedGame.history.length%2===0)?BLACK:WHITE;
-      var who = savedGame.mode==="cpu"
-        ? "CPU対戦（"+difficultyName(savedGame.difficulty)+"）・あなたは"+colorName(savedGame.humanColor)
-        : "2人対戦";
+      var who;
+      if(savedGame.mode==="cpu"){
+        who = "CPU対戦（"+difficultyName(savedGame.difficulty)+"）・"+savedGame.names.human+"は"+colorName(savedGame.humanColor);
+      }else if(savedGame.names.black!==DEFAULT_NAMES.black || savedGame.names.white!==DEFAULT_NAMES.white){
+        who = "2人対戦・黒："+savedGame.names.black+"／白："+savedGame.names.white;
+      }else{
+        who = "2人対戦";
+      }
       $("continueSummary").textContent =
-        who+"・"+savedGame.history.length+"手まで・次は"+colorName(turn)+"の番";
+        who+"・"+savedGame.history.length+"手まで・次は"+nameForColor(turn, savedGame)+"の番";
     }else{
       box.classList.add("hidden");
     }
@@ -1180,7 +1253,9 @@ if(typeof document !== "undefined" && document.getElementById("board")){
     settings.difficulty = savedGame.difficulty;
     settings.humanColor = savedGame.humanColor;
     settings.confirmTap = savedGame.confirmTap;
+    settings.names = normalizeNames(savedGame.names);
     syncConfirmSwitches();
+    syncNameInputs();
     newGame(savedGame, savedGame.history);
   });
   $("discardBtn").addEventListener("click", function(){
@@ -1188,6 +1263,7 @@ if(typeof document !== "undefined" && document.getElementById("board")){
     refreshContinue();
   });
   $("startBtn").addEventListener("click", function(){
+    readNameInputs();
     newGame(settings, []);
   });
 
@@ -1209,6 +1285,7 @@ if(typeof document !== "undefined" && document.getElementById("board")){
   function goSetup(){
     cancelCpu();
     if(game && !game.over) saveCurrent();
+    if(game){ settings.names = normalizeNames(game.names); syncNameInputs(); }
     gameScreen.classList.add("hidden");
     setupScreen.classList.remove("hidden");
     hideLoupe();
@@ -1223,8 +1300,8 @@ if(typeof document !== "undefined" && document.getElementById("board")){
     if(!game || game.over) return;
     var loser = game.mode==="cpu" ? game.humanColor : currentTurnColor();
     $("resignText").textContent =
-      (game.mode==="cpu" ? "あなた" : colorName(loser))+"の投了となり、"+
-      colorName(other(loser))+"の勝ちになります。";
+      nameForColor(loser)+"の投了となり、"+
+      nameForColor(other(loser))+"の勝ちになります。";
     $("resignModal").classList.remove("hidden");
   });
   $("resignNoBtn").addEventListener("click", function(){
@@ -1283,5 +1360,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="wu-mu-bing-be";window.__PAGE_VER__="20261212-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="wu-mu-bing-be";window.__PAGE_VER__="20261215-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

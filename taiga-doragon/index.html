@@ -45,6 +45,11 @@
   .seg.red button.sel{ background:var(--red); border-color:var(--red-d); }
   .fieldLabel{ font-weight:700; margin:14px 0 6px; }
   .fieldLabel:first-child{ margin-top:0; }
+  .nameRow{ display:flex; gap:8px; align-items:center; margin-top:6px; }
+  .nameRow label{ flex:0 0 auto; font-size:.9rem; color:var(--ink-soft); min-width:6.5em; }
+  .nameRow input{ flex:1 1 auto; min-width:0; min-height:44px; border-radius:10px;
+    border:1px solid var(--line); background:var(--panel2); color:var(--ink);
+    font:inherit; padding:8px 12px; }
 
   /* tiles */
   .tile{ width:54px; height:72px; border-radius:8px; background:linear-gradient(180deg,#fffdf4,var(--tile) 55%,#efe4c8);
@@ -176,14 +181,16 @@ function createGame(cfg, rng){
   var players=[], i;
   for(i=0;i<cfg.total;i++){
     var human = i < cfg.humans;
+    var custom = (human && cfg.names && typeof cfg.names[i]==="string") ? cfg.names[i].trim() : "";
     players.push({
-      name: human ? (cfg.humans===1 ? "あなた" : "プレイヤー"+(i+1)) : "CPU"+(i-cfg.humans+1),
+      name: human ? (custom || (cfg.humans===1 ? "あなた" : "プレイヤー"+(i+1))) : "CPU"+(i-cfg.humans+1),
       isHuman: human, team: cfg.pair ? (i%2) : -1, score: 0,
       hand: [], attackRow: [], defendRow: [], revealedId: null
     });
   }
   var st = {
-    v:1, phase:"play", cfg:{total:cfg.total, humans:cfg.humans, pair:!!cfg.pair, difficulty:cfg.difficulty||"normal"},
+    v:1, phase:"play", cfg:{total:cfg.total, humans:cfg.humans, pair:!!cfg.pair, difficulty:cfg.difficulty||"normal",
+      names:players.filter(function(p){ return p.isHuman; }).map(function(p){ return p.name; })},
     players:players, round:0, startPlayer:0, current:0, pending:"firstAttack",
     attack:null, passes:0, cardIndex:0,
     cardDeck: shuffle([0,1,2,3,4,5,6,7,8,9], rng),
@@ -476,8 +483,9 @@ function validateSave(st){
 
 /* ---------- UI ---------- */
 var S = null;
-var ui = { screen:"setup", total:4, humans:1, pair:false, difficulty:"normal",
+var ui = { screen:"setup", total:4, humans:1, pair:false, difficulty:"normal", names:[],
            exposedFor:-1, quitArmed:false, cpuTimer:null, timerSeq:0 };
+function defaultName(i){ return ui.humans===1 ? "あなた" : "プレイヤー"+(i+1); }
 var app = document.getElementById("app");
 var overlayRoot = document.getElementById("overlayRoot");
 
@@ -582,6 +590,13 @@ function renderSetup(){
   var saved = loadSave();
   var humanOpts = [];
   for(var i=1;i<=ui.total;i++) humanOpts.push([i, i+"人"]);
+  var nameInputs = "";
+  for(var n=0;n<ui.humans;n++){
+    var val = (typeof ui.names[n]==="string") ? ui.names[n] : defaultName(n);
+    nameInputs += '<div class="nameRow"><label for="pname'+n+'">'+esc(defaultName(n))+'</label>' +
+      '<input id="pname'+n+'" data-name-idx="'+n+'" type="text" maxlength="12" value="'+esc(val)+'" ' +
+      'placeholder="'+esc(defaultName(n))+'" autocomplete="off"></div>';
+  }
   app.innerHTML =
     '<div class="hero"><h1>タイガー＆ドラゴン</h1>' +
     '<div class="heroTiles">'+tileHTML("T")+tileHTML(8)+tileHTML(1)+tileHTML("D")+'</div>' +
@@ -594,6 +609,8 @@ function renderSetup(){
       '<div class="fieldLabel">人間プレイヤー（1台を受け渡し）</div>' +
       segHTML("humans", humanOpts, ui.humans) +
       '<div class="muted" style="margin-top:6px">残りはCPUが担当します</div>' +
+      '<div class="fieldLabel">プレイヤー名</div>' + nameInputs +
+      '<div class="muted" style="margin-top:6px">空欄の場合はデフォルト名を使います</div>' +
       (ui.total===4 ?
         '<div class="fieldLabel">4人ペア戦（向かい合う2人1組・合計15点）</div>' +
         segHTML("pair", [["off","なし"],["on","ペア戦"]], ui.pair?"on":"off", "red") : '') +
@@ -790,9 +807,18 @@ function scheduleCpu(){
     afterAction();
   }, 720);
 }
+function syncNamesFromInputs(){
+  var inputs = app.querySelectorAll("[data-name-idx]");
+  for(var i=0;i<inputs.length;i++){
+    var idx = +inputs[i].dataset.nameIdx, v = inputs[i].value;
+    /* 未変更のデフォルト名は保持せず、人数変更時のデフォルトに追従させる */
+    ui.names[idx] = (v.trim()===defaultName(idx)) ? undefined : v;
+  }
+}
 function startNewGame(){
+  syncNamesFromInputs();
   S = createGame({total:ui.total, humans:Math.min(ui.humans, ui.total),
-                  pair: ui.total===4 && ui.pair, difficulty:ui.difficulty});
+                  pair: ui.total===4 && ui.pair, difficulty:ui.difficulty, names:ui.names});
   ui.screen = "game"; ui.exposedFor = -1; ui.quitArmed = false;
   saveGame(); render(); scheduleCpu();
 }
@@ -813,6 +839,7 @@ document.addEventListener("click", function(ev){
     return;
   }
   if(act==="set"){
+    syncNamesFromInputs();
     var key = el.dataset.key, val = el.dataset.val;
     if(key==="total"){ ui.total = +val; if(ui.humans>ui.total) ui.humans = ui.total; }
     else if(key==="humans") ui.humans = +val;
@@ -826,6 +853,7 @@ document.addEventListener("click", function(ev){
     if(saved){
       S = saved; ui.screen = "game"; ui.exposedFor = -1; ui.quitArmed = false;
       ui.total = S.cfg.total; ui.humans = S.cfg.humans; ui.pair = S.cfg.pair; ui.difficulty = S.cfg.difficulty;
+      ui.names = S.players.filter(function(p){ return p.isHuman; }).map(function(p){ return p.name; });
       render(); scheduleCpu();
     } else renderSetup();
     return;
@@ -869,5 +897,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="taiga-doragon";window.__PAGE_VER__="20261212-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="taiga-doragon";window.__PAGE_VER__="20261215-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

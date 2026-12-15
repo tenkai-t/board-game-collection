@@ -249,6 +249,13 @@
         color: var(--page-ink); font-size: 14.5px; font-weight: 700;
       }
       .seg button.sel { background: var(--btn-main); color: var(--btn-main-ink); border-color: var(--btn-main); }
+      .name-input {
+        width: 100%; min-height: 48px; padding: 10px 14px;
+        border-radius: 12px; border: 1.5px solid var(--panel-line);
+        background: transparent; color: var(--page-ink);
+        font-family: inherit; font-size: 16px; font-weight: 700;
+      }
+      .name-input:focus { outline: 2.5px solid var(--gold); outline-offset: 1px; }
       .bigbtn {
         display: block; width: 100%; min-height: 54px; margin-top: 18px;
         border-radius: 14px; border: none;
@@ -336,6 +343,10 @@
           <p>2人対戦のトランプゲーム。CPUと交互にカードを出し合い、自分の<strong>ゴールパイル</strong>を先に全部なくした方の勝ちです。中央の山にはAからQへ順番にしか出せません。キングは好きな数字の代わりになるワイルドカードです。</p>
           <div class="title-art" id="titleArt" aria-hidden="true"></div>
           <div class="opt-group">
+            <div class="opt-label"><label for="inputName">プレイヤー名</label></div>
+            <input class="name-input" id="inputName" type="text" value="あなた" maxlength="12" autocomplete="off" />
+          </div>
+          <div class="opt-group">
             <div class="opt-label">ゴールパイルの枚数</div>
             <div class="seg" id="segGoal">
               <button type="button" data-v="10">10枚（短い対戦）</button>
@@ -375,7 +386,7 @@
               <div class="divider-note">中央スタック：A→2→3…→Q の順に重ねる（Kはワイルド）</div>
             </div>
 
-            <div class="seat-label"><span class="who">あなた</span><span class="handcount" id="myHandInfo"></span></div>
+            <div class="seat-label"><span class="who" id="mySeatName">あなた</span><span class="handcount" id="myHandInfo"></span></div>
             <div class="piles-row" id="myPiles"></div>
             <div class="hand-row" id="handRow"></div>
             <div class="hintbar"><span class="grow" id="hintText"></span><button class="passbtn" id="btnPass" type="button" style="display:none">パス</button></div>
@@ -1065,7 +1076,8 @@
     }
 
     /* ---------- app state ---------- */
-    const settings = { goalSize: 20, cpuLevel: 1, first: 0 };
+    const DEFAULT_NAME = 'あなた';
+    const settings = { goalSize: 20, cpuLevel: 1, first: 0, playerName: DEFAULT_NAME };
     let G = null;              // game state (SM)
     let selected = null;       // {from:'hand'|'goal'|'side', index, card}
     let lock = true;           // input lock (CPU turn / animations)
@@ -1076,6 +1088,26 @@
     const HUMAN = 0, CPU = 1;
 
     const $ = function (id) { return document.getElementById(id); };
+    function esc(v) {
+      return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    function normName(v) {
+      const t = (typeof v === 'string' ? v : '').trim().slice(0, 12);
+      return t || DEFAULT_NAME;
+    }
+    function myName() { return normName(settings.playerName); }
+    function applyNameUI() {
+      $('mySeatName').textContent = myName();
+      const firstBtn = document.querySelector('#segFirst button[data-v="0"]');
+      if (firstBtn) firstBtn.textContent = myName();
+      const inp = $('inputName');
+      if (inp && document.activeElement !== inp) inp.value = myName();
+    }
+    function syncNameFromInput() {
+      settings.playerName = normName($('inputName').value);
+      applyNameUI();
+    }
     function showScreen(name) {
       ['screenStart', 'screenGame', 'screenResult'].forEach(function (id) {
         $(id).classList.toggle('on', id === name);
@@ -1088,7 +1120,7 @@
     function log(msg) {
       logs.push(msg);
       if (logs.length > 3) logs.shift();
-      $('logBox').innerHTML = logs.map(function (m) { return '<div>' + m + '</div>'; }).join('');
+      $('logBox').innerHTML = logs.map(function (m) { return '<div>' + esc(m) + '</div>'; }).join('');
     }
     function clearLog() { logs = []; $('logBox').innerHTML = ''; }
 
@@ -1118,7 +1150,7 @@
       if (!G || G.over || !currentPhase) return;
       storageSet(JSON.stringify({
         v: 1,
-        settings: { goalSize: settings.goalSize, cpuLevel: settings.cpuLevel, first: settings.first },
+        settings: { goalSize: settings.goalSize, cpuLevel: settings.cpuLevel, first: settings.first, playerName: myName() },
         phase: currentPhase,
         logs: logs.slice(),
         G: serializeGame()
@@ -1141,6 +1173,7 @@
       const s = d.settings;
       if (!s || [10, 15, 20].indexOf(s.goalSize) < 0
         || [1, 2].indexOf(s.cpuLevel) < 0 || [0, 1].indexOf(s.first) < 0) return null;
+      s.playerName = normName(s.playerName);
       const g = d.G;
       if (!g || typeof g !== 'object' || g.over) return null;
       if (g.turn !== 0 && g.turn !== 1) return null;
@@ -1195,9 +1228,10 @@
       if (!d) { btn.style.display = 'none'; return; }
       const mine = d.G.players[HUMAN].goal.length;
       const cpu = d.G.players[CPU].goal.length;
+      const savedName = normName(d.settings.playerName);
       btn.innerHTML = 'つづきから再開'
-        + '<span class="sub">中断中の対局：ゴール残り あなた ' + mine + ' 枚 / CPU ' + cpu + ' 枚'
-        + '（' + (d.phase === 'human' ? 'あなたの番' : 'CPUの番') + '）</span>';
+        + '<span class="sub">中断中の対局：ゴール残り ' + esc(savedName) + ' ' + mine + ' 枚 / CPU ' + cpu + ' 枚'
+        + '（' + (d.phase === 'human' ? esc(savedName) + 'の番' : 'CPUの番') + '）</span>';
       btn.style.display = '';
     }
     function syncSettingsUI() {
@@ -1215,17 +1249,19 @@
       settings.goalSize = d.settings.goalSize;
       settings.cpuLevel = d.settings.cpuLevel;
       settings.first = d.settings.first;
+      settings.playerName = normName(d.settings.playerName);
       syncSettingsUI();
+      applyNameUI();
       G = d.G;
       G.rng = Math.random;
       logs = d.logs;
       selected = null;
       currentPhase = d.phase;
       showScreen('screenGame');
-      $('logBox').innerHTML = logs.map(function (m) { return '<div>' + m + '</div>'; }).join('');
+      $('logBox').innerHTML = logs.map(function (m) { return '<div>' + esc(m) + '</div>'; }).join('');
       if (d.phase === 'human') {
         humanTurn = true; lock = false;
-        setChip('あなたの番', false);
+        setChip(myName() + 'の番', false);
         renderPiles();
       } else if (d.phase === 'cpu_end') {
         humanTurn = false; lock = true;
@@ -1263,6 +1299,11 @@
     bindSeg('segGoal', 'goalSize');
     bindSeg('segCpu', 'cpuLevel');
     bindSeg('segFirst', 'first');
+    $('inputName').addEventListener('input', syncNameFromInput);
+    $('inputName').addEventListener('change', function () {
+      syncNameFromInput();
+      $('inputName').value = myName();
+    });
 
     (function titleArt() {
       const wrap = $('titleArt');
@@ -1512,7 +1553,7 @@
       const fromName = mv.from === 'goal' ? 'ゴールパイル' : mv.from === 'side' ? '捨て札置き場' : '手札';
       const res = SM.applyPlay(G, HUMAN, mv);
       selected = null;
-      log('あなた：' + fromName + 'の「' + rankLabel(res.card.rank) + '」を中央に出しました。' + (res.completedNow ? ' 中央スタックが1つ完成！' : '') + (res.refilled ? ' 手札を出し切ったので5枚引き直しました。' : ''));
+      log(myName() + '：' + fromName + 'の「' + rankLabel(res.card.rank) + '」を中央に出しました。' + (res.completedNow ? ' 中央スタックが1つ完成！' : '') + (res.refilled ? ' 手札を出し切ったので5枚引き直しました。' : ''));
       saveGame('human');
       renderPiles();
       if (G.over) { finishGame(); return; }
@@ -1521,7 +1562,7 @@
       if (!selected || selected.from !== 'hand' || !humanTurn || lock) return;
       const card = SM.applyDiscard(G, HUMAN, selected.index, si);
       selected = null;
-      log('あなた：「' + rankLabel(card.rank) + '」を捨て札置き場' + (si + 1) + 'に捨てました。');
+      log(myName() + '：「' + rankLabel(card.rank) + '」を捨て札置き場' + (si + 1) + 'に捨てました。');
       renderPiles();
       endHumanTurn();
     }
@@ -1529,7 +1570,7 @@
       if (!humanTurn || lock || !G || G.over) return;
       if (G.players[HUMAN].hand.length) return;
       selected = null;
-      log('あなた：出せるカードがないためパスしました。');
+      log(myName() + '：出せるカードがないためパスしました。');
       if (SM.registerPass(G)) { renderPiles(); finishGame(); return; }
       endHumanTurn();
     });
@@ -1602,17 +1643,19 @@
       if (G.over) { finishGame(); return; }
       const status = SM.beginTurn(G, HUMAN);
       humanTurn = true; lock = false; selected = null;
-      setChip('あなたの番', false);
+      setChip(myName() + 'の番', false);
       saveGame('human');
       renderPiles();
       if (status === 'stuck') {
-        log('あなたの番：手札が引けず、出せるカードもありません。「パス」を押してください。');
+        log(myName() + 'の番：手札が引けず、出せるカードもありません。「パス」を押してください。');
         renderPiles();
       }
     }
 
     /* ---------- game flow ---------- */
     function startGame() {
+      syncNameFromInput();
+      $('inputName').value = myName();
       sessionId++;
       G = SM.newGame({ goalSize: settings.goalSize, first: settings.first });
       selected = null; logs = []; currentPhase = null;
@@ -1629,7 +1672,7 @@
         // 先手の初回は配布済みの5枚から（beginTurnは補充のみで実質無変化）
         SM.beginTurn(G, HUMAN);
         humanTurn = true; lock = false;
-        setChip('あなたの番', false);
+        setChip(myName() + 'の番', false);
         saveGame('human'); // 新しい対局で古い保存を上書き
         renderPiles();
       }
@@ -1645,11 +1688,11 @@
         detail = '両者とも動けなくなり、ゴールパイルの残りが同数でした。';
         setChip('引き分け', false);
       } else if (G.winner === HUMAN) {
-        title = 'あなたの勝ち！';
+        title = myName() + 'の勝ち！';
         detail = G.stalemate
-          ? '両者とも動けなくなり、ゴールパイルの残りが少なかったあなたの勝ちです。'
+          ? '両者とも動けなくなり、ゴールパイルの残りが少なかった' + myName() + 'の勝ちです。'
           : 'ゴールパイルを全部出し切りました！';
-        setChip('あなたの勝ち', false);
+        setChip(myName() + 'の勝ち', false);
       } else {
         title = 'CPUの勝ち';
         detail = G.stalemate
@@ -1661,9 +1704,9 @@
       $('resultDetail').textContent = detail;
       $('resultStats').innerHTML =
         '<div class="stat"><div class="n">' + G.totalTurns + '</div><div class="l">総ターン数</div></div>'
-        + '<div class="stat"><div class="n">' + mine + ' 枚</div><div class="l">あなたのゴール残り</div></div>'
+        + '<div class="stat"><div class="n">' + mine + ' 枚</div><div class="l">' + esc(myName()) + 'のゴール残り</div></div>'
         + '<div class="stat"><div class="n">' + cpu + ' 枚</div><div class="l">CPUのゴール残り</div></div>'
-        + '<div class="stat"><div class="n">' + G.playsBy[HUMAN] + ' 枚</div><div class="l">あなたが出した枚数</div></div>';
+        + '<div class="stat"><div class="n">' + G.playsBy[HUMAN] + ' 枚</div><div class="l">' + esc(myName()) + 'が出した枚数</div></div>';
       const mySession = sessionId;
       setTimeout(function () { if (mySession === sessionId) showScreen('screenResult'); }, 900);
     }
@@ -1729,7 +1772,47 @@
           storageSet(JSON.stringify({ v: 99, phase: 'human' }));
           if (loadSave() !== null) throw new Error('old-format save should be ignored');
         });
+        st('名前変更: 入力した名前が座席表示・先手ボタン・手番表示・ログに反映される', function () {
+          $('inputName').value = 'たろう';
+          syncNameFromInput();
+          if (myName() !== 'たろう') throw new Error('myName mismatch');
+          if ($('mySeatName').textContent !== 'たろう') throw new Error('seat label mismatch');
+          if (document.querySelector('#segFirst button[data-v="0"]').textContent !== 'たろう') throw new Error('first button mismatch');
+          setChip(myName() + 'の番', false);
+          if ($('turnChipText').textContent !== 'たろうの番') throw new Error('chip mismatch');
+          logs = []; log(myName() + '：テスト');
+          if ($('logBox').textContent.indexOf('たろう：テスト') < 0) throw new Error('log mismatch');
+        });
+        st('名前変更: 空欄の場合はデフォルト名「あなた」を使う', function () {
+          $('inputName').value = '   ';
+          syncNameFromInput();
+          if (myName() !== 'あなた') throw new Error('empty name should fall back');
+          if ($('mySeatName').textContent !== 'あなた') throw new Error('seat label should fall back');
+        });
+        st('名前変更: 自動保存に含まれ、再開時に復元される（名前なしの旧保存はデフォルト）', function () {
+          $('inputName').value = 'はなこ';
+          syncNameFromInput();
+          settings.goalSize = 10; settings.cpuLevel = 1; settings.first = 0;
+          G = SM.newGame({ goalSize: 10, first: 0 });
+          logs = [];
+          saveGame('human');
+          const d = loadSave();
+          if (!d || d.settings.playerName !== 'はなこ') throw new Error('saved name mismatch');
+          settings.playerName = DEFAULT_NAME; applyNameUI();
+          settings.playerName = normName(d.settings.playerName); applyNameUI();
+          if ($('inputName').value !== 'はなこ') throw new Error('input not restored');
+          if ($('mySeatName').textContent !== 'はなこ') throw new Error('seat label not restored');
+          const raw = JSON.parse(storageGet());
+          delete raw.settings.playerName;
+          storageSet(JSON.stringify(raw));
+          const d2 = loadSave();
+          if (!d2 || d2.settings.playerName !== 'あなた') throw new Error('old save should default name');
+        });
       } finally {
+        settings.playerName = DEFAULT_NAME;
+        $('inputName').value = DEFAULT_NAME;
+        applyNameUI();
+        setChip('設定画面', false);
         if (backup === null) storageRemove(); else storageSet(backup);
         G = null; currentPhase = null; logs = [];
         refreshContinue();
@@ -1762,5 +1845,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="supaito-marisu";window.__PAGE_VER__="20261211-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="supaito-marisu";window.__PAGE_VER__="20261215-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

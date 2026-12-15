@@ -85,6 +85,15 @@
       .count-btn.sel{ background:var(--red); color:#fff; border-color:var(--red-dark); }
       .count-btn small{ display:block; font-size:10px; font-weight:700; }
       .setup-label{ text-align:center; font-weight:800; margin:4px 0 10px; }
+      .name-field{ display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; margin-top:16px; }
+      .name-field label{ font-weight:800; }
+      .name-field input{
+        font-family:inherit; font-size:16px; font-weight:700; color:var(--ink);
+        background:var(--panel2); border:2px solid var(--line); border-radius:999px;
+        padding:8px 16px; width:min(240px,100%); text-align:center; min-height:44px;
+      }
+      .name-field input:focus{ outline:3px solid var(--gold-soft); border-color:var(--gold); }
+      .name-hint{ text-align:center; font-size:12.5px; font-weight:700; color:var(--ink-soft); margin:6px 0 0; }
       .howto-mini{ font-size:13.5px; line-height:1.75; color:var(--ink-soft); }
       .howto-mini b{ color:var(--ink); }
       .continue-box{ border-color:var(--teal); text-align:center; }
@@ -263,6 +272,11 @@
           <button type="button" class="count-btn sel" data-n="4">4<small>人</small></button>
           <button type="button" class="count-btn" data-n="5">5<small>人</small></button>
         </div>
+        <div class="name-field">
+          <label for="playerNameInput">あなたの名前</label>
+          <input type="text" id="playerNameInput" value="あなた" maxlength="12" autocomplete="off" aria-label="あなたの名前" />
+        </div>
+        <p class="name-hint">空欄のまま始めると「あなた」になります</p>
         <div class="row row-center" style="margin-top:16px;">
           <button type="button" class="btn btn-primary" id="startBtn" style="font-size:18px; padding:12px 34px;">ゲームスタート</button>
           <button type="button" class="btn btn-gold" data-open-rules>ルールを見る</button>
@@ -302,7 +316,7 @@
 
       <section class="hand-panel" id="handPanel">
         <div class="hand-head">
-          <span class="t">あなたの手札</span>
+          <span class="t" id="handTitle">あなたの手札</span>
           <span class="score-chip" id="myRoundChip">このラウンド <b>0</b> 点</span>
           <span class="ss-badge" id="mySsBadge">スカウト＆ショー：未使用</span>
           <span class="spacer" style="flex:1"></span>
@@ -753,6 +767,8 @@
     const sleep = ms => new Promise(r => setTimeout(r, ms));
 
     let playerCount = 4;
+    const DEFAULT_NAME = "あなた";
+    let playerName = DEFAULT_NAME; // 人間プレイヤー（あなた）の名前
     let totals = [];        // ゲーム通算スコア
     let roundNo = 1;        // 1始まり
     let state = null;       // ラウンド状態（ScoutCore）
@@ -767,7 +783,13 @@
     let phase = "setup";    // setup | orient | playing | round-result | final
     let gameGen = 0;        // 途中離脱・再開時に古いCPU進行を止めるための世代番号
 
-    function nameOf(p){ return p === 0 ? "あなた" : CPU_NAMES[p - 1]; }
+    function nameOf(p){ return p === 0 ? playerName : CPU_NAMES[p - 1]; }
+    // 設定画面の入力欄から名前を読む（空欄ならデフォルト名）
+    function readNameInput(){
+      const v = $("playerNameInput").value.trim().slice(0, 12);
+      playerName = v || DEFAULT_NAME;
+      $("playerNameInput").value = playerName;
+    }
     function rng(){ return Math.random(); }
 
     // ---------- 自動保存＋つづきから再開 ----------
@@ -782,7 +804,7 @@
       return {
         v: 1,
         savedAt: Date.now(),
-        playerCount, totals: totals.slice(), roundNo, phase,
+        playerCount, playerName, totals: totals.slice(), roundNo, phase,
         // スカウトの端選び・挿入位置選びの途中は、状態が変わっていないので
         // 通常の自分の番として保存する（取ったカードのプレビューは持ち越さない）
         uiMode: uiMode === "ss-show" ? "ss-show" : "idle",
@@ -854,9 +876,11 @@
       const logs = Array.isArray(s.logLines)
         ? s.logLines.filter(t => typeof t === "string").slice(0, 40).map(t => t.slice(0, 200))
         : [];
+      const savedName = typeof s.playerName === "string" ? s.playerName.trim().slice(0, 12) : "";
       return {
         v: 1, savedAt: typeof s.savedAt === "number" ? s.savedAt : 0,
-        playerCount: n, totals: s.totals.slice(), roundNo: s.roundNo, phase: s.phase,
+        playerCount: n, playerName: savedName || DEFAULT_NAME,
+        totals: s.totals.slice(), roundNo: s.roundNo, phase: s.phase,
         uiMode: ui, pendingNextTurn: pending, logLines: logs, state: st
       };
     }
@@ -870,6 +894,8 @@
     }
     function applySnapshotData(snap){
       playerCount = snap.playerCount;
+      playerName = snap.playerName || DEFAULT_NAME;
+      $("playerNameInput").value = playerName;
       totals = snap.totals.slice();
       roundNo = snap.roundNo;
       phase = snap.phase;
@@ -897,7 +923,7 @@
           d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0") + " 保存）";
       }
       $("continueDetail").textContent = snap.playerCount + "人対戦・" + where +
-        "・あなたの合計 " + snap.totals[0] + " 点" + when;
+        "・" + (snap.playerName || DEFAULT_NAME) + "の合計 " + snap.totals[0] + " 点" + when;
       box.classList.remove("hidden");
     }
     function resumeGame(){
@@ -928,7 +954,7 @@
       } else if (state.turn === 0){
         setMessage(humanTurnMessage());
       } else {
-        setMessage(nameOf(state.turn) + " の番です。");
+        setMessage(escapeHtml(nameOf(state.turn)) + " の番です。");
         advanceGame();
       }
     }
@@ -971,7 +997,8 @@
     function render(){
       if (!state) return;
       $("roundBadge").textContent = "ラウンド " + roundNo + " / " + playerCount;
-      $("totalChip").innerHTML = "あなたの合計 <b>" + totals[0] + "</b> 点";
+      $("totalChip").innerHTML = escapeHtml(playerName) + "の合計 <b>" + totals[0] + "</b> 点";
+      $("handTitle").textContent = playerName + "の手札";
 
       // 対戦相手
       const opp = $("opponents");
@@ -984,7 +1011,7 @@
         const nb = Math.min(pl.hand.length, 14);
         for (let i = 0; i < nb; i++) backs += '<span class="back-mini"></span>';
         div.innerHTML =
-          '<div class="nm"><span class="turn-dot"></span>' + nameOf(p) +
+          '<div class="nm"><span class="turn-dot"></span>' + escapeHtml(nameOf(p)) +
           ' <span class="ss-badge' + (pl.ssLeft <= 0 ? " used" : "") + '">S＆S ' +
           (pl.ssLeft > 0 ? "残り" + pl.ssLeft : "使用済") + '</span></div>' +
           '<div class="meta">手札 ' + pl.hand.length + '枚 ／ 獲得 ' + pl.captured + '枚 ／ スカウト点 ' + pl.scoutPoints +
@@ -997,7 +1024,7 @@
       const ft = $("fieldTitle"), fc = $("fieldCards"), fi = $("fieldInfo");
       fc.innerHTML = "";
       if (state.field.info){
-        ft.innerHTML = "場のカード（<b>" + nameOf(state.field.owner) + "</b> の役）";
+        ft.innerHTML = "場のカード（<b>" + escapeHtml(nameOf(state.field.owner)) + "</b> の役）";
         state.field.cards.forEach((card, i) => {
           const canPick = uiMode === "scout-end" && !busy && (i === 0 || i === state.field.cards.length - 1);
           const el = cardEl(card, { button: canPick, cls: canPick ? "pickable" : "" });
@@ -1100,7 +1127,7 @@
         if (selStart >= 0) mk("選択をやめる", "btn-ghost", () => { clearSelection(); render(); });
       } else if (uiMode === "scout-end"){
         mk("スカウトをやめる", "btn-ghost", () => {
-          uiMode = "idle"; setMessage("あなたの番です。ショーかスカウトを選んでください。"); render();
+          uiMode = "idle"; setMessage(escapeHtml(playerName) + "の番です。ショーかスカウトを選んでください。"); render();
         });
       } else if (uiMode === "scout-insert"){
         mk(heldUp === heldCard.a ? "向きを変える（下の数字を上に）" : "向きを変える（上の数字を上に）", "btn-gold", () => {
@@ -1136,7 +1163,7 @@
       const cards = me.hand.slice(selStart, selEnd + 1).map(C.val);
       const r = C.applyShow(state, 0, selStart, selEnd - selStart + 1);
       if (!r.ok){ setMessage("その役は出せません。"); render(); return; }
-      pushLog("あなた は ショー：" + cards.join("・") + "（" + C.describeInfo(r.info) + "）" +
+      pushLog(nameOf(0) + " は ショー：" + cards.join("・") + "（" + C.describeInfo(r.info) + "）" +
         (r.capturedCount > 0 ? " 場の" + r.capturedCount + "枚をゲット" : ""));
       clearSelection();
       afterHumanAction(r.roundOver);
@@ -1145,7 +1172,7 @@
     function onScoutPressed(){
       uiMode = "scout-end";
       setMessage("スカウト：場の<span class='accent'>左端か右端</span>のカードをタップしてください。取ると、場を出した " +
-        nameOf(state.field.owner) + " に1点入ります。");
+        escapeHtml(nameOf(state.field.owner)) + " に1点入ります。");
       render();
     }
 
@@ -1163,7 +1190,7 @@
     function cancelScoutInsert(){
       heldCard = null; heldUp = null;
       uiMode = "idle";
-      setMessage("スカウトを取りやめました。あなたの番です。");
+      setMessage("スカウトを取りやめました。" + escapeHtml(playerName) + "の番です。");
       render();
     }
 
@@ -1173,7 +1200,7 @@
       const ownerBefore = state.field.owner;
       const r = C.applyScout(state, 0, end, upValue, pos);
       if (!r.ok){ setMessage("そこには入れませんでした。もう一度お試しください。"); return; }
-      pushLog("あなた は スカウト：" + (end === 0 ? "左端" : "右端") + "のカードを " + upValue + " を上にして手札に入れた" +
+      pushLog(nameOf(0) + " は スカウト：" + (end === 0 ? "左端" : "右端") + "のカードを " + upValue + " を上にして手札に入れた" +
         (r.pointGiven ? "（" + nameOf(ownerBefore) + " に1点）" : ""));
       heldCard = null; heldUp = null;
       if (r.roundOver){ uiMode = "idle"; afterHumanAction(true); return; }
@@ -1204,7 +1231,7 @@
       if (!r.ok){ setMessage("その役は出せません。"); render(); return; }
       me.ssLeft -= 1;
       pendingNextTurn = -1;
-      pushLog("あなた は スカウト＆ショーで続けてショー：" + cards.join("・") + "（" + C.describeInfo(r.info) + "）" +
+      pushLog(nameOf(0) + " は スカウト＆ショーで続けてショー：" + cards.join("・") + "（" + C.describeInfo(r.info) + "）" +
         (r.capturedCount > 0 ? " 場の" + r.capturedCount + "枚をゲット" : ""));
       clearSelection();
       uiMode = "idle";
@@ -1228,9 +1255,9 @@
 
     // ---------- ゲーム進行 ----------
     function humanTurnMessage(){
-      if (!state.field.info) return "あなたの番です。場は空なので、好きな役をショーできます。となり合うカードを選んでください。";
-      if (state.field.owner === 0) return "あなたの番です。自分の場のカードにはショーできないので、スカウトしてください。";
-      return "あなたの番です。場より強い役でショーするか、スカウトしてください。";
+      if (!state.field.info) return escapeHtml(playerName) + "の番です。場は空なので、好きな役をショーできます。となり合うカードを選んでください。";
+      if (state.field.owner === 0) return escapeHtml(playerName) + "の番です。自分の場のカードにはショーできないので、スカウトしてください。";
+      return escapeHtml(playerName) + "の番です。場より強い役でショーするか、スカウトしてください。";
     }
     async function advanceGame(){
       if (!gameActive || !state || state.over) return;
@@ -1285,7 +1312,7 @@
       for (let i = 0; i < playerCount; i++){
         const pl = state.players[i];
         const penalty = i === endP ? 0 : pl.hand.length;
-        rows += "<tr" + (i === 0 ? ' class="me"' : "") + "><td>" + nameOf(i) + "</td><td>" +
+        rows += "<tr" + (i === 0 ? ' class="me"' : "") + "><td>" + escapeHtml(nameOf(i)) + "</td><td>" +
           pl.captured + "</td><td>" + pl.scoutPoints + "</td><td>−" + penalty + "</td><td><b>" +
           (scores[i] >= 0 ? "+" : "") + scores[i] + "</b></td><td>" + totals[i] + "</td></tr>";
       }
@@ -1309,7 +1336,7 @@
       const winners = order.filter(o => o.t === top).map(o => nameOf(o.i));
       let rows = "";
       order.forEach((o, rank) => {
-        rows += "<tr" + (o.i === 0 ? ' class="me"' : "") + "><td>" + (rank + 1) + "位　" + nameOf(o.i) +
+        rows += "<tr" + (o.i === 0 ? ' class="me"' : "") + "><td>" + (rank + 1) + "位　" + escapeHtml(nameOf(o.i)) +
           "</td><td><b>" + o.t + "</b> 点</td></tr>";
       });
       $("resultTitle").textContent = "最終結果";
@@ -1348,14 +1375,15 @@
         phase = "playing";
         render();
         advanceGame();
-        if (state.turn === 0) setMessage("ラウンド" + roundNo + "、あなたの先手です。好きな役をショーしてください。");
-        else setMessage("ラウンド" + roundNo + " 開始。まずは " + nameOf(state.turn) + " の番です。");
+        if (state.turn === 0) setMessage("ラウンド" + roundNo + "、" + escapeHtml(playerName) + "の先手です。好きな役をショーしてください。");
+        else setMessage("ラウンド" + roundNo + " 開始。まずは " + escapeHtml(nameOf(state.turn)) + " の番です。");
       };
       $("orientOverlay").classList.remove("hidden");
     }
 
     // ---------- 画面遷移 ----------
     function startGame(){
+      readNameInput();
       gameGen += 1;
       totals = new Array(playerCount).fill(0);
       roundNo = 1;
@@ -1425,5 +1453,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="sukauto";window.__PAGE_VER__="20261211-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="sukauto";window.__PAGE_VER__="20261215-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
