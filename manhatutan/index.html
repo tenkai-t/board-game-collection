@@ -1,0 +1,852 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>マンハッタン</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{touch-action:manipulation}
+  body{margin:0;font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;
+    background:linear-gradient(180deg,#0b1026 0%,#141b3d 45%,#1d2450 100%);color:#eef1ff;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));min-height:100vh}
+  button,input{font:inherit}
+  button{min-height:40px;cursor:pointer}
+  .wrap{max-width:580px;margin:0 auto;padding:10px 10px 28px}
+  @media(min-width:920px){.wrap{max-width:980px}}
+  /* skyline header */
+  .skyline{display:flex;align-items:flex-end;gap:3px;height:54px;margin:2px 2px 0;overflow:hidden}
+  .skyline i{display:block;flex:1;background:linear-gradient(180deg,#2b3568,#1a2148);border-radius:3px 3px 0 0;position:relative}
+  .skyline i::after{content:"";position:absolute;inset:5px 4px;background:
+    repeating-linear-gradient(180deg,rgba(255,214,120,.85) 0 3px,transparent 3px 8px),
+    repeating-linear-gradient(90deg,transparent 0 5px,rgba(11,16,38,.9) 5px 8px)}
+  h1{font-size:26px;margin:6px 0 2px;letter-spacing:.14em;text-align:center}
+  .sub{text-align:center;color:#aeb8e8;font-size:12.5px;margin:0 0 12px}
+  .panel{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:14px;margin-bottom:12px}
+  .panel h2{font-size:16px;margin:0 0 10px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:10px;
+    padding:10px 16px;background:#f5b942;color:#241a02;font-weight:700;font-size:15px}
+  .btn:disabled{opacity:.38;cursor:default}
+  .btn.ghost{background:rgba(255,255,255,.1);color:#eef1ff;border:1px solid rgba(255,255,255,.25);font-weight:600}
+  .btn.small{min-height:36px;padding:6px 12px;font-size:13.5px}
+  .btn.block{width:100%}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .grow{flex:1}
+  .muted{color:#aeb8e8;font-size:13px;line-height:1.6}
+  /* setup */
+  .seg{display:flex;gap:6px}
+  .seg button{flex:1;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.07);color:#eef1ff;font-weight:700}
+  .seg button.on{background:#f5b942;color:#241a02;border-color:#f5b942}
+  .seat{display:flex;gap:8px;align-items:center;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.09)}
+  .seat:last-child{border-bottom:0}
+  .dot{width:18px;height:18px;border-radius:5px;flex:none;border:2px solid rgba(255,255,255,.5)}
+  .seat input[type=text]{flex:1;min-width:0;background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.25);
+    border-radius:9px;color:#fff;padding:9px 10px;min-height:40px}
+  .seat .typeBtn{flex:none;border-radius:9px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);
+    color:#eef1ff;padding:8px 12px;font-weight:700;min-width:76px}
+  .seat .typeBtn.cpu{background:#3a4480}
+  /* scoreboard */
+  .scores{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+  .score{flex:1;min-width:118px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);
+    border-radius:11px;padding:7px 9px;font-size:13px}
+  .score.turn{outline:2px solid #f5b942}
+  .score .nm{font-weight:700;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden}
+  .score .pts{font-size:19px;font-weight:800}
+  .score .own{color:#aeb8e8;font-size:11.5px}
+  .statusbar{display:flex;gap:8px;align-items:center;margin-bottom:8px;font-size:13.5px}
+  .statusbar .pill{background:rgba(245,185,66,.16);border:1px solid rgba(245,185,66,.55);color:#ffd97a;
+    border-radius:999px;padding:4px 11px;font-weight:700;white-space:nowrap}
+  .guide{font-size:14.5px;line-height:1.55;margin:0 0 8px}
+  .guide b{color:#ffd97a}
+  /* board */
+  .board{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:10px}
+  @media(min-width:920px){.board{grid-template-columns:1fr 1fr 1fr}}
+  .city{background:linear-gradient(180deg,#232c5c,#1a2148);border:1px solid rgba(255,255,255,.16);border-radius:12px;padding:7px}
+  .cityHead{display:flex;align-items:center;gap:5px;font-size:12.5px;font-weight:700;margin-bottom:6px;min-height:18px}
+  .cityHead .counts{margin-left:auto;display:flex;gap:3px}
+  .cnt{font-size:10.5px;font-weight:800;color:#10142e;border-radius:5px;padding:1px 5px;min-width:17px;text-align:center}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+  .cell{position:relative;height:56px;border-radius:7px;background:rgba(255,255,255,.055);
+    border:1px solid rgba(255,255,255,.1);padding:0;overflow:hidden;color:#fff}
+  .cell .emptyMark{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.22);font-size:15px}
+  .stack{position:absolute;left:50%;bottom:3px;transform:translateX(-50%);width:58%;display:flex;flex-direction:column-reverse}
+  .segPiece{border:1px solid rgba(0,0,0,.45);border-bottom:0;border-radius:2px 2px 0 0;width:100%}
+  .segPiece:last-child{border-radius:3px 3px 0 0}
+  .hBadge{position:absolute;top:2px;right:3px;background:rgba(0,0,0,.62);color:#fff;font-size:10.5px;
+    font-weight:800;border-radius:5px;padding:0 4px;line-height:15px;z-index:2}
+  .cell.match{outline:2px dashed rgba(255,217,122,.75);outline-offset:-2px}
+  .cell.legal{outline:3px solid #57e389;outline-offset:-3px;cursor:pointer;animation:pulse 1s infinite alternate}
+  .cell.illegal{opacity:.55}
+  .cell.last{box-shadow:0 0 0 3px #fff inset}
+  @keyframes pulse{from{box-shadow:0 0 0 0 rgba(87,227,137,.0)}to{box-shadow:0 0 12px 2px rgba(87,227,137,.65)}}
+  @media(prefers-reduced-motion:reduce){.cell.legal{animation:none}}
+  /* hand & parts */
+  .tray{position:sticky;bottom:0;background:rgba(13,18,44,.96);border:1px solid rgba(255,255,255,.18);
+    border-radius:14px;padding:10px;margin-bottom:10px;backdrop-filter:blur(4px)}
+  .trayLabel{font-size:12px;color:#aeb8e8;font-weight:700;margin:0 0 6px}
+  .hand{display:flex;gap:8px;margin-bottom:10px}
+  .card{flex:1;max-width:96px;background:#f4f1e6;border:2px solid #c9c2a8;border-radius:10px;padding:7px 6px 5px;color:#333}
+  .card .mini{display:grid;grid-template-columns:repeat(3,1fr);gap:2.5px}
+  .card .mini i{display:block;height:11px;border-radius:2px;background:#ddd6bf}
+  .card .mini i.on{background:#e4572e}
+  .card .cap{font-size:10.5px;text-align:center;margin-top:4px;color:#6b6450;font-weight:700}
+  .card.sel{border-color:#57e389;box-shadow:0 0 0 2px #57e389}
+  .parts{display:flex;gap:8px;flex-wrap:wrap}
+  .part{flex:1;min-width:66px;border-radius:10px;border:2px solid rgba(255,255,255,.22);
+    background:rgba(255,255,255,.07);color:#fff;padding:7px 4px 6px;font-weight:700;font-size:13px}
+  .part .bars{display:flex;align-items:flex-end;justify-content:center;gap:2px;height:26px;margin-bottom:3px}
+  .part .bars i{display:block;width:13px;border-radius:2px 2px 0 0;border:1px solid rgba(0,0,0,.4)}
+  .part.sel{border-color:#57e389;box-shadow:0 0 0 2px #57e389}
+  .part:disabled{opacity:.35}
+  .log{font-size:13px;color:#c6cdf2;line-height:1.65;margin:0}
+  .log li{margin-bottom:2px}
+  ul.log{padding-left:18px}
+  /* select phase */
+  .pickRow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.09)}
+  .pickRow:last-of-type{border-bottom:0}
+  .pickRow .info{flex:1;font-size:14px}
+  .stepper{display:flex;align-items:center;gap:8px}
+  .stepper button{width:42px;height:42px;border-radius:10px;border:1px solid rgba(255,255,255,.3);
+    background:rgba(255,255,255,.1);color:#fff;font-size:19px;font-weight:800}
+  .stepper button:disabled{opacity:.3}
+  .stepper .n{min-width:26px;text-align:center;font-size:18px;font-weight:800}
+  /* table */
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th,td{padding:7px 5px;text-align:right;border-bottom:1px solid rgba(255,255,255,.1)}
+  th:first-child,td:first-child{text-align:left}
+  th{color:#aeb8e8;font-size:12px}
+  .rankRow{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid rgba(255,255,255,.1);font-size:16px}
+  .rankRow .rk{font-weight:800;width:44px;color:#ffd97a}
+  .rankRow .sc{margin-left:auto;font-weight:800;font-size:20px}
+  /* overlay / modal */
+  .overlay{position:fixed;inset:0;background:rgba(5,8,24,.88);display:flex;align-items:center;justify-content:center;
+    padding:18px;z-index:50}
+  .sheet{background:#1b2350;border:1px solid rgba(255,255,255,.22);border-radius:16px;padding:20px;max-width:520px;
+    width:100%;max-height:88vh;overflow:auto}
+  .sheet h2{margin:0 0 12px;font-size:19px}
+  .sheet p,.sheet li{font-size:14.5px;line-height:1.75}
+  .sheet ul{padding-left:20px;margin:6px 0 12px}
+  .sheet h3{font-size:15px;margin:16px 0 4px;color:#ffd97a}
+  .bigName{font-size:24px;font-weight:800;text-align:center;margin:8px 0}
+  .center{text-align:center}
+  .resume{border-color:rgba(87,227,137,.6)}
+</style>
+<style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
+<body>
+<div class="wrap" id="app"></div>
+<div id="modalRoot"></div>
+
+<script>
+"use strict";
+/* ============ pure game logic (also used by tests) ============ */
+var COLORS=[
+  {key:"red",   name:"赤", css:"#e4572e"},
+  {key:"blue",  name:"青", css:"#3e92cc"},
+  {key:"yellow",name:"黄", css:"#f2c230"},
+  {key:"purple",name:"紫", css:"#9b5de5"}
+];
+var CITY_NAMES=["アッパー","ミッドタウン","ダウンタウン","ブルックリン","クイーンズ","ブロンクス"];
+var SUPPLY=[0,11,6,4,3];           /* index = floors */
+var POS_NAMES=["左上","上","右上","左","中央","右","左下","下","右下"];
+
+function emptyBoard(){
+  var b=[];
+  for(var c=0;c<6;c++){var city=[];for(var p=0;p<9;p++)city.push([]);b.push(city);}
+  return b;
+}
+function stackHeight(stack){var s=0;for(var i=0;i<stack.length;i++)s+=stack[i].h;return s;}
+function stackOwner(stack){return stack.length?stack[stack.length-1].p:-1;}
+function floorsOf(stack,player){var s=0;for(var i=0;i<stack.length;i++)if(stack[i].p===player)s+=stack[i].h;return s;}
+/* legal if empty, own top, or my total floors after placing >= current owner's floors */
+function canPlace(stack,player,height){
+  if(!stack.length)return true;
+  var owner=stackOwner(stack);
+  if(owner===player)return true;
+  return floorsOf(stack,player)+height>=floorsOf(stack,owner);
+}
+function legalCities(board,player,height,pos){
+  var out=[];
+  for(var c=0;c<6;c++)if(canPlace(board[c][pos],player,height))out.push(c);
+  return out;
+}
+function hasAnyLegalMove(board,player,hand,pool){
+  for(var hi=0;hi<hand.length;hi++)
+    for(var h=1;h<=4;h++)
+      if(pool[h]>0&&legalCities(board,player,h,hand[hi]).length)return true;
+  return false;
+}
+/* scoring: 1pt/owned building, 2pt/city strict plurality, 3pt sole tallest overall */
+function scoreRound(board,nPlayers){
+  var owned=[],cityBonus=[],detail=[],i,c,p;
+  for(i=0;i<nPlayers;i++){owned.push(0);cityBonus.push(0);}
+  var tallestH=0,tallestStacks=[];
+  for(c=0;c<6;c++){
+    var counts=[];for(i=0;i<nPlayers;i++)counts.push(0);
+    for(p=0;p<9;p++){
+      var st=board[c][p];if(!st.length)continue;
+      var ow=stackOwner(st);owned[ow]++;counts[ow]++;
+      var th=stackHeight(st);
+      if(th>tallestH){tallestH=th;tallestStacks=[{city:c,pos:p,owner:ow}];}
+      else if(th===tallestH)tallestStacks.push({city:c,pos:p,owner:ow});
+    }
+    var best=-1,bestP=-1,tie=false;
+    for(i=0;i<nPlayers;i++){
+      if(counts[i]>best){best=counts[i];bestP=i;tie=false;}
+      else if(counts[i]===best)tie=true;
+    }
+    var winner=(best>0&&!tie)?bestP:-1;
+    if(winner>=0)cityBonus[winner]+=2;
+    detail.push({counts:counts,winner:winner});
+  }
+  var tallestWinner=(tallestStacks.length===1)?tallestStacks[0].owner:-1;
+  var totals=[];
+  for(i=0;i<nPlayers;i++)totals.push(owned[i]+cityBonus[i]+(tallestWinner===i?3:0));
+  return {owned:owned,cityBonus:cityBonus,cityDetail:detail,
+          tallestHeight:tallestH,tallestWinner:tallestWinner,
+          tallestCount:tallestStacks.length,totals:totals};
+}
+function makeDeck(rng){
+  var d=[];for(var pos=0;pos<9;pos++)for(var k=0;k<5;k++)d.push(pos);
+  shuffle(d,rng);return d;
+}
+function shuffle(a,rng){
+  rng=rng||Math.random;
+  for(var i=a.length-1;i>0;i--){var j=Math.floor(rng()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}
+  return a;
+}
+function roundsFor(n){return n===3?6:4;}
+function partsPerRoundFor(n){return n===3?4:6;}
+/* CPU part selection templates summing exactly to SUPPLY over the game */
+function cpuSelectParts(supply,round,roundsTotal,partsPerRound,rng){
+  var t6=[[3,2,1,0],[3,2,1,0],[2,1,1,1],[2,1,1,2]];
+  var t4=[[2,1,1,0],[2,1,1,0],[2,1,0,1],[2,1,0,1],[2,0,1,1],[1,2,1,0]];
+  var table=(partsPerRound===4)?t4:t6;
+  var idx=Math.min(round-1,table.length-1);
+  var want=table[idx],pool=[0,0,0,0,0],total=0,h;
+  for(h=1;h<=4;h++){pool[h]=Math.min(want[h-1],supply[h]);total+=pool[h];}
+  /* fill any shortfall (supply deviation) preferring mid heights, last round biggest */
+  var order=(round>=roundsTotal)?[4,3,2,1]:[2,3,1,4];
+  var guard=0;
+  while(total<partsPerRound&&guard++<100){
+    var progressed=false;
+    for(var oi=0;oi<4&&total<partsPerRound;oi++){
+      h=order[oi];
+      if(pool[h]<supply[h]){pool[h]++;total++;progressed=true;}
+    }
+    if(!progressed)break;
+  }
+  return pool;
+}
+/* CPU move: greedy on round-score delta + small heuristics */
+function cpuChooseMove(board,player,hand,pool,nPlayers,rng){
+  rng=rng||Math.random;
+  var base=scoreRound(board,nPlayers).totals;
+  var best=null,bestVal=-Infinity;
+  for(var hi=0;hi<hand.length;hi++){
+    var pos=hand[hi];
+    for(var h=1;h<=4;h++){
+      if(pool[h]<=0)continue;
+      var cities=legalCities(board,player,h,pos);
+      for(var ci=0;ci<cities.length;ci++){
+        var city=cities[ci];
+        var stack=board[city][pos];
+        var wasEmpty=!stack.length, prevOwner=stackOwner(stack);
+        stack.push({p:player,h:h});
+        var now=scoreRound(board,nPlayers).totals;
+        stack.pop();
+        var val=(now[player]-base[player])*2;
+        for(var q=0;q<nPlayers;q++)if(q!==player)val-=(now[q]-base[q])*1.1;
+        if(!wasEmpty&&prevOwner!==player)val+=0.7;          /* capture */
+        if(wasEmpty)val+=0.35;                              /* new building */
+        if(!wasEmpty&&prevOwner===player)val+=0.12*h;       /* defend own */
+        val-=0.16*h;                                        /* preserve big parts */
+        val+=rng()*0.45;
+        if(val>bestVal){bestVal=val;best={handIdx:hi,pos:pos,height:h,city:city};}
+      }
+    }
+  }
+  return best;
+}
+
+if(typeof module!=="undefined"&&module.exports){
+  module.exports={COLORS:COLORS,SUPPLY:SUPPLY,emptyBoard:emptyBoard,stackHeight:stackHeight,
+    stackOwner:stackOwner,floorsOf:floorsOf,canPlace:canPlace,legalCities:legalCities,
+    hasAnyLegalMove:hasAnyLegalMove,scoreRound:scoreRound,makeDeck:makeDeck,
+    roundsFor:roundsFor,partsPerRoundFor:partsPerRoundFor,
+    cpuSelectParts:cpuSelectParts,cpuChooseMove:cpuChooseMove};
+}
+
+/* ============ UI ============ */
+if(typeof document!=="undefined"){
+var SAVE_KEY="bgc_save_manhatutan";
+var CONFIG_KEY="bgc_save_manhatutan_config";
+var app=document.getElementById("app");
+var modalRoot=document.getElementById("modalRoot");
+
+var config={count:4,seats:[
+  {name:"",type:"human"},{name:"",type:"cpu"},{name:"",type:"cpu"},{name:"",type:"cpu"}]};
+try{
+  var savedCfg=JSON.parse(localStorage.getItem(CONFIG_KEY)||"null");
+  if(savedCfg&&savedCfg.seats)config=savedCfg;
+}catch(e){}
+
+var state=null;          /* game state (serializable) */
+var draft=null;          /* selection-phase draft pool */
+var selCard=-1,selPart=0;
+var cpuTimer=null;
+var confirmReset=false;
+
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function defaultName(i){return "プレイヤー"+(i+1);}
+function saveConfig(){try{localStorage.setItem(CONFIG_KEY,JSON.stringify(config));}catch(e){}}
+function saveGame(){
+  if(!state||state.phase==="end"){try{localStorage.removeItem(SAVE_KEY);}catch(e){}return;}
+  try{localStorage.setItem(SAVE_KEY,JSON.stringify(state));}catch(e){}
+}
+function loadSave(){
+  try{var s=JSON.parse(localStorage.getItem(SAVE_KEY)||"null");
+    if(s&&s.players&&s.board&&s.phase!=="end")return s;}catch(e){}
+  return null;
+}
+function orderOf(st){
+  var o=[];for(var i=0;i<st.players.length;i++)o.push((st.startPlayer+i)%st.players.length);
+  return o;
+}
+function currentActor(st){
+  var o=orderOf(st);
+  if(st.phase==="select")return o[st.selectPos];
+  if(st.phase==="play")return o[st.turnCount%st.players.length];
+  return -1;
+}
+function humanCount(st){return st.players.filter(function(p){return p.type==="human";}).length;}
+function logMsg(msg){
+  state.log.unshift(msg);if(state.log.length>6)state.log.length=6;
+}
+function drawCard(st){
+  if(!st.deck.length){st.deck=shuffle(st.discard.slice());st.discard=[];}
+  return st.deck.pop();
+}
+
+function newGame(){
+  var n=config.count,players=[],i;
+  for(i=0;i<n;i++){
+    var seat=config.seats[i];
+    var nm=(seat.name||"").trim();
+    players.push({
+      name:seat.type==="cpu"?"CPU"+(i+1):(nm||defaultName(i)),
+      type:seat.type,color:i,score:0,
+      supply:SUPPLY.slice(),pool:[0,0,0,0,0],hand:[]
+    });
+  }
+  state={
+    v:1,phase:"select",players:players,board:emptyBoard(),
+    deck:makeDeck(),discard:[],round:1,
+    roundsTotal:roundsFor(n),partsPerRound:partsPerRoundFor(n),
+    startPlayer:0,selectPos:0,turnCount:0,
+    log:[],lastMove:null,roundResult:null,handoff:false
+  };
+  for(i=0;i<n;i++)for(var k=0;k<4;k++)players[i].hand.push(drawCard(state));
+  logMsg("ゲーム開始。ラウンド1のパーツ選びです。");
+  beginActorPhase();
+  saveGame();render();
+}
+/* set handoff flag / schedule CPU for whoever acts next */
+function beginActorPhase(){
+  selCard=-1;selPart=0;draft=null;
+  var actor=currentActor(state);
+  if(actor<0){state.handoff=false;return;}
+  if(state.players[actor].type==="human"&&humanCount(state)>1)state.handoff=true;
+  else state.handoff=false;
+}
+function maybeCpu(){
+  clearTimeout(cpuTimer);
+  if(!state||state.handoff)return;
+  if(state.phase!=="select"&&state.phase!=="play")return;
+  var actor=currentActor(state);
+  if(actor<0||state.players[actor].type!=="cpu")return;
+  cpuTimer=setTimeout(cpuAct,750);
+}
+function cpuAct(){
+  if(!state)return;
+  var actor=currentActor(state);
+  if(actor<0||state.players[actor].type!=="cpu")return;
+  if(state.phase==="select"){
+    var pool=cpuSelectParts(state.players[actor].supply,state.round,
+      state.roundsTotal,state.partsPerRound,Math.random);
+    confirmSelection(actor,pool);
+  }else if(state.phase==="play"){
+    var mv=cpuChooseMove(state.board,actor,state.players[actor].hand,
+      state.players[actor].pool,state.players.length,Math.random);
+    if(mv)applyMove(actor,mv.handIdx,mv.height,mv.city);
+    else applyPass(actor);
+  }
+}
+function confirmSelection(actor,pool){
+  var pl=state.players[actor];
+  for(var h=1;h<=4;h++){pl.supply[h]-=pool[h];pl.pool[h]=pool[h];}
+  var desc=[];for(var h2=1;h2<=4;h2++)if(pool[h2])desc.push(h2+"階×"+pool[h2]);
+  logMsg(pl.name+"がパーツを選んだ（"+desc.join("・")+"）。");
+  state.selectPos++;
+  if(state.selectPos>=state.players.length){
+    state.phase="play";state.turnCount=0;
+    logMsg("ラウンド"+state.round+"開始。"+state.players[orderOf(state)[0]].name+"から。");
+  }
+  beginActorPhase();saveGame();render();
+}
+function applyMove(actor,handIdx,height,city){
+  var pl=state.players[actor];
+  var pos=pl.hand[handIdx];
+  var stack=state.board[city][pos];
+  var prevOwner=stackOwner(stack);
+  stack.push({p:actor,h:height});
+  pl.pool[height]--;
+  state.discard.push(pos);
+  pl.hand.splice(handIdx,1);
+  pl.hand.push(drawCard(state));
+  state.lastMove={city:city,pos:pos};
+  var msg=pl.name+"："+CITY_NAMES[city]+"の"+POS_NAMES[pos]+"に"+height+"階建てを建設";
+  if(prevOwner>=0&&prevOwner!==actor)msg+="（"+state.players[prevOwner].name+"の建物を奪取）";
+  else if(prevOwner===actor)msg+="（自分の建物を増築）";
+  logMsg(msg+"。");
+  advanceTurn();
+}
+function applyPass(actor){
+  var pl=state.players[actor];
+  for(var h=1;h<=4;h++)if(pl.pool[h]>0){pl.pool[h]--;break;}
+  var pos=pl.hand.shift();state.discard.push(pos);pl.hand.push(drawCard(state));
+  state.lastMove=null;
+  logMsg(pl.name+"は置ける場所がなくパスした。");
+  advanceTurn();
+}
+function advanceTurn(){
+  state.turnCount++;
+  var totalTurns=state.players.length*state.partsPerRound;
+  if(state.turnCount>=totalTurns){
+    var res=scoreRound(state.board,state.players.length);
+    for(var i=0;i<state.players.length;i++)state.players[i].score+=res.totals[i];
+    state.roundResult=res;
+    state.phase="score";
+    state.handoff=false;
+    logMsg("ラウンド"+state.round+"の得点計算。");
+  }else{
+    beginActorPhase();
+  }
+  saveGame();render();
+}
+function nextRound(){
+  if(state.round>=state.roundsTotal){
+    state.phase="end";state.handoff=false;
+    saveGame();render();return;
+  }
+  state.round++;
+  state.startPlayer=(state.startPlayer+1)%state.players.length;
+  state.phase="select";state.selectPos=0;state.turnCount=0;
+  state.roundResult=null;state.lastMove=null;
+  logMsg("ラウンド"+state.round+"のパーツ選び。先手は"+state.players[state.startPlayer].name+"。");
+  beginActorPhase();saveGame();render();
+}
+
+/* ---------- rendering helpers ---------- */
+function skylineHTML(){
+  var hs=[26,40,32,50,36,46,28,52,34,44,30,48,38,54,33,42,27,49,37,45];
+  var s='<div class="skyline" aria-hidden="true">';
+  for(var i=0;i<hs.length;i++)s+='<i style="height:'+hs[i]+'px"></i>';
+  return s+"</div>";
+}
+function headerHTML(){
+  return skylineHTML()+"<h1>マンハッタン</h1>"+
+    '<p class="sub">1994年ドイツ年間ゲーム大賞受賞作のスマホ版（2〜4人）</p>';
+}
+function dotHTML(colorIdx){
+  return '<span class="dot" style="background:'+COLORS[colorIdx].css+'"></span>';
+}
+function scoreboardHTML(){
+  var actor=(state.phase==="select"||state.phase==="play")?currentActor(state):-1;
+  var res=scoreRound(state.board,state.players.length);
+  var s='<div class="scores">';
+  state.players.forEach(function(pl,i){
+    s+='<div class="score'+(i===actor?" turn":"")+'">'+
+      '<div class="nm">'+dotHTML(pl.color)+esc(pl.name)+
+      (pl.type==="cpu"?' <span class="own">CPU</span>':"")+'</div>'+
+      '<span class="pts">'+pl.score+'</span> 点 '+
+      '<span class="own">支配 '+res.owned[i]+'棟</span></div>';
+  });
+  return s+"</div>";
+}
+function boardHTML(interactive){
+  var actor=currentActor(state);
+  var res=scoreRound(state.board,state.players.length);
+  var s='<div class="board">';
+  for(var c=0;c<6;c++){
+    s+='<div class="city"><div class="cityHead">'+CITY_NAMES[c]+
+      '<span class="counts">';
+    state.players.forEach(function(pl,i){
+      var cnt=res.cityDetail[c].counts[i];
+      if(cnt>0)s+='<span class="cnt" style="background:'+COLORS[pl.color].css+
+        (res.cityDetail[c].winner===i?';outline:2px solid #fff':'')+'">'+cnt+'</span>';
+    });
+    s+='</span></div><div class="grid">';
+    for(var p=0;p<9;p++){
+      var stack=state.board[c][p];
+      var cls="cell",dis="";
+      if(interactive&&selCard>=0){
+        var pos=state.players[actor].hand[selCard];
+        if(p===pos){
+          if(selPart>0){
+            cls+=canPlace(stack,actor,selPart)?" legal":" illegal";
+          }else cls+=" match";
+        }
+      }
+      if(state.lastMove&&state.lastMove.city===c&&state.lastMove.pos===p)cls+=" last";
+      s+='<button class="'+cls+'" data-action="cell" data-city="'+c+'" data-pos="'+p+'"'+
+        (interactive?"":" disabled")+' aria-label="'+CITY_NAMES[c]+POS_NAMES[p]+'">';
+      if(!stack.length){
+        s+='<span class="emptyMark">＋</span>';
+      }else{
+        var total=stackHeight(stack);
+        var unit=Math.min(7,44/Math.max(total,1));
+        s+='<span class="hBadge">'+total+'階</span><span class="stack">';
+        stack.forEach(function(piece){
+          s+='<span class="segPiece" style="height:'+Math.max(3,piece.h*unit)+'px;background:'+
+            COLORS[state.players[piece.p].color].css+'"></span>';
+        });
+        s+="</span>";
+      }
+      s+="</button>";
+    }
+    s+="</div></div>";
+  }
+  return s+"</div>";
+}
+function logHTML(){
+  if(!state.log.length)return "";
+  return '<div class="panel"><h2>記録</h2><ul class="log">'+
+    state.log.map(function(m){return "<li>"+esc(m)+"</li>";}).join("")+"</ul></div>";
+}
+function topBarHTML(){
+  return '<div class="statusbar"><span class="pill">ラウンド '+state.round+" / "+state.roundsTotal+"</span>"+
+    '<span class="grow"></span>'+
+    '<button class="btn ghost small" data-action="rules">ルール</button>'+
+    '<button class="btn ghost small" data-action="reset">最初から</button></div>';
+}
+
+/* ---------- screens ---------- */
+function renderSetup(){
+  var save=loadSave();
+  var s=headerHTML();
+  if(save){
+    s+='<div class="panel resume"><h2>つづきがあります</h2>'+
+      '<p class="muted">ラウンド'+save.round+" / "+save.roundsTotal+"・"+
+      save.players.map(function(p){return esc(p.name)+" "+p.score+"点";}).join("、")+"</p>"+
+      '<div class="row"><button class="btn grow" data-action="resume">つづきから</button>'+
+      '<button class="btn ghost" data-action="discardSave">破棄</button></div></div>';
+  }
+  s+='<div class="panel"><h2>人数</h2><div class="seg">';
+  [2,3,4].forEach(function(n){
+    s+='<button data-action="count" data-n="'+n+'" class="'+(config.count===n?"on":"")+'">'+n+"人</button>";
+  });
+  s+='</div><p class="muted">'+
+    (config.count===3?"3人戦は4個×6ラウンドです。":
+     config.count===2?"2人戦は6個×4ラウンドの簡略版です（ルール参照）。":
+     "4人戦は6個×4ラウンドです。")+"</p></div>";
+  s+='<div class="panel"><h2>プレイヤー</h2>';
+  for(var i=0;i<config.count;i++){
+    var seat=config.seats[i];
+    s+='<div class="seat">'+dotHTML(i)+
+      (seat.type==="human"
+        ? '<input type="text" maxlength="12" placeholder="'+defaultName(i)+
+          '" value="'+esc(seat.name)+'" data-seat="'+i+'" aria-label="名前">'
+        : '<span class="grow">CPU'+(i+1)+'（'+COLORS[i].name+'）</span>')+
+      '<button class="typeBtn'+(seat.type==="cpu"?" cpu":"")+'" data-action="seatType" data-i="'+i+'">'+
+      (seat.type==="human"?"人間":"CPU")+"</button></div>";
+  }
+  s+='<p class="muted">名前は空欄だと「プレイヤー1」などになります。人間が複数いる場合は受け渡し画面が出ます。</p></div>';
+  var humans=config.seats.slice(0,config.count).filter(function(x){return x.type==="human";}).length;
+  s+='<button class="btn block" data-action="start"'+(humans===0?" disabled":"")+">ゲーム開始</button>";
+  if(humans===0)s+='<p class="muted center">人間を1人以上にしてください。</p>';
+  s+='<div class="row" style="margin-top:10px"><button class="btn ghost grow" data-action="rules">ルールを見る</button></div>';
+  app.innerHTML=s;
+}
+function renderSelect(){
+  var actor=currentActor(state),pl=state.players[actor];
+  if(!draft)draft=[0,0,0,0,0];
+  var total=draft[1]+draft[2]+draft[3]+draft[4];
+  var s=topBarHTML()+scoreboardHTML();
+  s+='<p class="guide"><b>'+esc(pl.name)+'</b>さんのパーツ選び。このラウンドで使う建物パーツを'+
+    state.partsPerRound+"個選んでください（手札を見て決められます）。</p>";
+  s+='<div class="panel"><h2>パーツを選ぶ（'+total+" / "+state.partsPerRound+'）</h2>';
+  for(var h=1;h<=4;h++){
+    s+='<div class="pickRow"><div class="info"><b>'+h+'階建て</b> '+
+      '<span class="muted">残り '+pl.supply[h]+"個</span></div>"+
+      '<div class="stepper">'+
+      '<button data-action="pickMinus" data-h="'+h+'" aria-label="'+h+'階建てを減らす"'+(draft[h]<=0?" disabled":"")+'>−</button>'+
+      '<span class="n">'+draft[h]+"</span>"+
+      '<button data-action="pickPlus" data-h="'+h+'" aria-label="'+h+'階建てを増やす"'+
+      (draft[h]>=pl.supply[h]||total>=state.partsPerRound?" disabled":"")+'>＋</button>'+
+      "</div></div>";
+  }
+  s+='<p class="muted">大きいパーツほど相手の建物を奪いやすくなりますが、数は限られています。'+
+    "全ラウンドで使い切る配分を考えましょう。</p>"+
+    '<button class="btn block" data-action="pickConfirm"'+
+    (total!==state.partsPerRound?" disabled":"")+">この"+state.partsPerRound+"個で決定</button></div>";
+  s+=handHTML(actor,false);
+  s+=boardHTML(false);
+  s+=logHTML();
+  app.innerHTML=s;
+}
+function handHTML(actor,interactive){
+  var pl=state.players[actor];
+  var s='<div class="tray"><p class="trayLabel">'+esc(pl.name)+"の手札（建てられる位置）</p>"+
+    '<div class="hand">';
+  pl.hand.forEach(function(pos,idx){
+    s+='<button class="card'+(interactive&&selCard===idx?" sel":"")+'" data-action="card" data-i="'+idx+'"'+
+      (interactive?"":" disabled")+"><span class=\"mini\">";
+    for(var p=0;p<9;p++)s+='<i class="'+(p===pos?"on":"")+'"></i>';
+    s+='</span><span class="cap">'+POS_NAMES[pos]+"</span></button>";
+  });
+  s+="</div>";
+  if(interactive){
+    s+='<p class="trayLabel">使うパーツ（残り）</p><div class="parts">';
+    for(var h=1;h<=4;h++){
+      s+='<button class="part'+(selPart===h?" sel":"")+'" data-action="part" data-h="'+h+'"'+
+        (pl.pool[h]<=0?" disabled":"")+"><span class=\"bars\">"+
+        '<i style="height:'+(6+h*5)+'px;background:'+COLORS[pl.color].css+'"></i></span>'+
+        h+"階 ×"+pl.pool[h]+"</button>";
+    }
+    s+="</div>";
+  }
+  return s+"</div>";
+}
+function renderPlay(){
+  var actor=currentActor(state),pl=state.players[actor];
+  var isHuman=pl.type==="human";
+  var movesLeft=state.players.length*state.partsPerRound-state.turnCount;
+  var s=topBarHTML()+scoreboardHTML();
+  if(isHuman){
+    var step=selCard<0?"①カードを選ぶ":selPart===0?"②パーツを選ぶ":"③緑のマスをタップ";
+    s+='<p class="guide"><b>'+esc(pl.name)+'</b>さんの番（このラウンド残り'+movesLeft+"手）。"+step+"</p>";
+    if(selCard>=0&&selPart>0&&
+       legalCities(state.board,actor,selPart,pl.hand[selCard]).length===0){
+      s+='<p class="guide">この組み合わせでは置けません。カードかパーツを変えてください。</p>';
+    }
+  }else{
+    s+='<p class="guide"><b>'+esc(pl.name)+'</b>が考えています…</p>';
+  }
+  s+=boardHTML(isHuman);
+  if(isHuman){
+    s+=handHTML(actor,true);
+    if(!hasAnyLegalMove(state.board,actor,pl.hand,pl.pool)){
+      s+='<button class="btn block" data-action="pass">置ける場所がないのでパス</button>';
+    }
+  }
+  s+=logHTML();
+  app.innerHTML=s;
+}
+function renderScore(){
+  var res=state.roundResult;
+  var s=topBarHTML()+scoreboardHTML();
+  s+='<div class="panel"><h2>ラウンド'+state.round+"の得点</h2><table>"+
+    "<tr><th>プレイヤー</th><th>建物</th><th>地区最多</th><th>最高</th><th>合計</th></tr>";
+  state.players.forEach(function(pl,i){
+    s+="<tr><td>"+dotHTML(pl.color)+" "+esc(pl.name)+"</td>"+
+      "<td>"+res.owned[i]+"棟 "+res.owned[i]+"点</td>"+
+      "<td>"+(res.cityBonus[i]/2)+"地区 "+res.cityBonus[i]+"点</td>"+
+      "<td>"+(res.tallestWinner===i?"3点":"0点")+"</td>"+
+      "<td><b>+"+res.totals[i]+"点</b></td></tr>";
+  });
+  s+="</table><p class=\"muted\">全体で最も高い建物は"+res.tallestHeight+"階"+
+    (res.tallestWinner>=0?"（"+esc(state.players[res.tallestWinner].name)+"が3点）":
+     "（同点のため3点は誰にも入りません）")+"。</p>"+
+    '<button class="btn block" data-action="nextRound">'+
+    (state.round>=state.roundsTotal?"最終結果を見る":"次のラウンドへ")+"</button></div>";
+  s+=boardHTML(false);
+  s+=logHTML();
+  app.innerHTML=s;
+}
+function renderEnd(){
+  var ranked=state.players.map(function(pl,i){return {pl:pl,i:i};})
+    .sort(function(a,b){return b.pl.score-a.pl.score;});
+  var top=ranked[0].pl.score;
+  var winners=ranked.filter(function(r){return r.pl.score===top;});
+  var s=headerHTML();
+  s+='<div class="panel"><h2 class="center">最終結果</h2>'+
+    '<p class="bigName">'+winners.map(function(r){return esc(r.pl.name);}).join("・")+" の勝ち</p>";
+  var rank=0,prev=null;
+  ranked.forEach(function(r,idx){
+    if(r.pl.score!==prev){rank=idx+1;prev=r.pl.score;}
+    s+='<div class="rankRow"><span class="rk">'+rank+'位</span>'+dotHTML(r.pl.color)+
+      "<span>"+esc(r.pl.name)+'</span><span class="sc">'+r.pl.score+"点</span></div>";
+  });
+  s+='<div class="row" style="margin-top:14px">'+
+    '<button class="btn grow" data-action="again">もう一度（設定へ）</button>'+
+    '<button class="btn ghost" data-action="rules">ルール</button></div></div>';
+  s+=boardHTML(false);
+  s+=logHTML();
+  app.innerHTML=s;
+}
+function render(){
+  confirmReset=false;
+  if(!state){renderSetup();return;}
+  if(state.handoff&&(state.phase==="select"||state.phase==="play")){
+    var actor=currentActor(state),pl=state.players[actor];
+    app.innerHTML=topBarHTML()+scoreboardHTML()+boardHTML(false)+
+      '<div class="overlay"><div class="sheet center">'+
+      "<p class=\"muted\">スマホを渡してください</p>"+
+      '<p class="bigName">'+dotHTML(pl.color)+" "+esc(pl.name)+" さんの番</p>"+
+      "<p>"+(state.phase==="select"?"パーツ選びです。":"建設の番です。")+"</p>"+
+      '<button class="btn block" data-action="handoffOk">はじめる</button></div></div>';
+    return;
+  }
+  if(state.phase==="select"){
+    var actor2=currentActor(state);
+    if(state.players[actor2].type==="cpu"){
+      app.innerHTML=topBarHTML()+scoreboardHTML()+
+        '<p class="guide"><b>'+esc(state.players[actor2].name)+"</b>がパーツを選んでいます…</p>"+
+        boardHTML(false)+logHTML();
+    }else renderSelect();
+  }
+  else if(state.phase==="play")renderPlay();
+  else if(state.phase==="score")renderScore();
+  else if(state.phase==="end")renderEnd();
+  maybeCpu();
+}
+
+/* ---------- rules modal ---------- */
+function showRules(){
+  modalRoot.innerHTML='<div class="overlay" data-action="closeRulesBg"><div class="sheet">'+
+  "<h2>ルール</h2>"+
+  "<p>6つの地区に高層ビルを建て、支配する建物と地区、最も高いビルで得点を競うゲームです。"+
+  "1994年ドイツ年間ゲーム大賞受賞作を、スマホ1台で遊べるように再現しています。</p>"+
+  "<h3>準備</h3><ul>"+
+  "<li>各地区は3×3の9マス。建物はマスの上に積み上がります。</li>"+
+  "<li>各プレイヤーは建物パーツ24個（1階建て11個・2階建て6個・3階建て4個・4階建て3個）と、位置カード4枚を持ちます。</li>"+
+  "<li>4人戦は6個×4ラウンド、3人戦は4個×6ラウンドです。</li></ul>"+
+  "<h3>ラウンドの流れ</h3><ul>"+
+  "<li>まず全員が、そのラウンドで使うパーツを決められた個数だけ選びます（手札を見て選べます）。</li>"+
+  "<li>順番に1手ずつ：手札のカードを1枚出し、選んだパーツの中から1個を、カードで示された位置（左上・中央など）のマスに建てます。地区は6つの中から自由に選べます。建てたらカードを1枚補充します。</li>"+
+  "<li>空きマスと自分の建物の上には自由に建てられます。</li>"+
+  "<li>相手の建物の上に建てるには、建てたあとの「自分の色の合計階数」が「いま最上階を持つ相手の合計階数」以上必要です。同点でも奪えます。最上階の色がその建物の支配者です。</li></ul>"+
+  "<h3>得点（各ラウンド終了時）</h3><ul>"+
+  "<li>支配している建物1棟につき1点。</li>"+
+  "<li>地区ごとに、支配する建物が単独で最も多い人に2点（同数なら誰にも入りません）。</li>"+
+  "<li>全地区を通して最も高い建物が1棟だけなら、その支配者に3点（同じ高さが複数あれば誰にも入りません）。</li>"+
+  "<li>建物は次のラウンドも残ります。先手はラウンドごとに交代します。最終ラウンド後の合計点が最も高い人の勝ちです。</li></ul>"+
+  "<h3>この版の簡略化</h3><ul>"+
+  "<li>2人戦は公式の「1人2色担当」ではなく、1人1色・6個×4ラウンドの簡略版です。CPUを足して3〜4人戦にするのもおすすめです。</li>"+
+  "<li>カードの位置は全員同じ向きで読みます（公式は座る向きで変わります）。</li>"+
+  "<li>どのカードとパーツでも置けない場合はパスし、最も小さいパーツとカード1枚を捨てます。</li>"+
+  "<li>同点の場合は同点優勝とします。</li></ul>"+
+  '<button class="btn block" data-action="closeRules">閉じる</button>'+
+  "</div></div>";
+}
+
+/* ---------- events ---------- */
+app.addEventListener("input",function(e){
+  var seat=e.target.getAttribute&&e.target.getAttribute("data-seat");
+  if(seat!==null&&seat!==undefined){
+    config.seats[Number(seat)].name=e.target.value;
+    saveConfig();
+  }
+});
+app.addEventListener("click",function(e){
+  var el=e.target.closest("[data-action]");
+  if(!el||el.disabled)return;
+  var a=el.getAttribute("data-action");
+  if(a==="rules"){showRules();return;}
+  if(a==="count"){config.count=Number(el.getAttribute("data-n"));saveConfig();render();return;}
+  if(a==="seatType"){
+    var i=Number(el.getAttribute("data-i"));
+    config.seats[i].type=config.seats[i].type==="human"?"cpu":"human";
+    saveConfig();render();return;
+  }
+  if(a==="start"){newGame();return;}
+  if(a==="resume"){
+    var s=loadSave();
+    if(s){state=s;draft=null;selCard=-1;selPart=0;render();}
+    return;
+  }
+  if(a==="discardSave"){
+    try{localStorage.removeItem(SAVE_KEY);}catch(err){}
+    render();return;
+  }
+  if(a==="again"){state=null;render();return;}
+  if(a==="reset"){
+    if(!confirmReset){
+      confirmReset=true;
+      el.textContent="本当に最初から？";
+      setTimeout(function(){if(confirmReset)render();},2600);
+    }else{
+      clearTimeout(cpuTimer);
+      state=null;
+      try{localStorage.removeItem(SAVE_KEY);}catch(err){}
+      render();
+    }
+    return;
+  }
+  if(!state)return;
+  if(a==="handoffOk"){state.handoff=false;saveGame();render();return;}
+  if(a==="pickPlus"||a==="pickMinus"){
+    var h=Number(el.getAttribute("data-h"));
+    if(!draft)draft=[0,0,0,0,0];
+    draft[h]+=a==="pickPlus"?1:-1;
+    render();return;
+  }
+  if(a==="pickConfirm"){
+    var actor=currentActor(state);
+    var pool=draft.slice();draft=null;
+    confirmSelection(actor,pool);return;
+  }
+  if(a==="card"){selCard=Number(el.getAttribute("data-i"));render();return;}
+  if(a==="part"){selPart=Number(el.getAttribute("data-h"));render();return;}
+  if(a==="cell"){
+    var actor2=currentActor(state);
+    if(state.phase!=="play"||state.players[actor2].type!=="human")return;
+    if(selCard<0||selPart===0)return;
+    var city=Number(el.getAttribute("data-city"));
+    var pos=Number(el.getAttribute("data-pos"));
+    if(pos!==state.players[actor2].hand[selCard])return;
+    if(!canPlace(state.board[city][pos],actor2,selPart))return;
+    var hi=selCard,hh=selPart;selCard=-1;selPart=0;
+    applyMove(actor2,hi,hh,city);return;
+  }
+  if(a==="pass"){
+    var actor3=currentActor(state);
+    if(!hasAnyLegalMove(state.board,actor3,state.players[actor3].hand,state.players[actor3].pool))
+      applyPass(actor3);
+    return;
+  }
+  if(a==="nextRound"){nextRound();return;}
+});
+modalRoot.addEventListener("click",function(e){
+  var el=e.target.closest("[data-action]");
+  if(!el)return;
+  var a=el.getAttribute("data-action");
+  if(a==="closeRules")modalRoot.innerHTML="";
+  if(a==="closeRulesBg"&&e.target===el)modalRoot.innerHTML="";
+});
+
+render();
+}
+</script>
+<style id="bgc-topband">body{padding-top:52px !important}</style>
+<a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
+(function(){
+var KEY="bgc_sound_on";
+function on(){try{return localStorage.getItem(KEY)!=="0"}catch(e){return true}}
+var ctx=null,bgmTimer=null,started=false;
+function ac(){if(!ctx){try{ctx=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ctx&&ctx.state==="suspended")ctx.resume();return ctx}
+function blip(f,t,d,type,g){if(!on()||!ac())return;var o=ctx.createOscillator(),gn=ctx.createGain();o.type=type||"sine";o.frequency.value=f;gn.gain.setValueAtTime(g||0.06,ctx.currentTime);gn.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+(d||0.09));o.connect(gn);gn.connect(ctx.destination);o.start();o.stop(ctx.currentTime+(d||0.09))}
+var NOTES=[262,294,330,392,440,392,330,294,262,294,330,294,262,220,262,0];
+var step=0;
+function bgmTick(){if(!on()||!ac())return;var f=NOTES[step%NOTES.length];step++;if(f)blip(f,0,0.42,"triangle",0.028);if(step%4===0)blip(131,0,0.5,"sine",0.02)}
+function startBgm(){if(started)return;started=true;bgmTimer=setInterval(bgmTick,430);bgmTick()}
+document.addEventListener("pointerdown",function(e){if(!on())return;ac();startBgm();var t=e.target;if(t&&t.closest&&t.closest("button,a,[role=button],input,select,label"))blip(660,0,0.07,"sine",0.05)},true);
+var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=on()?"♪ 音あり":"♪ 音なし";btn.setAttribute("style","position:fixed;top:8px;right:8px;z-index:99999;padding:7px 12px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 12px/1 sans-serif;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:pointer");
+btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
+document.body.appendChild(btn);
+})();
+</script><script>window.__PAGE_KEY__="manhatutan";window.__PAGE_VER__="20261219-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</html>

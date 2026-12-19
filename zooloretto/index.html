@@ -1,0 +1,1049 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>Zooloretto</title>
+<style>
+:root{
+  --bg:#dff0d8; --bg2:#bfe3b4; --card:#fffdf4; --card2:#f4f8e8; --ink:#23401f; --sub:#5a7052;
+  --line:#9dbb8e; --accent:#2e7d32; --accent2:#e65100; --gold:#f9a825; --red:#c62828;
+  --grass:#8fce6e; --grass2:#a9dd8a; --fence:#8d6e63; --barn:#a1887f; --shadow:0 2px 8px rgba(35,64,31,.18);
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#16281a; --bg2:#1d3622; --card:#24382a; --card2:#2b4433; --ink:#e6f2df; --sub:#a9c2a0;
+    --line:#41604a; --accent:#66bb6a; --accent2:#ff8a50; --grass:#3d6b35; --grass2:#4a7d40; --fence:#a1887f; --barn:#6d4c41;
+    --shadow:0 2px 8px rgba(0,0,0,.4); }
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+body{margin:0; font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif; color:var(--ink);
+  background:linear-gradient(180deg,var(--bg2),var(--bg) 220px); min-height:100vh;
+  padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));}
+button{font-family:inherit; cursor:pointer; min-height:38px;}
+input,select{font-family:inherit; min-height:38px;}
+#app{max-width:1060px; margin:0 auto; padding:10px 10px 28px;}
+h1{font-size:26px; margin:6px 0 2px; letter-spacing:.02em;}
+h2{font-size:18px; margin:14px 0 8px;}
+h3{font-size:15px; margin:10px 0 6px;}
+.lead{color:var(--sub); margin:2px 0 12px; font-size:14px; line-height:1.6;}
+.card{background:var(--card); border:1.5px solid var(--line); border-radius:16px; padding:14px; box-shadow:var(--shadow); margin-bottom:12px;}
+.btn{background:var(--accent); color:#fff; border:none; border-radius:12px; padding:9px 16px; font-size:15px; font-weight:700;}
+.btn:active{transform:translateY(1px);}
+.btn:disabled{opacity:.38; cursor:default;}
+.btn.sub{background:var(--card2); color:var(--ink); border:1.5px solid var(--line);}
+.btn.orange{background:var(--accent2);}
+.btn.small{padding:6px 12px; font-size:13px; min-height:36px;}
+.row{display:flex; gap:8px; flex-wrap:wrap; align-items:center;}
+.spacer{flex:1;}
+.badge{display:inline-block; background:var(--accent); color:#fff; border-radius:999px; padding:2px 10px; font-size:12px; font-weight:700;}
+.badge.warn{background:var(--red);}
+.badge.gold{background:var(--gold); color:#4e3200;}
+/* setup */
+.countBtns{display:flex; gap:8px; margin:8px 0 14px;}
+.countBtns button{flex:1; font-size:17px; font-weight:700; border-radius:12px; border:2px solid var(--line); background:var(--card2); color:var(--ink); padding:10px 0;}
+.countBtns button.on{background:var(--accent); color:#fff; border-color:var(--accent);}
+.seat{display:flex; gap:8px; align-items:center; margin-bottom:8px;}
+.seat .dot{width:16px; height:16px; border-radius:50%; flex:none; border:2px solid rgba(0,0,0,.2);}
+.seat input{flex:1; min-width:0; border:1.5px solid var(--line); border-radius:10px; padding:8px 10px; font-size:15px; background:var(--card); color:var(--ink);}
+.seg{display:flex; border:1.5px solid var(--line); border-radius:10px; overflow:hidden; flex:none;}
+.seg button{border:none; background:var(--card2); color:var(--sub); padding:8px 13px; font-size:14px; font-weight:700;}
+.seg button.on{background:var(--accent); color:#fff;}
+/* status */
+.statusbar{display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px;}
+.turnbanner{background:var(--accent); color:#fff; border-radius:14px; padding:10px 14px; font-size:16px; font-weight:700; margin-bottom:12px; box-shadow:var(--shadow);}
+.turnbanner.cpu{background:#546e7a;}
+.turnbanner.place{background:var(--accent2);}
+/* trucks */
+.trucks{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px;}
+.truck{background:var(--card); border:2px solid var(--line); border-radius:14px; padding:8px; position:relative;}
+.truck.loadable{border-color:var(--accent2); box-shadow:0 0 0 3px rgba(230,81,0,.35); cursor:pointer;}
+.truck .cab{display:flex; align-items:center; gap:6px; font-weight:700; font-size:13px; color:var(--sub); margin-bottom:6px;}
+.truck .bed{display:flex; gap:6px; min-height:64px; background:repeating-linear-gradient(90deg,transparent 0 26px,rgba(141,110,99,.25) 26px 28px),var(--card2);
+  border:2px solid var(--fence); border-bottom-width:6px; border-radius:8px; padding:6px; align-items:center;}
+.truck .take{width:100%; margin-top:8px;}
+.truck .tile,.truck .slot{width:40px; min-height:56px;}
+.truck .tile svg{width:24px; height:24px;}
+.truck .tile .tname{font-size:8.5px;}
+.truck .tile .sex{font-size:10px; right:2px;}
+.wheels{display:flex; justify-content:space-between; padding:0 14px; margin-top:-4px;}
+.wheels i{width:16px; height:16px; border-radius:50%; background:#37474f; border:3px solid #90a4ae; display:block;}
+/* tiles */
+.tile{width:56px; min-height:64px; border-radius:10px; border:2px solid rgba(0,0,0,.22); display:flex; flex-direction:column;
+  align-items:center; justify-content:center; padding:3px 1px; position:relative; flex:none; background:#fff; color:#263238;}
+.tile svg{width:34px; height:34px; display:block;}
+.tile .tname{font-size:10px; font-weight:700; line-height:1.15; text-align:center;}
+.tile .sex{position:absolute; top:1px; right:4px; font-size:13px; font-weight:900;}
+.tile .sex.m{color:#1565c0;} .tile .sex.f{color:#c2185b;}
+.tile.sel{outline:3px solid var(--accent2); outline-offset:1px;}
+.tile.clickable{cursor:pointer;}
+.slot{width:56px; min-height:64px; border-radius:10px; border:2px dashed rgba(35,64,31,.35); flex:none;
+  display:flex; align-items:center; justify-content:center; color:var(--sub); font-size:11px; background:rgba(255,255,255,.25);}
+@media (prefers-color-scheme: dark){ .slot{border-color:rgba(230,242,223,.35);} }
+/* zoo */
+.zootabs{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;}
+.zootabs button{border:2px solid var(--line); background:var(--card2); color:var(--ink); border-radius:999px; padding:7px 14px; font-weight:700; font-size:14px;}
+.zootabs button.on{background:var(--accent); color:#fff; border-color:var(--accent);}
+.zoohead{display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px;}
+.zoohead .nm{font-size:19px; font-weight:900;}
+.coinpill{background:var(--gold); color:#4e3200; border-radius:999px; padding:3px 12px; font-weight:900; font-size:14px;}
+.enclosures{display:grid; grid-template-columns:1fr; gap:10px;}
+@media(min-width:720px){ .enclosures{grid-template-columns:1fr 1fr;} }
+.enc{background:linear-gradient(180deg,var(--grass2),var(--grass)); border:3px solid var(--fence); border-radius:16px; padding:9px; position:relative;}
+.enc.valid{box-shadow:0 0 0 4px rgba(230,81,0,.55); cursor:pointer;}
+.enc.full{border-color:var(--gold);}
+.enc .enchead{display:flex; align-items:center; gap:8px; margin-bottom:7px; font-size:13px; font-weight:700; color:#1b3a17;}
+@media (prefers-color-scheme: dark){ .enc .enchead{color:#e6f2df;} }
+.enc .pts{background:#fff8e1; color:#5d4037; border-radius:8px; padding:1px 8px; font-size:13px; border:1.5px solid var(--gold);}
+.enc .slots{display:flex; gap:6px; flex-wrap:wrap; align-items:stretch;}
+.stallslot{margin-left:auto; text-align:center;}
+.stallslot .slot,.stallslot .tile{min-height:64px;}
+.stallslot .cap{font-size:10px; font-weight:700; color:#1b3a17; margin-top:2px;}
+@media (prefers-color-scheme: dark){ .stallslot .cap{color:#e6f2df;} }
+.stallslot.valid .slot{border-color:var(--accent2); border-style:solid; box-shadow:0 0 0 3px rgba(230,81,0,.55); cursor:pointer; background:#fff3e0;}
+.barn{background:linear-gradient(180deg,#d7ccc8,#bcaaa4); border:3px solid #6d4c41; border-radius:16px; padding:9px; margin-top:10px; color:#3e2723;}
+@media (prefers-color-scheme: dark){ .barn{background:linear-gradient(180deg,#5d4037,#4e342e); color:#efebe9;} }
+.barn .slots{display:flex; gap:6px; flex-wrap:wrap; min-height:40px; align-items:center;}
+.barn .empty{font-size:13px; opacity:.75;}
+/* actions / log */
+.actions{display:flex; gap:8px; flex-wrap:wrap; margin:10px 0;}
+.actions .btn{flex:1; min-width:140px; padding:12px 10px; font-size:16px;}
+.pending{display:flex; gap:8px; flex-wrap:wrap; align-items:center; background:#fff3e0; border:2px solid var(--accent2);
+  border-radius:14px; padding:10px; margin-bottom:12px; color:#4e2600;}
+@media (prefers-color-scheme: dark){ .pending{background:#4a3220; color:#ffe0b2;} }
+.log{font-size:13px; line-height:1.7; color:var(--sub); max-height:150px; overflow-y:auto;}
+.log div b{color:var(--ink);}
+.moneyopts{display:flex; flex-direction:column; gap:7px; max-height:46vh; overflow-y:auto; padding-right:2px;}
+.moneyopts button{text-align:left; background:var(--card2); border:1.5px solid var(--line); color:var(--ink);
+  border-radius:11px; padding:10px 12px; font-size:14px; font-weight:600;}
+.moneyopts button:active{background:var(--bg2);}
+/* other zoos summary */
+.others{display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px;}
+.other{background:var(--card2); border:1.5px solid var(--line); border-radius:14px; padding:10px; font-size:13px;}
+.other .nm{font-weight:900; font-size:15px;}
+.other .line{margin-top:4px; line-height:1.6; color:var(--sub);}
+.other .line b{color:var(--ink);}
+/* overlay */
+.overlay{position:fixed; inset:0; background:rgba(20,40,20,.62); display:flex; align-items:center; justify-content:center; z-index:50; padding:16px;}
+.sheet{background:var(--card); color:var(--ink); border-radius:20px; padding:20px; max-width:560px; width:100%; max-height:86vh; overflow-y:auto; box-shadow:var(--shadow);}
+.sheet h2{margin-top:0;}
+.sheet p,.sheet li{font-size:14px; line-height:1.75;}
+.sheet ul{padding-left:20px; margin:6px 0;}
+.handoff{text-align:center;}
+.handoff .big{font-size:26px; font-weight:900; margin:12px 0;}
+/* result */
+.rank{display:flex; align-items:center; gap:12px; padding:12px; border-radius:14px; background:var(--card2); border:1.5px solid var(--line); margin-bottom:9px;}
+.rank.first{background:#fff8e1; border-color:var(--gold); color:#4e3200;}
+@media (prefers-color-scheme: dark){ .rank.first{background:#4a3a14; color:#ffe082;} }
+.rank .no{font-size:24px; font-weight:900; width:38px; text-align:center; flex:none;}
+.rank .who{flex:1; min-width:0;}
+.rank .who .nm{font-size:18px; font-weight:900;}
+.rank .detail{font-size:12.5px; opacity:.85; line-height:1.6;}
+.rank .score{font-size:26px; font-weight:900; flex:none;}
+.note{font-size:12.5px; color:var(--sub); line-height:1.7;}
+</style>
+<style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
+<body>
+<div id="app"></div>
+<script>
+"use strict";
+/* ============ データ定義（オリジナルイラスト） ============ */
+var SPECIES = {
+  panda:    {name:"パンダ",       bg:"#eceff1"},
+  elephant: {name:"ゾウ",         bg:"#cfd8dc"},
+  zebra:    {name:"シマウマ",     bg:"#f5f5f5"},
+  kangaroo: {name:"カンガルー",   bg:"#ffe0b2"},
+  flamingo: {name:"フラミンゴ",   bg:"#fce4ec"},
+  chimp:    {name:"チンパンジー", bg:"#d7ccc8"},
+  leopard:  {name:"ヒョウ",       bg:"#fff9c4"},
+  camel:    {name:"ラクダ",       bg:"#ffecb3"}
+};
+var SPECIES_KEYS = Object.keys(SPECIES);
+var STALLS = {
+  popcorn:{name:"ポップコーン", bg:"#fff3e0"},
+  ice:    {name:"アイス",       bg:"#e1f5fe"},
+  drink:  {name:"ドリンク",     bg:"#e8f5e9"},
+  hotdog: {name:"ホットドッグ", bg:"#fbe9e7"},
+  gift:   {name:"おみやげ",     bg:"#f3e5f5"},
+  balloon:{name:"ふうせん",     bg:"#fce4ec"}
+};
+var STALL_KEYS = Object.keys(STALLS);
+var ENC_TEMPLATES = [
+  {cap:6, pts:10, coinBonus:3},
+  {cap:5, pts:9,  coinBonus:2},
+  {cap:5, pts:8,  coinBonus:1},
+  {cap:4, pts:5,  coinBonus:1}
+];
+var EXPANSION = {cap:5, pts:6, coinBonus:1};
+var SEAT_COLORS = ["#2e7d32","#1565c0","#c62828","#6a1b9a","#ef6c00"];
+var SAVE_KEY = "bgc_save_zooloretto";
+var NAMES_KEY = "bgc_names_zooloretto";
+
+function animalSVG(sp){
+  var s = {
+    panda:'<circle cx="9" cy="9" r="6" fill="#263238"/><circle cx="27" cy="9" r="6" fill="#263238"/><circle cx="18" cy="19" r="13" fill="#fff" stroke="#b0bec5"/><ellipse cx="13" cy="17" rx="3.4" ry="4.4" fill="#263238" transform="rotate(-18 13 17)"/><ellipse cx="23" cy="17" rx="3.4" ry="4.4" fill="#263238" transform="rotate(18 23 17)"/><circle cx="13.5" cy="17" r="1.3" fill="#fff"/><circle cx="22.5" cy="17" r="1.3" fill="#fff"/><ellipse cx="18" cy="24" rx="2.6" ry="1.8" fill="#263238"/>',
+    elephant:'<ellipse cx="7" cy="18" rx="6" ry="9" fill="#90a4ae"/><ellipse cx="29" cy="18" rx="6" ry="9" fill="#90a4ae"/><circle cx="18" cy="16" r="11" fill="#b0bec5"/><path d="M15 22 q0 9 3 11 q3-2 3-11 z" fill="#90a4ae"/><circle cx="13" cy="15" r="1.6" fill="#263238"/><circle cx="23" cy="15" r="1.6" fill="#263238"/>',
+    zebra:'<path d="M11 4 l3 6 M25 4 l-3 6" stroke="#37474f" stroke-width="3" stroke-linecap="round"/><ellipse cx="18" cy="19" rx="10" ry="14" fill="#fff" stroke="#b0bec5"/><path d="M9 12 q9 4 18 0 M8.5 19 q9.5 4 19 0" stroke="#37474f" stroke-width="2.6" fill="none"/><ellipse cx="18" cy="28" rx="5.5" ry="4" fill="#eceff1" stroke="#b0bec5"/><circle cx="15.5" cy="28" r="1.2" fill="#37474f"/><circle cx="20.5" cy="28" r="1.2" fill="#37474f"/><circle cx="13" cy="16" r="1.5" fill="#263238"/><circle cx="23" cy="16" r="1.5" fill="#263238"/>',
+    kangaroo:'<ellipse cx="11" cy="8" rx="3.4" ry="7" fill="#a1887f" transform="rotate(-14 11 8)"/><ellipse cx="25" cy="8" rx="3.4" ry="7" fill="#a1887f" transform="rotate(14 25 8)"/><ellipse cx="11" cy="8" rx="1.6" ry="4.6" fill="#ffccbc" transform="rotate(-14 11 8)"/><ellipse cx="25" cy="8" rx="1.6" ry="4.6" fill="#ffccbc" transform="rotate(14 25 8)"/><ellipse cx="18" cy="21" rx="10" ry="12" fill="#bcaaa4"/><ellipse cx="18" cy="28" rx="5" ry="4" fill="#efebe9"/><circle cx="13.5" cy="19" r="1.6" fill="#263238"/><circle cx="22.5" cy="19" r="1.6" fill="#263238"/><ellipse cx="18" cy="26" rx="2.2" ry="1.6" fill="#5d4037"/>',
+    flamingo:'<path d="M13 34 q-2-14 4-20 q5-5 10-3" stroke="#ec407a" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="27" cy="11" r="5.5" fill="#f48fb1"/><path d="M31 12 l5 2 l-5 3 z" fill="#37474f"/><circle cx="28" cy="10" r="1.3" fill="#263238"/><ellipse cx="12" cy="31" rx="8" ry="4.5" fill="#f06292"/>',
+    chimp:'<circle cx="6" cy="17" r="5" fill="#6d4c41"/><circle cx="30" cy="17" r="5" fill="#6d4c41"/><circle cx="18" cy="18" r="13" fill="#6d4c41"/><ellipse cx="18" cy="22" rx="8.5" ry="7.5" fill="#d7ccc8"/><ellipse cx="13.5" cy="15" rx="3.6" ry="3" fill="#d7ccc8"/><ellipse cx="22.5" cy="15" rx="3.6" ry="3" fill="#d7ccc8"/><circle cx="13.5" cy="15" r="1.5" fill="#263238"/><circle cx="22.5" cy="15" r="1.5" fill="#263238"/><ellipse cx="18" cy="21" rx="2" ry="1.4" fill="#5d4037"/><path d="M14 26 q4 2.4 8 0" stroke="#5d4037" stroke-width="1.6" fill="none" stroke-linecap="round"/>',
+    leopard:'<circle cx="9" cy="9" r="5" fill="#f9a825"/><circle cx="27" cy="9" r="5" fill="#f9a825"/><circle cx="18" cy="19" r="13" fill="#fdd835"/><circle cx="10" cy="13" r="1.8" fill="#6d4c41"/><circle cx="26" cy="12" r="1.6" fill="#6d4c41"/><circle cx="12" cy="26" r="1.7" fill="#6d4c41"/><circle cx="25" cy="25" r="1.9" fill="#6d4c41"/><circle cx="18" cy="9" r="1.5" fill="#6d4c41"/><circle cx="13.5" cy="18" r="1.6" fill="#263238"/><circle cx="22.5" cy="18" r="1.6" fill="#263238"/><ellipse cx="18" cy="24" rx="2.4" ry="1.7" fill="#c2185b"/>',
+    camel:'<circle cx="11" cy="8" r="3.4" fill="#d7a86b"/><circle cx="25" cy="8" r="3.4" fill="#d7a86b"/><ellipse cx="18" cy="20" rx="10" ry="13" fill="#e3b778"/><ellipse cx="18" cy="28" rx="6" ry="4.4" fill="#f3d9ae"/><circle cx="15.5" cy="28" r="1.2" fill="#6d4c41"/><circle cx="20.5" cy="28" r="1.2" fill="#6d4c41"/><circle cx="13" cy="17" r="1.6" fill="#263238"/><circle cx="23" cy="17" r="1.6" fill="#263238"/><path d="M13 12 q2.5-2 5 0 M19 12 q2.5-2 5 0" stroke="#a97c50" stroke-width="1.8" fill="none" stroke-linecap="round"/>'
+  }[sp] || "";
+  return '<svg viewBox="0 0 36 36" aria-hidden="true">' + s + "</svg>";
+}
+function stallSVG(st){
+  var s = {
+    popcorn:'<path d="M10 14 h16 l-2.4 18 h-11.2 z" fill="#e53935"/><path d="M14.5 14 l1 18 M21.5 14 l-1 18" stroke="#fff" stroke-width="3"/><circle cx="12" cy="11" r="4" fill="#fff8e1" stroke="#ffe082"/><circle cx="18" cy="8.5" r="4.4" fill="#fff8e1" stroke="#ffe082"/><circle cx="24" cy="11" r="4" fill="#fff8e1" stroke="#ffe082"/>',
+    ice:'<path d="M12 18 h12 l-6 15 z" fill="#d7a86b"/><path d="M13.5 22 l7 4 M22.5 22 l-7 4" stroke="#a97c50" stroke-width="1.4"/><circle cx="18" cy="13" r="7" fill="#f48fb1"/><circle cx="15" cy="10" r="1.4" fill="#fff"/>',
+    drink:'<path d="M11 12 h14 l-1.8 20 h-10.4 z" fill="#a5d6a7"/><path d="M11.6 19 h12.8 l-.7 7 h-11.4 z" fill="#43a047"/><path d="M20 12 l3.5-8" stroke="#e53935" stroke-width="2.6" stroke-linecap="round"/><rect x="9.5" y="9.5" width="17" height="3.4" rx="1.6" fill="#c8e6c9"/>',
+    hotdog:'<path d="M5 20 q13-9 26 0 q-3 8-13 8 q-10 0-13-8z" fill="#e3b778"/><path d="M8 18 q10-6 20 0" stroke="#c62828" stroke-width="4.6" fill="none" stroke-linecap="round"/><path d="M10 16.5 q3 2.4 6 0 q3-2.4 6 0 q2.4 2 4 .6" stroke="#fdd835" stroke-width="1.8" fill="none"/>',
+    gift:'<rect x="8" y="15" width="20" height="16" rx="2" fill="#8e24aa"/><rect x="6" y="10" width="24" height="6" rx="2" fill="#ab47bc"/><rect x="16" y="10" width="4" height="21" fill="#fdd835"/><path d="M18 10 q-7-8-9-3 q-1.6 4 9 3 M18 10 q7-8 9-3 q1.6 4-9 3" fill="none" stroke="#fdd835" stroke-width="2.4"/>',
+    balloon:'<ellipse cx="18" cy="13" rx="9" ry="11" fill="#ec407a"/><path d="M14 6 q-3 5-1.6 10" stroke="#f8bbd0" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M16.4 24 h3.2 l-1.6 3 z" fill="#ad1457"/><path d="M18 27 q-3 3 0 6" stroke="#78909c" stroke-width="1.6" fill="none"/>'
+  }[st] || "";
+  return '<svg viewBox="0 0 36 36" aria-hidden="true">' + s + "</svg>";
+}
+function coinSVG(){
+  return '<svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="13" fill="#fdd835" stroke="#f9a825" stroke-width="3"/><text x="18" y="24" text-anchor="middle" font-size="16" font-weight="900" fill="#8d6e00">1</text></svg>';
+}
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+function tileName(t){
+  if(!t) return "";
+  if(t.k==="c") return "コイン";
+  if(t.k==="s") return STALLS[t.st].name + "の屋台";
+  var n = SPECIES[t.sp].name;
+  if(t.sex==="m") n += "（オス）"; else if(t.sex==="f") n += "（メス）"; else if(t.sex==="b") n += "の赤ちゃん";
+  return n;
+}
+function tileHTML(t, opts){
+  opts = opts || {};
+  var bg, icon, name, sex = "";
+  if(t.k==="c"){ bg="#fff8e1"; icon=coinSVG(); name="コイン"; }
+  else if(t.k==="s"){ bg=STALLS[t.st].bg; icon=stallSVG(t.st); name=STALLS[t.st].name; }
+  else { bg=SPECIES[t.sp].bg; icon=animalSVG(t.sp); name=SPECIES[t.sp].name + (t.sex==="b"?"の赤ちゃん":"");
+    if(t.sex==="m") sex='<span class="sex m">♂</span>'; else if(t.sex==="f") sex='<span class="sex f">♀</span>'; }
+  var cls = "tile" + (opts.sel?" sel":"") + (opts.click?" clickable":"");
+  var oc = opts.onclick ? ' onclick="' + opts.onclick + '"' : "";
+  return '<div class="' + cls + '" style="background:' + bg + '" title="' + esc(tileName(t)) + '"' + oc + '>' + sex + icon + '<div class="tname">' + esc(name) + "</div></div>";
+}
+
+/* ============ ゲームロジック ============ */
+function makeEnclosure(tpl){ return {cap:tpl.cap, pts:tpl.pts, coinBonus:tpl.coinBonus, animals:[], stall:null, babiesBorn:0, bonusPaid:false}; }
+function makePlayer(name, isCPU){
+  return { name:name, isCPU:!!isCPU, coins:2, expanded:false, barn:[],
+    enclosures: ENC_TEMPLATES.map(makeEnclosure) };
+}
+function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t; } return a; }
+function buildDeck(nPlayers){
+  var nSpecies = nPlayers + 3; /* 2人5種〜5人8種 */
+  var deck = [];
+  SPECIES_KEYS.slice(0, nSpecies).forEach(function(sp){
+    var sexes = ["m","m","f","f","n","n","n","n","n","n","n"]; /* 11枚: オス2 メス2 通常7 */
+    sexes.forEach(function(sx){ deck.push({k:"a", sp:sp, sex:sx}); });
+  });
+  STALL_KEYS.forEach(function(st){ deck.push({k:"s", st:st}); deck.push({k:"s", st:st}); }); /* 屋台12枚 */
+  for(var i=0;i<12;i++) deck.push({k:"c"}); /* コイン12枚 */
+  return shuffle(deck);
+}
+function encSpecies(e){ return e.animals.length ? e.animals[0].sp : null; }
+function validEnclosures(p, tile){
+  var res = [];
+  p.enclosures.forEach(function(e, i){
+    if(e.animals.length >= e.cap) return;
+    if(e.animals.length === 0 || encSpecies(e) === tile.sp) res.push(i);
+  });
+  return res;
+}
+function validStallSlots(p){
+  var res = [];
+  p.enclosures.forEach(function(e, i){ if(!e.stall) res.push(i); });
+  return res;
+}
+/* 動物を囲いへ。戻り値: 起きた出来事の文字列配列 */
+function placeAnimal(p, eIdx, tile){
+  var events = [];
+  var e = p.enclosures[eIdx];
+  e.animals.push(tile);
+  /* 繁殖: オスとメスのペアごとに赤ちゃん1頭 */
+  var males = e.animals.filter(function(a){return a.sex==="m";}).length;
+  var females = e.animals.filter(function(a){return a.sex==="f";}).length;
+  var pairs = Math.min(males, females);
+  while(e.babiesBorn < pairs){
+    e.babiesBorn++;
+    var baby = {k:"a", sp:tile.sp, sex:"b"};
+    if(e.animals.length < e.cap){ e.animals.push(baby); events.push(SPECIES[tile.sp].name + "の赤ちゃんが生まれました"); }
+    else { p.barn.push(baby); events.push(SPECIES[tile.sp].name + "の赤ちゃんが生まれましたが、囲いが満員で納屋へ入りました"); }
+  }
+  if(e.animals.length >= e.cap && !e.bonusPaid){
+    e.bonusPaid = true; p.coins += e.coinBonus;
+    events.push("囲いが満員になり、ボーナス" + e.coinBonus + "コインを受け取りました");
+  }
+  return events;
+}
+function scorePlayer(p){
+  var encPts = 0, details = [];
+  p.enclosures.forEach(function(e){
+    var pts = 0, label;
+    if(e.animals.length >= e.cap){ pts = e.pts; label = "満員"; }
+    else if(e.animals.length > 0 && e.stall){ pts = e.animals.length; label = "屋台あり"; }
+    else if(e.animals.length > 0){ pts = 0; label = "屋台なし"; }
+    else label = "空き";
+    encPts += pts;
+    details.push({species:encSpecies(e), count:e.animals.length, cap:e.cap, pts:pts, label:label, stall:e.stall?e.stall.st:null});
+  });
+  var stallTypes = {};
+  p.enclosures.forEach(function(e){ if(e.stall) stallTypes[e.stall.st] = true; });
+  var stallPts = Object.keys(stallTypes).length * 2;
+  var barnSpecies = {}, barnStalls = {};
+  p.barn.forEach(function(t){
+    if(t.k==="a") barnSpecies[t.sp] = true;
+    if(t.k==="s") barnStalls[t.st] = true;
+  });
+  var barnPts = (Object.keys(barnSpecies).length + Object.keys(barnStalls).length) * -2;
+  return { total: encPts + stallPts + barnPts, encPts:encPts, stallPts:stallPts, barnPts:barnPts, details:details };
+}
+
+/* ============ 状態 ============ */
+var S = null;              /* ゲーム状態（保存対象） */
+var showRules = false;
+var moneyOptions = [];
+var cpuScheduledToken = -1;
+var CFG = { count:3, names:["","","","",""], types:["human","cpu","cpu","cpu","cpu"] };
+try {
+  var savedNames = JSON.parse(localStorage.getItem(NAMES_KEY) || "null");
+  if(savedNames && savedNames.names) CFG.names = savedNames.names.concat(["","","","",""]).slice(0,5);
+  if(savedNames && savedNames.types) CFG.types = savedNames.types.concat(["cpu","cpu","cpu","cpu","cpu"]).slice(0,5);
+  if(savedNames && savedNames.count) CFG.count = savedNames.count;
+} catch(e){}
+
+function saveGame(){
+  if(!S || S.mode === "over") return;
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch(e){}
+}
+function loadSave(){
+  try { var s = JSON.parse(localStorage.getItem(SAVE_KEY) || "null"); return (s && s.players) ? s : null; }
+  catch(e){ return null; }
+}
+function clearSave(){ try { localStorage.removeItem(SAVE_KEY); } catch(e){} }
+function log(msg){ S.log.unshift(msg); if(S.log.length > 40) S.log.length = 40; }
+function cur(){ return S.players[S.current]; }
+function truckCount(n){ return Math.max(3, n); } /* 2人でもトラック3台 */
+
+function newGame(){
+  var players = [];
+  for(var i=0;i<CFG.count;i++){
+    var nm = (CFG.names[i] || "").trim();
+    var isCPU = CFG.types[i] === "cpu";
+    if(!nm) nm = isCPU ? "CPU" + (i+1) : "プレイヤー" + (i+1);
+    players.push(makePlayer(nm, isCPU));
+  }
+  try { localStorage.setItem(NAMES_KEY, JSON.stringify({names:CFG.names, types:CFG.types, count:CFG.count})); } catch(e){}
+  S = {
+    players: players,
+    trucks: Array.from({length:truckCount(CFG.count)}, function(){ return []; }),
+    deck: buildDeck(CFG.count),
+    current: 0, taken: players.map(function(){return false;}),
+    firstTaker: null, round: 1, finalRound: false, lastRoundNext: false,
+    mode: "action", drawn: null, pending: [], pendingSel: 0, pendingFrom: null,
+    viewPlayer: 0, lastHuman: null, handoff: false, log: [], token: 0
+  };
+  log("<b>" + esc(players[0].name) + "</b> からスタート。タイルを引いてトラックに載せるか、トラックを引き取りましょう。");
+  maybeHandoff();
+  render();
+}
+function humanCount(){ return S.players.filter(function(p){return !p.isCPU;}).length; }
+function maybeHandoff(){
+  S.handoff = humanCount() > 1 && !cur().isCPU && S.lastHuman !== null && S.lastHuman !== S.current;
+}
+function dismissHandoff(){ S.handoff = false; S.lastHuman = S.current; render(); }
+
+function checkFinalTrigger(){
+  if(!S.finalRound && !S.lastRoundNext && S.deck.length <= 15){
+    S.lastRoundNext = true;
+    log("山札が残り15枚になりました。<b>次のラウンドが最終ラウンド</b>です。");
+  }
+}
+function advanceTurn(){
+  S.mode = "action"; S.drawn = null; S.pending = []; S.pendingFrom = null; S.token++;
+  var n = S.players.length;
+  for(var step=1; step<=n; step++){
+    var idx = (S.current + step) % n;
+    if(!S.taken[idx]){ S.current = idx; S.viewPlayer = idx; maybeHandoff(); render(); return; }
+  }
+  endRound();
+}
+function endRound(){
+  if(S.finalRound){ gameOver(); return; }
+  if(S.lastRoundNext){ S.finalRound = true; S.lastRoundNext = false; log("<b>最終ラウンド</b>が始まりました。"); }
+  S.round++;
+  S.trucks = Array.from({length:truckCount(S.players.length)}, function(){ return []; });
+  S.taken = S.players.map(function(){return false;});
+  S.current = (S.firstTaker === null ? 0 : S.firstTaker);
+  S.firstTaker = null;
+  S.viewPlayer = S.current; S.mode = "action"; S.token++;
+  log("ラウンド" + S.round + "開始。<b>" + esc(cur().name) + "</b> からです。");
+  maybeHandoff();
+  render();
+}
+function gameOver(){
+  S.mode = "over"; S.token++;
+  clearSave();
+  render();
+}
+
+/* ============ 配置（共通） ============ */
+/* タイルを自動配置（CPU・購入・移動の自動先決定にも使用）。出来事文字列を返す */
+function autoPlace(p, tile){
+  if(tile.k === "c"){ p.coins++; return "コインを受け取りました"; }
+  if(tile.k === "s"){
+    var slots = validStallSlots(p);
+    if(!slots.length){ p.barn.push(tile); return tileName(tile) + "は置き場がなく納屋へ入りました"; }
+    var best = slots[0], bestScore = -1;
+    slots.forEach(function(i){
+      var e = p.enclosures[i];
+      var sc = e.animals.length >= e.cap ? 0.5 : e.animals.length * 2 + (e.animals.length ? 3 : 0);
+      var types = {}; p.enclosures.forEach(function(x){ if(x.stall) types[x.stall.st]=true; });
+      if(!types[tile.st]) sc += 2;
+      if(sc > bestScore){ bestScore = sc; best = i; }
+    });
+    p.enclosures[best].stall = tile;
+    return tileName(tile) + "を囲いの横に置きました";
+  }
+  var valid = validEnclosures(p, tile);
+  if(!valid.length){ p.barn.push(tile); return tileName(tile) + "は入る囲いがなく納屋へ入りました"; }
+  var matching = valid.filter(function(i){ return encSpecies(p.enclosures[i]) === tile.sp; });
+  var target;
+  if(matching.length) target = matching[0];
+  else {
+    /* 空き囲い: 納屋の同種も含めた頭数に合う最小の囲いを選ぶ */
+    var want = 1 + p.barn.filter(function(t){ return t.k==="a" && t.sp===tile.sp; }).length;
+    var sorted = valid.slice().sort(function(a,b){ return p.enclosures[a].cap - p.enclosures[b].cap; });
+    target = sorted[sorted.length-1];
+    for(var i=0;i<sorted.length;i++){ if(p.enclosures[sorted[i]].cap >= want){ target = sorted[i]; break; } }
+  }
+  var ev = placeAnimal(p, target, tile);
+  return tileName(tile) + "を囲いへ入れました" + (ev.length ? "。" + ev.join("。") : "");
+}
+function finishPendingIfDone(){
+  if(S.pending.length === 0){ advanceTurn(); return true; }
+  if(S.pendingSel >= S.pending.length) S.pendingSel = 0;
+  render(); return false;
+}
+
+/* ============ 人間のアクション ============ */
+function doDraw(){
+  if(S.mode !== "action" || cur().isCPU) return;
+  if(!S.deck.length) return;
+  if(!S.trucks.some(function(t){ return t.length < 3; })) return;
+  S.lastHuman = S.current;
+  S.drawn = S.deck.pop();
+  checkFinalTrigger();
+  S.mode = "placeTruck";
+  log("<b>" + esc(cur().name) + "</b> が「" + tileName(S.drawn) + "」を引きました。載せるトラックを選んでください。");
+  render();
+}
+function placeOnTruck(i){
+  if(S.mode !== "placeTruck" || S.trucks[i].length >= 3) return;
+  S.trucks[i].push(S.drawn);
+  log("<b>" + esc(cur().name) + "</b> がトラック" + (i+1) + "に「" + tileName(S.drawn) + "」を載せました。");
+  S.drawn = null;
+  advanceTurn();
+}
+function takeTruck(i){
+  if(S.mode !== "action" || cur().isCPU || !S.trucks[i].length) return;
+  S.lastHuman = S.current;
+  var tiles = S.trucks[i]; S.trucks[i] = [];
+  S.taken[S.current] = true;
+  if(S.firstTaker === null) S.firstTaker = S.current;
+  log("<b>" + esc(cur().name) + "</b> がトラック" + (i+1) + "（" + tiles.map(tileName).join("、") + "）を引き取りました。");
+  startPending(tiles, "truck");
+}
+function startPending(tiles, from){
+  var p = cur();
+  S.pending = [];
+  tiles.forEach(function(t){
+    if(t.k === "c"){ p.coins++; log("<b>" + esc(p.name) + "</b> がコインを受け取りました（所持" + p.coins + "）。"); }
+    else S.pending.push(t);
+  });
+  S.pendingSel = 0; S.pendingFrom = from; S.mode = "placing"; S.viewPlayer = S.current;
+  finishPendingIfDone();
+}
+function selectPending(i){ S.pendingSel = i; render(); }
+function pendingTile(){ return S.pending[S.pendingSel]; }
+function placePendingEnclosure(eIdx){
+  if(S.mode !== "placing") return;
+  var t = pendingTile(); if(!t || t.k !== "a") return;
+  if(validEnclosures(cur(), t).indexOf(eIdx) < 0) return;
+  var ev = placeAnimal(cur(), eIdx, t);
+  log("<b>" + esc(cur().name) + "</b> が「" + tileName(t) + "」を囲いへ入れました。" + (ev.length ? ev.join("。") + "。" : ""));
+  S.pending.splice(S.pendingSel, 1);
+  finishPendingIfDone();
+}
+function placePendingStall(eIdx){
+  if(S.mode !== "placing") return;
+  var t = pendingTile(); if(!t || t.k !== "s") return;
+  if(cur().enclosures[eIdx].stall) return;
+  cur().enclosures[eIdx].stall = t;
+  log("<b>" + esc(cur().name) + "</b> が「" + tileName(t) + "」を置きました。");
+  S.pending.splice(S.pendingSel, 1);
+  finishPendingIfDone();
+}
+function placePendingBarn(){
+  if(S.mode !== "placing") return;
+  var t = pendingTile(); if(!t) return;
+  var canPlace = t.k === "a" ? validEnclosures(cur(), t).length > 0 : validStallSlots(cur()).length > 0;
+  if(canPlace) return; /* 置ける場合は納屋に入れられない */
+  cur().barn.push(t);
+  log("<b>" + esc(cur().name) + "</b> の「" + tileName(t) + "」は納屋へ入りました。");
+  S.pending.splice(S.pendingSel, 1);
+  finishPendingIfDone();
+}
+function doPass(){
+  if(S.mode !== "action" || cur().isCPU) return;
+  S.lastHuman = S.current;
+  S.taken[S.current] = true;
+  if(S.firstTaker === null) S.firstTaker = S.current;
+  log("<b>" + esc(cur().name) + "</b> は何もできず、このラウンドを終えました。");
+  advanceTurn();
+}
+
+/* ============ お金アクション ============ */
+function buildMoneyOptions(pIdx){
+  var p = S.players[pIdx], opts = [];
+  if(p.coins >= 3 && !p.expanded)
+    opts.push({kind:"expand", cost:3, label:"動物園を拡張する（3コイン）— 定員5・満員6点の囲いと屋台置き場を追加"});
+  if(p.coins >= 1){
+    var seen = {};
+    p.barn.forEach(function(t, i){
+      var key = t.k + (t.sp || t.st) + (t.sex || "");
+      if(seen[key]) return; seen[key] = true;
+      var placeable = t.k === "a" ? validEnclosures(p, t).length > 0 : (t.k === "s" && validStallSlots(p).length > 0);
+      if(placeable) opts.push({kind:"move", cost:1, tileIdx:i, label:"納屋の「" + tileName(t) + "」を動物園へ移す（1コイン）"});
+    });
+    var barnSpecies = {};
+    p.barn.forEach(function(t){ if(t.k === "a") barnSpecies[t.sp] = true; });
+    p.enclosures.forEach(function(e, eIdx){
+      if(!e.animals.length) return;
+      Object.keys(barnSpecies).forEach(function(sp){
+        if(sp === encSpecies(e)) return;
+        var cnt = p.barn.filter(function(t){ return t.k==="a" && t.sp===sp; }).length;
+        opts.push({kind:"exchange", cost:1, eIdx:eIdx, sp:sp,
+          label:"囲いの" + SPECIES[encSpecies(e)].name + e.animals.length + "頭と、納屋の" + SPECIES[sp].name + cnt + "頭を入れ替える（1コイン）"});
+      });
+    });
+  }
+  if(p.coins >= 2){
+    S.players.forEach(function(opp, oIdx){
+      if(oIdx === pIdx) return;
+      var seen2 = {};
+      opp.barn.forEach(function(t, i){
+        var key = t.k + (t.sp || t.st) + (t.sex || "");
+        if(seen2[key]) return; seen2[key] = true;
+        opts.push({kind:"buy", cost:2, oppIdx:oIdx, tileIdx:i,
+          label:opp.name + "の納屋から「" + tileName(t) + "」を買う（2コイン、うち1コインは相手へ）"});
+      });
+    });
+  }
+  return opts;
+}
+function openMoney(){ if(S.mode === "action" && !cur().isCPU){ S.mode = "money"; render(); } }
+function closeMoney(){ if(S.mode === "money"){ S.mode = "action"; render(); } }
+function doMoneyOption(i){
+  var opt = moneyOptions[i]; if(!opt) return;
+  var p = cur();
+  if(p.coins < opt.cost) return;
+  S.lastHuman = S.current;
+  applyMoneyOption(S.current, opt, true);
+}
+function applyMoneyOption(pIdx, opt, isHuman){
+  var p = S.players[pIdx];
+  p.coins -= opt.cost;
+  if(opt.kind === "expand"){
+    p.expanded = true;
+    p.enclosures.push(makeEnclosure(EXPANSION));
+    log("<b>" + esc(p.name) + "</b> が動物園を拡張しました。");
+    advanceTurn(); return;
+  }
+  if(opt.kind === "move"){
+    var t = p.barn.splice(opt.tileIdx, 1)[0];
+    log("<b>" + esc(p.name) + "</b> が納屋の「" + tileName(t) + "」を移します。");
+    if(isHuman) startPending([t], "money");
+    else { log("<b>" + esc(p.name) + "</b>：" + autoPlace(p, t) + "。"); advanceTurn(); }
+    return;
+  }
+  if(opt.kind === "buy"){
+    var opp = S.players[opt.oppIdx];
+    var bt = opp.barn.splice(opt.tileIdx, 1)[0];
+    opp.coins += 1;
+    log("<b>" + esc(p.name) + "</b> が" + esc(opp.name) + "の納屋から「" + tileName(bt) + "」を買いました。");
+    if(isHuman) startPending([bt], "money");
+    else { log("<b>" + esc(p.name) + "</b>：" + autoPlace(p, bt) + "。"); advanceTurn(); }
+    return;
+  }
+  if(opt.kind === "exchange"){
+    var e = p.enclosures[opt.eIdx];
+    var outgoing = e.animals;
+    var incoming = [], rest = [];
+    p.barn.forEach(function(t){ if(t.k === "a" && t.sp === opt.sp) incoming.push(t); else rest.push(t); });
+    p.barn = rest.concat(outgoing);
+    e.animals = []; e.babiesBorn = incoming.filter(function(t){ return t.sex === "b"; }).length; e.bonusPaid = false;
+    var ev = [];
+    incoming.forEach(function(t){
+      if(e.animals.length < e.cap) ev = ev.concat(placeAnimal(p, opt.eIdx, t));
+      else p.barn.push(t);
+    });
+    log("<b>" + esc(p.name) + "</b> が囲いと納屋の動物を入れ替えました。" + (ev.length ? ev.join("。") + "。" : ""));
+    advanceTurn(); return;
+  }
+}
+
+/* ============ CPU ============ */
+function tileValue(p, t){
+  if(t.k === "c") return 1.3;
+  if(t.k === "s"){
+    if(!validStallSlots(p).length){
+      var inBarn = p.barn.some(function(x){ return x.k==="s" && x.st===t.st; });
+      return inBarn ? -0.2 : -2;
+    }
+    var types = {}; p.enclosures.forEach(function(e){ if(e.stall) types[e.stall.st]=true; });
+    return types[t.st] ? 0.5 : 2.4;
+  }
+  var valid = validEnclosures(p, t);
+  if(!valid.length){
+    var barnHas = p.barn.some(function(x){ return x.k==="a" && x.sp===t.sp; });
+    return barnHas ? -0.4 : -2.1;
+  }
+  var matching = valid.filter(function(i){ return encSpecies(p.enclosures[i]) === t.sp; });
+  if(matching.length){
+    var e = p.enclosures[matching[0]];
+    var v = 1.7;
+    if(e.animals.length + 1 >= e.cap) v += e.pts * 0.55 + e.coinBonus * 0.7;
+    else if(e.animals.length + 2 >= e.cap) v += 0.8;
+    if(t.sex === "m" && e.animals.some(function(a){return a.sex==="f";}) && !e.animals.some(function(a){return a.sex==="m";})) v += 1.6;
+    if(t.sex === "f" && e.animals.some(function(a){return a.sex==="m";}) && !e.animals.some(function(a){return a.sex==="f";})) v += 1.6;
+    if(!e.stall && e.animals.length >= 2) v += 0.3;
+    return v;
+  }
+  var emptyCount = valid.length;
+  return emptyCount >= 3 ? 1.0 : (emptyCount === 2 ? 0.7 : 0.2);
+}
+function truckScore(p, truck){
+  var sc = 0, speciesCount = {};
+  truck.forEach(function(t){
+    sc += tileValue(p, t);
+    if(t.k === "a") speciesCount[t.sp] = (speciesCount[t.sp] || 0) + 1;
+  });
+  Object.keys(speciesCount).forEach(function(sp){ if(speciesCount[sp] > 1) sc += (speciesCount[sp] - 1) * 0.7; });
+  return sc;
+}
+function cpuMoneyMove(){
+  var p = cur(), opts = buildMoneyOptions(S.current);
+  /* 囲いを満員にできる移動・購入を優先 */
+  for(var i=0;i<opts.length;i++){
+    var o = opts[i];
+    if(o.kind === "move" || o.kind === "buy"){
+      var src = o.kind === "move" ? p : S.players[o.oppIdx];
+      var t = src.barn[o.tileIdx];
+      if(t && t.k === "a"){
+        var m = validEnclosures(p, t).filter(function(ei){
+          return encSpecies(p.enclosures[ei]) === t.sp && p.enclosures[ei].animals.length + 1 >= p.enclosures[ei].cap;
+        });
+        if(m.length) return o;
+      }
+      if(t && t.k === "s" && o.kind === "move"){
+        var types = {}; p.enclosures.forEach(function(e){ if(e.stall) types[e.stall.st]=true; });
+        var needStall = p.enclosures.some(function(e){ return e.animals.length >= 2 && e.animals.length < e.cap && !e.stall; });
+        if(needStall && !types[t.st]) return o;
+      }
+    }
+  }
+  /* 拡張: 囲いが埋まってきたら */
+  var expand = opts.filter(function(o){ return o.kind === "expand"; })[0];
+  if(expand){
+    var occupied = p.enclosures.filter(function(e){ return e.animals.length; }).length;
+    var barnSpecies = {}; p.barn.forEach(function(t){ if(t.k==="a") barnSpecies[t.sp]=true; });
+    if((occupied >= 3 || Object.keys(barnSpecies).length >= 1) && S.deck.length > 18) return expand;
+  }
+  /* 納屋の動物を空き囲いへ（種類がまとまっているとき） */
+  var moves = opts.filter(function(o){ return o.kind === "move"; });
+  for(var j=0;j<moves.length;j++){
+    var mt = p.barn[moves[j].tileIdx];
+    if(mt && mt.k === "a" && p.barn.filter(function(x){ return x.k==="a" && x.sp===mt.sp; }).length >= 2
+       && validEnclosures(p, mt).length) return moves[j];
+  }
+  return null;
+}
+function cpuTurn(){
+  if(!S || S.mode !== "action" || !cur().isCPU || S.handoff) return;
+  var p = cur();
+  var money = cpuMoneyMove();
+  if(money && Math.random() < 0.9){ applyMoneyOption(S.current, money, false); return; }
+  var active = S.taken.filter(function(x){ return !x; }).length;
+  var bestIdx = -1, bestScore = -Infinity;
+  S.trucks.forEach(function(tr, i){
+    if(!tr.length) return;
+    var sc = truckScore(p, tr) + Math.random() * 0.5;
+    if(sc > bestScore){ bestScore = sc; bestIdx = i; }
+  });
+  var canDraw = S.deck.length > 0 && S.trucks.some(function(t){ return t.length < 3; });
+  var allFull = S.trucks.every(function(t){ return t.length >= 3; });
+  var threshold = S.finalRound ? 2.4 : 3.3;
+  if(allFull) threshold = 1.6;
+  if(active === 1 && canDraw && bestIdx >= 0 && S.trucks[bestIdx].length < 3 && bestScore > 0){
+    /* 最後の1人: 自分のトラックを育てる */
+    cpuDraw(bestIdx); return;
+  }
+  if(bestIdx >= 0 && (bestScore >= threshold || !canDraw)){
+    cpuTake(bestIdx); return;
+  }
+  if(canDraw){ cpuDraw(-1); return; }
+  if(bestIdx >= 0){ cpuTake(bestIdx); return; }
+  if(money){ applyMoneyOption(S.current, money, false); return; }
+  /* 何もできない */
+  S.taken[S.current] = true;
+  if(S.firstTaker === null) S.firstTaker = S.current;
+  log("<b>" + esc(p.name) + "</b> は何もできず、このラウンドを終えました。");
+  advanceTurn();
+}
+function cpuDraw(preferredTruck){
+  var p = cur();
+  var tile = S.deck.pop();
+  checkFinalTrigger();
+  var target = preferredTruck;
+  if(target < 0 || S.trucks[target].length >= 3){
+    /* 相手にとって一番うれしくならない置き方を選ぶ */
+    var bestVal = Infinity; target = -1;
+    S.trucks.forEach(function(tr, i){
+      if(tr.length >= 3) return;
+      var oppBest = -Infinity;
+      S.players.forEach(function(opp, oi){
+        if(oi === S.current || S.taken[oi]) return;
+        oppBest = Math.max(oppBest, truckScore(opp, tr.concat([tile])));
+      });
+      var mine = truckScore(p, tr.concat([tile]));
+      var val = (oppBest === -Infinity ? 0 : oppBest) - mine * 0.25 + Math.random() * 0.4;
+      if(val < bestVal){ bestVal = val; target = i; }
+    });
+  }
+  S.trucks[target].push(tile);
+  log("<b>" + esc(p.name) + "</b> がトラック" + (target+1) + "に「" + tileName(tile) + "」を載せました。");
+  advanceTurn();
+}
+function cpuTake(i){
+  var p = cur();
+  var tiles = S.trucks[i]; S.trucks[i] = [];
+  S.taken[S.current] = true;
+  if(S.firstTaker === null) S.firstTaker = S.current;
+  log("<b>" + esc(p.name) + "</b> がトラック" + (i+1) + "（" + tiles.map(tileName).join("、") + "）を引き取りました。");
+  tiles.forEach(function(t){ log("<b>" + esc(p.name) + "</b>：" + autoPlace(p, t) + "。"); });
+  advanceTurn();
+}
+function maybeScheduleCPU(){
+  if(S && S.mode === "action" && cur().isCPU && !S.handoff && cpuScheduledToken !== S.token){
+    cpuScheduledToken = S.token;
+    var tok = S.token;
+    setTimeout(function(){ if(S && S.token === tok) cpuTurn(); }, 750);
+  }
+}
+
+/* ============ 描画 ============ */
+function setCount(n){ CFG.count = n; render(); }
+function setType(i, t){ CFG.types[i] = t; render(); }
+function setName(i, v){ CFG.names[i] = v; }
+function toggleRules(v){ showRules = v; render(); }
+function viewZoo(i){ if(S){ S.viewPlayer = i; render(); } }
+function backToSetup(){ S = null; render(); }
+function resumeGame(){
+  var s = loadSave();
+  if(s){ S = s; S.token = (S.token || 0) + 1; cpuScheduledToken = -1; render(); }
+}
+function discardSave(){ clearSave(); render(); }
+
+function rulesHTML(){
+  return '<div class="overlay" onclick="if(event.target===this)toggleRules(false)"><div class="sheet">' +
+  "<h2>あそびかた</h2>" +
+  "<p>トラックで運ばれてくる動物を自分の動物園に迎えて、囲いをいっぱいにしたり屋台をそろえたりして得点を競うゲームです（2〜5人）。</p>" +
+  "<h3>手番にできること（どれか1つ）</h3><ul>" +
+  "<li><b>タイルを引く</b>：山札から1枚引いて、空きのあるトラックに載せます。動物・屋台・コインのどれかが出ます。</li>" +
+  "<li><b>トラックを引き取る</b>：トラック1台のタイルを全部もらい、自分の動物園に置きます。そのラウンドはもう手番が回ってきません。</li>" +
+  "<li><b>お金アクション</b>：コインを払って、納屋のタイルを移す（1枚）／囲いと納屋の動物を入れ替える（1枚）／相手の納屋からタイルを買う（2枚）／動物園を拡張する（3枚）のどれかを行います。</li></ul>" +
+  "<h3>動物の置き方</h3><ul>" +
+  "<li>1つの囲いには同じ種類の動物だけが入ります。定員は囲いごとに4〜6頭です。</li>" +
+  "<li>置ける囲いがある動物は、必ず囲いに入れます。入る囲いがない動物は<b>納屋</b>へ入り、最後にマイナスになります。</li>" +
+  "<li>囲いが満員になると、囲いに書かれた得点が入り、その場でボーナスコインももらえます。</li>" +
+  "<li>同じ囲いにオス（♂）とメス（♀）がそろうと赤ちゃんが生まれます。囲いが満員なら赤ちゃんは納屋へ入ります。</li>" +
+  "<li>屋台は囲いの横の置き場に置きます。置き場がなければ納屋へ入ります。</li></ul>" +
+  "<h3>ラウンドと終了</h3><ul>" +
+  "<li>全員がトラックを引き取ったらラウンド終了。次のラウンドは最初に引き取った人から始まります。</li>" +
+  "<li>山札が残り15枚になったら、次のラウンドが最終ラウンドです。</li></ul>" +
+  "<h3>得点</h3><ul>" +
+  "<li>満員の囲い：囲いの得点（5〜10点）</li>" +
+  "<li>満員でない囲い：横に屋台があれば動物1頭につき1点、屋台がなければ0点</li>" +
+  "<li>屋台：種類ごとに2点（同じ種類の2つ目は0点）</li>" +
+  "<li>納屋：動物は種類ごとに−2点、屋台は種類ごとに−2点</li>" +
+  "<li>同点のときはコインの多い人の勝ちです。</li></ul>" +
+  "<h3>この版の調整点</h3><ul>" +
+  "<li>2人プレイでもトラックは3台使い、ラウンド終了時に残ったトラックのタイルは捨てます。</li>" +
+  "<li>拡張した囲いは定員5頭・満員6点・満員ボーナス1コインです。</li>" +
+  "<li>動物と屋台の絵はすべてオリジナルです。</li></ul>" +
+  '<div class="row"><button class="btn" onclick="toggleRules(false)">閉じる</button></div>' +
+  "</div></div>";
+}
+
+function setupHTML(){
+  var save = loadSave();
+  var h = "<h1>動物園をつくろう</h1>";
+  h += '<p class="lead">トラックで届く動物を囲いに迎え、屋台をそろえて一番人気の動物園を目指しましょう。2007年ドイツ年間ゲーム大賞受賞作のスマホ版です。</p>';
+  if(save){
+    h += '<div class="card"><h2 style="margin-top:0">つづきから</h2>' +
+      '<p class="note">保存中の対局があります（ラウンド' + save.round + "、" +
+      save.players.map(function(p){ return esc(p.name); }).join("・") + "）。</p>" +
+      '<div class="row"><button class="btn orange" onclick="resumeGame()">つづきから再開</button>' +
+      '<button class="btn sub" onclick="discardSave()">保存を消す</button></div></div>';
+  }
+  h += '<div class="card"><h2 style="margin-top:0">人数</h2><div class="countBtns">';
+  [2,3,4,5].forEach(function(n){
+    h += '<button class="' + (CFG.count===n?"on":"") + '" onclick="setCount(' + n + ')">' + n + "人</button>";
+  });
+  h += "</div><h2>プレイヤー</h2>";
+  for(var i=0;i<CFG.count;i++){
+    var isCPU = CFG.types[i] === "cpu";
+    var ph = isCPU ? "CPU" + (i+1) : "プレイヤー" + (i+1);
+    h += '<div class="seat"><span class="dot" style="background:' + SEAT_COLORS[i] + '"></span>' +
+      '<input type="text" maxlength="12" placeholder="' + ph + '" value="' + esc(CFG.names[i]) + '" oninput="setName(' + i + ',this.value)" aria-label="プレイヤー' + (i+1) + 'の名前">' +
+      '<span class="seg"><button class="' + (!isCPU?"on":"") + '" onclick="setType(' + i + ',\'human\')">人間</button>' +
+      '<button class="' + (isCPU?"on":"") + '" onclick="setType(' + i + ',\'cpu\')">CPU</button></span></div>';
+  }
+  h += '<p class="note">名前は空欄でも大丈夫です（自動で名前が付きます）。人間が2人以上のときは、手番の受け渡し画面が出ます。</p>';
+  h += '<div class="row" style="margin-top:10px"><button class="btn orange" style="flex:1;padding:13px" onclick="newGame()">ゲームスタート</button>' +
+       '<button class="btn sub" onclick="toggleRules(true)">ルール</button></div></div>';
+  return h;
+}
+
+function zooHTML(pIdx, interactive){
+  var p = S.players[pIdx];
+  var sc = scorePlayer(p);
+  var h = '<div class="zoohead"><span class="dot" style="width:16px;height:16px;border-radius:50%;background:' + SEAT_COLORS[pIdx] + ';display:inline-block"></span>' +
+    '<span class="nm">' + esc(p.name) + "の動物園</span>" +
+    (p.isCPU ? '<span class="badge">CPU</span>' : "") +
+    (S.taken[pIdx] && S.mode !== "over" ? '<span class="badge gold">引き取り済み</span>' : "") +
+    '<span class="coinpill">コイン ' + p.coins + "</span>" +
+    '<span class="badge">現在の得点 ' + sc.total + "点</span></div>";
+  var sel = interactive && S.mode === "placing" ? pendingTile() : null;
+  var validEnc = sel && sel.k === "a" ? validEnclosures(p, sel) : [];
+  var validStall = sel && sel.k === "s" ? validStallSlots(p) : [];
+  h += '<div class="enclosures">';
+  p.enclosures.forEach(function(e, eIdx){
+    var isValid = validEnc.indexOf(eIdx) >= 0;
+    var full = e.animals.length >= e.cap;
+    h += '<div class="enc' + (isValid ? " valid" : "") + (full ? " full" : "") + '"' +
+      (isValid ? ' onclick="placePendingEnclosure(' + eIdx + ')"' : "") + ">" +
+      '<div class="enchead"><span class="pts">満員 ' + e.pts + "点</span>" +
+      "<span>定員" + e.cap + "頭・ボーナス" + e.coinBonus + "コイン</span>" +
+      (full ? '<span class="badge gold">満員</span>' : "") +
+      (e.animals.length && !full ? "<span>" + SPECIES[encSpecies(e)].name + " " + e.animals.length + "/" + e.cap + "</span>" : "") +
+      "</div><div class=\"slots\">";
+    e.animals.forEach(function(t){ h += tileHTML(t); });
+    for(var i=e.animals.length;i<e.cap;i++) h += '<div class="slot">空き</div>';
+    var stallValid = validStall.indexOf(eIdx) >= 0;
+    h += '<div class="stallslot' + (stallValid ? " valid" : "") + '"' +
+      (stallValid ? ' onclick="event.stopPropagation();placePendingStall(' + eIdx + ')"' : "") + ">" +
+      (e.stall ? tileHTML(e.stall) : '<div class="slot">屋台</div>') +
+      '<div class="cap">屋台置き場</div></div>';
+    h += "</div></div>";
+  });
+  h += "</div>";
+  h += '<div class="barn"><div class="enchead" style="font-weight:900;margin-bottom:7px">納屋（種類ごとに−2点）</div><div class="slots">';
+  if(p.barn.length) p.barn.forEach(function(t){ h += tileHTML(t); });
+  else h += '<span class="empty">何も入っていません</span>';
+  h += "</div></div>";
+  return h;
+}
+
+function trucksHTML(){
+  var h = '<div class="trucks">';
+  S.trucks.forEach(function(tr, i){
+    var loadable = S.mode === "placeTruck" && tr.length < 3 && !cur().isCPU;
+    h += '<div class="truck' + (loadable ? " loadable" : "") + '"' + (loadable ? ' onclick="placeOnTruck(' + i + ')"' : "") + ">" +
+      '<div class="cab"><svg width="26" height="18" viewBox="0 0 26 18"><rect x="1" y="3" width="15" height="10" rx="2" fill="#c62828"/><path d="M16 7 h5 l4 4 v2 h-9 z" fill="#e53935"/><rect x="18" y="8" width="3.4" height="3" fill="#bbdefb"/></svg>トラック' + (i+1) + "（" + tr.length + "/3）</div>" +
+      '<div class="bed">';
+    tr.forEach(function(t){ h += tileHTML(t); });
+    for(var j=tr.length;j<3;j++) h += '<div class="slot">空き</div>';
+    h += '</div><div class="wheels"><i></i><i></i></div>';
+    if(S.mode === "action" && !cur().isCPU && !S.handoff)
+      h += '<button class="btn take" ' + (tr.length ? "" : "disabled") + ' onclick="takeTruck(' + i + ')">このトラックを引き取る</button>';
+    h += "</div>";
+  });
+  h += "</div>";
+  return h;
+}
+
+function gameHTML(){
+  var p = cur();
+  var h = '<div class="statusbar">' +
+    '<span class="badge">ラウンド ' + S.round + "</span>" +
+    (S.finalRound ? '<span class="badge warn">最終ラウンド</span>' : (S.lastRoundNext ? '<span class="badge warn">次が最終ラウンド</span>' : "")) +
+    '<span class="badge gold">山札 ' + S.deck.length + "枚</span>" +
+    '<span class="spacer"></span>' +
+    '<button class="btn sub small" onclick="toggleRules(true)">ルール</button>' +
+    '<button class="btn sub small" onclick="backToSetup()">設定へ</button></div>';
+
+  var bannerCls = "turnbanner", bannerText = "";
+  if(S.mode === "placing"){ bannerCls += " place"; bannerText = esc(p.name) + "さん、タイルを置く場所を選んでください"; }
+  else if(S.mode === "placeTruck"){ bannerCls += " place"; bannerText = "「" + tileName(S.drawn) + "」を載せるトラックをタップしてください"; }
+  else if(S.mode === "money"){ bannerText = esc(p.name) + "さんのお金アクション（コイン" + p.coins + "枚）"; }
+  else if(p.isCPU){ bannerCls += " cpu"; bannerText = esc(p.name) + "（CPU）の手番です…"; }
+  else bannerText = esc(p.name) + "さんの手番です";
+  h += '<div class="' + bannerCls + '">' + bannerText + "</div>";
+
+  h += '<div class="card"><h2 style="margin-top:0">トラック</h2>' + trucksHTML();
+  if(S.mode === "placeTruck" && S.drawn){
+    h += '<div class="pending" style="margin-top:10px"><b>引いたタイル：</b>' + tileHTML(S.drawn) + "<span>載せるトラックをタップしてください。</span></div>";
+  }
+  if(S.mode === "action" && !p.isCPU && !S.handoff){
+    var canDraw = S.deck.length > 0 && S.trucks.some(function(t){ return t.length < 3; });
+    var hasMoney = buildMoneyOptions(S.current).length > 0;
+    var anyTruck = S.trucks.some(function(t){ return t.length; });
+    h += '<div class="actions">' +
+      '<button class="btn orange" ' + (canDraw ? "" : "disabled") + ' onclick="doDraw()">タイルを引いて載せる</button>' +
+      '<button class="btn sub" ' + (hasMoney ? "" : "disabled") + ' onclick="openMoney()">お金アクション</button>';
+    if(!canDraw && !anyTruck && !hasMoney)
+      h += '<button class="btn" onclick="doPass()">何もできないので終了</button>';
+    h += "</div>";
+    h += '<p class="note">トラックを引き取る場合は、上のトラックのボタンを押してください。引き取るとこのラウンドの手番は終わります。</p>';
+  }
+  if(S.mode === "money"){
+    moneyOptions = buildMoneyOptions(S.current);
+    h += '<h3>お金アクションを選んでください</h3><div class="moneyopts">';
+    moneyOptions.forEach(function(o, i){
+      h += '<button onclick="doMoneyOption(' + i + ')">' + esc(o.label) + "</button>";
+    });
+    if(!moneyOptions.length) h += '<p class="note">今できるお金アクションはありません。</p>';
+    h += '</div><div class="row" style="margin-top:10px"><button class="btn sub" onclick="closeMoney()">やめる</button></div>';
+  }
+  h += "</div>";
+
+  if(S.mode === "placing"){
+    var sel = pendingTile();
+    var canPlace = sel && (sel.k === "a" ? validEnclosures(p, sel).length > 0 : validStallSlots(p).length > 0);
+    h += '<div class="pending"><b>置くタイル：</b>';
+    S.pending.forEach(function(t, i){
+      h += tileHTML(t, {sel:i===S.pendingSel, click:true, onclick:"selectPending(" + i + ")"});
+    });
+    h += "<span>" + (canPlace
+      ? (sel.k === "a" ? "光っている囲いをタップしてください。" : "光っている屋台置き場をタップしてください。")
+      : "置ける場所がないので納屋へ入ります。") + "</span>";
+    if(!canPlace) h += '<button class="btn orange" onclick="placePendingBarn()">納屋へ入れる</button>';
+    h += "</div>";
+  }
+
+  h += '<div class="zootabs">';
+  S.players.forEach(function(pl, i){
+    h += '<button class="' + (S.viewPlayer===i?"on":"") + '" onclick="viewZoo(' + i + ')">' + esc(pl.name) + (i===S.current && S.mode!=="over" ? " ●" : "") + "</button>";
+  });
+  h += "</div>";
+  h += '<div class="card">' + zooHTML(S.viewPlayer, S.viewPlayer === S.current) + "</div>";
+
+  h += '<div class="card"><h2 style="margin-top:0">みんなの動物園</h2><div class="others">';
+  S.players.forEach(function(pl, i){
+    var sc = scorePlayer(pl);
+    var encLines = pl.enclosures.map(function(e){
+      if(!e.animals.length) return "空き囲い(定員" + e.cap + ")";
+      return SPECIES[encSpecies(e)].name + " " + e.animals.length + "/" + e.cap + (e.stall ? "・屋台あり" : "");
+    }).join("、");
+    var barnNames = pl.barn.map(tileName).join("、") || "なし";
+    h += '<div class="other"><span class="nm" style="color:' + SEAT_COLORS[i] + '">' + esc(pl.name) + "</span>" +
+      (pl.isCPU ? "（CPU）" : "") + (S.taken[i] ? "・引き取り済み" : "") +
+      '<div class="line">コイン <b>' + pl.coins + "</b>／現在の得点 <b>" + sc.total + "点</b></div>" +
+      '<div class="line">' + esc(encLines) + "</div>" +
+      '<div class="line">納屋：' + esc(barnNames) + "</div></div>";
+  });
+  h += "</div></div>";
+
+  h += '<div class="card"><h2 style="margin-top:0">記録</h2><div class="log">' +
+    S.log.map(function(m){ return "<div>" + m + "</div>"; }).join("") + "</div></div>";
+
+  if(S.handoff){
+    h += '<div class="overlay"><div class="sheet handoff"><p>受け渡し</p>' +
+      '<div class="big">' + esc(p.name) + "さんの番です</div>" +
+      '<p class="note">スマホを渡してからボタンを押してください。</p>' +
+      '<button class="btn orange" style="padding:13px 30px;font-size:16px" onclick="dismissHandoff()">はじめる</button></div></div>';
+  }
+  return h;
+}
+
+function resultHTML(){
+  var rows = S.players.map(function(p, i){
+    var sc = scorePlayer(p);
+    return {i:i, p:p, sc:sc};
+  }).sort(function(a,b){ return b.sc.total - a.sc.total || b.p.coins - a.p.coins; });
+  var h = "<h1>結果発表</h1>";
+  var top = rows[0];
+  var winners = rows.filter(function(r){ return r.sc.total === top.sc.total && r.p.coins === top.p.coins; });
+  h += '<p class="lead">' + winners.map(function(r){ return esc(r.p.name); }).join("さんと") + "さんの動物園が一番人気でした。</p>";
+  rows.forEach(function(r, rank){
+    var d = r.sc.details.map(function(x){
+      if(!x.species) return "空き囲い 0点";
+      return SPECIES[x.species].name + " " + x.count + "/" + x.cap + "（" + x.label + "）" + x.pts + "点";
+    }).join("、");
+    h += '<div class="rank' + (rank===0?" first":"") + '"><div class="no">' + (rank+1) + "位</div>" +
+      '<div class="who"><div class="nm">' + esc(r.p.name) + (r.p.isCPU?"（CPU）":"") + "</div>" +
+      '<div class="detail">' + esc(d) + "<br>屋台 " + (r.sc.stallPts>=0?"+":"") + r.sc.stallPts + "点／納屋 " + r.sc.barnPts + "点／残りコイン " + r.p.coins + "枚</div></div>" +
+      '<div class="score">' + r.sc.total + "点</div></div>";
+  });
+  h += '<div class="zootabs">';
+  S.players.forEach(function(pl, i){
+    h += '<button class="' + (S.viewPlayer===i?"on":"") + '" onclick="viewZoo(' + i + ')">' + esc(pl.name) + "</button>";
+  });
+  h += "</div>";
+  h += '<div class="card">' + zooHTML(S.viewPlayer, false) + "</div>";
+  h += '<div class="card"><h2 style="margin-top:0">記録</h2><div class="log">' +
+    S.log.map(function(m){ return "<div>" + m + "</div>"; }).join("") + "</div></div>";
+  h += '<div class="row"><button class="btn orange" style="flex:1;padding:13px" onclick="newGame()">同じメンバーでもう一度</button>' +
+       '<button class="btn sub" onclick="backToSetup()">設定へ戻る</button>' +
+       '<button class="btn sub" onclick="toggleRules(true)">ルール</button></div>';
+  return h;
+}
+
+function render(){
+  var app = document.getElementById("app");
+  if(!app) return;
+  var h;
+  if(!S) h = setupHTML();
+  else if(S.mode === "over") h = resultHTML();
+  else h = gameHTML();
+  if(showRules) h += rulesHTML();
+  app.innerHTML = h;
+  if(S && S.mode !== "over") saveGame();
+  maybeScheduleCPU();
+}
+
+/* テスト用に公開 */
+var __zoo = { buildDeck:buildDeck, makePlayer:makePlayer, makeEnclosure:makeEnclosure,
+  scorePlayer:scorePlayer, placeAnimal:placeAnimal, validEnclosures:validEnclosures,
+  validStallSlots:validStallSlots, autoPlace:autoPlace, ENC_TEMPLATES:ENC_TEMPLATES, EXPANSION:EXPANSION,
+  newGame:newGame, cpuTurn:cpuTurn, buildMoneyOptions:buildMoneyOptions,
+  getState:function(){ return S; }, getCFG:function(){ return CFG; } };
+if(typeof window !== "undefined") window.__zoo = __zoo;
+if(typeof document !== "undefined" && document.getElementById("app")) render();
+</script>
+<style id="bgc-topband">body{padding-top:52px !important}</style>
+<a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
+(function(){
+var KEY="bgc_sound_on";
+function on(){try{return localStorage.getItem(KEY)!=="0"}catch(e){return true}}
+var ctx=null,bgmTimer=null,started=false;
+function ac(){if(!ctx){try{ctx=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ctx&&ctx.state==="suspended")ctx.resume();return ctx}
+function blip(f,t,d,type,g){if(!on()||!ac())return;var o=ctx.createOscillator(),gn=ctx.createGain();o.type=type||"sine";o.frequency.value=f;gn.gain.setValueAtTime(g||0.06,ctx.currentTime);gn.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+(d||0.09));o.connect(gn);gn.connect(ctx.destination);o.start();o.stop(ctx.currentTime+(d||0.09))}
+var NOTES=[262,294,330,392,440,392,330,294,262,294,330,294,262,220,262,0];
+var step=0;
+function bgmTick(){if(!on()||!ac())return;var f=NOTES[step%NOTES.length];step++;if(f)blip(f,0,0.42,"triangle",0.028);if(step%4===0)blip(131,0,0.5,"sine",0.02)}
+function startBgm(){if(started)return;started=true;bgmTimer=setInterval(bgmTick,430);bgmTick()}
+document.addEventListener("pointerdown",function(e){if(!on())return;ac();startBgm();var t=e.target;if(t&&t.closest&&t.closest("button,a,[role=button],input,select,label"))blip(660,0,0.07,"sine",0.05)},true);
+var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=on()?"♪ 音あり":"♪ 音なし";btn.setAttribute("style","position:fixed;top:8px;right:8px;z-index:99999;padding:7px 12px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 12px/1 sans-serif;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:pointer");
+btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
+document.body.appendChild(btn);
+})();
+</script><script>window.__PAGE_KEY__="zooloretto";window.__PAGE_VER__="20261219-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</html>

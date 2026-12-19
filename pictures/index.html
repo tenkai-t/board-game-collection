@@ -1,0 +1,1237 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Pictures</title>
+<style>
+  :root{
+    --bg:#edf0f3; --panel:#ffffff; --ink:#22262b; --sub:#5d6672; --line:#d8dde3;
+    --accent:#e86a17; --accent-ink:#ffffff; --accent-soft:#fdeadd;
+    --good:#1e8e5a; --bad:#c73e3e; --frame:#ffffff; --shadow:0 2px 10px rgba(30,35,45,.12);
+    --chip:#f0f3f6;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#16191e; --panel:#21262e; --ink:#eef1f5; --sub:#a7b0bc; --line:#39414c;
+      --accent:#f07f2e; --accent-soft:#3d2c1e; --frame:#f4f1ea; --shadow:0 2px 10px rgba(0,0,0,.45);
+      --chip:#2a3038;
+    }
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html{touch-action:manipulation;}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Yu Gothic",Meiryo,sans-serif;
+    padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+  }
+  #app{max-width:880px; margin:0 auto; padding:14px 14px 40px;}
+  h1,h2,h3{font-family:Georgia,"Hiragino Mincho ProN","Yu Mincho",serif; margin:0;}
+  button{font:inherit; cursor:pointer; min-height:44px; border-radius:12px; border:1px solid var(--line);
+    background:var(--panel); color:var(--ink); padding:8px 14px; font-weight:600;}
+  button:active{transform:translateY(1px);}
+  button:disabled{opacity:.45; cursor:default;}
+  button.primary{background:var(--accent); border-color:var(--accent); color:var(--accent-ink); font-size:1.05rem; padding:12px 22px;}
+  button.ghost{background:transparent;}
+  button.small{min-height:38px; padding:6px 12px; font-size:.9rem;}
+  input[type=text]{font:inherit; min-height:44px; border:1px solid var(--line); border-radius:12px;
+    padding:8px 12px; background:var(--panel); color:var(--ink); width:100%;}
+  .topbar{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:12px;}
+  .topbar .spacer{flex:1;}
+  .round-badge{background:var(--accent); color:#fff; font-weight:700; border-radius:999px; padding:5px 14px; font-size:.95rem;}
+  .score-strip{display:flex; gap:6px; flex-wrap:wrap;}
+  .score-chip{background:var(--chip); border:1px solid var(--line); border-radius:999px; padding:5px 12px; font-size:.9rem;}
+  .score-chip b{color:var(--accent);}
+  .panel{background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:18px; box-shadow:var(--shadow); margin-bottom:14px;}
+  .hero{text-align:center; padding:26px 16px 20px;}
+  .hero .kicker{letter-spacing:.35em; font-size:.78rem; color:var(--accent); font-weight:700;}
+  .hero h1{font-size:2.6rem; letter-spacing:.06em; margin:6px 0 4px;}
+  .hero p{color:var(--sub); margin:6px 0 0; line-height:1.6;}
+  .hero-strip{display:flex; gap:8px; justify-content:center; margin-top:16px; flex-wrap:wrap;}
+  .hero-strip .mini{width:76px;}
+  .photo{background:var(--frame); padding:5px 5px 14px; border-radius:4px; box-shadow:var(--shadow); position:relative;}
+  .photo svg{display:block; width:100%; height:auto; border-radius:2px;}
+  .photo .coord{position:absolute; left:0; right:0; bottom:0; text-align:center; font-size:.72rem; font-weight:700; color:#444; letter-spacing:.15em; line-height:14px;}
+  .grid16{display:grid; grid-template-columns:repeat(4,1fr); gap:8px;}
+  .grid16 button.photo{border:none; padding:4px 4px 15px; min-height:0; text-align:center;}
+  .grid16 button.photo.selected{outline:3px solid var(--accent); outline-offset:1px;}
+  .grid16 button.photo:disabled{opacity:.55;}
+  .grid16 .photo.target-mark{outline:3px solid var(--accent); outline-offset:1px;}
+  .axis-note{color:var(--sub); font-size:.85rem; margin:8px 2px 0;}
+  .player-row{display:flex; gap:8px; align-items:center; margin-bottom:10px;}
+  .player-row .pnum{font-weight:800; color:var(--accent); width:1.6em; text-align:center; flex:none;}
+  .player-row input{flex:1; min-width:0;}
+  .type-toggle{display:flex; flex:none; border:1px solid var(--line); border-radius:12px; overflow:hidden;}
+  .type-toggle button{border:none; border-radius:0; min-height:44px; padding:6px 12px; background:var(--chip); color:var(--sub);}
+  .type-toggle button.on{background:var(--accent); color:#fff;}
+  .stepper{display:flex; align-items:center; gap:14px;}
+  .stepper button{width:48px; font-size:1.3rem; padding:0;}
+  .stepper .val{font-size:1.5rem; font-weight:800; min-width:2.2em; text-align:center;}
+  .row{display:flex; gap:10px; flex-wrap:wrap; align-items:center;}
+  .row.center{justify-content:center;}
+  .muted{color:var(--sub); line-height:1.65;}
+  .assign-list{display:grid; gap:8px;}
+  .assign{display:flex; align-items:center; gap:12px; background:var(--chip); border:1px solid var(--line); border-radius:14px; padding:10px 14px;}
+  .assign .mat-icon{width:44px; height:34px; flex:none;}
+  .assign .who{font-weight:700;}
+  .assign .mat{color:var(--sub); font-size:.92rem;}
+  .handoff{text-align:center; padding:38px 18px;}
+  .handoff .big{font-size:1.7rem; font-weight:800; margin:10px 0;}
+  .handoff .avatar{width:84px; height:84px; margin:0 auto; border-radius:50%; background:var(--accent-soft);
+    display:flex; align-items:center; justify-content:center; font-size:2rem; font-weight:800; color:var(--accent);
+    font-family:Georgia,"Hiragino Mincho ProN",serif;}
+  .target-box{display:flex; gap:14px; align-items:flex-start; flex-wrap:wrap;}
+  .target-box .big-photo{width:min(300px,100%); flex:none;}
+  .target-box .info{flex:1; min-width:200px;}
+  .coord-big{font-size:2rem; font-weight:800; color:var(--accent); letter-spacing:.1em;}
+  .canvas-wrap{background:#f7f3ea; border:2px dashed #cbbfa5; border-radius:14px; overflow:hidden;}
+  .canvas-wrap svg{display:block; width:100%; height:auto; touch-action:none;}
+  .creation-view{background:#f7f3ea; border:1px solid var(--line); border-radius:14px; overflow:hidden;}
+  .creation-view svg{display:block; width:100%; height:auto;}
+  .toolbar{display:flex; gap:8px; flex-wrap:wrap; margin:12px 0; align-items:center;}
+  .tool-btn{min-height:44px; padding:6px 12px; display:inline-flex; align-items:center; gap:6px;}
+  .tool-btn.on{background:var(--accent); border-color:var(--accent); color:#fff;}
+  .tool-btn svg{width:26px; height:20px;}
+  .swatch{width:44px; height:44px; min-height:44px; padding:0; border-radius:12px; border:2px solid var(--line);}
+  .swatch.on{outline:3px solid var(--accent); outline-offset:1px;}
+  .icon-palette{display:grid; grid-template-columns:repeat(8,1fr); gap:6px; margin:10px 0;}
+  .icon-palette button{padding:4px; min-height:44px; background:#fff;}
+  .icon-palette button.on{outline:3px solid var(--accent); outline-offset:1px;}
+  .icon-palette svg{width:100%; height:auto; display:block;}
+  @media (max-width:560px){ .icon-palette{grid-template-columns:repeat(4,1fr);} }
+  .count-note{font-size:.9rem; color:var(--sub);}
+  .msg{min-height:1.4em; color:var(--bad); font-size:.92rem; margin-top:6px;}
+  table.scores{width:100%; border-collapse:collapse;}
+  table.scores th,table.scores td{padding:9px 8px; border-bottom:1px solid var(--line); text-align:left;}
+  table.scores td.num,table.scores th.num{text-align:right; font-variant-numeric:tabular-nums;}
+  .reveal-card{margin-bottom:14px;}
+  .reveal-flex{display:flex; gap:14px; flex-wrap:wrap;}
+  .reveal-flex .col{flex:1; min-width:220px;}
+  .reveal-flex .col.narrow{flex:0 1 200px; min-width:160px;}
+  .guess-line{display:flex; justify-content:space-between; gap:8px; padding:6px 2px; border-bottom:1px dotted var(--line); font-size:.95rem;}
+  .ok{color:var(--good); font-weight:800;}
+  .ng{color:var(--bad); font-weight:700;}
+  .plus{color:var(--accent); font-weight:800;}
+  .rank-row{display:flex; align-items:center; gap:14px; padding:12px 6px; border-bottom:1px solid var(--line);}
+  .rank-row .rank{font-family:Georgia,serif; font-size:1.6rem; font-weight:800; color:var(--accent); width:1.8em; text-align:center;}
+  .rank-row .pts{margin-left:auto; font-size:1.3rem; font-weight:800;}
+  .winner-banner{text-align:center; padding:22px 14px;}
+  .winner-banner .name{font-size:1.9rem; font-weight:800; margin:8px 0 2px;}
+  .modal-back{position:fixed; inset:0; background:rgba(15,18,24,.55); z-index:50; display:flex; align-items:flex-end; justify-content:center;}
+  .modal{background:var(--panel); color:var(--ink); width:min(680px,100%); max-height:88vh; overflow:auto;
+    border-radius:20px 20px 0 0; padding:22px 20px calc(22px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));}
+  @media (min-width:700px){ .modal-back{align-items:center;} .modal{border-radius:20px;} }
+  .modal h2{font-size:1.5rem; margin-bottom:10px;}
+  .modal h3{font-size:1.08rem; margin:18px 0 6px; color:var(--accent);}
+  .modal p,.modal li{line-height:1.75;}
+  .modal ul,.modal ol{padding-left:1.3em; margin:6px 0;}
+  .progress-dots{display:flex; gap:6px; justify-content:center; margin:10px 0;}
+  .progress-dots span{width:10px; height:10px; border-radius:50%; background:var(--line);}
+  .progress-dots span.on{background:var(--accent);}
+  .progress-dots span.done{background:var(--good);}
+  .footer-note{text-align:center; color:var(--sub); font-size:.82rem; margin-top:18px; line-height:1.6;}
+</style>
+<style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
+<body>
+<main id="app"></main>
+<div id="modal-root"></div>
+<script>
+"use strict";
+/* ============================================================
+   Pictures (Spiel des Jahres 2020) smartphone adaptation
+   Original illustrations & text. 3-5 players, pass-and-play + CPU.
+   ============================================================ */
+const SAVE_KEY = "bgc_save_pictures";
+const NAMES_KEY = "bgc_names_pictures";
+const TOTAL_ROUNDS = 5;
+const MATERIALS = [
+  { id:"sticks", name:"棒と石", desc:"棒8本と石8個を置いて形を作ります" },
+  { id:"cubes",  name:"色キューブ", desc:"8×8マスに色キューブを最大24個置きます" },
+  { id:"blocks", name:"積み木", desc:"積み木を最大8個置いて形を作ります" },
+  { id:"lace",   name:"靴ひも", desc:"靴ひも2本を指でなぞって描きます" },
+  { id:"icons",  name:"アイコンカード", desc:"アイコンを最大4枚選んで置きます" }
+];
+const CUBE_COLORS = ["#e23b3b","#f07f2e","#f5c518","#3fae5a","#2e7fd9","#7a4fd0","#ef7fb0","#33383f"];
+const CUBE_NAMES  = ["赤","橙","黄","緑","青","紫","桃","黒"];
+const WOOD_COLORS = ["#d9a05b","#b97a3f","#8a5a2e","#e8c48a"];
+const BLOCK_SHAPES = [
+  { id:"square", name:"四角" }, { id:"rect", name:"長方形" }, { id:"tri", name:"三角" },
+  { id:"arch", name:"アーチ" }, { id:"circle", name:"丸" }, { id:"semi", name:"半円" }
+];
+const LIMITS = { sticks:8, stones:8, cubes:24, blocks:8, lace:2, icons:4 };
+
+/* ---------- subject illustrations (original, drawn with SVG) ---------- */
+/* draw(m,a): m=main color, a=accent color. Subject box: x50-150, y25-125. */
+function circPts(cx,cy,r,n,ry){ const p=[]; for(let i=0;i<n;i++){ const t=i/n*Math.PI*2-Math.PI/2;
+  p.push([cx+Math.cos(t)*r, cy+Math.sin(t)*(ry||r)]); } return p; }
+const SUBJECTS = [
+ { id:"sun", name:"太陽", outline:circPts(50,50,34,10),
+   draw:(m,a)=>`<g stroke="${m}" stroke-width="6" stroke-linecap="round">${[0,45,90,135,180,225,270,315].map(d=>{const t=d*Math.PI/180;return `<line x1="${100+Math.cos(t)*34}" y1="${75+Math.sin(t)*34}" x2="${100+Math.cos(t)*47}" y2="${75+Math.sin(t)*47}"/>`;}).join("")}</g><circle cx="100" cy="75" r="30" fill="${m}"/><circle cx="90" cy="70" r="4" fill="#33383f"/><circle cx="110" cy="70" r="4" fill="#33383f"/><path d="M88 84 Q100 94 112 84" stroke="#33383f" stroke-width="4" fill="none" stroke-linecap="round"/>` },
+ { id:"moon", name:"月", outline:[[62,14],[40,30],[34,55],[42,82],[64,94],[50,74],[46,52],[52,30]],
+   draw:(m,a)=>`<path d="M128 28 A52 52 0 1 0 128 122 A40 40 0 1 1 128 28Z" fill="${m}"/><polygon points="140,38 145,52 159,52 148,60 152,74 140,65 128,74 132,60 121,52 135,52" fill="${a}"/>` },
+ { id:"house", name:"家", outline:[[50,8],[86,38],[78,38],[78,92],[22,92],[22,38],[14,38]],
+   draw:(m,a)=>`<rect x="62" y="66" width="76" height="56" fill="${m}"/><polygon points="52,68 100,32 148,68" fill="${a}"/><rect x="90" y="90" width="20" height="32" fill="#6b4a2a"/><rect x="70" y="76" width="16" height="16" fill="#fff6d8"/><rect x="114" y="76" width="16" height="16" fill="#fff6d8"/><rect x="122" y="40" width="12" height="20" fill="#9a9a9a"/>` },
+ { id:"tree", name:"木", outline:[[50,6],[76,26],[84,48],[64,60],[58,60],[58,94],[42,94],[42,60],[36,60],[16,48],[24,26]],
+   draw:(m,a)=>`<rect x="93" y="88" width="14" height="36" fill="#7a4f26"/><circle cx="100" cy="52" r="34" fill="${m}"/><circle cx="72" cy="72" r="24" fill="${m}"/><circle cx="128" cy="72" r="24" fill="${m}"/><circle cx="86" cy="50" r="6" fill="${a}"/><circle cx="114" cy="64" r="6" fill="${a}"/><circle cx="100" cy="80" r="6" fill="${a}"/>` },
+ { id:"fish", name:"魚", outline:[[88,50],[62,24],[34,26],[14,8],[20,50],[14,92],[34,74],[62,76]],
+   draw:(m,a)=>`<polygon points="66,75 34,48 40,75 34,102" fill="${a}"/><ellipse cx="104" cy="75" rx="46" ry="30" fill="${m}"/><polygon points="96,50 116,34 122,54" fill="${a}"/><circle cx="128" cy="68" r="5" fill="#fff"/><circle cx="129" cy="68" r="2.6" fill="#222"/><path d="M84 58 Q94 75 84 92" stroke="${a}" stroke-width="5" fill="none"/>` },
+ { id:"bird", name:"鳥", outline:[[70,16],[86,30],[78,44],[88,66],[66,90],[36,90],[18,72],[34,58],[44,34]],
+   draw:(m,a)=>`<polygon points="58,88 34,108 62,106" fill="${a}"/><ellipse cx="96" cy="82" rx="38" ry="28" fill="${m}"/><circle cx="128" cy="54" r="19" fill="${m}"/><polygon points="145,50 164,58 145,66" fill="#f5a623"/><circle cx="133" cy="50" r="3.4" fill="#222"/><ellipse cx="94" cy="84" rx="20" ry="13" fill="${a}" transform="rotate(-18 94 84)"/><line x1="92" y1="108" x2="92" y2="122" stroke="#8a5a2e" stroke-width="4"/><line x1="106" y1="108" x2="106" y2="122" stroke="#8a5a2e" stroke-width="4"/>` },
+ { id:"boat", name:"船", outline:[[54,8],[54,58],[84,58],[88,74],[76,92],[26,92],[14,74],[44,58],[44,20]],
+   draw:(m,a)=>`<line x1="100" y1="26" x2="100" y2="92" stroke="#6b4a2a" stroke-width="5"/><polygon points="104,30 104,84 140,84" fill="${a}"/><polygon points="96,38 96,84 66,84" fill="#ffffff"/><path d="M48 92 L152 92 L136 118 L64 118Z" fill="${m}"/><rect x="48" y="88" width="104" height="8" fill="${a}"/>` },
+ { id:"mountain", name:"山", outline:[[50,10],[92,92],[8,92]],
+   draw:(m,a)=>`<polygon points="100,28 162,124 38,124" fill="${m}"/><polygon points="100,28 120,58 108,52 100,62 91,52 80,58" fill="#ffffff"/><polygon points="52,124 86,72 118,124" fill="${a}" opacity=".55"/>` },
+ { id:"flower", name:"花", outline:[[50,10],[68,24],[80,44],[64,58],[54,58],[54,94],[46,94],[46,58],[36,58],[20,44],[32,24]],
+   draw:(m,a)=>`<path d="M100 76 L100 124" stroke="#3fae5a" stroke-width="6"/><path d="M100 104 Q76 96 70 80 Q92 82 100 104Z" fill="#3fae5a"/>${[0,60,120,180,240,300].map(d=>{const t=d*Math.PI/180;return `<circle cx="${100+Math.cos(t)*22}" cy="${56+Math.sin(t)*22}" r="15" fill="${m}"/>`;}).join("")}<circle cx="100" cy="56" r="13" fill="${a}"/>` },
+ { id:"apple", name:"りんご", outline:[[50,26],[76,18],[90,44],[80,84],[58,94],[42,94],[20,84],[10,44],[24,18]],
+   draw:(m,a)=>`<path d="M100 48 Q112 30 130 34 Q128 54 106 56Z" fill="#3fae5a"/><path d="M100 52 Q100 38 108 30" stroke="#6b4a2a" stroke-width="5" fill="none"/><path d="M100 56 C86 40 56 48 56 78 C56 106 78 126 100 118 C122 126 144 106 144 78 C144 48 114 40 100 56Z" fill="${m}"/><ellipse cx="78" cy="76" rx="9" ry="15" fill="#ffffff" opacity=".45" transform="rotate(-16 78 76)"/>` },
+ { id:"umbrella", name:"傘", outline:[[50,8],[86,34],[92,52],[70,44],[50,52],[30,44],[8,52],[14,34]],
+   draw:(m,a)=>`<path d="M44 82 A56 56 0 0 1 156 82 Q142 68 128 82 Q114 68 100 82 Q86 68 72 82 Q58 68 44 82Z" fill="${m}"/><path d="M100 26 L100 82" stroke="${a}" stroke-width="5"/><path d="M72 36 Q84 58 82 80 M128 36 Q116 58 118 80" stroke="${a}" stroke-width="4" fill="none"/><path d="M100 82 L100 116 Q100 128 88 126" stroke="#555" stroke-width="6" fill="none" stroke-linecap="round"/>` },
+ { id:"car", name:"車", outline:[[24,44],[36,20],[68,20],[82,44],[92,52],[92,84],[78,84],[74,92],[60,92],[56,84],[40,84],[36,92],[22,92],[18,84],[8,84],[8,52]],
+   draw:(m,a)=>`<path d="M62 84 L76 52 Q78 46 86 46 L118 46 Q126 46 130 52 L142 84Z" fill="${a}"/><rect x="82" y="54" width="16" height="22" fill="#dff2ff"/><rect x="104" y="54" width="16" height="22" fill="#dff2ff"/><path d="M40 84 Q40 74 52 74 L148 74 Q160 74 160 86 L160 102 Q160 108 152 108 L48 108 Q40 108 40 100Z" fill="${m}"/><circle cx="66" cy="108" r="13" fill="#2b2f36"/><circle cx="66" cy="108" r="6" fill="#cfd6de"/><circle cx="134" cy="108" r="13" fill="#2b2f36"/><circle cx="134" cy="108" r="6" fill="#cfd6de"/><rect x="146" y="86" width="12" height="8" rx="3" fill="#ffe28a"/>` },
+ { id:"lighthouse", name:"灯台", outline:[[42,8],[58,8],[58,20],[64,92],[36,92],[42,20]],
+   draw:(m,a)=>`<polygon points="86,124 94,52 106,52 114,124" fill="#ffffff"/><path d="M91 84 L109 84 L111 100 L89 100Z" fill="${m}"/><path d="M93.5 62 L106.5 62 L108 74 L92 74Z" fill="${m}"/><rect x="88" y="40" width="24" height="14" fill="${a}"/><polygon points="84,40 116,40 100,26" fill="${m}"/><polygon points="112,44 152,30 152,58" fill="#ffe28a" opacity=".65"/><polygon points="88,44 48,30 48,58" fill="#ffe28a" opacity=".65"/><rect x="95" y="106" width="10" height="18" fill="#6b4a2a"/>` },
+ { id:"mushroom", name:"きのこ", outline:[[50,10],[84,30],[90,52],[62,56],[60,92],[40,92],[38,56],[10,52],[16,30]],
+   draw:(m,a)=>`<path d="M42 78 A58 48 0 0 1 158 78 Q100 92 42 78Z" fill="${m}"/><circle cx="78" cy="52" r="10" fill="#fff"/><circle cx="118" cy="44" r="8" fill="#fff"/><circle cx="132" cy="66" r="7" fill="#fff"/><circle cx="62" cy="68" r="6" fill="#fff"/><path d="M84 84 L80 120 Q100 128 120 120 L116 84Z" fill="#f3e3c2"/>` },
+ { id:"balloon", name:"風船", outline:[[50,6],[78,22],[78,52],[58,72],[50,78],[42,72],[22,52],[22,22]],
+   draw:(m,a)=>`<ellipse cx="100" cy="56" rx="38" ry="44" fill="${m}"/><ellipse cx="84" cy="40" rx="10" ry="16" fill="#fff" opacity=".5" transform="rotate(-18 84 40)"/><polygon points="94,100 106,100 100,110" fill="${a}"/><path d="M100 110 Q88 118 100 126" stroke="#555" stroke-width="3" fill="none"/>` },
+ { id:"star", name:"星", outline:[[50,6],[61,38],[95,38],[68,58],[78,92],[50,71],[22,92],[32,58],[5,38],[39,38]],
+   draw:(m,a)=>`<polygon points="100,24 116,66 160,66 124,92 137,134 100,108 63,134 76,92 40,66 84,66" fill="${m}"/><circle cx="90" cy="80" r="4" fill="#33383f"/><circle cx="110" cy="80" r="4" fill="#33383f"/><path d="M90 92 Q100 100 110 92" stroke="#33383f" stroke-width="4" fill="none" stroke-linecap="round"/>` },
+ { id:"cloud", name:"雲", outline:[[30,62],[24,40],[44,26],[62,14],[82,30],[90,50],[84,64],[36,64]],
+   draw:(m,a)=>`<g fill="${m}"><circle cx="72" cy="74" r="24"/><circle cx="102" cy="60" r="30"/><circle cx="130" cy="76" r="22"/><rect x="52" y="72" width="98" height="24" rx="12"/></g><g stroke="${a}" stroke-width="5" stroke-linecap="round"><line x1="72" y1="108" x2="66" y2="122"/><line x1="100" y1="108" x2="94" y2="122"/><line x1="128" y1="108" x2="122" y2="122"/></g>` },
+ { id:"key", name:"鍵", outline:[[30,30],[52,14],[70,30],[64,48],[90,74],[78,86],[66,74],[56,84],[44,72],[54,62],[34,52]],
+   draw:(m,a)=>`<circle cx="72" cy="56" r="28" fill="none" stroke="${m}" stroke-width="13"/><path d="M92 76 L140 124" stroke="${m}" stroke-width="13" stroke-linecap="round"/><path d="M118 102 L134 92 M132 116 L148 106" stroke="${a}" stroke-width="11" stroke-linecap="round"/>` },
+ { id:"butterfly", name:"蝶", outline:[[44,20],[16,10],[8,38],[30,52],[12,66],[24,90],[46,76],[54,76],[76,90],[88,66],[70,52],[92,38],[84,10],[56,20]],
+   draw:(m,a)=>`<ellipse cx="68" cy="52" rx="30" ry="20" fill="${m}" transform="rotate(-28 68 52)"/><ellipse cx="132" cy="52" rx="30" ry="20" fill="${m}" transform="rotate(28 132 52)"/><ellipse cx="72" cy="92" rx="24" ry="17" fill="${a}" transform="rotate(24 72 92)"/><ellipse cx="128" cy="92" rx="24" ry="17" fill="${a}" transform="rotate(-24 128 92)"/><ellipse cx="100" cy="76" rx="8" ry="34" fill="#33383f"/><path d="M96 44 Q84 28 72 26 M104 44 Q116 28 128 26" stroke="#33383f" stroke-width="4" fill="none" stroke-linecap="round"/>` },
+ { id:"snowman", name:"雪だるま", outline:[[50,10],[66,22],[64,40],[80,56],[82,84],[64,96],[36,96],[18,84],[20,56],[36,40],[34,22]],
+   draw:(m,a)=>`<circle cx="100" cy="98" r="34" fill="#ffffff"/><circle cx="100" cy="52" r="24" fill="#ffffff"/><rect x="80" y="18" width="40" height="8" rx="3" fill="#33383f"/><rect x="86" y="0" width="28" height="20" fill="#33383f" transform="translate(0 6)"/><polygon points="100,52 124,58 100,62" fill="#f07f2e"/><circle cx="92" cy="48" r="3" fill="#222"/><rect x="78" y="72" width="44" height="10" rx="5" fill="${m}"/><circle cx="100" cy="94" r="4" fill="#33383f"/><circle cx="100" cy="108" r="4" fill="#33383f"/><path d="M70 88 L44 72 M130 88 L156 70" stroke="#7a4f26" stroke-width="5" stroke-linecap="round"/>` },
+ { id:"rocket", name:"ロケット", outline:[[50,4],[68,26],[68,62],[84,84],[66,80],[64,94],[36,94],[34,80],[16,84],[32,62],[32,26]],
+   draw:(m,a)=>`<path d="M100 18 Q126 44 124 88 L76 88 Q74 44 100 18Z" fill="${m}"/><circle cx="100" cy="56" r="13" fill="#dff2ff"/><circle cx="100" cy="56" r="13" fill="none" stroke="${a}" stroke-width="5"/><path d="M78 78 Q56 96 58 112 L78 102Z" fill="${a}"/><path d="M122 78 Q144 96 142 112 L122 102Z" fill="${a}"/><path d="M88 92 Q100 126 112 92 Q100 100 88 92Z" fill="#f5a623"/>` },
+ { id:"cake", name:"ケーキ", outline:[[26,36],[74,36],[74,52],[86,52],[86,92],[14,92],[14,52],[26,52]],
+   draw:(m,a)=>`<g stroke="${a}" stroke-width="5" stroke-linecap="round"><line x1="76" y1="34" x2="76" y2="52"/><line x1="100" y1="30" x2="100" y2="52"/><line x1="124" y1="34" x2="124" y2="52"/></g><g fill="#f5c518"><ellipse cx="76" cy="28" rx="5" ry="8"/><ellipse cx="100" cy="24" rx="5" ry="8"/><ellipse cx="124" cy="28" rx="5" ry="8"/></g><rect x="58" y="52" width="84" height="26" rx="5" fill="${m}"/><rect x="46" y="78" width="108" height="34" rx="5" fill="${a}"/><path d="M58 58 Q68 70 78 58 Q88 70 98 58 Q108 70 118 58 Q128 70 142 58 L142 52 L58 52Z" fill="#fff"/><circle cx="72" cy="94" r="6" fill="#e23b3b"/><circle cx="100" cy="94" r="6" fill="#e23b3b"/><circle cx="128" cy="94" r="6" fill="#e23b3b"/>` },
+ { id:"heart", name:"ハート", outline:[[50,92],[14,56],[16,26],[36,14],[50,30],[64,14],[84,26],[86,56]],
+   draw:(m,a)=>`<path d="M100 124 C40 84 44 34 74 34 C90 34 100 46 100 56 C100 46 110 34 126 34 C156 34 160 84 100 124Z" fill="${m}"/><ellipse cx="74" cy="56" rx="8" ry="14" fill="#fff" opacity=".5" transform="rotate(-20 74 56)"/>` },
+ { id:"leaf", name:"葉っぱ", outline:[[76,8],[84,44],[66,80],[34,92],[16,84],[20,44],[44,18]],
+   draw:(m,a)=>`<path d="M140 26 Q146 92 84 118 Q58 128 52 122 Q50 58 104 34 Q126 24 140 26Z" fill="${m}"/><path d="M58 116 Q92 76 132 34" stroke="${a}" stroke-width="5" fill="none"/><path d="M58 116 Q50 126 42 130" stroke="#7a4f26" stroke-width="5" fill="none" stroke-linecap="round"/>` },
+ { id:"clock", name:"時計", outline:circPts(50,50,38,12),
+   draw:(m,a)=>`<circle cx="100" cy="76" r="50" fill="#ffffff"/><circle cx="100" cy="76" r="50" fill="none" stroke="${m}" stroke-width="9"/>${[0,90,180,270].map(d=>{const t=d*Math.PI/180;return `<circle cx="${100+Math.cos(t)*38}" cy="${76+Math.sin(t)*38}" r="4" fill="${a}"/>`;}).join("")}<path d="M100 76 L100 48 M100 76 L122 88" stroke="#33383f" stroke-width="7" stroke-linecap="round"/><circle cx="100" cy="76" r="6" fill="${a}"/>` },
+ { id:"cat", name:"ねこ", outline:[[28,14],[42,30],[58,30],[72,14],[78,44],[84,76],[70,94],[30,94],[16,76],[22,44]],
+   draw:(m,a)=>`<polygon points="64,52 60,22 86,40" fill="${m}"/><polygon points="136,52 140,22 114,40" fill="${m}"/><polygon points="67,46 65,30 80,40" fill="${a}"/><polygon points="133,46 135,30 120,40" fill="${a}"/><circle cx="100" cy="76" r="42" fill="${m}"/><circle cx="84" cy="72" r="5" fill="#222"/><circle cx="116" cy="72" r="5" fill="#222"/><polygon points="94,86 106,86 100,94" fill="${a}"/><path d="M100 94 Q92 102 84 96 M100 94 Q108 102 116 96" stroke="#222" stroke-width="3.4" fill="none"/><path d="M52 84 L72 88 M54 98 L72 94 M148 84 L128 88 M146 98 L128 94" stroke="#888" stroke-width="3" stroke-linecap="round"/>` },
+ { id:"castle", name:"城", outline:[[14,92],[14,30],[26,30],[26,18],[38,18],[38,44],[62,44],[62,18],[74,18],[74,30],[86,30],[86,92]],
+   draw:(m,a)=>`<rect x="56" y="56" width="88" height="68" fill="${m}"/><rect x="48" y="36" width="24" height="88" fill="${m}"/><rect x="128" y="36" width="24" height="88" fill="${m}"/><polygon points="44,38 60,14 76,38" fill="${a}"/><polygon points="124,38 140,14 156,38" fill="${a}"/><polygon points="84,58 100,34 116,58" fill="${a}"/><path d="M88 124 L88 98 Q100 86 112 98 L112 124Z" fill="#4a3520"/><rect x="94" y="64" width="12" height="16" rx="6" fill="#ffe28a"/><line x1="100" y1="34" x2="100" y2="18" stroke="#555" stroke-width="3"/><polygon points="100,18 118,23 100,29" fill="${a}"/>` },
+ { id:"whale", name:"クジラ", outline:[[88,44],[96,20],[84,34],[70,22],[66,42],[40,34],[14,52],[20,78],[52,90],[84,78]],
+   draw:(m,a)=>`<path d="M150 62 Q168 40 160 26 Q148 38 138 34 Q140 50 132 60Z" fill="${m}"/><path d="M36 84 Q34 48 84 42 Q132 38 146 66 Q130 102 82 104 Q44 104 36 84Z" fill="${m}"/><path d="M44 90 Q84 108 128 84 Q110 104 80 104 Q54 102 44 90Z" fill="#ffffff" opacity=".85"/><circle cx="60" cy="72" r="4.4" fill="#222"/><path d="M70 42 Q66 26 54 20 M78 40 Q78 22 70 12 M86 42 Q92 26 104 20" stroke="${a}" stroke-width="5" fill="none" stroke-linecap="round"/>` },
+ { id:"penguin", name:"ペンギン", outline:[[50,8],[72,24],[78,58],[70,92],[30,92],[22,58],[28,24]],
+   draw:(m,a)=>`<ellipse cx="100" cy="74" rx="38" ry="52" fill="${m}"/><ellipse cx="100" cy="86" rx="24" ry="36" fill="#ffffff"/><circle cx="86" cy="46" r="4.4" fill="#fff"/><circle cx="114" cy="46" r="4.4" fill="#fff"/><polygon points="90,56 110,56 100,68" fill="#f07f2e"/><ellipse cx="60" cy="80" rx="9" ry="24" fill="${m}" transform="rotate(14 60 80)"/><ellipse cx="140" cy="80" rx="9" ry="24" fill="${m}" transform="rotate(-14 140 80)"/><ellipse cx="82" cy="128" rx="14" ry="6" fill="#f07f2e"/><ellipse cx="118" cy="128" rx="14" ry="6" fill="#f07f2e"/>` },
+ { id:"camera", name:"カメラ", outline:[[14,36],[34,36],[42,22],[62,22],[70,36],[88,36],[88,88],[14,88]],
+   draw:(m,a)=>`<rect x="46" y="52" width="108" height="66" rx="10" fill="${m}"/><path d="M78 52 L88 36 L114 36 L124 52Z" fill="${m}"/><circle cx="100" cy="86" r="24" fill="#2b2f36"/><circle cx="100" cy="86" r="15" fill="${a}"/><circle cx="94" cy="80" r="5" fill="#dff2ff"/><rect x="132" y="60" width="14" height="10" rx="2" fill="#ffe28a"/><circle cx="60" cy="62" r="5" fill="${a}"/>` },
+ { id:"hat", name:"帽子", outline:[[30,34],[36,12],[64,12],[70,34],[90,44],[90,58],[10,58],[10,44]],
+   draw:(m,a)=>`<path d="M68 84 L76 34 Q100 24 124 34 L132 84Z" fill="${m}"/><rect x="70" y="68" width="60" height="14" fill="${a}"/><ellipse cx="100" cy="92" rx="58" ry="13" fill="${m}"/><circle cx="126" cy="52" r="8" fill="${a}"/>` },
+ { id:"bridge", name:"橋", outline:[[6,66],[30,40],[70,40],[94,66],[94,80],[74,80],[74,64],[62,54],[38,54],[26,64],[26,80],[6,80]],
+   draw:(m,a)=>`<path d="M28 96 Q100 44 172 96 L172 108 Q100 60 28 108Z" fill="${m}"/><path d="M28 92 Q100 42 172 92" stroke="${a}" stroke-width="6" fill="none"/>${[52,76,100,124,148].map(x=>{const y=96-Math.sin((x-28)/144*Math.PI)*34;return `<line x1="${x}" y1="${y}" x2="${x}" y2="${y+16}" stroke="${a}" stroke-width="5"/>`;}).join("")}<rect x="40" y="100" width="14" height="26" fill="#8a8f98"/><rect x="146" y="100" width="14" height="26" fill="#8a8f98"/>` }
+];
+const SUBJECT_BY_ID = {}; SUBJECTS.forEach(s=>SUBJECT_BY_ID[s.id]=s);
+const SKIES = [
+  { sky:"#bfe3f7", ground:"#8fce6e" }, { sky:"#fde3c2", ground:"#c98d5e" },
+  { sky:"#2c3a5e", ground:"#3d4a63" }, { sky:"#f9d7e0", ground:"#a8d8a8" },
+  { sky:"#d8f3e3", ground:"#7fc98f" }, { sky:"#fff3b0", ground:"#e0b36a" },
+  { sky:"#d9d2f5", ground:"#8f86c9" }, { sky:"#cdeffd", ground:"#f2d492" }
+];
+const MAIN_COLORS = ["#e23b3b","#f07f2e","#f5c518","#3fae5a","#2e7fd9","#7a4fd0","#ef7fb0","#12a5a0"];
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function shuffle(a,rng){ const r=rng||Math.random; const x=a.slice();
+  for(let i=x.length-1;i>0;i--){ const j=Math.floor(r()*(i+1)); const t=x[i]; x[i]=x[j]; x[j]=t; } return x; }
+function coordLabel(idx){ return "ABCD"[idx%4] + (Math.floor(idx/4)+1); }
+
+/* ---------- photo scenes ---------- */
+function makePhotos(rng){
+  const r = rng || Math.random;
+  const subjects = shuffle(SUBJECTS, r).slice(0,16);
+  return subjects.map(s=>{
+    const sky = SKIES[Math.floor(r()*SKIES.length)];
+    let main = MAIN_COLORS[Math.floor(r()*MAIN_COLORS.length)];
+    if(s.id==="penguin") main = "#33383f";
+    if(s.id==="snowman" || s.id==="cloud") main = "#ffffff";
+    let accent = MAIN_COLORS[Math.floor(r()*MAIN_COLORS.length)];
+    if(accent===main) accent = MAIN_COLORS[(MAIN_COLORS.indexOf(main)+3)%MAIN_COLORS.length];
+    const extra = sky.sky==="#2c3a5e" ? "stars" : (r()<0.55 ? "clouds" : "birds");
+    return { subject:s.id, sky:sky.sky, ground:sky.ground, main:main, accent:accent, extra:extra };
+  });
+}
+function sceneSVG(scene){
+  const s = SUBJECT_BY_ID[scene.subject];
+  let extra = "";
+  if(scene.extra==="stars"){
+    extra = [[28,26],[58,16],[150,22],[176,44],[36,58],[168,74]].map(p=>
+      `<polygon points="${p[0]},${p[1]-6} ${p[0]+2},${p[1]-2} ${p[0]+6},${p[1]-2} ${p[0]+3},${p[1]+1} ${p[0]+4},${p[1]+6} ${p[0]},${p[1]+3} ${p[0]-4},${p[1]+6} ${p[0]-3},${p[1]+1} ${p[0]-6},${p[1]-2} ${p[0]-2},${p[1]-2}" fill="#ffe9a3"/>`).join("");
+  } else if(scene.extra==="clouds"){
+    extra = `<g fill="#ffffff" opacity=".85"><ellipse cx="36" cy="28" rx="20" ry="9"/><ellipse cx="166" cy="22" rx="24" ry="10"/></g>`;
+  } else {
+    extra = `<path d="M22 30 Q30 22 38 30 Q46 22 54 30 M146 24 Q153 17 160 24 Q167 17 174 24" stroke="#4a5568" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+  }
+  return `<svg viewBox="0 0 200 150" role="img" aria-label="${esc(s.name)}の写真">`
+    + `<rect width="200" height="150" fill="${scene.sky}"/>${extra}`
+    + `<ellipse cx="100" cy="158" rx="130" ry="42" fill="${scene.ground}"/>`
+    + s.draw(scene.main, scene.accent) + `</svg>`;
+}
+function iconSVG(subjectId, main, accent){
+  const s = SUBJECT_BY_ID[subjectId];
+  return `<svg viewBox="38 12 124 124" role="img" aria-label="${esc(s.name)}">${s.draw(main||"#e86a17", accent||"#2e7fd9")}</svg>`;
+}
+
+/* ---------- creations ---------- */
+function emptyCreation(material){ return { material:material, items:[], cells:{}, strokes:[], palette:null }; }
+function creationCount(c){
+  if(!c) return 0;
+  if(c.material==="cubes") return Object.keys(c.cells).length;
+  if(c.material==="lace") return c.strokes.filter(s=>s.length>1).length;
+  return c.items.length;
+}
+function creationValid(c){ return !!c && creationCount(c)>0; }
+function itemSVG(it, idx){
+  const sel = (idx>=0 && typeof ui!=="undefined" && ui.selectedItem===idx);
+  const ring = sel ? `<circle r="17" fill="none" stroke="#e86a17" stroke-width="2" stroke-dasharray="4 3"/>` : "";
+  let inner = "";
+  if(it.type==="stick"){
+    const len = it.len||44;
+    inner = `<line x1="${-len/2}" y1="0" x2="${len/2}" y2="0" stroke="#8a5a2e" stroke-width="7" stroke-linecap="round"/>`
+      + `<line x1="${-len/2+4}" y1="-1.6" x2="${len/2-4}" y2="-1.6" stroke="#b97a3f" stroke-width="2.4" stroke-linecap="round"/>`;
+  } else if(it.type==="stone"){
+    inner = `<ellipse rx="12" ry="9" fill="#9aa1a9"/><ellipse cx="-3" cy="-3" rx="6" ry="4" fill="#c3c9d1"/>`;
+  } else if(it.type==="block"){
+    const col = it.color||WOOD_COLORS[0];
+    if(it.shape==="square") inner = `<rect x="-14" y="-14" width="28" height="28" rx="3" fill="${col}"/>`;
+    else if(it.shape==="rect") inner = `<rect x="-20" y="-9" width="40" height="18" rx="3" fill="${col}"/>`;
+    else if(it.shape==="tri") inner = `<polygon points="0,-16 17,13 -17,13" fill="${col}"/>`;
+    else if(it.shape==="arch") inner = `<path d="M-17 14 L-17 -2 A17 15 0 0 1 17 -2 L17 14 L8 14 L8 0 A8 8 0 0 0 -8 0 L-8 14Z" fill="${col}"/>`;
+    else if(it.shape==="circle") inner = `<circle r="14" fill="${col}"/>`;
+    else inner = `<path d="M-17 10 A17 17 0 0 1 17 10Z" fill="${col}"/>`;
+    inner += `<rect x="-14" y="-14" width="28" height="5" fill="#ffffff" opacity=".22" transform="rotate(0)"/>`;
+  } else if(it.type==="icon"){
+    const s = SUBJECT_BY_ID[it.icon];
+    inner = `<g transform="translate(-22,-22) scale(0.355) translate(-38,-12)">${s.draw(it.color||"#e86a17", it.accent||"#2e7fd9")}</g>`;
+  }
+  return `<g class="citem" data-item="${idx}" transform="translate(${it.x} ${it.y}) rotate(${it.angle||0})">${ring}${inner}</g>`;
+}
+function creationSVG(c, interactive){
+  if(!c) return `<svg viewBox="0 0 200 150"><rect width="200" height="150" fill="#f7f3ea"/></svg>`;
+  let body = `<rect width="200" height="150" fill="#f7f3ea"/>`;
+  if(c.material==="cubes"){
+    const cw = 200/8, ch = 150/8;
+    for(let y=0;y<8;y++) for(let x=0;x<8;x++){
+      const col = c.cells[y*8+x];
+      body += `<rect data-cell="${y*8+x}" x="${x*cw+1}" y="${y*ch+1}" width="${cw-2}" height="${ch-2}" rx="3" `
+        + `fill="${col||"#ffffff"}" stroke="#ddd3bd" stroke-width="1"/>`
+        + (col?`<rect x="${x*cw+3}" y="${y*ch+3}" width="${cw-6}" height="5" rx="2" fill="#ffffff" opacity=".35" pointer-events="none"/>`:"");
+    }
+  } else if(c.material==="lace"){
+    body += c.strokes.map(st=>{
+      if(st.length<2) return "";
+      const pts = st.map(p=>p[0].toFixed(1)+","+p[1].toFixed(1)).join(" ");
+      return `<polyline points="${pts}" fill="none" stroke="#2b2f36" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>`
+        + `<circle cx="${st[0][0]}" cy="${st[0][1]}" r="4.4" fill="#c9ced6" stroke="#8a9099"/>`
+        + `<circle cx="${st[st.length-1][0]}" cy="${st[st.length-1][1]}" r="4.4" fill="#c9ced6" stroke="#8a9099"/>`;
+    }).join("");
+    if(interactive && typeof ui!=="undefined" && ui.drawing && ui.drawing.length>1){
+      const pts = ui.drawing.map(p=>p[0].toFixed(1)+","+p[1].toFixed(1)).join(" ");
+      body += `<polyline points="${pts}" fill="none" stroke="#2b2f36" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity=".75"/>`;
+    }
+  } else {
+    body += c.items.map((it,i)=>itemSVG(it, interactive?i:-1)).join("");
+  }
+  return `<svg viewBox="0 0 200 150" ${interactive?'id="canvas"':""} role="img" aria-label="作品">${body}</svg>`;
+}
+function materialIconSVG(id){
+  if(id==="sticks") return `<svg viewBox="0 0 44 34"><line x1="6" y1="26" x2="30" y2="8" stroke="#8a5a2e" stroke-width="5" stroke-linecap="round"/><line x1="10" y1="10" x2="32" y2="24" stroke="#b97a3f" stroke-width="5" stroke-linecap="round"/><ellipse cx="36" cy="26" rx="7" ry="5.4" fill="#9aa1a9"/></svg>`;
+  if(id==="cubes") return `<svg viewBox="0 0 44 34"><rect x="4" y="16" width="14" height="14" rx="2" fill="#e23b3b"/><rect x="20" y="16" width="14" height="14" rx="2" fill="#2e7fd9"/><rect x="12" y="2" width="14" height="14" rx="2" fill="#f5c518"/></svg>`;
+  if(id==="blocks") return `<svg viewBox="0 0 44 34"><rect x="4" y="16" width="15" height="15" rx="2" fill="#d9a05b"/><polygon points="30,6 40,31 20,31" fill="#b97a3f"/></svg>`;
+  if(id==="lace") return `<svg viewBox="0 0 44 34"><path d="M6 26 Q16 4 26 18 Q34 28 38 10" fill="none" stroke="#2b2f36" stroke-width="4.4" stroke-linecap="round"/><circle cx="6" cy="26" r="3" fill="#c9ced6"/><circle cx="38" cy="10" r="3" fill="#c9ced6"/></svg>`;
+  return `<svg viewBox="0 0 44 34"><rect x="5" y="4" width="15" height="26" rx="3" fill="#fff" stroke="#c9ced6"/><rect x="24" y="4" width="15" height="26" rx="3" fill="#fff" stroke="#c9ced6"/><polygon points="12.5,10 14.5,16 20,16 15.8,19.4 17.2,25 12.5,21.6 7.8,25 9.2,19.4 5,16 10.5,16" fill="#f5a623"/><circle cx="31.5" cy="15" r="5" fill="#e23b3b"/><rect x="27" y="22" width="9" height="4" fill="#2e7fd9"/></svg>`;
+}
+
+/* ---------- CPU creation ---------- */
+function outlineCanvasPoints(scene){
+  const s = SUBJECT_BY_ID[scene.subject];
+  return s.outline.map(p=>[46 + p[0]*1.08, 20 + p[1]*1.08]);
+}
+function jitter(v, amt, rng){ return v + (rng()*2-1)*amt; }
+function cpuCreation(material, scene, rng){
+  const r = rng || Math.random;
+  const c = emptyCreation(material);
+  const pts = outlineCanvasPoints(scene);
+  const keep = p => r() > 0.14;
+  if(material==="sticks"){
+    const segs = [];
+    for(let i=0;i<pts.length;i++){
+      const a = pts[i], b = pts[(i+1)%pts.length];
+      const d = Math.hypot(b[0]-a[0], b[1]-a[1]);
+      segs.push({a:a,b:b,d:d});
+    }
+    segs.sort((x,y)=>y.d-x.d);
+    segs.slice(0,6).forEach(sg=>{
+      if(!keep()) return;
+      c.items.push({ type:"stick", x:jitter((sg.a[0]+sg.b[0])/2,4,r), y:jitter((sg.a[1]+sg.b[1])/2,4,r),
+        angle:Math.atan2(sg.b[1]-sg.a[1], sg.b[0]-sg.a[0])*180/Math.PI,
+        len:Math.max(24, Math.min(64, sg.d)) });
+    });
+    pts.filter((_,i)=>i%3===0).slice(0,4).forEach(p=>{
+      if(c.items.filter(i=>i.type==="stone").length<LIMITS.stones && keep())
+        c.items.push({ type:"stone", x:jitter(p[0],5,r), y:jitter(p[1],5,r), angle:0 });
+    });
+    if(!c.items.length) c.items.push({ type:"stone", x:100, y:75, angle:0 });
+  } else if(material==="cubes"){
+    const inside = (x,y)=>{
+      let inn=false;
+      for(let i=0,j=pts.length-1;i<pts.length;j=i++){
+        const xi=pts[i][0], yi=pts[i][1], xj=pts[j][0], yj=pts[j][1];
+        if(((yi>y)!==(yj>y)) && (x < (xj-xi)*(y-yi)/(yj-yi)+xi)) inn=!inn;
+      }
+      return inn;
+    };
+    const mainCol = nearestCubeColor(scene.main);
+    const accentCol = nearestCubeColor(scene.accent);
+    const filled = [];
+    for(let gy=0;gy<8;gy++) for(let gx=0;gx<8;gx++){
+      const cx=(gx+0.5)*25, cy=(gy+0.5)*18.75;
+      if(inside(cx,cy)) filled.push(gy*8+gx);
+    }
+    shuffle(filled,r).slice(0,20).forEach((idx,i)=>{
+      c.cells[idx] = (i%6===5) ? accentCol : mainCol;
+    });
+    // ground hint
+    for(let gx=0;gx<8;gx++){ if(r()<0.5 && Object.keys(c.cells).length<LIMITS.cubes)
+      c.cells[7*8+gx] = nearestCubeColor(scene.ground); }
+    if(!Object.keys(c.cells).length){ c.cells[27]=mainCol; c.cells[28]=mainCol; c.cells[35]=mainCol; c.cells[36]=mainCol; }
+  } else if(material==="blocks"){
+    const shapes = ["tri","square","rect","circle","semi","arch"];
+    const step = Math.max(1, Math.floor(pts.length/6));
+    for(let i=0;i<pts.length && c.items.length<6;i+=step){
+      if(!keep()) continue;
+      c.items.push({ type:"block", shape:shapes[Math.floor(r()*shapes.length)],
+        color:WOOD_COLORS[Math.floor(r()*WOOD_COLORS.length)],
+        x:jitter(pts[i][0],5,r), y:jitter(pts[i][1],5,r),
+        angle:[0,0,0,45,90][Math.floor(r()*5)] });
+    }
+    if(!c.items.length) c.items.push({ type:"block", shape:"square", color:WOOD_COLORS[0], x:100, y:75, angle:0 });
+  } else if(material==="lace"){
+    const stroke = pts.map(p=>[jitter(p[0],3.4,r), jitter(p[1],3.4,r)]);
+    stroke.push(stroke[0].slice());
+    c.strokes.push(stroke);
+    if(r()<0.75){
+      c.strokes.push([[30,132],[70,126],[110,132],[150,126],[172,132]].map(p=>[p[0], jitter(p[1],2.4,r)]));
+    }
+  } else if(material==="icons"){
+    c.items.push({ type:"icon", icon:scene.subject, color:nearestCubeColor(scene.main), accent:nearestCubeColor(scene.accent), x:100, y:70, angle:0 });
+    const extras = scene.extra==="stars" ? ["star","moon"] : scene.extra==="clouds" ? ["cloud","sun"] : ["bird","cloud"];
+    extras.forEach((e,i)=>{
+      if(r()<0.8 && e!==scene.subject)
+        c.items.push({ type:"icon", icon:e, color:nearestCubeColor(scene.accent), accent:nearestCubeColor(scene.main),
+          x:i===0?38:164, y:36, angle:0 });
+    });
+    if(r()<0.55) c.items.push({ type:"icon", icon:"tree", color:"#3fae5a", accent:"#e23b3b", x:164, y:116, angle:0 });
+    c.items = c.items.slice(0,LIMITS.icons);
+  }
+  return c;
+}
+function hexRGB(h){ return [parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)]; }
+function nearestCubeColor(hex){
+  if(hex==="#ffffff") return "#f5c518";
+  const t = hexRGB(hex); let best=CUBE_COLORS[0], bd=1e12;
+  CUBE_COLORS.forEach(c=>{ const v=hexRGB(c);
+    const d=(v[0]-t[0])**2+(v[1]-t[1])**2+(v[2]-t[2])**2;
+    if(d<bd){ bd=d; best=c; } });
+  return best;
+}
+function colorDist(a,b){ const x=hexRGB(a), y=hexRGB(b);
+  return Math.sqrt((x[0]-y[0])**2+(x[1]-y[1])**2+(x[2]-y[2])**2); }
+
+/* ---------- CPU guessing (feature similarity + noise) ---------- */
+function creationPoints(c){
+  const pts = [];
+  if(!c) return pts;
+  if(c.material==="cubes"){
+    Object.keys(c.cells).forEach(k=>{ const i=+k;
+      pts.push([(i%8+0.5)*25, (Math.floor(i/8)+0.5)*18.75]); });
+  } else if(c.material==="lace"){
+    c.strokes.forEach(st=>st.forEach(p=>pts.push(p)));
+  } else {
+    c.items.forEach(it=>pts.push([it.x,it.y]));
+  }
+  return pts;
+}
+function creationColors(c){
+  const cols = [];
+  if(!c) return cols;
+  if(c.material==="cubes") Object.values(c.cells).forEach(v=>cols.push(v));
+  else c.items.forEach(it=>{ if(it.color) cols.push(it.color); if(it.accent) cols.push(it.accent); });
+  return cols;
+}
+function similarity(c, scene){
+  let score = 0;
+  if(c && c.material==="icons"){
+    c.items.forEach(it=>{
+      if(it.icon===scene.subject) score += 26;
+      else if((scene.extra==="stars"&&(it.icon==="star"||it.icon==="moon")) ||
+              (scene.extra==="clouds"&&it.icon==="cloud") ||
+              (scene.extra==="birds"&&it.icon==="bird")) score += 3;
+    });
+  }
+  const cols = creationColors(c);
+  if(cols.length){
+    let bestMain=1e9, bestAccent=1e9;
+    cols.forEach(col=>{
+      bestMain = Math.min(bestMain, colorDist(col, scene.main));
+      bestAccent = Math.min(bestAccent, colorDist(col, scene.accent));
+    });
+    score += Math.max(0, 9 - bestMain/28) + Math.max(0, 4 - bestAccent/40);
+  }
+  const pts = creationPoints(c);
+  if(pts.length>=2){
+    const outline = outlineCanvasPoints(scene);
+    let sum=0;
+    pts.forEach(p=>{
+      let bd=1e9;
+      outline.forEach(o=>{ const d=Math.hypot(p[0]-o[0],p[1]-o[1]); if(d<bd)bd=d; });
+      sum += bd;
+    });
+    score += Math.max(0, 14 - (sum/pts.length)/4.2);
+    const xs=pts.map(p=>p[0]), ys=pts.map(p=>p[1]);
+    const w=Math.max(...xs)-Math.min(...xs), h=Math.max(...ys)-Math.min(...ys);
+    const ox=outline.map(p=>p[0]), oy=outline.map(p=>p[1]);
+    const ow=Math.max(...ox)-Math.min(...ox), oh=Math.max(...oy)-Math.min(...oy);
+    score += Math.max(0, 5 - Math.abs(w-ow)/16) + Math.max(0, 5 - Math.abs(h-oh)/16);
+  }
+  return score;
+}
+function cpuGuess(creation, photos, ownTarget, rng){
+  const r = rng || Math.random;
+  let best=-1, bs=-1e18;
+  photos.forEach((scene,i)=>{
+    if(i===ownTarget) return;
+    const s = similarity(creation, scene) + r()*7;
+    if(s>bs){ bs=s; best=i; }
+  });
+  return best;
+}
+
+/* ---------- game logic (pure, testable) ---------- */
+function materialFor(playerIdx, round){ return MATERIALS[(playerIdx + round - 1) % MATERIALS.length].id; }
+function assignTargets(playerCount, rng){
+  return shuffle([0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15], rng).slice(0,playerCount);
+}
+function scoreRound(targets, guesses){
+  // guesses[guesser][creator] = coord idx or null. Returns per-player points.
+  const n = targets.length;
+  const points = new Array(n).fill(0);
+  const detail = targets.map((t,creator)=>({ creator:creator, target:t, correctGuessers:[] }));
+  for(let g=0;g<n;g++) for(let c=0;c<n;c++){
+    if(g===c) continue;
+    if(guesses[g] && guesses[g][c]===targets[c]){
+      points[g] += 1; points[c] += 1;
+      detail[c].correctGuessers.push(g);
+    }
+  }
+  return { points:points, detail:detail };
+}
+function defaultName(i, type){ return type==="cpu" ? "CPU " + (i+1) : "プレイヤー" + (i+1); }
+function resolveName(name, i, type){
+  const t = String(name||"").trim();
+  return t ? t.slice(0,12) : defaultName(i,type);
+}
+function resumeState(state){
+  // Secret screens must resume at the handoff screen.
+  const s = JSON.parse(JSON.stringify(state));
+  if((s.phase==="build" || s.phase==="guess") && s.sub==="active") s.sub = "handoff";
+  return s;
+}
+function iconPaletteFor(scene, rng){
+  const r = rng || Math.random;
+  const others = shuffle(SUBJECTS.filter(s=>s.id!==scene.subject), r).slice(0,16).map(s=>s.id);
+  const palette = others.slice();
+  if(r() < 0.72) palette[Math.floor(r()*palette.length)] = scene.subject;
+  return palette;
+}
+
+/* ---------- app state ---------- */
+let state = null;
+let setup = { count:4, players:[] };
+let ui = { tool:null, color:CUBE_COLORS[0], wood:WOOD_COLORS[0], shape:"square",
+           icon:null, angle:0, selectedItem:-1, drawing:null, msg:"", history:[] };
+let savedGame = null;
+
+function loadJSON(key){ try{ const v=localStorage.getItem(key); return v?JSON.parse(v):null; }catch(e){ return null; } }
+function saveGame(){
+  if(!state) return;
+  try{ localStorage.setItem(SAVE_KEY, JSON.stringify(state)); }catch(e){}
+}
+function clearSave(){ try{ localStorage.removeItem(SAVE_KEY); }catch(e){} savedGame=null; }
+function saveNames(){
+  try{ localStorage.setItem(NAMES_KEY, JSON.stringify(
+    setup.players.map(p=>({ name:p.name, type:p.type })))); }catch(e){}
+}
+function initSetup(){
+  const saved = loadJSON(NAMES_KEY);
+  setup.players = [];
+  for(let i=0;i<5;i++){
+    const s = saved && saved[i];
+    setup.players.push({ name: s? s.name : "", type: s? s.type : (i<2 ? "human" : "cpu") });
+  }
+  setup.count = 4;
+  savedGame = loadJSON(SAVE_KEY);
+  if(savedGame && (!savedGame.players || savedGame.phase==="final")) savedGame = null;
+}
+function newGame(){
+  const players = setup.players.slice(0,setup.count).map((p,i)=>({
+    name: resolveName(p.name, i, p.type), type:p.type, score:0
+  }));
+  state = { v:1, phase:"roundIntro", sub:"handoff", round:1, players:players,
+    photos:[], targets:[], materials:[], creations:[], guesses:[],
+    buildOrder:[], buildPos:0, guessOrder:[], guessPos:0, guessTargetPos:0,
+    scored:false, lastPoints:null, lastDetail:null };
+  startRound();
+}
+function startRound(){
+  const n = state.players.length;
+  state.photos = makePhotos();
+  state.targets = assignTargets(n);
+  state.materials = state.players.map((_,i)=>materialFor(i, state.round));
+  state.creations = state.players.map((p,i)=>{
+    if(p.type==="cpu") return cpuCreation(state.materials[i], state.photos[state.targets[i]]);
+    const c = emptyCreation(state.materials[i]);
+    if(c.material==="icons") c.palette = iconPaletteFor(state.photos[state.targets[i]]);
+    return c;
+  });
+  state.guesses = state.players.map(()=>new Array(n).fill(null));
+  state.buildOrder = state.players.map((p,i)=>i).filter(i=>state.players[i].type==="human");
+  state.buildPos = 0;
+  state.guessOrder = state.buildOrder.slice();
+  state.guessPos = 0; state.guessTargetPos = 0;
+  state.scored = false; state.lastPoints = null; state.lastDetail = null;
+  state.phase = "roundIntro"; state.sub = "handoff";
+  saveGame();
+}
+function currentBuilder(){ return state.buildOrder[state.buildPos]; }
+function currentGuesser(){ return state.guessOrder[state.guessPos]; }
+function guessTargetsFor(g){ return state.players.map((_,i)=>i).filter(i=>i!==g); }
+function fillCpuGuesses(){
+  state.players.forEach((p,g)=>{
+    if(p.type!=="cpu") return;
+    state.players.forEach((_,c)=>{
+      if(g!==c) state.guesses[g][c] = cpuGuess(state.creations[c], state.photos, state.targets[g]);
+    });
+  });
+}
+function finishGuessing(){
+  fillCpuGuesses();
+  const res = scoreRound(state.targets, state.guesses);
+  state.lastPoints = res.points; state.lastDetail = res.detail;
+  if(!state.scored){
+    state.players.forEach((p,i)=>{ p.score += res.points[i]; });
+    state.scored = true;
+  }
+  state.phase = "reveal"; state.sub = "handoff";
+  saveGame();
+}
+
+/* ---------- shared UI pieces ---------- */
+function topBar(showScores){
+  let h = `<div class="topbar">`;
+  if(state && state.phase!=="final")
+    h += `<span class="round-badge">ラウンド ${state.round} / ${TOTAL_ROUNDS}</span>`;
+  if(showScores && state)
+    h += `<div class="score-strip">` + state.players.map(p=>
+      `<span class="score-chip">${esc(p.name)} <b>${p.score}点</b></span>`).join("") + `</div>`;
+  h += `<span class="spacer"></span>
+    <button class="small" data-act="rules">ルール</button>
+    <button class="small ghost" data-act="to-title">タイトルへ</button></div>`;
+  return h;
+}
+function photoGridHTML(opts){
+  opts = opts || {};
+  return `<div class="grid16">` + state.photos.map((scene,i)=>{
+    const cls = "photo" + (opts.selected===i?" selected":"") + (opts.mark===i?" target-mark":"");
+    const inner = sceneSVG(scene) + `<span class="coord">${coordLabel(i)}</span>`;
+    if(opts.clickable)
+      return `<button class="${cls}" data-act="pick-photo" data-idx="${i}" ${opts.disabled===i?"disabled":""} aria-label="写真 ${coordLabel(i)}">${inner}</button>`;
+    return `<div class="${cls}">${inner}</div>`;
+  }).join("") + `</div>`;
+}
+function materialName(id){ const m=MATERIALS.find(x=>x.id===id); return m?m.name:id; }
+function materialDesc(id){ const m=MATERIALS.find(x=>x.id===id); return m?m.desc:""; }
+
+/* ---------- screens ---------- */
+function render(){
+  const app = document.getElementById("app");
+  if(!app) return;
+  if(!state) app.innerHTML = setupHTML();
+  else if(state.phase==="roundIntro") app.innerHTML = roundIntroHTML();
+  else if(state.phase==="build") app.innerHTML = state.sub==="handoff" ? handoffHTML("build") : buildHTML();
+  else if(state.phase==="guess") app.innerHTML = state.sub==="handoff" ? handoffHTML("guess") : guessHTML();
+  else if(state.phase==="reveal") app.innerHTML = revealHTML();
+  else if(state.phase==="final") app.innerHTML = finalHTML();
+  window.scrollTo(0,0);
+  if(state && state.phase==="build" && state.sub==="active") bindCanvas();
+}
+function setupHTML(){
+  const heroes = [SUBJECTS[2], SUBJECTS[5], SUBJECTS[16], SUBJECTS[20]];
+  const heroCols = [["#e23b3b","#2e7fd9"],["#f07f2e","#3fae5a"],["#f5c518","#e23b3b"],["#7a4fd0","#f5c518"]];
+  let h = `<div class="panel hero">
+    <div class="kicker">SPIEL DES JAHRES 2020</div>
+    <h1>Pictures</h1>
+    <p>16枚の写真から自分の1枚を、棒と石・積み木・色キューブ・靴ひも・アイコンで再現。<br>
+    みんなの作品を見て、どの写真か当て合うゲームです。</p>
+    <div class="hero-strip">${heroes.map((s,i)=>
+      `<div class="photo mini">${iconSVG(s.id, heroCols[i][0], heroCols[i][1])}<span class="coord">${"ABCD"[i]}1</span></div>`).join("")}
+    </div></div>`;
+  if(savedGame){
+    h += `<div class="panel"><h2 style="font-size:1.2rem;margin-bottom:8px;">つづきから</h2>
+      <p class="muted">ラウンド ${savedGame.round} / ${TOTAL_ROUNDS}・${savedGame.players.map(p=>esc(p.name)).join("、")} の対戦が保存されています。</p>
+      <div class="row"><button class="primary" data-act="continue">つづきから再開</button>
+      <button data-act="delete-save">保存を消す</button></div></div>`;
+  }
+  h += `<div class="panel"><h2 style="font-size:1.25rem;margin-bottom:12px;">プレイヤー設定（3〜5人）</h2>
+    <div class="row" style="margin-bottom:16px;"><span style="font-weight:700;">人数</span>
+      <div class="stepper"><button data-act="count-minus" aria-label="人数を減らす">−</button>
+      <span class="val">${setup.count}人</span>
+      <button data-act="count-plus" aria-label="人数を増やす">＋</button></div></div>`;
+  for(let i=0;i<setup.count;i++){
+    const p = setup.players[i];
+    h += `<div class="player-row"><span class="pnum">${i+1}</span>
+      <input type="text" data-name="${i}" maxlength="12" placeholder="${esc(defaultName(i,p.type))}" value="${esc(p.name)}" aria-label="プレイヤー${i+1}の名前">
+      <div class="type-toggle">
+        <button data-act="set-type" data-idx="${i}" data-type="human" class="${p.type==="human"?"on":""}">人間</button>
+        <button data-act="set-type" data-idx="${i}" data-type="cpu" class="${p.type==="cpu"?"on":""}">CPU</button>
+      </div></div>`;
+  }
+  const humans = setup.players.slice(0,setup.count).filter(p=>p.type==="human").length;
+  h += `<p class="muted">名前は空欄でもOK（自動で付きます）。人間が1人以上必要です。スマホ1台を回して遊びます。CPUは作品作りと推理を自動で行います。</p>
+    <div class="row" style="margin-top:12px;">
+      <button class="primary" data-act="start" ${humans===0?"disabled":""}>ゲームスタート（全${TOTAL_ROUNDS}ラウンド）</button>
+      <button data-act="rules">ルールを見る</button>
+    </div>${humans===0?`<div class="msg">人間を1人以上にしてください。</div>`:""}</div>
+    <p class="footer-note">Pictures（2020年ドイツ年間ゲーム大賞）のスマホ向け再現版です。写真イラストはすべてオリジナルです。</p>`;
+  return h;
+}
+function roundIntroHTML(){
+  let h = topBar(true);
+  h += `<div class="panel"><h2 style="font-size:1.35rem;margin-bottom:6px;">ラウンド ${state.round} の写真</h2>
+    <p class="muted">この16枚の中から、各プレイヤーに秘密のお題が1枚ずつ割り当てられています。素材はラウンドごとに回ります。</p>
+    ${photoGridHTML()}
+    <p class="axis-note">座標は A〜D（横）× 1〜4（縦）です。例：B3 は左から2列目・上から3行目。</p></div>`;
+  h += `<div class="panel"><h3 style="font-size:1.1rem;margin-bottom:10px;">今回の素材</h3><div class="assign-list">`
+    + state.players.map((p,i)=>`<div class="assign">
+        <span class="mat-icon">${materialIconSVG(state.materials[i])}</span>
+        <span><span class="who">${esc(p.name)}</span>${p.type==="cpu"?' <span class="muted">（CPU）</span>':""}<br>
+        <span class="mat">${materialName(state.materials[i])}：${materialDesc(state.materials[i])}</span></span>
+      </div>`).join("")
+    + `</div><div class="row center" style="margin-top:16px;">
+       <button class="primary" data-act="begin-build">作品作りをはじめる</button></div>
+       <p class="muted" style="text-align:center;">人間プレイヤーが順番に、他の人に見られないよう自分の作品を作ります。</p></div>`;
+  return h;
+}
+function handoffHTML(kind){
+  const idx = kind==="build" ? currentBuilder() : currentGuesser();
+  const p = state.players[idx];
+  const total = kind==="build" ? state.buildOrder.length : state.guessOrder.length;
+  const pos = kind==="build" ? state.buildPos : state.guessPos;
+  const what = kind==="build" ? "作品作り" : "推理（投票）";
+  return topBar(true) + `<div class="panel handoff">
+    <div class="progress-dots">${Array.from({length:total},(_,i)=>
+      `<span class="${i<pos?"done":i===pos?"on":""}"></span>`).join("")}</div>
+    <div class="avatar">${esc(p.name.slice(0,1))}</div>
+    <div class="big">${esc(p.name)} さんの番です</div>
+    <p class="muted">スマホを ${esc(p.name)} さんに渡してください。<br>他の人は画面を見ないでください（${what}）。</p>
+    <div class="row center" style="margin-top:16px;">
+      <button class="primary" data-act="handoff-ok">${esc(p.name)} です。はじめる</button>
+    </div></div>`;
+}
+function toolbarHTML(c){
+  let h = "";
+  if(c.material==="sticks"){
+    const sticks = c.items.filter(i=>i.type==="stick").length;
+    const stones = c.items.filter(i=>i.type==="stone").length;
+    h += `<div class="toolbar">
+      <button class="tool-btn ${ui.tool==="stick"?"on":""}" data-act="tool" data-tool="stick">棒（${sticks}/${LIMITS.sticks}）</button>
+      <button class="tool-btn ${ui.tool==="stone"?"on":""}" data-act="tool" data-tool="stone">石（${stones}/${LIMITS.stones}）</button>
+      <button class="tool-btn" data-act="rotate">回転 ${ui.angle}°</button>
+      <button class="tool-btn" data-act="delete-item" ${ui.selectedItem<0?"disabled":""}>選んだ物を消す</button>
+      <button class="tool-btn" data-act="undo">ひとつ戻す</button>
+      <button class="tool-btn" data-act="clear">全部消す</button></div>
+      <p class="count-note">キャンバスをタップして置きます。置いた物はドラッグで動かせます。棒は置く前に回転で向きを変えられます（置いた棒を選んで回転もできます）。</p>`;
+  } else if(c.material==="cubes"){
+    h += `<div class="toolbar">` + CUBE_COLORS.map((col,i)=>
+      `<button class="swatch ${ui.tool==="paint"&&ui.color===col?"on":""}" data-act="cube-color" data-color="${col}"
+        style="background:${col}" aria-label="${CUBE_NAMES[i]}のキューブ"></button>`).join("")
+      + `<button class="tool-btn ${ui.tool==="erase"?"on":""}" data-act="tool" data-tool="erase">消す</button>
+      <button class="tool-btn" data-act="undo">ひとつ戻す</button>
+      <button class="tool-btn" data-act="clear">全部消す</button></div>
+      <p class="count-note">マスをタップ／なぞってキューブを置きます（${creationCount(c)}/${LIMITS.cubes}個）。</p>`;
+  } else if(c.material==="blocks"){
+    h += `<div class="toolbar">` + BLOCK_SHAPES.map(s=>
+      `<button class="tool-btn ${ui.shape===s.id?"on":""}" data-act="block-shape" data-shape="${s.id}">${s.name}</button>`).join("")
+      + `</div><div class="toolbar">` + WOOD_COLORS.map(col=>
+      `<button class="swatch ${ui.wood===col?"on":""}" data-act="wood-color" data-color="${col}" style="background:${col}" aria-label="積み木の色"></button>`).join("")
+      + `<button class="tool-btn" data-act="rotate">回転 ${ui.angle}°</button>
+      <button class="tool-btn" data-act="delete-item" ${ui.selectedItem<0?"disabled":""}>選んだ物を消す</button>
+      <button class="tool-btn" data-act="undo">ひとつ戻す</button>
+      <button class="tool-btn" data-act="clear">全部消す</button></div>
+      <p class="count-note">形と色を選んでキャンバスをタップして置きます（${creationCount(c)}/${LIMITS.blocks}個）。ドラッグで移動できます。</p>`;
+  } else if(c.material==="lace"){
+    h += `<div class="toolbar">
+      <button class="tool-btn" data-act="undo">最後のひもを消す</button>
+      <button class="tool-btn" data-act="clear">全部消す</button></div>
+      <p class="count-note">指でなぞって靴ひもを描きます。ひもは${LIMITS.lace}本まで（現在 ${creationCount(c)} 本）。1本は一筆書きです。</p>`;
+  } else if(c.material==="icons"){
+    const palette = c.palette || SUBJECTS.slice(0,16).map(s=>s.id);
+    h += `<div class="icon-palette">` + palette.map(id=>
+      `<button class="${ui.icon===id?"on":""}" data-act="pick-icon" data-icon="${id}" aria-label="${esc(SUBJECT_BY_ID[id].name)}のアイコン">${iconSVG(id)}</button>`).join("")
+      + `</div><div class="toolbar">` + CUBE_COLORS.map((col,i)=>
+      `<button class="swatch ${ui.color===col?"on":""}" data-act="icon-color" data-color="${col}" style="background:${col}" aria-label="アイコンの色 ${CUBE_NAMES[i]}"></button>`).join("")
+      + `</div><div class="toolbar">
+      <button class="tool-btn" data-act="delete-item" ${ui.selectedItem<0?"disabled":""}>選んだ物を消す</button>
+      <button class="tool-btn" data-act="undo">ひとつ戻す</button>
+      <button class="tool-btn" data-act="clear">全部消す</button></div>
+      <p class="count-note">アイコンと色を選んでからキャンバスをタップして置きます（${creationCount(c)}/${LIMITS.icons}枚）。ドラッグで移動できます。手札にぴったりのアイコンが無いこともあります。</p>`;
+  }
+  return h;
+}
+function buildHTML(){
+  const idx = currentBuilder();
+  const p = state.players[idx];
+  const target = state.targets[idx];
+  const c = state.creations[idx];
+  let h = topBar(true);
+  h += `<div class="panel"><div class="target-box">
+    <div class="big-photo"><div class="photo">${sceneSVG(state.photos[target])}<span class="coord">${coordLabel(target)}</span></div></div>
+    <div class="info">
+      <p class="muted" style="margin:0;">${esc(p.name)} さんのお題（秘密）</p>
+      <div class="coord-big">${coordLabel(target)}</div>
+      <p class="muted">素材は <b>${materialName(c.material)}</b>。この写真を再現してください。言葉や文字は使えません。</p>
+      <details><summary style="min-height:36px;cursor:pointer;font-weight:700;">16枚の中の位置を確認</summary>
+        <div style="margin-top:8px;">${photoGridHTML({mark:target})}</div></details>
+    </div></div></div>`;
+  h += `<div class="panel"><h3 style="font-size:1.1rem;margin-bottom:8px;">作品キャンバス</h3>
+    <div class="canvas-wrap" id="canvas-wrap">${creationSVG(c,true)}</div>
+    <div id="toolbar">${toolbarHTML(c)}</div>
+    <div class="msg" id="build-msg">${esc(ui.msg)}</div>
+    <div class="row" style="margin-top:10px;">
+      <button class="primary" data-act="finish-build" id="finish-build" ${creationValid(c)?"":"disabled"}>作品を完成させる</button>
+    </div></div>`;
+  return h;
+}
+function guessHTML(){
+  const g = currentGuesser();
+  const targets = guessTargetsFor(g);
+  const creator = targets[state.guessTargetPos];
+  const selected = state.guesses[g][creator];
+  const answered = targets.filter(c=>state.guesses[g][c]!==null).length;
+  let h = topBar(true);
+  h += `<div class="panel">
+    <div class="progress-dots">${targets.map((c,i)=>
+      `<span class="${state.guesses[g][c]!==null?"done":i===state.guessTargetPos?"on":""}"></span>`).join("")}</div>
+    <h2 style="font-size:1.3rem;text-align:center;">${esc(state.players[g].name)} さんの推理</h2>
+    <p class="muted" style="text-align:center;">${esc(state.players[creator].name)} さん（${materialName(state.materials[creator])}）の作品は、どの写真でしょう？</p>
+    <div class="creation-view" style="max-width:480px;margin:12px auto;">${creationSVG(state.creations[creator],false)}</div>
+    <p class="muted" style="text-align:center;">下の16枚から1枚選んでください。自分のお題（${coordLabel(state.targets[g])}）は選べません。</p>
+    ${photoGridHTML({clickable:true, selected:selected, disabled:state.targets[g]})}
+    <div class="row" style="margin-top:14px;justify-content:space-between;">
+      <button data-act="guess-prev" ${state.guessTargetPos===0?"disabled":""}>前の作品</button>
+      <span class="count-note">${answered} / ${targets.length} 投票済み</span>
+      ${state.guessTargetPos < targets.length-1
+        ? `<button class="primary" data-act="guess-next" ${selected===null?"disabled":""}>次の作品</button>`
+        : `<button class="primary" data-act="guess-submit" ${answered<targets.length?"disabled":""}>投票を確定する</button>`}
+    </div></div>`;
+  return h;
+}
+function revealHTML(){
+  let h = topBar(false);
+  h += `<div class="panel"><h2 style="font-size:1.4rem;margin-bottom:8px;">ラウンド ${state.round} の結果</h2>
+    <table class="scores"><tr><th>プレイヤー</th><th class="num">このラウンド</th><th class="num">合計</th></tr>
+    ${state.players.map((p,i)=>`<tr><td>${esc(p.name)}${p.type==="cpu"?' <span class="muted">（CPU）</span>':""}</td>
+      <td class="num plus">+${state.lastPoints[i]}点</td><td class="num"><b>${p.score}点</b></td></tr>`).join("")}
+    </table>
+    <p class="muted">当てた人は1点、自分の作品を当ててもらえた人も1人につき1点です。</p></div>`;
+  state.lastDetail.forEach(d=>{
+    const creator = d.creator;
+    h += `<div class="panel reveal-card"><h3 style="font-size:1.12rem;margin-bottom:10px;">
+      ${esc(state.players[creator].name)} さんの作品（${materialName(state.materials[creator])}）→ お題は ${coordLabel(d.target)}</h3>
+      <div class="reveal-flex">
+        <div class="col"><div class="creation-view">${creationSVG(state.creations[creator],false)}</div></div>
+        <div class="col narrow"><div class="photo">${sceneSVG(state.photos[d.target])}<span class="coord">${coordLabel(d.target)}</span></div></div>
+        <div class="col">` +
+        state.players.map((p,g)=>{
+          if(g===creator) return "";
+          const guess = state.guesses[g][creator];
+          const ok = guess===d.target;
+          return `<div class="guess-line"><span>${esc(p.name)} の推理</span>
+            <span>${coordLabel(guess)} ${ok?'<span class="ok">正解 +1</span>':'<span class="ng">はずれ</span>'}</span></div>`;
+        }).join("") +
+        `<div class="guess-line"><span>当ててもらえた分</span><span class="plus">+${d.correctGuessers.length}点</span></div>
+        </div></div></div>`;
+  });
+  h += `<div class="row center" style="margin:18px 0;">
+    ${state.round < TOTAL_ROUNDS
+      ? `<button class="primary" data-act="next-round">ラウンド ${state.round+1} へ</button>`
+      : `<button class="primary" data-act="show-final">最終結果を見る</button>`}
+  </div>`;
+  return h;
+}
+function finalHTML(){
+  const ranked = state.players.map((p,i)=>({p:p,i:i})).sort((a,b)=>b.p.score-a.p.score);
+  const top = ranked[0].p.score;
+  const winners = ranked.filter(r=>r.p.score===top);
+  let h = topBar(false);
+  h += `<div class="panel winner-banner">
+    <div class="kicker" style="letter-spacing:.3em;color:var(--accent);font-weight:700;font-size:.8rem;">FINAL RESULT</div>
+    <div class="name">${winners.map(w=>esc(w.p.name)).join(" と ")} さんの勝ち</div>
+    <p class="muted">${top}点${winners.length>1?"（同点優勝）":""}・全${TOTAL_ROUNDS}ラウンド終了</p></div>`;
+  h += `<div class="panel">` + ranked.map((r,i)=>{
+    const rank = ranked.findIndex(x=>x.p.score===r.p.score)+1;
+    return `<div class="rank-row"><span class="rank">${rank}</span>
+      <span><b>${esc(r.p.name)}</b>${r.p.type==="cpu"?' <span class="muted">（CPU）</span>':""}</span>
+      <span class="pts">${r.p.score}点</span></div>`;
+  }).join("") + `</div>`;
+  h += `<div class="row center" style="margin:18px 0;">
+    <button class="primary" data-act="play-again">同じメンバーでもう一度</button>
+    <button data-act="to-title">タイトルへ</button></div>`;
+  return h;
+}
+function rulesHTML(){
+  return `<div class="modal-back" data-act="close-rules-back"><div class="modal" role="dialog" aria-label="ルール">
+    <h2>Pictures のルール</h2>
+    <p>2020年ドイツ年間ゲーム大賞を受賞した、写真を再現して当て合うゲームです。3〜5人、全5ラウンド。スマホ1台を回して遊びます（CPU参加もできます）。</p>
+    <h3>準備</h3>
+    <ul>
+      <li>写真16枚が4×4に並びます。座標は A〜D（横）× 1〜4（縦）です。</li>
+      <li>各プレイヤーに、16枚のうち1枚が秘密のお題として割り当てられます（全員違う写真です）。</li>
+      <li>各プレイヤーに素材セットが1つ配られます。素材はラウンドごとに回り、5ラウンドで全員が5種すべてを使います。</li>
+    </ul>
+    <h3>素材セット（5種）</h3>
+    <ul>
+      <li><b>棒と石</b>：棒8本・石8個を置いて形を作ります。</li>
+      <li><b>色キューブ</b>：8×8マスに色付きキューブを最大24個置きます。</li>
+      <li><b>積み木</b>：形と色を選んで最大8個置きます。</li>
+      <li><b>靴ひも</b>：靴ひも2本を指でなぞって描きます（1本は一筆書き）。</li>
+      <li><b>アイコンカード</b>：手札16枚から最大4枚選んで置きます。</li>
+    </ul>
+    <h3>流れ</h3>
+    <ol>
+      <li><b>作品作り</b>：人間プレイヤーが順番に、受け渡し画面をはさんで自分の作品を作ります。お題の写真は本人だけが見られます。言葉・文字・数字を書くのは禁止です。</li>
+      <li><b>推理</b>：全員の作品ができたら、各自が他の全員の作品について「どの写真か」を16枚から選んで投票します。自分のお題と同じ写真は選べません（お題は全員違うため）。</li>
+      <li><b>得点</b>：推理が当たると当てた人に1点。自分の作品を当ててもらえると、1人につき1点入ります。</li>
+      <li>写真を入れ替えて次のラウンドへ。5ラウンド終わって合計点が一番多い人の勝ちです（同点は同点優勝）。</li>
+    </ol>
+    <h3>CPUについて</h3>
+    <p>CPUはお題の形や色をもとに作品を作り、作品の形・色・アイコンから推理します。完璧ではないので、人間と同じように間違えることもあります。</p>
+    <h3>スマホ版の簡略化点</h3>
+    <ul>
+      <li>写真は公式の写真カードではなく、オリジナルのイラスト32種から毎ラウンド16枚を出します。</li>
+      <li>素材は画面上の描画ツールで再現しています。個数上限（棒8・石8・キューブ24・積み木8・ひも2・アイコン4）はスマホ向けに調整しています。</li>
+      <li>アイコンカードは毎回ランダムな手札16枚から選びます。ぴったりのアイコンが無いこともあります。</li>
+      <li>原作は全員同時に作りますが、スマホ1台のため順番に作り、順番に投票します。</li>
+      <li>原作では素材は隣の人へ渡しますが、この版では5ラウンドで全員が全素材を使えるよう自動で回します（3〜4人でも全種使えます）。</li>
+      <li>投票で自分のお題の写真は選べないようにしています。</li>
+    </ul>
+    <div class="row center" style="margin-top:16px;"><button class="primary" data-act="close-rules">閉じる</button></div>
+  </div></div>`;
+}
+
+/* ---------- build tools ---------- */
+function currentCreation(){ return state.creations[currentBuilder()]; }
+function pushHistory(){
+  ui.history.push(JSON.stringify(currentCreation()));
+  if(ui.history.length>40) ui.history.shift();
+}
+function setCanvasContent(c){
+  const svg = document.getElementById("canvas");
+  if(!svg) return false;
+  const full = creationSVG(c, true);
+  svg.innerHTML = full.slice(full.indexOf(">")+1, full.lastIndexOf("</svg>"));
+  return true;
+}
+function refreshCanvas(){
+  if(!setCanvasContent(currentCreation())){
+    const wrap = document.getElementById("canvas-wrap");
+    if(wrap) wrap.innerHTML = creationSVG(currentCreation(), true);
+  }
+  const tb = document.getElementById("toolbar");
+  if(tb) tb.innerHTML = toolbarHTML(currentCreation());
+  const msg = document.getElementById("build-msg");
+  if(msg) msg.textContent = ui.msg;
+  const fin = document.getElementById("finish-build");
+  if(fin) fin.disabled = !creationValid(currentCreation());
+  bindCanvas();
+  saveGame();
+}
+function setMsg(m){ ui.msg = m; const el=document.getElementById("build-msg"); if(el) el.textContent=m; }
+function resetToolState(c){
+  ui.tool = c.material==="sticks" ? "stick" : c.material==="cubes" ? "paint" : null;
+  ui.selectedItem = -1; ui.angle = 0; ui.drawing = null; ui.msg = ""; ui.history = [];
+  ui.icon = null;
+}
+function canvasPos(evt, svg){
+  const r = svg.getBoundingClientRect();
+  return [ Math.max(4, Math.min(196, (evt.clientX-r.left)/r.width*200)),
+           Math.max(4, Math.min(146, (evt.clientY-r.top)/r.height*150)) ];
+}
+function bindCanvas(){
+  const svg = document.getElementById("canvas");
+  if(!svg || svg.dataset.bound) return;
+  svg.dataset.bound = "1";
+  let drag = null; // {kind:'item'|'paint'|'lace', idx, moved, historyPushed}
+  svg.addEventListener("pointerdown", e=>{
+    e.preventDefault();
+    const c = currentCreation();
+    const pos = canvasPos(e, svg);
+    setMsg("");
+    if(c.material==="lace"){
+      if(c.strokes.length>=LIMITS.lace){ setMsg("靴ひもは2本までです。消してから描き直してください。"); return; }
+      drag = { kind:"lace" };
+      ui.drawing = [pos];
+      svg.setPointerCapture(e.pointerId);
+      refreshCanvasOnly();
+      return;
+    }
+    if(c.material==="cubes"){
+      pushHistory();
+      drag = { kind:"paint" };
+      paintCell(pos);
+      svg.setPointerCapture(e.pointerId);
+      return;
+    }
+    const itemEl = e.target.closest ? e.target.closest("[data-item]") : null;
+    if(itemEl){
+      const idx = +itemEl.dataset.item;
+      ui.selectedItem = idx;
+      drag = { kind:"item", idx:idx, dx:c.items[idx].x-pos[0], dy:c.items[idx].y-pos[1], moved:false, historyPushed:false };
+      svg.setPointerCapture(e.pointerId);
+      refreshCanvas();
+      return;
+    }
+    // place new item
+    if(c.material==="sticks"){
+      const type = ui.tool==="stone" ? "stone" : "stick";
+      const count = c.items.filter(i=>i.type===type).length;
+      const limit = type==="stick" ? LIMITS.sticks : LIMITS.stones;
+      if(count>=limit){ setMsg((type==="stick"?"棒":"石")+"は"+limit+"個までです。"); return; }
+      pushHistory();
+      c.items.push({ type:type, x:pos[0], y:pos[1], angle:type==="stick"?ui.angle:0, len:44 });
+      ui.selectedItem = c.items.length-1;
+    } else if(c.material==="blocks"){
+      if(c.items.length>=LIMITS.blocks){ setMsg("積み木は"+LIMITS.blocks+"個までです。"); return; }
+      pushHistory();
+      c.items.push({ type:"block", shape:ui.shape, color:ui.wood, x:pos[0], y:pos[1], angle:ui.angle });
+      ui.selectedItem = c.items.length-1;
+    } else if(c.material==="icons"){
+      if(!ui.icon){ setMsg("先に下のアイコンを選んでください。"); return; }
+      if(c.items.length>=LIMITS.icons){ setMsg("アイコンは"+LIMITS.icons+"枚までです。"); return; }
+      pushHistory();
+      c.items.push({ type:"icon", icon:ui.icon, color:ui.color, accent:"#2e7fd9", x:pos[0], y:pos[1], angle:0 });
+      ui.selectedItem = c.items.length-1;
+    }
+    refreshCanvas();
+  });
+  svg.addEventListener("pointermove", e=>{
+    if(!drag) return;
+    const c = currentCreation();
+    const pos = canvasPos(e, svg);
+    if(drag.kind==="lace" && ui.drawing){
+      const last = ui.drawing[ui.drawing.length-1];
+      if(Math.hypot(pos[0]-last[0], pos[1]-last[1])>3){
+        ui.drawing.push(pos);
+        refreshCanvasOnly();
+      }
+    } else if(drag.kind==="paint"){
+      paintCell(pos, true);
+    } else if(drag.kind==="item"){
+      if(!drag.historyPushed){ pushHistory(); drag.historyPushed=true; }
+      drag.moved = true;
+      const it = c.items[drag.idx];
+      it.x = Math.max(6, Math.min(194, pos[0]+drag.dx));
+      it.y = Math.max(6, Math.min(144, pos[1]+drag.dy));
+      refreshCanvasOnly();
+    }
+  });
+  const endDrag = e=>{
+    if(!drag) return;
+    const c = currentCreation();
+    if(drag.kind==="lace" && ui.drawing){
+      if(ui.drawing.length>2){
+        pushHistory();
+        c.strokes.push(ui.drawing.map(p=>[Math.round(p[0]*10)/10, Math.round(p[1]*10)/10]));
+      } else setMsg("もう少し長くなぞってください。");
+      ui.drawing = null;
+    }
+    drag = null;
+    refreshCanvas();
+  };
+  svg.addEventListener("pointerup", endDrag);
+  svg.addEventListener("pointercancel", endDrag);
+  function paintCell(pos, duringDrag){
+    const c = currentCreation();
+    const gx = Math.min(7, Math.floor(pos[0]/25));
+    const gy = Math.min(7, Math.floor(pos[1]/18.75));
+    const idx = gy*8+gx;
+    if(ui.tool==="erase"){
+      if(c.cells[idx]){ delete c.cells[idx]; refreshCanvas(); }
+      return;
+    }
+    if(c.cells[idx]===ui.color) return;
+    if(!c.cells[idx] && Object.keys(c.cells).length>=LIMITS.cubes){
+      if(!duringDrag) setMsg("キューブは"+LIMITS.cubes+"個までです。");
+      return;
+    }
+    c.cells[idx] = ui.color;
+    refreshCanvas();
+  }
+  function refreshCanvasOnly(){ setCanvasContent(currentCreation()); }
+}
+
+/* ---------- actions ---------- */
+function handleAction(act, el){
+  if(act==="rules"){ document.getElementById("modal-root").innerHTML = rulesHTML(); return; }
+  if(act==="close-rules"){ document.getElementById("modal-root").innerHTML = ""; return; }
+  if(act==="close-rules-back"){ if(el.classList.contains("modal-back")) document.getElementById("modal-root").innerHTML=""; return; }
+  if(act==="count-minus"){ setup.count = Math.max(3, setup.count-1); render(); return; }
+  if(act==="count-plus"){ setup.count = Math.min(5, setup.count+1); render(); return; }
+  if(act==="set-type"){
+    const i = +el.dataset.idx;
+    setup.players[i].type = el.dataset.type;
+    saveNames(); render(); return;
+  }
+  if(act==="start"){ saveNames(); newGame(); render(); return; }
+  if(act==="continue"){
+    state = resumeState(savedGame);
+    render(); return;
+  }
+  if(act==="delete-save"){ clearSave(); render(); return; }
+  if(act==="to-title"){
+    if(state && state.phase!=="final"){ saveGame(); savedGame = loadJSON(SAVE_KEY); }
+    state = null; render(); return;
+  }
+  if(act==="play-again"){
+    state.players.forEach(p=>{ p.score=0; });
+    state.round = 1;
+    startRound(); render(); return;
+  }
+  if(!state) return;
+  if(act==="begin-build"){
+    state.phase = "build"; state.sub = "handoff"; state.buildPos = 0;
+    saveGame(); render(); return;
+  }
+  if(act==="handoff-ok"){
+    state.sub = "active";
+    if(state.phase==="build") resetToolState(currentCreation());
+    saveGame(); render(); return;
+  }
+  if(act==="tool"){ ui.tool = el.dataset.tool; refreshCanvas(); return; }
+  if(act==="cube-color"){ ui.tool="paint"; ui.color = el.dataset.color; refreshCanvas(); return; }
+  if(act==="wood-color"){ ui.wood = el.dataset.color; refreshCanvas(); return; }
+  if(act==="block-shape"){ ui.shape = el.dataset.shape; refreshCanvas(); return; }
+  if(act==="pick-icon"){ ui.icon = el.dataset.icon; refreshCanvas(); return; }
+  if(act==="icon-color"){ ui.color = el.dataset.color; refreshCanvas(); return; }
+  if(act==="rotate"){
+    const c = currentCreation();
+    if(ui.selectedItem>=0 && c.items[ui.selectedItem]){
+      pushHistory();
+      const it = c.items[ui.selectedItem];
+      it.angle = ((it.angle||0) + 45) % 360;
+      ui.angle = it.angle;
+    } else {
+      ui.angle = (ui.angle + 45) % 360;
+    }
+    refreshCanvas(); return;
+  }
+  if(act==="delete-item"){
+    const c = currentCreation();
+    if(ui.selectedItem>=0){ pushHistory(); c.items.splice(ui.selectedItem,1); ui.selectedItem=-1; refreshCanvas(); }
+    return;
+  }
+  if(act==="undo"){
+    const prev = ui.history.pop();
+    if(prev){ state.creations[currentBuilder()] = JSON.parse(prev); ui.selectedItem=-1; refreshCanvas(); }
+    return;
+  }
+  if(act==="clear"){
+    const c = currentCreation();
+    if(creationCount(c)>0){
+      pushHistory();
+      const palette = c.palette;
+      state.creations[currentBuilder()] = emptyCreation(c.material);
+      state.creations[currentBuilder()].palette = palette;
+      ui.selectedItem = -1;
+      refreshCanvas();
+    }
+    return;
+  }
+  if(act==="finish-build"){
+    if(!creationValid(currentCreation())){ setMsg("作品に何か置いてから完成させてください。"); return; }
+    if(state.buildPos < state.buildOrder.length-1){
+      state.buildPos++; state.sub = "handoff";
+    } else {
+      state.phase = "guess"; state.sub = "handoff";
+      state.guessPos = 0; state.guessTargetPos = 0;
+    }
+    saveGame(); render(); return;
+  }
+  if(act==="pick-photo"){
+    const g = currentGuesser();
+    const creator = guessTargetsFor(g)[state.guessTargetPos];
+    state.guesses[g][creator] = +el.dataset.idx;
+    saveGame(); render(); return;
+  }
+  if(act==="guess-prev"){ state.guessTargetPos--; saveGame(); render(); return; }
+  if(act==="guess-next"){ state.guessTargetPos++; saveGame(); render(); return; }
+  if(act==="guess-submit"){
+    if(state.guessPos < state.guessOrder.length-1){
+      state.guessPos++; state.guessTargetPos = 0; state.sub = "handoff";
+      saveGame(); render();
+    } else {
+      finishGuessing(); render();
+    }
+    return;
+  }
+  if(act==="next-round"){ state.round++; startRound(); render(); return; }
+  if(act==="show-final"){
+    state.phase = "final";
+    clearSave();
+    render(); return;
+  }
+}
+function init(){
+  initSetup();
+  render();
+  document.addEventListener("click", e=>{
+    const el = e.target.closest ? e.target.closest("[data-act]") : null;
+    if(el) handleAction(el.dataset.act, el);
+  });
+  document.addEventListener("input", e=>{
+    const idx = e.target.dataset ? e.target.dataset.name : undefined;
+    if(idx!==undefined){ setup.players[+idx].name = e.target.value; saveNames(); }
+  });
+}
+if(typeof document!=="undefined" && document.getElementById && document.getElementById("app")){
+  init();
+}
+</script>
+<style id="bgc-topband">body{padding-top:52px !important}</style>
+<a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
+(function(){
+var KEY="bgc_sound_on";
+function on(){try{return localStorage.getItem(KEY)!=="0"}catch(e){return true}}
+var ctx=null,bgmTimer=null,started=false;
+function ac(){if(!ctx){try{ctx=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ctx&&ctx.state==="suspended")ctx.resume();return ctx}
+function blip(f,t,d,type,g){if(!on()||!ac())return;var o=ctx.createOscillator(),gn=ctx.createGain();o.type=type||"sine";o.frequency.value=f;gn.gain.setValueAtTime(g||0.06,ctx.currentTime);gn.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+(d||0.09));o.connect(gn);gn.connect(ctx.destination);o.start();o.stop(ctx.currentTime+(d||0.09))}
+var NOTES=[262,294,330,392,440,392,330,294,262,294,330,294,262,220,262,0];
+var step=0;
+function bgmTick(){if(!on()||!ac())return;var f=NOTES[step%NOTES.length];step++;if(f)blip(f,0,0.42,"triangle",0.028);if(step%4===0)blip(131,0,0.5,"sine",0.02)}
+function startBgm(){if(started)return;started=true;bgmTimer=setInterval(bgmTick,430);bgmTick()}
+document.addEventListener("pointerdown",function(e){if(!on())return;ac();startBgm();var t=e.target;if(t&&t.closest&&t.closest("button,a,[role=button],input,select,label"))blip(660,0,0.07,"sine",0.05)},true);
+var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=on()?"♪ 音あり":"♪ 音なし";btn.setAttribute("style","position:fixed;top:8px;right:8px;z-index:99999;padding:7px 12px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 12px/1 sans-serif;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:pointer");
+btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
+document.body.appendChild(btn);
+})();
+</script><script>window.__PAGE_KEY__="pictures";window.__PAGE_VER__="20261219-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</html>

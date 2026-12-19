@@ -1,0 +1,874 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>アイル・オブ・スカイ</title>
+<style>
+:root{
+  --bg:#e9efe6; --panel:#f7f5ec; --panel2:#eef2e4; --ink:#22301f; --sub:#5c6b57;
+  --line:#c4cdb4; --accent:#1f5c46; --accent2:#8a3324; --gold:#b8860b; --goldbg:#f3e3b3;
+  --grass:#7fae5a; --mount:#8d8577; --water:#4a7fa5; --sea:#bcd3dd;
+  --btn:#1f5c46; --btnink:#fff; --danger:#8a3324; --hl:#ffd94d;
+  --shadow:0 2px 10px rgba(34,48,31,.18);
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#16211a; --panel:#1f2d23; --panel2:#26362a; --ink:#e8efdf; --sub:#a9bda0;
+    --line:#3c5240; --accent:#7fc8a4; --accent2:#e08a76; --gold:#e5c15c; --goldbg:#4a3f1c;
+    --grass:#5d8a42; --mount:#6f675a; --water:#38648a; --sea:#274b5c;
+    --btn:#2e7d5f; --btnink:#fff; --danger:#c65b47; --hl:#ffd94d; --shadow:0 2px 10px rgba(0,0,0,.5); }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);
+  font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;
+  padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));}
+button{font:inherit;min-height:40px;border-radius:10px;border:1px solid var(--line);
+  background:var(--panel);color:var(--ink);padding:8px 14px;cursor:pointer}
+button:active{transform:translateY(1px)}
+button.primary{background:var(--btn);color:var(--btnink);border-color:var(--btn);font-weight:700}
+button.danger{background:var(--danger);color:#fff;border-color:var(--danger)}
+button:disabled{opacity:.45;cursor:default}
+input,select{font:inherit;min-height:40px;border-radius:10px;border:1px solid var(--line);
+  background:var(--panel);color:var(--ink);padding:6px 10px}
+.wrap{max-width:980px;margin:0 auto;padding:12px 12px 40px}
+h1{font-size:26px;margin:10px 0 2px;letter-spacing:.04em}
+h2{font-size:19px;margin:14px 0 8px}
+.sub{color:var(--sub);font-size:13px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+  padding:14px;box-shadow:var(--shadow);margin:12px 0}
+.tartan{height:14px;border-radius:7px;margin:8px 0;
+  background:repeating-linear-gradient(90deg,#1f5c46 0 26px,#274b73 26px 40px,#8a3324 40px 46px,#274b73 46px 60px),
+             repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 7px,transparent 7px 14px);
+  background-blend-mode:multiply}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row.between{justify-content:space-between}
+.grow{flex:1}
+.scoreboard{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.pchip{flex:1 1 120px;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:8px 10px}
+.pchip.turn{border-color:var(--accent2)}
+.pchip .nm{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pchip .st{font-size:13px;color:var(--sub)}
+.conds{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.cond{flex:1 1 140px;background:var(--panel2);border:2px solid var(--line);border-radius:12px;padding:8px 10px;font-size:13px}
+.cond.on{border-color:var(--gold);background:var(--goldbg)}
+.cond b{font-size:15px}
+.phasebar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.phasebar .ph{font-weight:700;font-size:17px}
+.log{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;
+  font-size:13px;max-height:130px;overflow:auto;white-space:pre-line}
+/* tiles */
+.tile{position:relative;width:92px;height:92px;border-radius:10px;overflow:hidden;flex:none;
+  border:2px solid rgba(0,0,0,.35);background:var(--grass);box-shadow:var(--shadow)}
+.tile.small{width:64px;height:64px}
+.tile .edge{position:absolute}
+.tile .e0{top:0;left:14%;right:14%;height:24%;border-radius:0 0 40% 40%}
+.tile .e2{bottom:0;left:14%;right:14%;height:24%;border-radius:40% 40% 0 0}
+.tile .e3{left:0;top:14%;bottom:14%;width:24%;border-radius:0 40% 40% 0}
+.tile .e1{right:0;top:14%;bottom:14%;width:24%;border-radius:40% 0 0 40%}
+.t0{background:var(--grass)} .t1{background:var(--mount)} .t2{background:var(--water)}
+.tile svg.roads{position:absolute;inset:0;width:100%;height:100%}
+.tile .icon{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
+.tile .icon svg{width:44%;height:44%}
+.tile .icon .lb{font-size:10px;font-weight:700;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.7);line-height:1}
+.tile .price{position:absolute;top:3px;right:3px;background:var(--goldbg);color:#5c4300;
+  border:1.5px solid var(--gold);border-radius:999px;min-width:26px;height:26px;
+  display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;padding:0 5px}
+.tile .axe{position:absolute;inset:0;background:rgba(90,20,10,.55);color:#fff;font-weight:800;
+  display:flex;align-items:center;justify-content:center;font-size:15px;text-align:center}
+.tile.sel{outline:3px solid var(--hl);outline-offset:1px}
+.tile.sold{opacity:.45}
+.tilebtn{padding:0;border:none;background:none;min-height:0;border-radius:10px}
+/* island */
+.islandwrap{overflow:auto;background:var(--sea);border:1px solid var(--line);border-radius:14px;padding:12px}
+.island{display:grid;gap:3px;width:max-content;margin:0 auto}
+.cell{width:64px;height:64px;border-radius:9px}
+.cell.empty{background:rgba(255,255,255,.14);border:1.5px dashed rgba(255,255,255,.35)}
+.cell.cand{background:rgba(255,217,77,.35);border:2px dashed var(--hl);cursor:pointer;padding:0;min-height:0}
+.cell.cand:active{background:rgba(255,217,77,.7)}
+.cell .tile{width:64px;height:64px;box-shadow:none}
+@media (max-width:560px){ .cell{width:52px;height:52px} .cell .tile{width:52px;height:52px}
+  .tile{width:80px;height:80px} h1{font-size:22px} }
+.market{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.offer{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px;
+  display:flex;flex-direction:column;align-items:center;gap:8px}
+.stepper{display:flex;align-items:center;gap:6px}
+.stepper button{width:40px;padding:0;font-size:18px;font-weight:700}
+.stepper .val{min-width:44px;text-align:center;font-weight:800;font-size:18px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:7px 6px;text-align:left}
+th{color:var(--sub);font-size:12px}
+.modal{position:fixed;inset:0;background:rgba(10,16,12,.6);z-index:50;display:flex;
+  align-items:flex-end;justify-content:center}
+.modal .sheet{background:var(--panel);color:var(--ink);width:min(680px,100%);max-height:88vh;overflow:auto;
+  border-radius:18px 18px 0 0;padding:18px 18px calc(18px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+.modal h2{margin-top:0}
+.modal li{margin:5px 0;line-height:1.55}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;margin:6px 0}
+.sw{display:inline-block;width:16px;height:16px;border-radius:4px;vertical-align:-3px;margin-right:4px;border:1px solid rgba(0,0,0,.3)}
+.bigmsg{text-align:center;padding:34px 14px}
+.bigmsg .who{font-size:26px;font-weight:800;margin:10px 0}
+.rank1{font-size:20px;font-weight:800}
+.msg{min-height:22px;color:var(--danger);font-weight:700;font-size:14px}
+label.f{display:block;margin:10px 0 4px;font-weight:700;font-size:14px}
+.namegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+</style>
+<style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
+<body>
+<div class="wrap" id="app"></div>
+<div id="modal"></div>
+<script>
+'use strict';
+/* ===== constants ===== */
+var SAVE_KEY='bgc_save_airu-obu-sukai';
+var TERRAIN=['草原','山','水辺'];
+var ICONS={
+  sheep:{lb:'羊',val:3}, cattle:{lb:'牛',val:3}, barrel:{lb:'樽',val:3},
+  broch:{lb:'塔',val:4}, light:{lb:'灯台',val:4}, farm:{lb:'農場',val:3},
+  ship:{lb:'船',val:4}, scroll:{lb:'巻物',val:4}, castle:{lb:'城',val:0}
+};
+var SCHEDULE=[['A'],['B'],['A','C'],['B','D'],['A','C'],['B','D']];
+var DIRS=[[0,-1],[1,0],[0,1],[-1,0]]; /* N E S W */
+var OPP=[2,3,0,1];
+var CONDS=[
+ {id:'sheep', name:'羊飼い', desc:'羊1つにつき2点', fn:function(p){return countIcon(p,'sheep')*2;}},
+ {id:'cattle',name:'牧場主', desc:'牛1つにつき2点', fn:function(p){return countIcon(p,'cattle')*2;}},
+ {id:'barrel',name:'蒸留所', desc:'城と道でつながる樽1つにつき3点', fn:function(p){return connectedBarrels(p)*3;}},
+ {id:'broch', name:'古塔',   desc:'塔1つにつき3点', fn:function(p){return countIcon(p,'broch')*3;}},
+ {id:'light', name:'灯台守', desc:'灯台1つにつき3点', fn:function(p){return countIcon(p,'light')*3;}},
+ {id:'farm',  name:'農家',   desc:'農場1つにつき2点', fn:function(p){return countIcon(p,'farm')*2;}},
+ {id:'ship',  name:'船乗り', desc:'船1つにつき3点', fn:function(p){return countIcon(p,'ship')*3;}},
+ {id:'scroll',name:'古文書', desc:'巻物1つにつき3点', fn:function(p){return countIcon(p,'scroll')*3;}},
+ {id:'mount', name:'山の民', desc:'山の辺を持つタイル1枚につき1点', fn:function(p){return tilesWithTerrain(p,1);}},
+ {id:'water', name:'湖畔',   desc:'水辺の辺を持つタイル1枚につき1点', fn:function(p){return tilesWithTerrain(p,2);}},
+ {id:'grassA',name:'大草原', desc:'いちばん大きな草原エリアのタイル数×1点', fn:function(p){return largestArea(p,0);}},
+ {id:'mountA',name:'山脈',   desc:'いちばん大きな山エリアのタイル数×2点', fn:function(p){return largestArea(p,1)*2;}},
+ {id:'waterA',name:'大湖',   desc:'いちばん大きな水辺エリアのタイル数×2点', fn:function(p){return largestArea(p,2)*2;}},
+ {id:'road',  name:'街道',   desc:'城と道でつながるタイル1枚につき1点', fn:function(p){return roadNetwork(p).length;}},
+ {id:'tiles', name:'領地',   desc:'タイル1枚につき1点', fn:function(p){return Object.keys(p.island).length;}},
+ {id:'set',   name:'三種の恵み', desc:'羊・牛・樽のセット1組につき5点',
+   fn:function(p){return Math.min(countIcon(p,'sheep'),countIcon(p,'cattle'),countIcon(p,'barrel'))*5;}},
+ {id:'adj',   name:'城下町', desc:'城に隣接するタイル1枚につき2点', fn:function(p){return castleAdjacent(p)*2;}},
+ {id:'money', name:'金庫',   desc:'所持金5金につき1点', fn:function(p){return Math.floor(p.gold/5);}}
+];
+function condById(id){for(var i=0;i<CONDS.length;i++)if(CONDS[i].id===id)return CONDS[i];return null;}
+
+/* ===== tile helpers ===== */
+function castleTile(){return {e:[0,0,0,0],road:[true,true,true,true],icon:'castle'};}
+function randTile(){
+  var e=[],i,r;
+  for(i=0;i<4;i++){r=Math.random();e.push(r<0.52?0:(r<0.76?1:2));}
+  var road=[false,false,false,false];
+  var nr=Math.random()<0.25?0:(Math.random()<0.55?2:(Math.random()<0.7?3:1));
+  var idx=[0,1,2,3].sort(function(){return Math.random()-0.5;});
+  for(i=0;i<nr;i++)road[idx[i]]=true;
+  var icon=null; r=Math.random();
+  if(r<0.16)icon='sheep'; else if(r<0.30)icon='cattle'; else if(r<0.44)icon='barrel';
+  else if(r<0.53)icon='farm'; else if(r<0.61)icon='broch'; else if(r<0.69)icon='light';
+  else if(r<0.77)icon='ship'; else if(r<0.85)icon='scroll';
+  return {e:e,road:road,icon:icon};
+}
+function rotTile(t,k){ /* rotate k times clockwise */
+  var e=t.e.slice(),road=t.road.slice(),i;
+  for(i=0;i<k;i++){e=[e[3],e[0],e[1],e[2]];road=[road[3],road[0],road[1],road[2]];}
+  return {e:e,road:road,icon:t.icon};
+}
+function tileValue(t){
+  var v=1+(t.icon?ICONS[t.icon].val:0);
+  var roads=t.road.filter(Boolean).length; v+=roads*0.4;
+  var kinds={}; t.e.forEach(function(x){kinds[x]=1;});
+  v+=Object.keys(kinds).length*0.3;
+  return v;
+}
+function key(x,y){return x+','+y;}
+function parseKey(k){var a=k.split(',');return [parseInt(a[0],10),parseInt(a[1],10)];}
+function canPlace(island,tile,x,y){
+  if(island[key(x,y)])return false;
+  var adj=false;
+  for(var d=0;d<4;d++){
+    var n=island[key(x+DIRS[d][0],y+DIRS[d][1])];
+    if(n){adj=true; if(n.e[OPP[d]]!==tile.e[d])return false;}
+  }
+  return adj;
+}
+function legalSpots(island,tile){
+  var spots=[],seen={};
+  Object.keys(island).forEach(function(k){
+    var p=parseKey(k);
+    for(var d=0;d<4;d++){
+      var x=p[0]+DIRS[d][0],y=p[1]+DIRS[d][1],kk=key(x,y);
+      if(!island[kk]&&!seen[kk]){seen[kk]=1; if(canPlace(island,tile,x,y))spots.push([x,y]);}
+    }
+  });
+  return spots;
+}
+function anyLegal(island,tile){
+  for(var r=0;r<4;r++)if(legalSpots(island,rotTile(tile,r)).length)return true;
+  return false;
+}
+function countIcon(p,icon){
+  var n=0; Object.keys(p.island).forEach(function(k){if(p.island[k].icon===icon)n++;});
+  return n;
+}
+function tilesWithTerrain(p,t){
+  var n=0; Object.keys(p.island).forEach(function(k){if(p.island[k].e.indexOf(t)>=0)n++;});
+  return n;
+}
+function largestArea(p,t){
+  var seen={},best=0;
+  Object.keys(p.island).forEach(function(k){
+    if(seen[k]||p.island[k].e.indexOf(t)<0)return;
+    var stack=[k],size=0; seen[k]=1;
+    while(stack.length){
+      var cur=stack.pop(); size++;
+      var xy=parseKey(cur);
+      for(var d=0;d<4;d++){
+        if(p.island[cur].e[d]!==t)continue;
+        var nk=key(xy[0]+DIRS[d][0],xy[1]+DIRS[d][1]);
+        if(p.island[nk]&&!seen[nk]&&p.island[nk].e[OPP[d]]===t){seen[nk]=1;stack.push(nk);}
+      }
+    }
+    if(size>best)best=size;
+  });
+  return best;
+}
+function roadNetwork(p){
+  var start=null;
+  Object.keys(p.island).forEach(function(k){if(p.island[k].icon==='castle')start=k;});
+  if(!start)return [];
+  var seen={}; seen[start]=1; var stack=[start],out=[];
+  while(stack.length){
+    var cur=stack.pop(); out.push(cur);
+    var xy=parseKey(cur);
+    for(var d=0;d<4;d++){
+      if(!p.island[cur].road[d])continue;
+      var nk=key(xy[0]+DIRS[d][0],xy[1]+DIRS[d][1]);
+      if(p.island[nk]&&p.island[nk].road[OPP[d]]&&!seen[nk]){seen[nk]=1;stack.push(nk);}
+    }
+  }
+  return out;
+}
+function connectedBarrels(p){
+  return roadNetwork(p).filter(function(k){return p.island[k].icon==='barrel';}).length;
+}
+function castleAdjacent(p){
+  var n=0;
+  Object.keys(p.island).forEach(function(k){
+    if(p.island[k].icon==='castle'){
+      var xy=parseKey(k);
+      for(var d=0;d<4;d++)if(p.island[key(xy[0]+DIRS[d][0],xy[1]+DIRS[d][1])])n++;
+    }
+  });
+  return n;
+}
+function incomeFor(S,p){
+  var leader=Math.max.apply(null,S.players.map(function(q){return q.vp;}));
+  var bonus=Math.min(5,Math.floor((leader-p.vp)/10));
+  return 5+bonus+connectedBarrels(p);
+}
+function finalBonus(p){
+  return countIcon(p,'barrel')*1+countIcon(p,'scroll')*2+Math.floor(p.gold/5);
+}
+
+/* ===== state ===== */
+var S=null;
+var UI={selTile:0,rot:0,discard:-1,prices:[0,0],viewIsland:0,msg:''};
+function save(){ if(S&&S.phase!=='final'){try{localStorage.setItem(SAVE_KEY,JSON.stringify(S));}catch(e){}} }
+function clearSave(){try{localStorage.removeItem(SAVE_KEY);}catch(e){}}
+function loadSave(){
+  try{var raw=localStorage.getItem(SAVE_KEY); if(!raw)return null;
+    var s=JSON.parse(raw); if(!s||!s.players)return null; return s;}catch(e){return null;}
+}
+function log(msg){S.log.push(msg); if(S.log.length>60)S.log=S.log.slice(-60);}
+function newPlayer(name,cpu){
+  var island={}; island[key(0,0)]=castleTile();
+  return {name:name,cpu:!!cpu,gold:0,vp:0,island:island,hand:[]};
+}
+function startGame(names,cpuCount){
+  var players=names.map(function(n,i){return newPlayer(n||('プレイヤー'+(i+1)),false);});
+  var clan=['マクラウド','マクドナルド','マッケンジー','マクニール','マクリーン'];
+  for(var i=0;i<cpuCount;i++)players.push(newPlayer(clan[i%clan.length]+'(CPU)',true));
+  var pool=CONDS.map(function(c){return c.id;}).sort(function(){return Math.random()-0.5;});
+  S={phase:'price',round:1,start:0,players:players,conds:pool.slice(0,4),
+     offers:[],priceIdx:0,buyOrder:[],buyIdx:0,buildIdx:0,log:[],scoreRows:null,finalRows:null};
+  log('ゲーム開始。得点条件A〜Dが決まりました。');
+  beginRound();
+}
+function beginRound(){
+  S.offers=S.players.map(function(){return null;});
+  S.priceIdx=0;
+  var lines=[];
+  S.players.forEach(function(p){
+    var inc=incomeFor(S,p); p.gold+=inc;
+    lines.push(p.name+' 収入+'+inc+'金');
+  });
+  log('ラウンド'+S.round+' 収入: '+lines.join(' / '));
+  advancePricing();
+}
+function advancePricing(){
+  while(S.priceIdx<S.players.length&&S.players[S.priceIdx].cpu){
+    cpuPrice(S.priceIdx); S.priceIdx++;
+  }
+  if(S.priceIdx>=S.players.length){beginBuy();return;}
+  S.phase='pass'; S.passTo=S.priceIdx; S.afterPass='price';
+  UI.discard=-1; UI.prices=[0,0]; UI.msg='';
+  save(); render();
+}
+function drawThree(){return [randTile(),randTile(),randTile()];}
+function applyPricing(pi,tiles,discardIdx,prices){
+  var offers=[],j=0;
+  tiles.forEach(function(t,i){
+    if(i===discardIdx)return;
+    offers.push({tile:t,price:prices[j++],sold:false,buyer:-1});
+  });
+  var total=prices[0]+prices[1];
+  S.players[pi].gold-=total; /* reserve */
+  S.offers[pi]=offers;
+}
+function cpuPrice(pi){
+  var p=S.players[pi],tiles=drawThree();
+  var vals=tiles.map(tileValue);
+  var discard=vals.indexOf(Math.min.apply(null,vals));
+  var rest=tiles.filter(function(_,i){return i!==discard;});
+  var budget=p.gold;
+  var prices=rest.map(function(t){
+    var pr=Math.max(0,Math.round(tileValue(t)+Math.random()*3-1.5));
+    pr=Math.min(pr,Math.max(0,budget)); budget-=pr; return pr;
+  });
+  applyPricing(pi,tiles,discard,prices);
+  log(p.name+' が値付けしました。');
+}
+function beginBuy(){
+  S.phase='buy';
+  S.buyOrder=[];
+  for(var i=0;i<S.players.length;i++)S.buyOrder.push((S.start+i)%S.players.length);
+  S.buyIdx=0; UI.msg='';
+  log('購入フェイズ開始。');
+  advanceBuy();
+}
+function advanceBuy(){
+  while(S.buyIdx<S.buyOrder.length&&S.players[S.buyOrder[S.buyIdx]].cpu){
+    cpuBuy(S.buyOrder[S.buyIdx]); S.buyIdx++;
+  }
+  if(S.buyIdx>=S.buyOrder.length){resolveUnsold();return;}
+  save(); render();
+}
+function doBuy(buyer,owner,oi){
+  var offer=S.offers[owner][oi];
+  S.players[buyer].gold-=offer.price;
+  S.players[owner].gold+=offer.price*2; /* reserve back + payment */
+  offer.sold=true; offer.buyer=buyer;
+  S.players[buyer].hand.push(offer.tile);
+  log(S.players[buyer].name+' が '+S.players[owner].name+' のタイルを'+offer.price+'金で購入。');
+}
+function cpuBuy(pi){
+  var p=S.players[pi],best=null;
+  S.offers.forEach(function(offers,owner){
+    if(owner===pi)return;
+    offers.forEach(function(o,oi){
+      if(o.sold||o.price>p.gold)return;
+      var gain=tileValue(o.tile)-o.price+(anyLegal(p.island,o.tile)?1:-3);
+      if(!best||gain>best.gain)best={owner:owner,oi:oi,gain:gain};
+    });
+  });
+  if(best&&best.gain>-0.5)doBuy(pi,best.owner,best.oi);
+  else log(p.name+' は購入を見送りました。');
+}
+function resolveUnsold(){
+  S.offers.forEach(function(offers,owner){
+    offers.forEach(function(o){
+      if(!o.sold){
+        o.sold=true; o.buyer=owner;
+        S.players[owner].hand.push(o.tile);
+        log(S.players[owner].name+' の売れ残りタイルは価格'+o.price+'金を支払って自分のものに。');
+      }
+    });
+  });
+  S.phase='build'; S.buildIdx=0;
+  advanceBuild();
+}
+function advanceBuild(){
+  while(S.buildIdx<S.players.length){
+    var p=S.players[S.buildIdx];
+    if(p.cpu){cpuBuild(p); S.buildIdx++; continue;}
+    if(p.hand.length===0){S.buildIdx++; continue;}
+    S.phase='pass'; S.passTo=S.buildIdx; S.afterPass='build';
+    UI.selTile=0; UI.rot=0; UI.msg='';
+    save(); render(); return;
+  }
+  doScoring();
+}
+function cpuBuild(p){
+  while(p.hand.length){
+    var t=p.hand[0],best=null;
+    for(var r=0;r<4;r++){
+      var rt=rotTile(t,r);
+      legalSpots(p.island,rt).forEach(function(sp){
+        var adj=0;
+        for(var d=0;d<4;d++)if(p.island[key(sp[0]+DIRS[d][0],sp[1]+DIRS[d][1])])adj++;
+        var score=adj*2+(rt.icon?ICONS[rt.icon].val:0)+Math.random();
+        if(!best||score>best.score)best={score:score,x:sp[0],y:sp[1],tile:rt};
+      });
+    }
+    if(best){p.island[key(best.x,best.y)]=best.tile;
+      log(p.name+' がタイルを配置しました。');}
+    else log(p.name+' は置ける場所がなくタイルを捨てました。');
+    p.hand.shift();
+  }
+}
+function doScoring(){
+  var letters=SCHEDULE[S.round-1];
+  var rows=S.players.map(function(p,pi){
+    var parts=letters.map(function(L){
+      var c=condById(S.conds['ABCD'.indexOf(L)]);
+      return {letter:L,name:c.name,pts:c.fn(p)};
+    });
+    var total=parts.reduce(function(a,b){return a+b.pts;},0);
+    p.vp+=total;
+    return {pi:pi,parts:parts,total:total};
+  });
+  S.scoreRows=rows; S.phase='score';
+  log('ラウンド'+S.round+' 得点計算（'+letters.join('+')+'）完了。');
+  save(); render();
+}
+function nextRound(){
+  if(S.round>=6){doFinal();return;}
+  S.round++; S.start=(S.start+1)%S.players.length;
+  beginRound();
+}
+function doFinal(){
+  S.finalRows=S.players.map(function(p,pi){
+    var fb=finalBonus(p);
+    return {pi:pi,base:p.vp,barrel:countIcon(p,'barrel'),scroll:countIcon(p,'scroll')*2,
+            money:Math.floor(p.gold/5),total:p.vp+fb,gold:p.gold};
+  }).sort(function(a,b){return b.total-a.total||b.gold-a.gold;});
+  S.phase='final';
+  clearSave();
+  render();
+}
+
+/* ===== icons (original simple SVG) ===== */
+function iconSVG(icon){
+  var s={
+   sheep:'<ellipse cx="50" cy="55" rx="30" ry="22" fill="#f4f1e6"/><circle cx="34" cy="42" r="13" fill="#f4f1e6"/><circle cx="52" cy="36" r="14" fill="#f4f1e6"/><circle cx="68" cy="44" r="12" fill="#f4f1e6"/><ellipse cx="80" cy="58" rx="9" ry="11" fill="#4a3b2c"/><rect x="38" y="72" width="6" height="16" fill="#4a3b2c"/><rect x="60" y="72" width="6" height="16" fill="#4a3b2c"/>',
+   cattle:'<path d="M22 30 Q10 18 8 30 Q18 40 30 40Z" fill="#e8ddc4"/><path d="M78 30 Q90 18 92 30 Q82 40 70 40Z" fill="#e8ddc4"/><ellipse cx="50" cy="56" rx="26" ry="30" fill="#8a5a34"/><ellipse cx="50" cy="76" rx="16" ry="11" fill="#d9b48c"/><circle cx="40" cy="50" r="4" fill="#2b1d12"/><circle cx="60" cy="50" r="4" fill="#2b1d12"/><circle cx="44" cy="76" r="3" fill="#2b1d12"/><circle cx="56" cy="76" r="3" fill="#2b1d12"/>',
+   barrel:'<path d="M32 18 Q24 50 32 82 L68 82 Q76 50 68 18Z" fill="#9a6a38"/><path d="M28 34 Q50 40 72 34" stroke="#5c3d1e" stroke-width="6" fill="none"/><path d="M28 66 Q50 72 72 66" stroke="#5c3d1e" stroke-width="6" fill="none"/><ellipse cx="50" cy="18" rx="18" ry="6" fill="#c49a5e"/>',
+   broch:'<path d="M34 86 L40 24 L60 24 L66 86Z" fill="#7d7668"/><path d="M40 24 L60 24 L58 14 L42 14Z" fill="#5d574c"/><rect x="45" y="58" width="10" height="16" rx="5" fill="#332e26"/><rect x="46" y="34" width="8" height="9" fill="#332e26"/>',
+   light:'<path d="M40 86 L45 34 L55 34 L60 86Z" fill="#f0ead8"/><path d="M43 58 L57 58 L58 70 L42 70Z" fill="#b03a2a"/><path d="M44 40 L56 40 L56.6 48 L43.4 48Z" fill="#b03a2a"/><rect x="43" y="22" width="14" height="12" fill="#ffd94d"/><path d="M40 22 L60 22 L50 10Z" fill="#3c3c3c"/>',
+   farm:'<rect x="26" y="48" width="48" height="36" fill="#a8432f"/><path d="M20 50 L50 26 L80 50Z" fill="#6e2f20"/><rect x="43" y="62" width="14" height="22" fill="#f0ead8"/><path d="M43 62 L57 84 M57 62 L43 84" stroke="#a8432f" stroke-width="3"/>',
+   ship:'<path d="M18 68 L82 68 L72 86 L30 86Z" fill="#6e4a26"/><rect x="48" y="22" width="4" height="46" fill="#4a3b2c"/><path d="M52 24 L76 62 L52 62Z" fill="#f4f1e6"/><path d="M48 30 L28 62 L48 62Z" fill="#e3dcc6"/>',
+   scroll:'<rect x="28" y="24" width="44" height="52" rx="6" fill="#efe3c2"/><ellipse cx="28" cy="24" rx="7" ry="7" fill="#cbb98a"/><ellipse cx="72" cy="76" rx="7" ry="7" fill="#cbb98a"/><path d="M38 40 H62 M38 52 H62 M38 64 H54" stroke="#8a7a52" stroke-width="4" stroke-linecap="round"/>',
+   castle:'<rect x="26" y="40" width="48" height="44" fill="#9a9484"/><rect x="20" y="30" width="16" height="54" fill="#8a8474"/><rect x="64" y="30" width="16" height="54" fill="#8a8474"/><path d="M20 30 L28 16 L36 30Z" fill="#5d574c"/><path d="M64 30 L72 16 L80 30Z" fill="#5d574c"/><rect x="43" y="60" width="14" height="24" rx="7" fill="#332e26"/><path d="M50 40 V24" stroke="#4a3b2c" stroke-width="3"/><path d="M50 24 L66 29 L50 34Z" fill="#b03a2a"/>'
+  };
+  return '<svg viewBox="0 0 100 100" aria-hidden="true">'+(s[icon]||'')+'</svg>';
+}
+function tileHTML(t,opts){
+  opts=opts||{};
+  var h='<div class="tile'+(opts.small?' small':'')+(opts.sel?' sel':'')+(opts.sold?' sold':'')+'">';
+  for(var d=0;d<4;d++)h+='<div class="edge e'+d+' t'+t.e[d]+'"></div>';
+  var roads='';
+  var pts=[[50,0],[100,50],[50,100],[0,50]];
+  for(var d2=0;d2<4;d2++)if(t.road[d2])
+    roads+='<line x1="50" y1="50" x2="'+pts[d2][0]+'" y2="'+pts[d2][1]+'" stroke="#d9c9a3" stroke-width="11"/><line x1="50" y1="50" x2="'+pts[d2][0]+'" y2="'+pts[d2][1]+'" stroke="#a68d5f" stroke-width="2" stroke-dasharray="5 5"/>';
+  if(roads)h+='<svg class="roads" viewBox="0 0 100 100" preserveAspectRatio="none">'+roads+'</svg>';
+  if(t.icon)h+='<div class="icon">'+iconSVG(t.icon)+'<div class="lb">'+ICONS[t.icon].lb+'</div></div>';
+  if(opts.price!=null)h+='<div class="price">'+opts.price+'</div>';
+  if(opts.axe)h+='<div class="axe">斧で捨てる</div>';
+  h+='</div>';
+  return h;
+}
+function islandHTML(p,candidates,onCand){
+  var xs=[],ys=[];
+  Object.keys(p.island).forEach(function(k){var xy=parseKey(k);xs.push(xy[0]);ys.push(xy[1]);});
+  if(candidates)candidates.forEach(function(sp){xs.push(sp[0]);ys.push(sp[1]);});
+  var minX=Math.min.apply(null,xs),maxX=Math.max.apply(null,xs);
+  var minY=Math.min.apply(null,ys),maxY=Math.max.apply(null,ys);
+  var candSet={};
+  if(candidates)candidates.forEach(function(sp){candSet[key(sp[0],sp[1])]=1;});
+  var h='<div class="islandwrap"><div class="island" style="grid-template-columns:repeat('+(maxX-minX+1)+',auto)">';
+  for(var y=minY;y<=maxY;y++)for(var x=minX;x<=maxX;x++){
+    var t=p.island[key(x,y)];
+    if(t)h+='<div class="cell">'+tileHTML(t,{small:true})+'</div>';
+    else if(candSet[key(x,y)])h+='<button class="cell cand" data-cand="'+x+','+y+'" aria-label="ここに置く"></button>';
+    else h+='<div class="cell empty"></div>';
+  }
+  h+='</div></div>';
+  return h;
+}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){
+  return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+
+/* ===== rendering ===== */
+var app=document.getElementById('app');
+function headerHTML(phaseLabel){
+  var letters=SCHEDULE[S.round-1];
+  var h='<div class="tartan"></div><div class="phasebar"><span class="ph">ラウンド'+S.round+' / 6 ・ '+phaseLabel+'</span><span class="grow"></span>'
+    +'<button data-act="rules">ルール</button><button data-act="quit">中断してタイトルへ</button></div>';
+  h+='<div class="scoreboard">'+S.players.map(function(p,i){
+    var turn=(S.phase==='buy'&&S.buyOrder[S.buyIdx]===i)||
+             (S.phase==='pass'&&S.passTo===i)||
+             (S.phase==='price'&&S.priceIdx===i)||
+             (S.phase==='build'&&S.buildIdx===i);
+    return '<div class="pchip'+(turn?' turn':'')+'"><div class="nm">'+esc(p.name)+'</div>'
+      +'<div class="st">'+p.vp+'点 ・ '+p.gold+'金 ・ タイル'+Object.keys(p.island).length+'枚</div></div>';
+  }).join('')+'</div>';
+  h+='<div class="conds">'+S.conds.map(function(id,i){
+    var c=condById(id),L='ABCD'[i];
+    return '<div class="cond'+(letters.indexOf(L)>=0?' on':'')+'"><b>'+L+' '+c.name+'</b><br>'+c.desc
+      +(letters.indexOf(L)>=0?'<br><b>今ラウンド得点</b>':'')+'</div>';
+  }).join('')+'</div>';
+  return h;
+}
+function logHTML(){return '<h2>記録</h2><div class="log">'+esc(S.log.slice(-12).join('\n'))+'</div>';}
+function legendHTML(){
+  return '<div class="legend"><span><span class="sw" style="background:var(--grass)"></span>草原</span>'
+    +'<span><span class="sw" style="background:var(--mount)"></span>山</span>'
+    +'<span><span class="sw" style="background:var(--water)"></span>水辺</span>'
+    +'<span>辺の地形が合う場所にだけ置けます（道は合わなくてOK）</span></div>';
+}
+function render(){
+  if(!S){renderSetup();return;}
+  if(S.phase==='pass')return renderPass();
+  if(S.phase==='price')return renderPrice();
+  if(S.phase==='buy')return renderBuy();
+  if(S.phase==='build')return renderBuild();
+  if(S.phase==='score')return renderScore();
+  if(S.phase==='final')return renderFinal();
+  renderSetup();
+}
+function renderSetup(){
+  var saved=loadSave();
+  var h='<div class="tartan"></div><h1>アイル・オブ・スカイ</h1>'
+    +'<p class="sub">スコットランドの島で、タイルに値段をつけて売り買いしながら自分の領地を広げるゲーム。'
+    +'2016年ドイツ年間ゲーム大賞エキスパート部門受賞作の、スマホ1台・オリジナルタイル版です。2〜5人（CPU補充可）、全6ラウンド。</p>';
+  if(saved)h+='<div class="card"><h2>つづきがあります</h2><p class="sub">ラウンド'+saved.round
+    +' ・ '+saved.players.map(function(p){return esc(p.name);}).join('、')+'</p>'
+    +'<div class="row"><button class="primary" data-act="continue">つづきから再開</button>'
+    +'<button data-act="discardSave">保存を消す</button></div></div>';
+  h+='<div class="card"><h2>新しいゲーム</h2>'
+    +'<label class="f" for="total">人数（CPU含む）</label>'
+    +'<select id="total">'+[2,3,4,5].map(function(n){return '<option value="'+n+'"'+(n===3?' selected':'')+'>'+n+'人</option>';}).join('')+'</select>'
+    +'<label class="f" for="cpus">うちCPU</label>'
+    +'<select id="cpus"></select>'
+    +'<label class="f">プレイヤー名（空欄ならデフォルト）</label><div class="namegrid" id="names"></div>'
+    +'<div class="row" style="margin-top:14px"><button class="primary" data-act="start">ゲーム開始</button>'
+    +'<button data-act="rules">ルールを見る</button></div></div>';
+  h+='<div class="card"><h2>遊び方の流れ</h2><ol style="line-height:1.7;margin:6px 0">'
+    +'<li>収入：城から5金＋順位補正＋城と道でつながる樽1つにつき1金</li>'
+    +'<li>タイルを3枚引き、1枚を斧で捨て、残り2枚に秘密で値段をつける</li>'
+    +'<li>順番に他人のタイルをその値段で1枚買う（売れ残りは自分が値段分払って入手）</li>'
+    +'<li>入手したタイルを自分の領地に配置（辺の地形を合わせる）</li>'
+    +'<li>そのラウンドの得点条件（A〜D）で得点。6ラウンドで終了</li></ol></div>';
+  app.innerHTML=h;
+  var total=document.getElementById('total'),cpus=document.getElementById('cpus'),names=document.getElementById('names');
+  function refresh(){
+    var t=parseInt(total.value,10),cur=parseInt(cpus.value||'0',10);
+    cpus.innerHTML='';
+    for(var i=0;i<t;i++){var o=document.createElement('option');o.value=i;o.textContent=i+'人';cpus.appendChild(o);}
+    cpus.value=Math.min(cur,t-1);
+    var humans=t-parseInt(cpus.value,10),old=[];
+    names.querySelectorAll('input').forEach(function(inp){old.push(inp.value);});
+    names.innerHTML='';
+    for(var j=0;j<humans;j++){
+      var inp=document.createElement('input');
+      inp.placeholder='プレイヤー'+(j+1); inp.maxLength=12; inp.value=old[j]||'';
+      inp.setAttribute('aria-label','プレイヤー'+(j+1)+'の名前');
+      names.appendChild(inp);
+    }
+  }
+  total.onchange=refresh; cpus.onchange=refresh; refresh();
+}
+function renderPass(){
+  var p=S.players[S.passTo];
+  var what=S.afterPass==='price'?'値付けの番です（ほかの人は見ないでください）':'配置の番です';
+  app.innerHTML=headerHTML('受け渡し')
+    +'<div class="card bigmsg"><div class="sub">スマホを渡してください</div>'
+    +'<div class="who">'+esc(p.name)+' さん</div><p>'+what+'</p>'
+    +'<button class="primary" data-act="passOk" style="font-size:18px;padding:12px 28px">準備OK</button></div>'
+    +logHTML();
+}
+function currentDraw(){
+  if(!S.draw||S.drawFor!==S.priceIdx){S.draw=drawThree();S.drawFor=S.priceIdx;}
+  return S.draw;
+}
+function renderPrice(){
+  var pi=S.priceIdx,p=S.players[pi],tiles=currentDraw();
+  var rest=tiles.map(function(t,i){return i;}).filter(function(i){return i!==UI.discard;});
+  var total=UI.prices[0]+UI.prices[1];
+  var h=headerHTML('値付け');
+  h+='<div class="card"><h2>'+esc(p.name)+' の値付け（所持金 '+p.gold+'金）</h2>'
+    +'<p class="sub">タイルを1枚タップして斧で捨て、残り2枚に値段をつけてください。'
+    +'値段の合計は所持金まで。安くすると買われ、高くすると売れ残って自分がその値段で買うことになります。</p>'
+    +legendHTML()+'<div class="row" style="justify-content:center;gap:14px">';
+  tiles.forEach(function(t,i){
+    var ri=UI.discard<0?-1:rest.indexOf(i);
+    h+='<div style="text-align:center"><button class="tilebtn" data-act="discard" data-i="'+i+'" aria-label="このタイルを捨てる">'
+      +tileHTML(t,{axe:UI.discard===i,sel:UI.discard>=0&&UI.discard!==i,price:ri>=0?UI.prices[ri]:null})+'</button>';
+    if(ri>=0){
+      h+='<div class="stepper" style="justify-content:center;margin-top:6px">'
+        +'<button data-act="price" data-i="'+ri+'" data-d="-1" aria-label="値段を下げる">−</button>'
+        +'<span class="val">'+UI.prices[ri]+'金</span>'
+        +'<button data-act="price" data-i="'+ri+'" data-d="1" aria-label="値段を上げる">＋</button></div>';
+    }else h+='<div style="height:46px"></div>';
+    h+='</div>';
+  });
+  h+='</div><p class="msg">'+esc(UI.msg)+'</p>'
+    +'<div class="row between"><span>値段の合計 <b>'+total+'金</b> / 所持金 '+p.gold+'金</span>'
+    +'<button class="primary" data-act="priceDone"'+(UI.discard<0||total>p.gold?' disabled':'')+'>値付けを確定</button></div></div>';
+  h+='<div class="card"><h2>あなたの領地</h2>'+islandHTML(p)+'</div>'+logHTML();
+  app.innerHTML=h;
+}
+function renderBuy(){
+  var buyer=S.buyOrder[S.buyIdx],bp=S.players[buyer];
+  var h=headerHTML('購入');
+  h+='<div class="card"><h2>'+esc(bp.name)+' の購入（所持金 '+bp.gold+'金）</h2>'
+    +'<p class="sub">他人のタイルを値段どおりに1枚買えます。買わないこともできます。'
+    +'自分の売れ残りは、あとで値段分を支払って自分のものになります。</p>'+legendHTML()
+    +'<div class="market">';
+  S.offers.forEach(function(offers,owner){
+    offers.forEach(function(o,oi){
+      var own=owner===buyer;
+      h+='<div class="offer"><div class="sub">'+esc(S.players[owner].name)+(own?'（自分）':'')+'</div>'
+        +tileHTML(o.tile,{price:o.price,sold:o.sold})
+        +(o.sold?'<div class="sub">'+esc(S.players[o.buyer].name)+' が購入</div>'
+          :own?'<div class="sub">売れ残れば'+o.price+'金で自分のもの</div>'
+          :'<button class="primary" data-act="buy" data-owner="'+owner+'" data-oi="'+oi+'"'
+            +(o.price>bp.gold?' disabled':'')+'>'+o.price+'金で買う</button>')
+        +'</div>';
+    });
+  });
+  h+='</div><div class="row" style="margin-top:12px"><button data-act="passBuy">買わずに見送る</button></div></div>';
+  h+='<div class="card"><h2>'+esc(bp.name)+' の領地</h2>'+islandHTML(bp)+'</div>'+logHTML();
+  app.innerHTML=h;
+}
+function renderBuild(){
+  var pi=S.buildIdx,p=S.players[pi];
+  if(UI.selTile>=p.hand.length)UI.selTile=0;
+  var t=p.hand[UI.selTile],rt=rotTile(t,UI.rot);
+  var spots=legalSpots(p.island,rt);
+  var h=headerHTML('配置');
+  h+='<div class="card"><h2>'+esc(p.name)+' の配置（残り'+p.hand.length+'枚）</h2>'
+    +'<p class="sub">置くタイルを選び、回転させて、黄色いマスをタップしてください。辺の地形が合う場所だけ光ります。</p>'
+    +legendHTML()+'<div class="row" style="gap:12px">';
+  p.hand.forEach(function(ht,i){
+    h+='<button class="tilebtn" data-act="selTile" data-i="'+i+'" aria-label="配置するタイルを選ぶ">'
+      +tileHTML(i===UI.selTile?rt:ht,{sel:i===UI.selTile})+'</button>';
+  });
+  h+='<div><button data-act="rotate">右に回転</button>'
+    +(anyLegal(p.island,t)?'':'<div style="margin-top:8px"><button class="danger" data-act="discardTile">置けないので捨てる</button></div>')
+    +'</div></div><p class="msg">'+esc(UI.msg)+'</p>'
+    +islandHTML(p,spots)+'</div>'+logHTML();
+  app.innerHTML=h;
+  app.querySelectorAll('[data-cand]').forEach(function(el){
+    el.onclick=function(){
+      var xy=el.getAttribute('data-cand').split(',');
+      placeTile(parseInt(xy[0],10),parseInt(xy[1],10));
+    };
+  });
+}
+function placeTile(x,y){
+  var p=S.players[S.buildIdx];
+  var rt=rotTile(p.hand[UI.selTile],UI.rot);
+  if(!canPlace(p.island,rt,x,y)){UI.msg='そこには置けません。辺の地形を合わせてください。';render();return;}
+  p.island[key(x,y)]=rt;
+  p.hand.splice(UI.selTile,1);
+  log(p.name+' がタイルを配置しました。');
+  UI.selTile=0; UI.rot=0; UI.msg='';
+  if(p.hand.length===0){S.buildIdx++;advanceBuild();}
+  else{save();render();}
+}
+function renderScore(){
+  var letters=SCHEDULE[S.round-1];
+  var h=headerHTML('得点計算');
+  h+='<div class="card"><h2>ラウンド'+S.round+' 得点（条件 '+letters.join(' + ')+'）</h2><table>'
+    +'<tr><th>プレイヤー</th>'+letters.map(function(L){return '<th>'+L+'</th>';}).join('')
+    +'<th>合計</th><th>累計</th></tr>';
+  S.scoreRows.forEach(function(r){
+    h+='<tr><td>'+esc(S.players[r.pi].name)+'</td>'
+      +r.parts.map(function(pt){return '<td>'+pt.pts+'点</td>';}).join('')
+      +'<td><b>+'+r.total+'点</b></td><td>'+S.players[r.pi].vp+'点</td></tr>';
+  });
+  h+='</table><div class="row" style="margin-top:12px"><button class="primary" data-act="nextRound">'
+    +(S.round>=6?'最終得点へ':'次のラウンドへ')+'</button></div></div>';
+  h+=S.players.map(function(p){
+    return '<div class="card"><h2>'+esc(p.name)+' の領地（'+p.vp+'点・'+p.gold+'金）</h2>'+islandHTML(p)+'</div>';
+  }).join('')+logHTML();
+  app.innerHTML=h;
+}
+function renderFinal(){
+  var h='<div class="tartan"></div><h1>最終結果</h1>'
+    +'<p class="sub">最終得点：樽1つ1点、巻物1つ2点、所持金5金につき1点を加算しました。</p><div class="card"><table>'
+    +'<tr><th>順位</th><th>プレイヤー</th><th>本編</th><th>樽</th><th>巻物</th><th>お金</th><th>合計</th></tr>';
+  S.finalRows.forEach(function(r,i){
+    h+='<tr'+(i===0?' class="rank1"':'')+'><td>'+(i+1)+'位</td><td>'+esc(S.players[r.pi].name)+'</td>'
+      +'<td>'+r.base+'点</td><td>+'+r.barrel+'</td><td>+'+r.scroll+'</td><td>+'+r.money+'</td>'
+      +'<td><b>'+r.total+'点</b></td></tr>';
+  });
+  h+='</table><p class="rank1">優勝：'+esc(S.players[S.finalRows[0].pi].name)+' さん</p>'
+    +'<div class="row"><button class="primary" data-act="again">タイトルへ戻る</button>'
+    +'<button data-act="rules">ルール</button></div></div>';
+  h+=S.players.map(function(p){
+    return '<div class="card"><h2>'+esc(p.name)+' の領地</h2>'+islandHTML(p)+'</div>';
+  }).join('');
+  app.innerHTML=h;
+}
+function showRules(){
+  var m=document.getElementById('modal');
+  m.innerHTML='<div class="modal" data-act="closeRules"><div class="sheet" onclick="event.stopPropagation()">'
+   +'<div class="row between"><h2>ルール</h2><button data-act="closeRules">閉じる</button></div>'
+   +'<p>スコットランドの氏族長となり、タイルを売り買いして領地を広げ、王を目指すゲームです。2〜5人、全6ラウンド。スマホ1台を回して遊びます（CPU補充可）。</p>'
+   +'<h2>準備</h2><ul><li>各自、城タイル1枚からスタートします。</li>'
+   +'<li>得点条件A・B・C・Dがランダムに4つ決まります。ラウンドごとの組み合わせは下の表のとおりです。</li></ul>'
+   +'<table><tr><th>ラウンド</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th></tr>'
+   +'<tr><td>条件</td><td>A</td><td>B</td><td>A+C</td><td>B+D</td><td>A+C</td><td>B+D</td></tr></table>'
+   +'<h2>各ラウンドの流れ</h2><ol>'
+   +'<li><b>収入</b>：城から5金。首位との点差10点ごとに+1金（最大+5金の順位補正）。城と道でつながっている樽1つにつき+1金。</li>'
+   +'<li><b>値付け（秘密）</b>：タイルを3枚引き、1枚を斧で捨て、残り2枚に値段をつけます。値段の合計は所持金までで、その分は預かり金として差し引かれます。受け渡し画面をはさむので、ほかの人は見ないでください。</li>'
+   +'<li><b>購入</b>：スタートプレイヤーから順に、他人のタイルを値段どおりに1枚買うか、見送ります。買われたタイルの持ち主には、預かり金が戻り、買った人の支払いも入ります。</li>'
+   +'<li><b>売れ残り</b>：売れなかったタイルは、持ち主が値段分を支払って自分のものにします（預かり金がそのまま支払いになります）。安すぎると買われ、高すぎると自分が高く買うことになるのが駆け引きです。</li>'
+   +'<li><b>配置</b>：入手したタイルを自分の領地に置きます。すでに置かれたタイルに隣接し、接する辺の地形（草原・山・水辺）がすべて一致しなければなりません。道は一致しなくて構いません。回転は自由です。どうしても置けないタイルは捨てます。</li>'
+   +'<li><b>得点</b>：そのラウンドの条件で全員が得点します。</li></ol>'
+   +'<h2>最終得点</h2><ul><li>樽1つにつき1点、巻物1つにつき2点、所持金5金につき1点を加算します。同点なら所持金の多い方が上位です。</li></ul>'
+   +'<h2>この版の簡略化点</h2><ul>'
+   +'<li>タイルの絵柄・構成と得点条件はオリジナルです（公式の絵・文章は使っていません）。</li>'
+   +'<li>収入の順位補正と最終得点は、遊びやすく簡略化しています。</li>'
+   +'<li>進行は自動保存され、タイトル画面の「つづきから再開」で戻れます。秘密の値付け・配置の途中では受け渡し画面から再開します。</li></ul>'
+   +'<div class="row"><button class="primary" data-act="closeRules">閉じる</button></div>'
+   +'</div></div>';
+}
+function hideRules(){document.getElementById('modal').innerHTML='';}
+
+/* ===== actions ===== */
+document.addEventListener('click',function(ev){
+  var el=ev.target.closest('[data-act]');
+  if(!el)return;
+  var act=el.getAttribute('data-act');
+  if(act==='rules'){showRules();return;}
+  if(act==='closeRules'){hideRules();return;}
+  if(act==='start'){
+    var total=parseInt(document.getElementById('total').value,10);
+    var cpus=parseInt(document.getElementById('cpus').value,10);
+    var names=[];
+    document.querySelectorAll('#names input').forEach(function(inp,i){
+      names.push(inp.value.trim()||('プレイヤー'+(i+1)));
+    });
+    clearSave(); startGame(names,cpus); return;
+  }
+  if(act==='continue'){
+    var s=loadSave(); if(!s){renderSetup();return;}
+    S=s;
+    if(S.phase==='price'||S.phase==='build'){
+      S.passTo=S.phase==='price'?S.priceIdx:S.buildIdx;
+      S.afterPass=S.phase; S.phase='pass';
+    }
+    UI={selTile:0,rot:0,discard:-1,prices:[0,0],viewIsland:0,msg:''};
+    render(); return;
+  }
+  if(act==='discardSave'){clearSave();renderSetup();return;}
+  if(act==='quit'){save();S=null;renderSetup();return;}
+  if(act==='again'){S=null;renderSetup();return;}
+  if(act==='passOk'){
+    S.phase=S.afterPass;
+    if(S.phase==='price'){S.draw=null;S.drawFor=-1;UI.discard=-1;UI.prices=[0,0];}
+    UI.msg=''; save(); render(); return;
+  }
+  if(act==='discard'){UI.discard=parseInt(el.getAttribute('data-i'),10);UI.msg='';render();return;}
+  if(act==='price'){
+    var i=parseInt(el.getAttribute('data-i'),10),d=parseInt(el.getAttribute('data-d'),10);
+    UI.prices[i]=Math.max(0,UI.prices[i]+d); render(); return;
+  }
+  if(act==='priceDone'){
+    var pi=S.priceIdx,p=S.players[pi];
+    if(UI.discard<0){UI.msg='捨てるタイルを1枚選んでください。';render();return;}
+    if(UI.prices[0]+UI.prices[1]>p.gold){UI.msg='値段の合計が所持金を超えています。';render();return;}
+    applyPricing(pi,currentDraw(),UI.discard,UI.prices);
+    log(p.name+' が値付けしました。');
+    S.draw=null; S.drawFor=-1; S.priceIdx++;
+    advancePricing(); return;
+  }
+  if(act==='buy'){
+    var buyer=S.buyOrder[S.buyIdx];
+    doBuy(buyer,parseInt(el.getAttribute('data-owner'),10),parseInt(el.getAttribute('data-oi'),10));
+    S.buyIdx++; advanceBuy(); return;
+  }
+  if(act==='passBuy'){
+    log(S.players[S.buyOrder[S.buyIdx]].name+' は購入を見送りました。');
+    S.buyIdx++; advanceBuy(); return;
+  }
+  if(act==='selTile'){UI.selTile=parseInt(el.getAttribute('data-i'),10);UI.rot=0;UI.msg='';render();return;}
+  if(act==='rotate'){UI.rot=(UI.rot+1)%4;render();return;}
+  if(act==='discardTile'){
+    var bp=S.players[S.buildIdx];
+    bp.hand.splice(UI.selTile,1);
+    log(bp.name+' は置ける場所がなくタイルを捨てました。');
+    UI.selTile=0;UI.rot=0;
+    if(bp.hand.length===0){S.buildIdx++;advanceBuild();}
+    else{save();render();}
+    return;
+  }
+  if(act==='nextRound'){nextRound();return;}
+});
+renderSetup();
+
+/* ===== self tests (window.__skyeTest) ===== */
+window.__skyeTest=function(){
+  var pass=0,fail=[];
+  function ok(name,cond){if(cond)pass++;else fail.push(name);}
+  var p=newPlayer('テスト',false);
+  ok('城タイル初期配置',Object.keys(p.island).length===1);
+  var grass={e:[0,0,0,0],road:[false,false,false,false],icon:'sheep'};
+  ok('草原同士は置ける',canPlace(p.island,grass,1,0)===true);
+  var mount={e:[1,1,1,1],road:[false,false,false,false],icon:null};
+  ok('地形不一致は置けない',canPlace(p.island,mount,1,0)===false);
+  ok('離れた場所には置けない',canPlace(p.island,grass,3,3)===false);
+  ok('回転で辺が移る',rotTile({e:[0,1,2,0],road:[true,false,false,false],icon:null},1).e.join()=== '0,0,1,2');
+  p.island[key(1,0)]={e:[0,0,0,0],road:[false,false,false,true],icon:'barrel'};
+  ok('道でつながる樽を数える',connectedBarrels(p)===1);
+  p.island[key(1,0)].road=[false,false,false,false];
+  ok('道が切れると樽は数えない',connectedBarrels(p)===0);
+  ok('羊の得点',condById('sheep').fn({island:{'0,0':{e:[0,0,0,0],road:[],icon:'sheep'},'1,0':{e:[0,0,0,0],road:[],icon:'sheep'}},gold:0})===4);
+  ok('エリア計算',largestArea(p,0)===2);
+  var fakeS={players:[{vp:30},{vp:0}]};
+  p.vp=0; p.island[key(1,0)].road=[false,false,false,true];
+  ok('収入=5+補正3+樽1',incomeFor({players:[{vp:30},p]},p)===9);
+  ok('最終得点',finalBonus({island:{'0,0':{icon:'barrel'},'1,0':{icon:'scroll'}},gold:12})===1+2+2);
+  /* buy resolution on a cloned mini game */
+  var keepS=S;
+  S={phase:'buy',round:1,start:0,log:[],conds:['sheep','cattle','farm','ship'],
+     players:[newPlayer('A',false),newPlayer('B',false)],offers:[null,null],
+     buyOrder:[0,1],buyIdx:0,buildIdx:0,priceIdx:0};
+  S.players[0].gold=20;S.players[1].gold=20;
+  applyPricing(0,[grass,grass,grass],0,[3,4]);
+  applyPricing(1,[grass,grass,grass],0,[2,5]);
+  ok('値付けで預かり金が引かれる',S.players[0].gold===13&&S.players[1].gold===13);
+  doBuy(0,1,0);
+  ok('購入で支払いと返金',S.players[0].gold===11&&S.players[1].gold===17);
+  ok('購入タイルが手札へ',S.players[0].hand.length===1);
+  resolveUnsold();
+  ok('売れ残りは自分のもの',S.players[0].hand.length===3&&S.players[1].hand.length===1);
+  ok('配置フェイズへ進む',S.phase==='build'||S.phase==='pass'||S.phase==='score');
+  S=keepS;
+  return {pass:pass,fail:fail};
+};
+</script>
+<style id="bgc-topband">body{padding-top:52px !important}</style>
+<a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
+(function(){
+var KEY="bgc_sound_on";
+function on(){try{return localStorage.getItem(KEY)!=="0"}catch(e){return true}}
+var ctx=null,bgmTimer=null,started=false;
+function ac(){if(!ctx){try{ctx=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ctx&&ctx.state==="suspended")ctx.resume();return ctx}
+function blip(f,t,d,type,g){if(!on()||!ac())return;var o=ctx.createOscillator(),gn=ctx.createGain();o.type=type||"sine";o.frequency.value=f;gn.gain.setValueAtTime(g||0.06,ctx.currentTime);gn.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+(d||0.09));o.connect(gn);gn.connect(ctx.destination);o.start();o.stop(ctx.currentTime+(d||0.09))}
+var NOTES=[262,294,330,392,440,392,330,294,262,294,330,294,262,220,262,0];
+var step=0;
+function bgmTick(){if(!on()||!ac())return;var f=NOTES[step%NOTES.length];step++;if(f)blip(f,0,0.42,"triangle",0.028);if(step%4===0)blip(131,0,0.5,"sine",0.02)}
+function startBgm(){if(started)return;started=true;bgmTimer=setInterval(bgmTick,430);bgmTick()}
+document.addEventListener("pointerdown",function(e){if(!on())return;ac();startBgm();var t=e.target;if(t&&t.closest&&t.closest("button,a,[role=button],input,select,label"))blip(660,0,0.07,"sine",0.05)},true);
+var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=on()?"♪ 音あり":"♪ 音なし";btn.setAttribute("style","position:fixed;top:8px;right:8px;z-index:99999;padding:7px 12px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 12px/1 sans-serif;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:pointer");
+btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
+document.body.appendChild(btn);
+})();
+</script><script>window.__PAGE_KEY__="airu-obu-sukai";window.__PAGE_VER__="20261219-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</html>
