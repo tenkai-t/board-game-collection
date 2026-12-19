@@ -1,0 +1,1345 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>ガイスター</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    color-scheme: light dark;
+    --bg:#cfd9f6; --bg2:#aebcf0; --panel:#f4f6ff; --panel2:#e6ebff;
+    --ink:#232a4d; --sub:#5a6390; --line:#b9c3ea;
+    --accent:#5b4bc4; --accent-ink:#ffffff; --gold:#d99a16;
+    --good:#2f8fe8; --bad:#e84a4a; --unknown:#f2efe6;
+    --cell-a:#c3cdf2; --cell-b:#aebbe9; --cell-line:#8fa0d8;
+    --home-mine:rgba(91,75,196,.16); --home-opp:rgba(35,42,77,.10);
+    --shadow:0 10px 28px rgba(35,42,77,.22);
+    --radius:18px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#10142e; --bg2:#1a2050; --panel:#1e2450; --panel2:#262e63;
+      --ink:#eef0ff; --sub:#aab3e6; --line:#3a4485;
+      --accent:#8f7bff; --accent-ink:#171233; --gold:#f2c14e;
+      --good:#4aa3ff; --bad:#ff6a6a; --unknown:#e9e6da;
+      --cell-a:#2c3568; --cell-b:#232b58; --cell-line:#454f96;
+      --home-mine:rgba(143,123,255,.22); --home-opp:rgba(0,0,0,.22);
+      --shadow:0 12px 32px rgba(0,0,0,.45);
+    }
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html{touch-action:manipulation;}
+  body{
+    margin:0; min-height:100dvh; color:var(--ink);
+    font-family:"M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Hiragino Sans",system-ui,sans-serif;
+    background:
+      radial-gradient(120% 60% at 85% -10%, rgba(242,193,78,.35), transparent 55%),
+      linear-gradient(180deg, var(--bg2), var(--bg) 45%);
+    padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+    overscroll-behavior-y:none;
+  }
+  button{font:inherit; cursor:pointer; touch-action:manipulation;}
+  button:focus-visible, input:focus-visible{outline:3px solid var(--gold); outline-offset:2px;}
+  .wrap{max-width:600px; margin:0 auto; padding:14px 14px 28px;}
+  @media (min-width:900px){ .wrap{max-width:640px;} }
+  [hidden]{display:none !important;}
+
+  /* ---------- hero ---------- */
+  .hero{position:relative; overflow:hidden; border-radius:24px; box-shadow:var(--shadow);
+    background:linear-gradient(180deg,#1b2150 0%,#2a2f6e 62%,#3a3578 100%); color:#f2f3ff;
+    padding:22px 20px 18px; text-align:center;}
+  .hero .moon{position:absolute; top:16px; right:22px; width:54px; height:54px; border-radius:50%;
+    background:#f7e7b4; box-shadow:0 0 34px 10px rgba(247,231,180,.45);}
+  .hero .stars{position:absolute; inset:0; opacity:.85;
+    background-image:
+      radial-gradient(2px 2px at 12% 22%, #fff 50%, transparent 51%),
+      radial-gradient(1.6px 1.6px at 30% 12%, #fff 50%, transparent 51%),
+      radial-gradient(2px 2px at 55% 30%, #fff 50%, transparent 51%),
+      radial-gradient(1.6px 1.6px at 72% 14%, #fff 50%, transparent 51%),
+      radial-gradient(2px 2px at 90% 42%, #fff 50%, transparent 51%),
+      radial-gradient(1.6px 1.6px at 6% 52%, #fff 50%, transparent 51%),
+      radial-gradient(1.6px 1.6px at 44% 8%, #fff 50%, transparent 51%);}
+  .hero .castle{position:absolute; left:0; right:0; bottom:0; width:100%; height:74px; display:block;}
+  .hero-ghosts{position:relative; display:flex; justify-content:center; align-items:flex-end; gap:6px; margin-top:2px;}
+  .hero-ghosts .hg{width:64px; height:64px; animation:float 3.2s ease-in-out infinite;}
+  .hero-ghosts .hg.mid{width:84px; height:84px; animation-delay:.5s;}
+  .hero-ghosts .hg:last-child{animation-delay:1s;}
+  @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+  @media (prefers-reduced-motion:reduce){ .hero-ghosts .hg, .piece{animation:none !important;} }
+  .hero h1{position:relative; margin:4px 0 2px; font-size:2.3rem; font-weight:800; letter-spacing:.14em;
+    text-shadow:0 3px 0 rgba(0,0,0,.35);}
+  .hero p{position:relative; margin:0 auto 54px; max-width:26em; font-size:.92rem; line-height:1.65; color:#d9ddff;}
+
+  /* ---------- cards & controls ---------- */
+  .card{background:var(--panel); border:1.5px solid var(--line); border-radius:var(--radius);
+    box-shadow:var(--shadow); padding:16px; margin-top:14px;}
+  .card h2{margin:0 0 10px; font-size:1.02rem; font-weight:800;}
+  .seg{display:grid; grid-template-columns:1fr 1fr; gap:8px;}
+  .seg.three{grid-template-columns:1fr 1fr 1fr;}
+  .seg button{min-height:48px; border-radius:13px; border:2px solid var(--line);
+    background:var(--panel2); color:var(--ink); font-weight:700; padding:8px 6px; line-height:1.35;}
+  .seg button small{display:block; font-size:.72rem; font-weight:500; color:var(--sub);}
+  .seg button[aria-pressed="true"]{border-color:var(--accent); background:var(--accent); color:var(--accent-ink);}
+  .seg button[aria-pressed="true"] small{color:inherit; opacity:.85;}
+  .field{margin-top:12px;}
+  .field label{display:block; font-size:.82rem; font-weight:700; color:var(--sub); margin-bottom:5px;}
+  .field input{width:100%; min-height:48px; border-radius:12px; border:2px solid var(--line);
+    background:var(--panel2); color:var(--ink); padding:10px 13px; font-size:1rem; font-family:inherit;}
+  .btn{display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:54px;
+    border-radius:15px; border:none; font-weight:800; font-size:1.05rem; padding:12px 16px;}
+  .btn.primary{background:var(--accent); color:var(--accent-ink); box-shadow:0 6px 0 rgba(0,0,0,.25);}
+  .btn.primary:active{transform:translateY(3px); box-shadow:0 3px 0 rgba(0,0,0,.25);}
+  .btn.gold{background:var(--gold); color:#3a2a00; box-shadow:0 6px 0 rgba(0,0,0,.22);}
+  .btn.gold:active{transform:translateY(3px); box-shadow:0 3px 0 rgba(0,0,0,.22);}
+  .btn.ghost-btn{background:var(--panel2); color:var(--ink); border:2px solid var(--line); min-height:48px; font-size:.95rem;}
+  .btn:disabled{opacity:.45; cursor:not-allowed; transform:none;}
+  .btn-row{display:grid; grid-template-columns:1fr 1fr; gap:9px; margin-top:10px;}
+  .stack{display:grid; gap:10px; margin-top:14px;}
+  .continue-info{font-size:.88rem; color:var(--sub); line-height:1.6; margin:0 0 10px;}
+
+  .win3{display:grid; grid-template-columns:repeat(3,1fr); gap:9px; margin-top:14px;}
+  .win3 .w{background:var(--panel); border:1.5px solid var(--line); border-radius:15px; padding:11px 9px; text-align:center;}
+  .win3 .w .ic{width:42px; height:42px; margin:0 auto 5px;}
+  .win3 .w b{display:block; font-size:.8rem; line-height:1.45;}
+  .win3 .w span{font-size:.72rem; color:var(--sub); line-height:1.5; display:block; margin-top:2px;}
+  @media (max-width:380px){ .win3{grid-template-columns:1fr;} .win3 .w{text-align:left; display:flex; gap:10px; align-items:center;} .win3 .w .ic{margin:0;} }
+
+  /* ---------- game screens ---------- */
+  .topbar{display:flex; align-items:center; gap:8px; margin-bottom:10px;}
+  .topbar .spacer{flex:1;}
+  .icon-btn{flex:none; white-space:nowrap; min-height:44px; min-width:44px; padding:8px 14px; border-radius:12px; border:2px solid var(--line);
+    background:var(--panel); color:var(--ink); font-weight:700; font-size:.88rem;}
+  .screen-title{font-size:1.25rem; font-weight:800; margin:2px 0; min-width:0; overflow-wrap:anywhere;}
+  .lead{color:var(--sub); font-size:.9rem; line-height:1.65; margin:4px 0 12px;}
+
+  .panel{display:flex; align-items:center; gap:10px; background:var(--panel); border:1.5px solid var(--line);
+    border-radius:15px; padding:9px 13px; box-shadow:var(--shadow);}
+  .panel.active{border-color:var(--gold); box-shadow:0 0 0 2px var(--gold), var(--shadow);}
+  .panel .pname{font-weight:800; font-size:1rem; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .panel .turn-badge{flex:none; font-size:.7rem; font-weight:800; background:var(--gold); color:#3a2a00;
+    border-radius:999px; padding:3px 9px;}
+  .panel .caps{margin-left:auto; display:flex; gap:12px; flex:none;}
+  .cap{display:flex; align-items:center; gap:4px; font-weight:800; font-size:.92rem;}
+  .cap .mini{width:24px; height:24px;}
+  .cap small{display:block; font-size:.62rem; color:var(--sub); font-weight:700; line-height:1.2;}
+  .cap .num{line-height:1.15;}
+
+  .message{min-height:46px; display:flex; align-items:center; justify-content:center; text-align:center;
+    font-weight:700; font-size:.95rem; line-height:1.5; padding:7px 10px; margin:8px 0;}
+  .message .thinking::after{content:""; animation:dots 1.2s steps(4) infinite;}
+  @keyframes dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
+
+  /* ---------- board ---------- */
+  .board-wrap{position:relative; margin:10px auto; width:min(100%,520px);}
+  .board{display:grid; grid-template-columns:repeat(6,1fr); gap:3px; padding:8px; border-radius:18px;
+    background:linear-gradient(160deg,#3b3568,#262050); box-shadow:var(--shadow);
+    user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:manipulation;}
+  @media (prefers-color-scheme: light){ .board{background:linear-gradient(160deg,#4a4390,#37306e);} }
+  .cell{position:relative; aspect-ratio:1/1; border:none; border-radius:10px; padding:2px;
+    display:flex; align-items:center; justify-content:center; min-height:0;}
+  .cell.a{background:var(--cell-a);} .cell.b{background:var(--cell-b);}
+  .cell.home-mine{box-shadow:inset 0 0 0 100px var(--home-mine);}
+  .cell.home-opp{box-shadow:inset 0 0 0 100px var(--home-opp);}
+  .cell.exit-mine{background:linear-gradient(160deg,#f2c14e,#d99a16);}
+  .cell.exit-opp{background:linear-gradient(160deg,#7d76b8,#5d569e);}
+  .cell .exit-label{position:absolute; top:3px; left:0; right:0; text-align:center; font-size:.6rem;
+    font-weight:800; letter-spacing:.18em; color:rgba(30,22,0,.75); pointer-events:none;}
+  .cell.exit-opp .exit-label{color:rgba(255,255,255,.85);}
+  .cell .door{position:absolute; inset:16% 22% 6%; border:2.5px solid rgba(0,0,0,.28); border-bottom:none;
+    border-radius:999px 999px 0 0; pointer-events:none;}
+  .cell.exit-opp .door{border-color:rgba(255,255,255,.4);}
+  .cell.last-from{box-shadow:inset 0 0 0 3px rgba(242,193,78,.65);}
+  .cell.last-to{box-shadow:inset 0 0 0 3px var(--gold);}
+  .cell.selected{box-shadow:inset 0 0 0 3.5px #fff, inset 0 0 0 6.5px var(--gold);}
+  .cell .dot{position:absolute; width:26%; height:26%; border-radius:50%;
+    background:rgba(255,255,255,.85); box-shadow:0 0 0 3px rgba(91,75,196,.55); pointer-events:none;}
+  .cell .ring{position:absolute; inset:5%; border-radius:50%; border:4px solid #ffdf7e;
+    box-shadow:0 0 0 2px rgba(0,0,0,.25); pointer-events:none; animation:pulse 1s ease-in-out infinite;}
+  @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+  @media (prefers-reduced-motion:reduce){ .cell .ring{animation:none;} }
+  .cell.setup-empty{box-shadow:inset 0 0 0 2.5px rgba(255,255,255,.75);}
+  .cell.setup-empty::after{content:"+"; font-size:1.3rem; font-weight:800; color:rgba(255,255,255,.8);}
+  .cell.dim{opacity:.55;}
+  .piece{width:92%; height:92%; pointer-events:none; filter:drop-shadow(0 3px 3px rgba(0,0,0,.35));
+    animation:float 3.6s ease-in-out infinite;}
+  .piece.silhouette{opacity:.4; filter:grayscale(1) brightness(1.6);}
+  .piece.pop{animation:pop .38s ease-out;}
+  @keyframes pop{0%{transform:scale(.55)}60%{transform:scale(1.14)}100%{transform:scale(1)}}
+  .owner-ring{position:absolute; bottom:4%; left:50%; transform:translateX(-50%); width:52%; height:9%;
+    border-radius:50%; pointer-events:none;}
+  .owner-ring.o0{background:rgba(242,193,78,.9);}
+  .owner-ring.o1{background:rgba(196,140,255,.9);}
+
+  .escape-zone{min-height:0; margin:10px 0 2px;}
+  .hint{text-align:center; color:var(--sub); font-size:.85rem; line-height:1.6; margin:8px 4px 0; min-height:1.4em;}
+
+  .counts{display:flex; gap:9px; margin:10px 0;}
+  .count-chip{flex:1; display:flex; align-items:center; justify-content:center; gap:8px;
+    background:var(--panel); border:1.5px solid var(--line); border-radius:14px; padding:8px; font-weight:800;}
+  .count-chip .mini{width:30px; height:30px;}
+  .count-chip.done{border-color:var(--gold); box-shadow:0 0 0 2px var(--gold);}
+
+  /* ---------- overlays ---------- */
+  .overlay{position:fixed; inset:0; z-index:40; display:flex; align-items:center; justify-content:center;
+    padding:18px; background:rgba(13,16,42,.93);
+    padding-bottom:max(18px, env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));}
+  .overlay .sheet{background:var(--panel); color:var(--ink); border-radius:22px; box-shadow:var(--shadow);
+    width:min(100%,480px); max-height:92dvh; overflow:auto; padding:22px 20px; text-align:center;}
+  .overlay .sheet.left{text-align:left;}
+  .handoff-ghost{width:96px; height:96px; margin:0 auto 6px; animation:float 3s ease-in-out infinite;}
+  .overlay h2{margin:6px 0 8px; font-size:1.35rem; font-weight:800; line-height:1.45;}
+  .overlay p{color:var(--sub); line-height:1.75; margin:0 0 16px; font-size:.94rem;}
+  .overlay .event-note{background:var(--panel2); border:1.5px solid var(--line); border-radius:13px;
+    padding:10px 13px; font-weight:700; color:var(--ink); margin-bottom:16px; line-height:1.6;}
+
+  .rules-body{text-align:left; line-height:1.8; font-size:.93rem;}
+  .rules-body h3{margin:20px 0 6px; font-size:1.02rem; font-weight:800; display:flex; align-items:center; gap:8px;}
+  .rules-body h3:first-child{margin-top:2px;}
+  .rules-body p{color:var(--ink); margin:0 0 8px; font-size:.93rem;}
+  .rules-body ul{margin:0 0 8px; padding-left:1.3em;}
+  .rules-body li{margin-bottom:4px;}
+  .rules-body .mini{width:30px; height:30px; flex:none;}
+  .win-list{display:grid; gap:9px; margin:10px 0;}
+  .win-list .wi{display:flex; gap:11px; align-items:flex-start; background:var(--panel2);
+    border:1.5px solid var(--line); border-radius:14px; padding:11px 13px;}
+  .win-list .wi .mini{width:40px; height:40px;}
+  .win-list .wi b{display:block; margin-bottom:2px;}
+  .win-list .wi span{color:var(--sub); font-size:.87rem; line-height:1.65;}
+
+  .result-banner{text-align:center; padding:8px 0 2px;}
+  .result-banner .trophy-ghost{width:104px; height:104px; margin:0 auto; animation:float 2.8s ease-in-out infinite;}
+  .result-banner h2{font-size:1.7rem; font-weight:800; margin:8px 0 4px; line-height:1.4;}
+  .result-banner p{color:var(--sub); line-height:1.75; margin:0; font-size:.95rem;}
+  .result-stats{display:grid; grid-template-columns:1fr 1fr 1fr; gap:9px; margin:16px 0 4px;}
+  .result-stats .st{background:var(--panel); border:1.5px solid var(--line); border-radius:14px; padding:10px 6px; text-align:center;}
+  .result-stats .st b{display:block; font-size:1.25rem;}
+  .result-stats .st span{font-size:.72rem; color:var(--sub); font-weight:700;}
+  footer{text-align:center; color:var(--sub); font-size:.75rem; margin-top:22px; line-height:1.7;}
+  [data-ghost] svg, .mini svg, .piece svg, .handoff-ghost svg, .trophy-ghost svg{width:100%; height:100%; display:block;}
+  .cell:disabled{color:inherit; opacity:1;}
+  #handoff{background:linear-gradient(180deg,#171c44,#10142e);}
+</style>
+<style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
+<body>
+<main class="wrap">
+
+  <!-- ===== ホーム / 設定 ===== -->
+  <section id="screen-home">
+    <div class="hero">
+      <div class="stars" aria-hidden="true"></div>
+      <div class="moon" aria-hidden="true"></div>
+      <div class="hero-ghosts" aria-hidden="true">
+        <span class="hg" data-ghost="good"></span>
+        <span class="hg mid" data-ghost="unknown"></span>
+        <span class="hg" data-ghost="bad"></span>
+      </div>
+      <h1>ガイスター</h1>
+      <p>青いおばけを逃がすか、赤いおばけを捕まえさせるか。色を隠したおばけ同士の読み合い対戦です。</p>
+      <svg class="castle" viewBox="0 0 600 74" preserveAspectRatio="none" aria-hidden="true">
+        <path fill="#141838" d="M0,74 L0,52 L60,52 L60,34 L74,34 L74,22 L88,22 L88,34 L104,34 L104,52 L210,52 L210,26 L226,26 L226,12 L242,12 L242,26 L258,26 L258,52 L356,52 L356,38 L372,38 L372,26 L388,26 L388,38 L404,38 L404,52 L496,52 L496,30 L512,30 L512,18 L528,18 L528,30 L544,30 L544,52 L600,52 L600,74 Z"/>
+        <g fill="#f7e7b4">
+          <rect x="76" y="40" width="7" height="10" rx="3"/><rect x="230" y="34" width="8" height="11" rx="4"/>
+          <rect x="376" y="44" width="7" height="9" rx="3"/><rect x="516" y="38" width="7" height="10" rx="3"/>
+          <rect x="150" y="58" width="7" height="9" rx="3"/><rect x="448" y="58" width="7" height="9" rx="3"/>
+        </g>
+      </svg>
+    </div>
+
+    <div class="card" id="continue-card" hidden>
+      <h2>つづきから遊ぶ</h2>
+      <p class="continue-info" id="continue-info"></p>
+      <button class="btn gold" id="btn-continue" type="button">つづきから</button>
+    </div>
+
+    <div class="card">
+      <h2>設定</h2>
+      <div class="seg" role="group" aria-label="対戦相手">
+        <button type="button" id="mode-cpu" aria-pressed="true">コンピュータ対戦<small>ひとりで遊ぶ</small></button>
+        <button type="button" id="mode-2p" aria-pressed="false">2人対戦<small>1台を受け渡して遊ぶ</small></button>
+      </div>
+      <div class="field" id="difficulty-field">
+        <label>コンピュータの強さ</label>
+        <div class="seg three" role="group" aria-label="コンピュータの強さ">
+          <button type="button" data-diff="easy" aria-pressed="false">やさしい</button>
+          <button type="button" data-diff="normal" aria-pressed="true">ふつう</button>
+          <button type="button" data-diff="hard" aria-pressed="false">つよい</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="name0" id="name0-label">あなたの名前</label>
+        <input id="name0" type="text" maxlength="12" autocomplete="off" placeholder="プレイヤー1">
+      </div>
+      <div class="field" id="name1-field" hidden>
+        <label for="name1">プレイヤー2の名前</label>
+        <input id="name1" type="text" maxlength="12" autocomplete="off" placeholder="プレイヤー2">
+      </div>
+      <div class="stack">
+        <button class="btn primary" id="btn-start" type="button">対戦をはじめる</button>
+        <button class="btn ghost-btn" id="btn-rules-home" type="button">ルールを見る</button>
+      </div>
+    </div>
+
+    <div class="win3" aria-label="勝ち方">
+      <div class="w"><span class="ic" data-ghost="good"></span><div><b>青を4体捕獲</b><span>相手の青いおばけを全部捕まえる</span></div></div>
+      <div class="w"><span class="ic" data-ghost="bad"></span><div><b>赤を捕まえさせる</b><span>相手に自分の赤を4体捕まえさせる</span></div></div>
+      <div class="w"><span class="ic" data-ghost="unknown"></span><div><b>青が脱出</b><span>青いおばけを相手側の隅から外へ出す</span></div></div>
+    </div>
+    <footer>対戦の途中でも自動で保存されます。次に開いたとき「つづきから」で再開できます。</footer>
+  </section>
+
+  <!-- ===== 初期配置 ===== -->
+  <section id="screen-setup" hidden>
+    <div class="topbar">
+      <div>
+        <div class="screen-title" id="setup-title">おばけの配置</div>
+      </div>
+      <div class="spacer"></div>
+      <button class="icon-btn" id="btn-rules-setup" type="button">ルール</button>
+      <button class="icon-btn" id="btn-setup-home" type="button">タイトル</button>
+    </div>
+    <p class="lead" id="setup-lead"></p>
+    <div class="counts">
+      <div class="count-chip" id="count-good"><span class="mini" data-ghost="good"></span><span id="count-good-num">青 0 / 4</span></div>
+      <div class="count-chip" id="count-bad"><span class="mini" data-ghost="bad"></span><span id="count-bad-num">赤 0 / 4</span></div>
+    </div>
+    <div class="board-wrap"><div class="board" id="setup-board" role="grid" aria-label="配置盤面"></div></div>
+    <p class="hint">自分の陣地（下の2列）のマスをタップすると、青 → 赤 → 空 の順に切り替わります。相手には色が見えません。</p>
+    <div class="btn-row">
+      <button class="btn ghost-btn" id="btn-setup-random" type="button">ランダム配置</button>
+      <button class="btn ghost-btn" id="btn-setup-clear" type="button">全部消す</button>
+    </div>
+    <div class="stack">
+      <button class="btn primary" id="btn-setup-done" type="button" disabled>この配置で決定</button>
+    </div>
+  </section>
+
+  <!-- ===== 対戦 ===== -->
+  <section id="screen-game" hidden>
+    <div class="topbar">
+      <div class="screen-title" id="game-turn-title">対戦中</div>
+      <div class="spacer"></div>
+      <button class="icon-btn" id="btn-rules-game" type="button">ルール</button>
+      <button class="icon-btn" id="btn-game-home" type="button">タイトル</button>
+    </div>
+    <div class="panel" id="panel-top"></div>
+    <div class="message" id="game-message" aria-live="polite"></div>
+    <div class="board-wrap"><div class="board" id="game-board" role="grid" aria-label="対戦盤面"></div></div>
+    <div class="escape-zone" id="escape-zone"></div>
+    <p class="hint" id="game-hint"></p>
+    <div class="panel" id="panel-bottom" style="margin-top:10px;"></div>
+    <div class="btn-row">
+      <button class="btn ghost-btn" id="btn-restart" type="button">最初から</button>
+      <button class="btn ghost-btn" id="btn-resign" type="button">降参する</button>
+    </div>
+  </section>
+
+  <!-- ===== 結果 ===== -->
+  <section id="screen-result" hidden>
+    <div class="result-banner">
+      <div class="trophy-ghost" id="result-ghost" aria-hidden="true"></div>
+      <h2 id="result-title"></h2>
+      <p id="result-reason"></p>
+    </div>
+    <div class="result-stats" id="result-stats"></div>
+    <p class="hint">最終盤面（すべてのおばけの色を公開しています）</p>
+    <div class="board-wrap"><div class="board" id="result-board" aria-label="最終盤面"></div></div>
+    <div class="stack">
+      <button class="btn primary" id="btn-rematch" type="button">もう一度対戦する</button>
+      <button class="btn ghost-btn" id="btn-result-home" type="button">タイトルへ戻る</button>
+    </div>
+  </section>
+</main>
+
+<!-- ===== 受け渡し ===== -->
+<div class="overlay" id="handoff" hidden role="dialog" aria-modal="true" aria-labelledby="handoff-title">
+  <div class="sheet">
+    <div class="handoff-ghost" data-ghost="unknown" aria-hidden="true"></div>
+    <h2 id="handoff-title"></h2>
+    <div class="event-note" id="handoff-event" hidden></div>
+    <p id="handoff-text"></p>
+    <button class="btn primary" id="btn-handoff-ok" type="button"></button>
+  </div>
+</div>
+
+<!-- ===== ルール ===== -->
+<div class="overlay" id="rules" hidden role="dialog" aria-modal="true" aria-labelledby="rules-title">
+  <div class="sheet left">
+    <h2 id="rules-title" style="text-align:center;">ガイスターのルール</h2>
+    <div class="rules-body">
+      <h3>どんなゲーム？</h3>
+      <p>6×6の盤の上で、おばけ同士が戦う2人対戦です。お互い8体のおばけを持ち、そのうち4体は青い「良いおばけ」、4体は赤い「悪いおばけ」です。ただし相手のおばけは、色が分からない白い姿でしか見えません。相手が青を進めているのか、赤で罠を張っているのかを読み合うのがこのゲームの楽しさです。</p>
+      <h3>勝ち方は3つ</h3>
+      <div class="win-list">
+        <div class="wi"><span class="mini" data-ghost="good"></span><div><b>1. 相手の青を4体捕まえる</b><span>相手の青いおばけをすべて捕獲したら勝ちです。</span></div></div>
+        <div class="wi"><span class="mini" data-ghost="bad"></span><div><b>2. 自分の赤を相手に4体捕まえさせる</b><span>赤いおばけは「捕まえてはいけない」おばけです。相手があなたの赤を4体捕まえたら、相手の負け＝あなたの勝ちになります。逆に、相手の赤を4体捕まえてしまうと負けです。</span></div></div>
+        <div class="wi"><span class="mini" data-ghost="unknown"></span><div><b>3. 青いおばけを脱出させる</b><span>自分の青いおばけを、相手側の隅にある金色の脱出マスまで進め、次の手番で盤の外へ出したら勝ちです。赤いおばけは脱出できません。</span></div></div>
+      </div>
+      <h3>準備（配置）</h3>
+      <p>対戦の前に、自分の陣地（手前の2列の中央4×2マス）に青4体・赤4体を好きな並びで置きます。配置は相手に見せません。2人対戦では受け渡し画面をはさんで、1人ずつ配置します。</p>
+      <h3>手番の進め方</h3>
+      <ul>
+        <li>自分の手番に、おばけを1体だけ選んで上下左右に1マス動かします（斜めには動けません）。</li>
+        <li>自分のほかのおばけがいるマスへは動けません。</li>
+        <li>相手のおばけがいるマスへ動くと、そのおばけを捕まえます。捕まえたおばけの色はその場で公開されます。</li>
+        <li>脱出マス（相手側の隅）にいる青いおばけは、自分の手番に「盤の外へ脱出する」を選んで外へ出せます。</li>
+      </ul>
+      <h3>読み合いのコツ</h3>
+      <ul>
+        <li>赤いおばけを青のふりをして脱出マスへ進めると、相手は捕まえに来るか迷います。捕まえてくれれば、勝ちに一歩近づきます。</li>
+        <li>相手の赤をすでに3体捕まえているときは、次に赤を捕まえると負けます。色に確信が持てるおばけだけを捕まえましょう。</li>
+        <li>自分の脱出マス（手前の隅）は守りましょう。相手のおばけが隅に入ったら、次の手番で脱出されてしまいます。先に捕まえるか、隅を自分のおばけでふさぎましょう。</li>
+        <li>青いおばけは守りすぎると脱出が遅れます。赤の影に隠しながら、少しずつ前へ進めるのがおすすめです。</li>
+      </ul>
+      <h3>2人対戦について</h3>
+      <p>1台のスマホを受け渡して遊びます。手番が替わるたびに受け渡し画面が出るので、相手の画面をのぞかないように渡してください。盤面は手番のプレイヤーが手前になるよう自動で回転します。</p>
+    </div>
+    <div class="stack">
+      <button class="btn primary" id="btn-rules-close" type="button">閉じる</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 確認 ===== -->
+<div class="overlay" id="confirm" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+  <div class="sheet">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text"></p>
+    <div class="stack">
+      <button class="btn primary" id="btn-confirm-yes" type="button">はい</button>
+      <button class="btn ghost-btn" id="btn-confirm-no" type="button">やめる</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/*CORE-START*/
+'use strict';
+/* ===== ガイスター ゲームロジック（画面表示とは独立） =====
+   盤面座標: r=0..5（上から下）, c=0..5（左から右）
+   プレイヤー0 = 下側（陣地 r=4,5 / 脱出マスは上隅 (0,0),(0,5)）
+   プレイヤー1 = 上側（陣地 r=0,1 / 脱出マスは下隅 (5,0),(5,5)） */
+var BOARD_SIZE = 6;
+
+function exitsFor(owner){
+  return owner === 0 ? [[0,0],[0,5]] : [[5,0],[5,5]];
+}
+function isExitFor(owner, r, c){
+  var ex = exitsFor(owner);
+  return (ex[0][0]===r && ex[0][1]===c) || (ex[1][0]===r && ex[1][1]===c);
+}
+/* 配置マスを「本人の視点で前列左→右、後列左→右」の順で返す */
+function setupCells(owner){
+  var cells = [], i;
+  if(owner === 0){
+    for(i=1;i<=4;i++) cells.push([4,i]);
+    for(i=1;i<=4;i++) cells.push([5,i]);
+  }else{
+    for(i=4;i>=1;i--) cells.push([1,i]);
+    for(i=4;i>=1;i--) cells.push([0,i]);
+  }
+  return cells;
+}
+function shuffled(arr, rng){
+  var a = arr.slice(), i, j, t;
+  rng = rng || Math.random;
+  for(i=a.length-1;i>0;i--){ j = Math.floor(rng()*(i+1)); t=a[i]; a[i]=a[j]; a[j]=t; }
+  return a;
+}
+function randomSetup(rng){
+  return shuffled(['good','good','good','good','bad','bad','bad','bad'], rng);
+}
+/* CPUの配置: 前列に赤を多めに置いて囮にし、青は後列中心＋前列に1体混ぜる */
+function cpuSetup(difficulty, rng){
+  rng = rng || Math.random;
+  if(difficulty === 'easy') return randomSetup(rng);
+  var templates = [
+    ['bad','bad','good','bad','good','bad','good','good'],
+    ['bad','good','bad','bad','good','good','bad','good'],
+    ['good','bad','bad','bad','bad','good','good','good'],
+    ['bad','bad','bad','good','good','good','good','bad'],
+    ['bad','good','bad','bad','good','bad','good','good']
+  ];
+  var t = templates[Math.floor(rng()*templates.length)].slice();
+  if(rng() < 0.5){ /* 左右反転 */
+    t = [t[3],t[2],t[1],t[0], t[7],t[6],t[5],t[4]];
+  }
+  if(difficulty === 'normal' && rng() < 0.4){
+    /* ふつうは前後を少し入れ替えて読みにくくする */
+    var i = Math.floor(rng()*4), j = 4 + Math.floor(rng()*4), tmp = t[i];
+    t[i] = t[j]; t[j] = tmp;
+  }
+  return t;
+}
+function createPieces(setups){
+  var pieces = [], owner, i, cells;
+  for(owner=0; owner<2; owner++){
+    cells = setupCells(owner);
+    for(i=0;i<8;i++){
+      pieces.push({
+        id: owner*8 + i, owner: owner, type: setups[owner][i],
+        r: cells[i][0], c: cells[i][1],
+        captured: false, escaped: false, suspicion: 0
+      });
+    }
+  }
+  return pieces;
+}
+function pieceAt(state, r, c){
+  for(var i=0;i<state.pieces.length;i++){
+    var p = state.pieces[i];
+    if(!p.captured && !p.escaped && p.r===r && p.c===c) return p;
+  }
+  return null;
+}
+function capturedCounts(state, capturer){
+  /* capturer が捕まえた相手おばけの内訳 */
+  var res = {good:0, bad:0};
+  state.pieces.forEach(function(p){
+    if(p.owner !== capturer && p.captured) res[p.type]++;
+  });
+  return res;
+}
+function legalMovesForPiece(state, piece){
+  var moves = [];
+  if(piece.captured || piece.escaped) return moves;
+  if(piece.type === 'good' && isExitFor(piece.owner, piece.r, piece.c)){
+    moves.push({pieceId:piece.id, fromR:piece.r, fromC:piece.c, toR:-1, toC:-1, escape:true});
+  }
+  var dirs = [[-1,0],[1,0],[0,-1],[0,1]];
+  for(var i=0;i<4;i++){
+    var r = piece.r + dirs[i][0], c = piece.c + dirs[i][1];
+    if(r<0 || r>=BOARD_SIZE || c<0 || c>=BOARD_SIZE) continue;
+    var target = pieceAt(state, r, c);
+    if(target && target.owner === piece.owner) continue;
+    moves.push({pieceId:piece.id, fromR:piece.r, fromC:piece.c, toR:r, toC:c, escape:false});
+  }
+  return moves;
+}
+function allLegalMoves(state, owner){
+  var moves = [];
+  state.pieces.forEach(function(p){
+    if(p.owner === owner) moves = moves.concat(legalMovesForPiece(state, p));
+  });
+  return moves;
+}
+function distToExit(owner, r, c){
+  var ex = exitsFor(owner);
+  return Math.min(Math.abs(r-ex[0][0])+Math.abs(c-ex[0][1]),
+                  Math.abs(r-ex[1][0])+Math.abs(c-ex[1][1]));
+}
+/* 手を適用する。違法手なら null。戻り値はイベント情報 */
+function applyMove(state, move){
+  if(state.winner !== null && state.winner !== undefined) return null;
+  var piece = null, i;
+  for(i=0;i<state.pieces.length;i++) if(state.pieces[i].id === move.pieceId) piece = state.pieces[i];
+  if(!piece || piece.owner !== state.turn) return null;
+  var legal = legalMovesForPiece(state, piece), ok = false;
+  for(i=0;i<legal.length;i++){
+    if(legal[i].escape === !!move.escape && legal[i].toR === move.toR && legal[i].toC === move.toC) ok = true;
+  }
+  if(!ok) return null;
+
+  var event = {owner: piece.owner, pieceId: piece.id, pieceType: piece.type,
+               fromR: piece.r, fromC: piece.c, toR: move.toR, toC: move.toC,
+               escape: !!move.escape, capturedType: null, winner: null, winReason: null};
+  var beforeDist = distToExit(piece.owner, piece.r, piece.c);
+
+  if(move.escape){
+    piece.escaped = true;
+    state.winner = piece.owner; state.winReason = 'escape';
+  }else{
+    var target = pieceAt(state, move.toR, move.toC);
+    if(target){
+      target.captured = true;
+      event.capturedType = target.type;
+      var counts = capturedCounts(state, piece.owner);
+      if(counts.good >= 4){ state.winner = piece.owner; state.winReason = 'capture-good'; }
+      else if(counts.bad >= 4){ state.winner = 1 - piece.owner; state.winReason = 'capture-bad'; }
+    }
+    piece.r = move.toR; piece.c = move.toC;
+    /* 行動からの推測材料（相手が色を推し量るための公開情報） */
+    var afterDist = distToExit(piece.owner, piece.r, piece.c);
+    if(afterDist < beforeDist) piece.suspicion += 0.22;
+    else if(afterDist > beforeDist) piece.suspicion -= 0.12;
+    if(isExitFor(piece.owner, piece.r, piece.c)) piece.suspicion += 0.7;
+    if(event.capturedType) piece.suspicion += 0.08;
+    piece.suspicion = Math.max(-1.6, Math.min(2.2, piece.suspicion));
+  }
+  event.winner = (state.winner === undefined ? null : state.winner);
+  event.winReason = state.winReason || null;
+  state.moveCount = (state.moveCount || 0) + 1;
+  state.lastMove = {pieceId: piece.id, owner: piece.owner,
+                    fromR: event.fromR, fromC: event.fromC,
+                    toR: event.toR, toC: event.toC, escape: event.escape,
+                    capturedType: event.capturedType};
+  if(state.winner === null || state.winner === undefined){
+    state.turn = 1 - state.turn;
+  }
+  return event;
+}
+function resign(state, owner){
+  state.winner = 1 - owner; state.winReason = 'resign';
+  return {owner: owner, winner: state.winner, winReason: 'resign'};
+}
+/* 相手おばけが青である確率の推定（残り枚数＋行動の怪しさ） */
+function estimateGoodProb(state, viewer, piece, useSuspicion){
+  var counts = capturedCounts(state, viewer);
+  var remainGood = 4 - counts.good, remainBad = 4 - counts.bad;
+  var total = remainGood + remainBad;
+  if(total <= 0) return 0.5;
+  var base = remainGood / total;
+  if(!useSuspicion) return base;
+  var logit = Math.log(Math.max(0.02, Math.min(0.98, base)) /
+                       Math.max(0.02, Math.min(0.98, 1 - base)));
+  logit += piece.suspicion;
+  return 1 / (1 + Math.exp(-logit));
+}
+function adjacentOpponents(state, owner, r, c){
+  var dirs = [[-1,0],[1,0],[0,-1],[0,1]], n = 0;
+  for(var i=0;i<4;i++){
+    var p = pieceAt(state, r+dirs[i][0], c+dirs[i][1]);
+    if(p && p.owner !== owner) n++;
+  }
+  return n;
+}
+/* CPUの手選択。自分の色は知っているが、相手の色は推定のみ使う */
+function cpuChooseMove(state, owner, difficulty, rng){
+  rng = rng || Math.random;
+  var moves = allLegalMoves(state, owner);
+  if(moves.length === 0) return null;
+  var escapeMove = null, i;
+  for(i=0;i<moves.length;i++) if(moves[i].escape) escapeMove = moves[i];
+  if(escapeMove){
+    if(difficulty !== 'easy' || rng() < 0.75) return escapeMove;
+  }
+  if(difficulty === 'easy' && rng() < 0.5){
+    return moves[Math.floor(rng()*moves.length)];
+  }
+  var myCaps = capturedCounts(state, owner);       /* 自分が捕まえた相手の内訳 */
+  var oppCaps = capturedCounts(state, 1 - owner);  /* 相手が捕まえた自分の内訳 */
+  var noise = difficulty === 'easy' ? 130 : (difficulty === 'normal' ? 55 : 10);
+  var useSuspicion = difficulty !== 'easy';
+  var best = null, bestScore = -Infinity;
+
+  moves.forEach(function(m){
+    var piece = null;
+    state.pieces.forEach(function(p){ if(p.id === m.pieceId) piece = p; });
+    var score = rng() * noise;
+    if(m.escape){ score += 100000; }
+    else{
+      var target = pieceAt(state, m.toR, m.toC);
+      var dBefore = distToExit(owner, m.fromR, m.fromC);
+      var dAfter = distToExit(owner, m.toR, m.toC);
+      /* 前進の価値（青は脱出へ、赤は囮として前へ） */
+      if(piece.type === 'good') score += (dBefore - dAfter) * 42;
+      else score += (dBefore - dAfter) * 24;
+      /* 脱出マス到達 */
+      if(isExitFor(owner, m.toR, m.toC)){
+        var guard = adjacentOpponents(state, owner, m.toR, m.toC);
+        if(piece.type === 'good') score += guard > 0 ? 60 : 620;
+        else score += 190; /* 赤の囮は捕まえさせる好機 */
+      }
+      /* 自分の隅（相手の脱出マス）をふさぐ */
+      if(isExitFor(1 - owner, m.toR, m.toC)) score += 95;
+      /* 捕獲の期待値 */
+      if(target){
+        var pGood = estimateGoodProb(state, owner, target, useSuspicion);
+        var gain = myCaps.good >= 3 ? 9000 : 300;
+        var loss = myCaps.bad >= 3 ? 9000 : 215;
+        score += pGood * gain - (1 - pGood) * loss;
+        /* 相手が脱出マスにいるなら、青なら次で逃げられる */
+        if(isExitFor(1 - owner, m.toR, m.toC)) score += pGood * 850;
+        /* 相手が自分の脱出マス近くにいる脅威を取り除く */
+        if(distToExit(1 - owner, m.toR, m.toC) <= 1) score += pGood * 130;
+      }else{
+        /* 動いた先で捕まる危険／囮の価値 */
+        var danger = adjacentOpponents(state, owner, m.toR, m.toC);
+        if(danger > 0){
+          if(piece.type === 'good'){
+            score -= 85 * danger;
+            if(oppCaps.good >= 3) score -= 500; /* 青をあと1体捕られると負け */
+          }else{
+            score += oppCaps.bad >= 3 ? 260 : 46 * danger; /* 赤は捕まえさせたい */
+          }
+        }
+        /* 相手の脱出マスへ近づく相手を牽制する位置取り */
+        var oppThreat = false;
+        state.pieces.forEach(function(p){
+          if(p.owner !== owner && !p.captured && !p.escaped &&
+             distToExit(1 - owner, p.r, p.c) <= 1 &&
+             Math.abs(p.r - m.toR) + Math.abs(p.c - m.toC) === 1) oppThreat = true;
+        });
+        if(oppThreat) score += 55;
+      }
+      /* 中央寄りは動きやすい */
+      score += (2.5 - Math.abs(m.toR - 2.5)) * 3 + (2.5 - Math.abs(m.toC - 2.5)) * 3;
+      /* 同じおばけの往復を避ける */
+      if(state.lastMove && state.lastMove.owner === owner &&
+         state.lastMove.pieceId === m.pieceId &&
+         state.lastMove.fromR === m.toR && state.lastMove.fromC === m.toC) score -= 70;
+      if(state.cpuLastPieceId === m.pieceId) score -= 14;
+    }
+    if(score > bestScore){ bestScore = score; best = m; }
+  });
+  state.cpuLastPieceId = best ? best.pieceId : null;
+  return best;
+}
+/*CORE-END*/
+
+/* ===== 画面表示・操作 ===== */
+var SAVE_KEY = 'bgc_save_gaisuta';
+var DEFAULT_NAMES = ['プレイヤー1', 'プレイヤー2'];
+var DIFF_LABEL = {easy:'やさしい', normal:'ふつう', hard:'つよい'};
+
+var settings = {mode:'cpu', difficulty:'normal', names:['','']};
+var G = null;
+var ui = {selectedId:null, viewer:0, cpuThinking:false, session:0, confirmYes:null};
+
+function $(id){ return document.getElementById(id); }
+function esc(s){
+  return String(s).replace(/[&<>"']/g, function(ch){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];
+  });
+}
+function displayName(i){
+  var n = (settings.names[i] || '').trim();
+  return n || DEFAULT_NAMES[i];
+}
+
+/* オリジナルのおばけイラスト（SVG） */
+function ghostSVG(kind){
+  var fill = kind === 'good' ? '#3d9be9' : (kind === 'bad' ? '#ef5350' : '#f0ede3');
+  var shade = kind === 'good' ? '#2273b8' : (kind === 'bad' ? '#c62828' : '#cfc9b8');
+  var horns = kind === 'bad'
+    ? '<path d="M28 26 L18 6 L40 16 Z" fill="#8e1414"/><path d="M72 26 L82 6 L60 16 Z" fill="#8e1414"/>' : '';
+  var star = kind === 'good'
+    ? '<path d="M50 12 l3.2 6.6 7.3 1 -5.3 5.1 1.3 7.2 -6.5 -3.4 -6.5 3.4 1.3 -7.2 -5.3 -5.1 7.3 -1 Z" fill="#ffd54f" stroke="#d99a16" stroke-width="1.4"/>' : '';
+  var face;
+  if(kind === 'good'){
+    face = '<circle cx="38" cy="46" r="4.4" fill="#17304d"/><circle cx="62" cy="46" r="4.4" fill="#17304d"/>'
+         + '<circle cx="39.6" cy="44.4" r="1.5" fill="#fff"/><circle cx="63.6" cy="44.4" r="1.5" fill="#fff"/>'
+         + '<path d="M42 58 Q50 65 58 58" fill="none" stroke="#17304d" stroke-width="3.4" stroke-linecap="round"/>'
+         + '<ellipse cx="29" cy="56" rx="5.4" ry="3.6" fill="#ffb3c8" opacity=".85"/>'
+         + '<ellipse cx="71" cy="56" rx="5.4" ry="3.6" fill="#ffb3c8" opacity=".85"/>';
+  }else if(kind === 'bad'){
+    face = '<path d="M30 40 L45 47" stroke="#4d0d0d" stroke-width="4" stroke-linecap="round"/>'
+         + '<path d="M70 40 L55 47" stroke="#4d0d0d" stroke-width="4" stroke-linecap="round"/>'
+         + '<circle cx="38" cy="51" r="3.8" fill="#4d0d0d"/><circle cx="62" cy="51" r="3.8" fill="#4d0d0d"/>'
+         + '<path d="M40 66 L46 60 L52 66 L58 60" fill="none" stroke="#4d0d0d" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>';
+  }else{
+    face = '<circle cx="38" cy="47" r="4.2" fill="#4a4a55"/><circle cx="62" cy="47" r="4.2" fill="#4a4a55"/>'
+         + '<ellipse cx="50" cy="60" rx="4.6" ry="5.6" fill="#4a4a55"/>'
+         + '<ellipse cx="29" cy="57" rx="5.4" ry="3.6" fill="#ffc9d4" opacity=".8"/>'
+         + '<ellipse cx="71" cy="57" rx="5.4" ry="3.6" fill="#ffc9d4" opacity=".8"/>';
+  }
+  return '<svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">' + horns
+    + '<path d="M18 90 L18 48 C18 26 32 12 50 12 C68 12 82 26 82 48 L82 90 L69 79 L57 90 L45 79 L31 90 Z"'
+    + ' fill="' + fill + '" stroke="' + shade + '" stroke-width="3.4" stroke-linejoin="round"/>'
+    + '<path d="M28 84 L28 50 C28 34 36 24 46 20" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="5" stroke-linecap="round"/>'
+    + star + face + '</svg>';
+}
+document.querySelectorAll('[data-ghost]').forEach(function(el){
+  el.innerHTML = ghostSVG(el.getAttribute('data-ghost'));
+});
+
+/* ===== 保存・復元 ===== */
+function loadSave(){
+  try{
+    var raw = localStorage.getItem(SAVE_KEY);
+    if(!raw) return null;
+    var data = JSON.parse(raw);
+    if(!data || data.version !== 1) return null;
+    return data;
+  }catch(e){ return null; }
+}
+function persist(){
+  try{
+    localStorage.setItem(SAVE_KEY, JSON.stringify({
+      version: 1,
+      names: settings.names,
+      mode: settings.mode,
+      difficulty: settings.difficulty,
+      game: (G && G.phase !== 'finished') ? G : null
+    }));
+  }catch(e){ /* 保存できない環境ではそのまま遊べる */ }
+}
+
+/* ===== 画面切り替え ===== */
+function showScreen(id){
+  ['screen-home','screen-setup','screen-game','screen-result'].forEach(function(s){
+    $(s).hidden = (s !== id);
+  });
+  window.scrollTo(0, 0);
+}
+function showHome(){
+  ui.session++; ui.cpuThinking = false; ui.selectedId = null;
+  $('handoff').hidden = true;
+  renderHome();
+  showScreen('screen-home');
+}
+function renderHome(){
+  $('mode-cpu').setAttribute('aria-pressed', settings.mode === 'cpu' ? 'true' : 'false');
+  $('mode-2p').setAttribute('aria-pressed', settings.mode === '2p' ? 'true' : 'false');
+  $('difficulty-field').hidden = settings.mode !== 'cpu';
+  $('name1-field').hidden = settings.mode !== '2p';
+  $('name0-label').textContent = settings.mode === 'cpu' ? 'あなたの名前' : 'プレイヤー1の名前';
+  document.querySelectorAll('[data-diff]').forEach(function(b){
+    b.setAttribute('aria-pressed', b.getAttribute('data-diff') === settings.difficulty ? 'true' : 'false');
+  });
+  var save = loadSave();
+  var game = save && save.game;
+  $('continue-card').hidden = !game;
+  if(game){
+    var modeLabel = game.mode === 'cpu'
+      ? 'コンピュータ対戦（' + (DIFF_LABEL[game.difficulty] || '') + '）' : '2人対戦';
+    var phaseLabel = (game.phase === 'setup' || game.phase === 'handoff-setup')
+      ? 'おばけの配置の途中です'
+      : '対戦中（' + (game.moveCount || 0) + '手目・' + game.names[game.turn] + 'の番）';
+    $('continue-info').textContent =
+      modeLabel + '：' + game.names[0] + ' 対 ' + game.names[1] + '／' + phaseLabel;
+  }
+}
+
+/* ===== 対戦開始・再開 ===== */
+function startNewGame(){
+  ui.session++; ui.cpuThinking = false; ui.selectedId = null;
+  G = {
+    id: Date.now() + '-' + Math.floor(Math.random()*1e6),
+    mode: settings.mode,
+    difficulty: settings.difficulty,
+    names: [displayName(0), settings.mode === 'cpu' ? 'コンピュータ' : displayName(1)],
+    phase: 'setup', setupOwner: 0,
+    setups: [Array(8).fill(null), Array(8).fill(null)],
+    pieces: [], turn: 0, moveCount: 0,
+    lastMove: null, lastEvent: '', winner: null, winReason: null, cpuLastPieceId: null
+  };
+  ui.viewer = 0;
+  if(G.mode === '2p'){
+    G.phase = 'handoff-setup';
+    persist();
+    showHandoff();
+  }else{
+    persist();
+    showSetup();
+  }
+}
+function continueGame(){
+  var save = loadSave();
+  if(!save || !save.game){ renderHome(); return; }
+  G = save.game;
+  /* 設定画面で変えた名前を反映する */
+  G.names[0] = displayName(0);
+  if(G.mode === '2p') G.names[1] = displayName(1);
+  ui.session++; ui.cpuThinking = false; ui.selectedId = null;
+  if(G.winner !== null && G.winner !== undefined){ finishGame(); return; }
+  if(G.phase === 'setup' && G.mode === '2p'){
+    /* 秘密の配置画面で閉じていた場合は受け渡し画面から再開 */
+    G.phase = 'handoff-setup'; persist(); showHandoff(); return;
+  }
+  if(G.phase === 'handoff-setup' || G.phase === 'handoff-turn'){ persist(); showHandoff(); return; }
+  if(G.phase === 'setup'){ persist(); showSetup(); return; }
+  /* 対戦中 */
+  if(G.mode === '2p'){
+    G.phase = 'handoff-turn'; persist(); showHandoff(); return;
+  }
+  ui.viewer = 0;
+  persist();
+  showScreen('screen-game'); renderGame();
+  if(G.turn === 1) scheduleCpu();
+}
+
+/* ===== 受け渡し画面 ===== */
+function showHandoff(){
+  /* 秘密が見えないよう盤面表示を消してから覆う */
+  $('game-board').innerHTML = '';
+  $('setup-board').innerHTML = '';
+  var isSetup = G.phase === 'handoff-setup';
+  var who = isSetup ? G.setupOwner : G.turn;
+  var name = G.names[who];
+  $('handoff-title').textContent = isSetup ? name + 'の配置です' : name + 'の番です';
+  var ev = $('handoff-event');
+  if(!isSetup && G.lastEvent){
+    ev.textContent = G.lastEvent; ev.hidden = false;
+  }else{ ev.hidden = true; }
+  $('handoff-text').textContent = isSetup
+    ? '端末を' + name + 'に渡してください。ほかの人は画面を見ないでください。準備ができたらボタンを押します。'
+    : '端末を' + name + 'に渡してください。渡し終わってからボタンを押すと、' + name + 'の盤面が表示されます。';
+  $('btn-handoff-ok').textContent = isSetup ? name + 'が配置する' : name + 'の番をはじめる';
+  $('handoff').hidden = false;
+}
+$('btn-handoff-ok').addEventListener('click', function(){
+  $('handoff').hidden = true;
+  if(G.phase === 'handoff-setup'){
+    G.phase = 'setup'; persist(); showSetup();
+  }else{
+    G.phase = 'play'; ui.viewer = G.turn; ui.selectedId = null;
+    persist(); showScreen('screen-game'); renderGame();
+  }
+});
+
+/* ===== 盤面描画 ===== */
+function cellKey(r, c){ return r + ',' + c; }
+function buildBoard(el, opts){
+  el.innerHTML = '';
+  var viewer = opts.viewer;
+  var myHome = {}, oppHome = {};
+  setupCells(viewer).forEach(function(cell, i){ myHome[cellKey(cell[0], cell[1])] = i; });
+  setupCells(1 - viewer).forEach(function(cell){ oppHome[cellKey(cell[0], cell[1])] = true; });
+  var legal = {};
+  if(opts.mode === 'game' && ui.selectedId !== null && G){
+    var sel = null;
+    G.pieces.forEach(function(p){ if(p.id === ui.selectedId) sel = p; });
+    if(sel) legalMovesForPiece(G, sel).forEach(function(m){
+      if(!m.escape) legal[cellKey(m.toR, m.toC)] = m;
+    });
+  }
+  for(var dr = 0; dr < 6; dr++){
+    for(var dc = 0; dc < 6; dc++){
+      var r = viewer === 0 ? dr : 5 - dr;
+      var c = viewer === 0 ? dc : 5 - dc;
+      var key = cellKey(r, c);
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cell ' + ((r + c) % 2 === 0 ? 'a' : 'b');
+      if(key in myHome) btn.classList.add('home-mine');
+      if(oppHome[key]) btn.classList.add('home-opp');
+      var labelParts = [];
+      if(isExitFor(viewer, r, c)){
+        btn.classList.add('exit-mine');
+        btn.innerHTML += '<span class="door"></span><span class="exit-label">脱出</span>';
+        labelParts.push('あなたの脱出マス');
+      }else if(isExitFor(1 - viewer, r, c)){
+        btn.classList.add('exit-opp');
+        btn.innerHTML += '<span class="door"></span><span class="exit-label">脱出</span>';
+        labelParts.push('相手の脱出マス');
+      }
+      if(opts.mode === 'setup'){
+        if(key in myHome){
+          var placed = G.setups[viewer][myHome[key]];
+          if(placed){
+            btn.innerHTML += '<span class="piece">' + ghostSVG(placed) + '</span>';
+            labelParts.push('配置マス、' + (placed === 'good' ? '青い' : '赤い') + 'おばけ');
+          }else{
+            btn.classList.add('setup-empty');
+            labelParts.push('配置マス、空');
+          }
+        }else if(oppHome[key]){
+          btn.innerHTML += '<span class="piece silhouette">' + ghostSVG('unknown') + '</span>';
+          btn.classList.add('dim');
+          labelParts.push('相手の陣地');
+        }else{
+          btn.classList.add('dim');
+          labelParts.push('空きマス');
+        }
+        btn.disabled = !(key in myHome);
+      }else{
+        var piece = G ? pieceAt(G, r, c) : null;
+        if(G && G.lastMove){
+          if(G.lastMove.fromR === r && G.lastMove.fromC === c) btn.classList.add('last-from');
+          if(!G.lastMove.escape && G.lastMove.toR === r && G.lastMove.toC === c) btn.classList.add('last-to');
+        }
+        if(piece){
+          var kind = (opts.revealAll || piece.owner === viewer) ? piece.type : 'unknown';
+          var pop = G.lastMove && G.lastMove.pieceId === piece.id && !G.lastMove.escape;
+          btn.innerHTML += '<span class="piece' + (pop ? ' pop' : '') + '">' + ghostSVG(kind) + '</span>';
+          if(opts.revealAll) btn.innerHTML += '<span class="owner-ring o' + piece.owner + '"></span>';
+          if(piece.id === ui.selectedId) btn.classList.add('selected');
+          labelParts.push(piece.owner === viewer
+            ? '自分の' + (piece.type === 'good' ? '青い' : '赤い') + 'おばけ'
+            : (opts.revealAll ? '相手の' + (piece.type === 'good' ? '青い' : '赤い') + 'おばけ' : '相手のおばけ'));
+        }else{
+          labelParts.push('空きマス');
+        }
+        if(legal[key]){
+          btn.innerHTML += piece ? '<span class="ring"></span>' : '<span class="dot"></span>';
+          labelParts.push(piece ? '捕まえられます' : 'ここへ動けます');
+        }
+        btn.disabled = !opts.interactive;
+      }
+      btn.setAttribute('aria-label', labelParts.join('、'));
+      (function(rr, cc){
+        btn.addEventListener('click', function(){ if(opts.onCell) opts.onCell(rr, cc); });
+      })(r, c);
+      el.appendChild(btn);
+    }
+  }
+}
+
+/* ===== 配置画面 ===== */
+function showSetup(){
+  ui.viewer = G.setupOwner;
+  showScreen('screen-setup');
+  renderSetup();
+}
+function setupCounts(owner){
+  var res = {good:0, bad:0};
+  G.setups[owner].forEach(function(t){ if(t) res[t]++; });
+  return res;
+}
+function renderSetup(){
+  var owner = G.setupOwner;
+  $('setup-title').textContent = G.names[owner] + 'のおばけ配置';
+  $('setup-lead').textContent = G.mode === 'cpu'
+    ? '青いおばけ4体と赤いおばけ4体を、自分の陣地に好きな並びで置いてください。コンピュータには色が見えません。'
+    : '相手に見られないように、青いおばけ4体と赤いおばけ4体を自分の陣地に置いてください。';
+  var counts = setupCounts(owner);
+  $('count-good-num').textContent = '青 ' + counts.good + ' / 4';
+  $('count-bad-num').textContent = '赤 ' + counts.bad + ' / 4';
+  $('count-good').classList.toggle('done', counts.good === 4);
+  $('count-bad').classList.toggle('done', counts.bad === 4);
+  $('btn-setup-done').disabled = !(counts.good === 4 && counts.bad === 4);
+  buildBoard($('setup-board'), {mode:'setup', viewer:owner, onCell:onSetupCell});
+}
+function onSetupCell(r, c){
+  var owner = G.setupOwner;
+  var cells = setupCells(owner), idx = -1;
+  cells.forEach(function(cell, i){ if(cell[0] === r && cell[1] === c) idx = i; });
+  if(idx < 0) return;
+  var counts = setupCounts(owner);
+  var cur = G.setups[owner][idx];
+  var next;
+  if(!cur) next = counts.good < 4 ? 'good' : (counts.bad < 4 ? 'bad' : null);
+  else if(cur === 'good') next = counts.bad < 4 ? 'bad' : null;
+  else next = null;
+  G.setups[owner][idx] = next;
+  persist();
+  renderSetup();
+}
+$('btn-setup-random').addEventListener('click', function(){
+  G.setups[G.setupOwner] = randomSetup();
+  persist(); renderSetup();
+});
+$('btn-setup-clear').addEventListener('click', function(){
+  G.setups[G.setupOwner] = Array(8).fill(null);
+  persist(); renderSetup();
+});
+$('btn-setup-done').addEventListener('click', function(){
+  if(G.mode === 'cpu'){
+    G.setups[1] = cpuSetup(G.difficulty);
+    beginPlay(false);
+  }else if(G.setupOwner === 0){
+    G.setupOwner = 1;
+    G.phase = 'handoff-setup';
+    persist(); showHandoff();
+  }else{
+    beginPlay(true);
+  }
+});
+$('btn-setup-home').addEventListener('click', showHome);
+function beginPlay(withHandoff){
+  G.pieces = createPieces(G.setups);
+  G.turn = 0; G.moveCount = 0; G.lastMove = null;
+  G.lastEvent = '配置が終わりました。' + G.names[0] + 'から対戦をはじめます。';
+  ui.selectedId = null;
+  if(withHandoff){
+    G.phase = 'handoff-turn';
+    persist(); showHandoff();
+  }else{
+    G.phase = 'play'; ui.viewer = 0;
+    persist(); showScreen('screen-game'); renderGame();
+  }
+}
+
+/* ===== 対戦画面 ===== */
+function renderPanel(el, player){
+  var caps = capturedCounts(G, player);
+  var remain = G.pieces.filter(function(p){
+    return p.owner === player && !p.captured && !p.escaped;
+  }).length;
+  el.classList.toggle('active', G.turn === player && (G.winner === null || G.winner === undefined));
+  el.innerHTML =
+    '<div style="min-width:0;"><div class="pname">' + esc(G.names[player]) + '</div>'
+    + '<div style="font-size:.72rem;color:var(--sub);font-weight:700;">盤上のおばけ ' + remain + '体</div></div>'
+    + (G.turn === player && (G.winner === null || G.winner === undefined)
+        ? '<span class="turn-badge">手番</span>' : '')
+    + '<div class="caps">'
+    + '<div class="cap"><span class="mini">' + ghostSVG('good') + '</span>'
+    + '<span class="num">' + caps.good + ' / 4<small>青を捕獲</small></span></div>'
+    + '<div class="cap"><span class="mini">' + ghostSVG('bad') + '</span>'
+    + '<span class="num">' + caps.bad + ' / 4<small>赤を捕獲</small></span></div>'
+    + '</div>';
+}
+function selectedPiece(){
+  if(ui.selectedId === null || !G) return null;
+  var found = null;
+  G.pieces.forEach(function(p){ if(p.id === ui.selectedId) found = p; });
+  return found;
+}
+function renderGame(){
+  if(!G) return;
+  var viewer = G.mode === 'cpu' ? 0 : G.turn;
+  ui.viewer = viewer;
+  $('game-turn-title').textContent = G.names[G.turn] + 'の番';
+  renderPanel($('panel-top'), 1 - viewer);
+  renderPanel($('panel-bottom'), viewer);
+  var msg = $('game-message');
+  if(ui.cpuThinking){
+    msg.innerHTML = '<span class="thinking">コンピュータが考えています</span>';
+  }else{
+    msg.textContent = G.lastEvent || '';
+  }
+  var interactive = !ui.cpuThinking && (G.winner === null || G.winner === undefined)
+    && (G.mode === '2p' || G.turn === 0);
+  buildBoard($('game-board'), {mode:'game', viewer:viewer, interactive:interactive, onCell:onGameCell});
+
+  var sel = selectedPiece();
+  var zone = $('escape-zone');
+  zone.innerHTML = '';
+  var hint = '';
+  if(sel && sel.type === 'good' && isExitFor(sel.owner, sel.r, sel.c) && interactive){
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn gold';
+    btn.textContent = '青いおばけを盤の外へ脱出させる';
+    btn.addEventListener('click', function(){
+      doMove({pieceId:sel.id, fromR:sel.r, fromC:sel.c, toR:-1, toC:-1, escape:true});
+    });
+    zone.appendChild(btn);
+    hint = '脱出すれば勝ちです。移動を選ぶこともできます。';
+  }else if(sel && sel.type === 'bad' && isExitFor(sel.owner, sel.r, sel.c)){
+    hint = '赤いおばけは脱出できません。青のふりをして、相手に捕まえさせるのも手です。';
+  }else if(sel){
+    hint = '光っているマスをタップすると移動します。';
+  }else if(interactive){
+    hint = '動かすおばけをタップしてください。相手のおばけは色が見えません。';
+  }
+  $('game-hint').textContent = hint;
+}
+function onGameCell(r, c){
+  if(!G || ui.cpuThinking) return;
+  if(G.winner !== null && G.winner !== undefined) return;
+  if(G.mode === 'cpu' && G.turn !== 0) return;
+  var viewer = G.mode === 'cpu' ? 0 : G.turn;
+  var piece = pieceAt(G, r, c);
+  if(piece && piece.owner === viewer){
+    ui.selectedId = (ui.selectedId === piece.id) ? null : piece.id;
+    renderGame();
+    return;
+  }
+  var sel = selectedPiece();
+  if(sel){
+    var moves = legalMovesForPiece(G, sel), found = null;
+    moves.forEach(function(m){
+      if(!m.escape && m.toR === r && m.toC === c) found = m;
+    });
+    if(found){ doMove(found); return; }
+  }
+  ui.selectedId = null;
+  renderGame();
+}
+function eventMessage(event){
+  var name = G.names[event.owner];
+  if(event.escape) return name + 'の青いおばけが脱出しました。';
+  if(event.capturedType){
+    var msg = name + 'が' + (event.capturedType === 'good' ? '青い' : '赤い') + 'おばけを捕まえました。';
+    var caps = capturedCounts(G, event.owner);
+    if(event.capturedType === 'bad' && caps.bad === 3){
+      msg += '赤はあと1体捕まえると負けです。';
+    }
+    if(event.capturedType === 'good' && caps.good === 3){
+      msg += '青はあと1体で全部捕獲です。';
+    }
+    return msg;
+  }
+  return name + 'がおばけを動かしました。';
+}
+function doMove(move){
+  var event = applyMove(G, move);
+  if(!event){ renderGame(); return; }
+  ui.selectedId = null;
+  G.lastEvent = eventMessage(event);
+  persist();
+  if(G.winner !== null && G.winner !== undefined){ finishGame(); return; }
+  if(G.mode === 'cpu'){
+    G.phase = 'play';
+    persist();
+    renderGame();
+    if(G.turn === 1) scheduleCpu();
+  }else{
+    G.phase = 'handoff-turn';
+    persist();
+    showHandoff();
+  }
+}
+function scheduleCpu(){
+  if(!G || G.mode !== 'cpu' || G.turn !== 1) return;
+  ui.cpuThinking = true;
+  renderGame();
+  var session = ui.session, gid = G.id;
+  setTimeout(function(){
+    if(session !== ui.session || !G || G.id !== gid || G.phase !== 'play'){
+      ui.cpuThinking = false;
+      return;
+    }
+    ui.cpuThinking = false;
+    var move = cpuChooseMove(G, 1, G.difficulty);
+    if(move){ doMove(move); }
+    else{ G.turn = 0; persist(); renderGame(); }
+  }, 780);
+}
+
+/* ===== 結果 ===== */
+function finishGame(){
+  ui.session++; ui.cpuThinking = false; ui.selectedId = null;
+  G.phase = 'finished';
+  persist(); /* 終了した対戦の保存は消え、名前と設定だけ残る */
+  $('handoff').hidden = true;
+  var winner = G.winner, loser = 1 - winner;
+  $('result-title').textContent = G.names[winner] + 'の勝ち';
+  var reason = '';
+  var ghostKind = 'good';
+  if(G.winReason === 'escape'){
+    reason = G.names[winner] + 'の青いおばけが、脱出マスから盤の外へ出ました。';
+  }else if(G.winReason === 'capture-good'){
+    reason = G.names[winner] + 'が、相手の青いおばけを4体すべて捕まえました。';
+  }else if(G.winReason === 'capture-bad'){
+    reason = G.names[loser] + 'が赤いおばけを4体捕まえてしまったため、' + G.names[winner] + 'の勝ちです。';
+    ghostKind = 'bad';
+  }else if(G.winReason === 'resign'){
+    reason = G.names[loser] + 'が降参しました。';
+    ghostKind = 'unknown';
+  }
+  $('result-reason').textContent = reason;
+  $('result-ghost').innerHTML = ghostSVG(ghostKind);
+  var caps = capturedCounts(G, winner);
+  $('result-stats').innerHTML =
+    '<div class="st"><b>' + G.moveCount + '</b><span>対戦の手数</span></div>'
+    + '<div class="st"><b>' + caps.good + ' / 4</b><span>勝者が捕まえた青</span></div>'
+    + '<div class="st"><b>' + caps.bad + ' / 4</b><span>勝者が捕まえた赤</span></div>';
+  ui.viewer = winner;
+  showScreen('screen-result');
+  buildBoard($('result-board'), {mode:'game', viewer:winner, interactive:false, revealAll:true});
+}
+$('btn-rematch').addEventListener('click', function(){
+  settings.mode = G.mode; settings.difficulty = G.difficulty;
+  startNewGame();
+});
+$('btn-result-home').addEventListener('click', showHome);
+
+/* ===== 対戦中のボタン ===== */
+$('btn-game-home').addEventListener('click', showHome);
+$('btn-restart').addEventListener('click', function(){
+  openConfirm('最初からやり直しますか？',
+    'いまの対戦は消えて、おばけの配置からやり直します。',
+    function(){
+      settings.mode = G.mode; settings.difficulty = G.difficulty;
+      startNewGame();
+    });
+});
+$('btn-resign').addEventListener('click', function(){
+  var resigner = G.mode === 'cpu' ? 0 : G.turn;
+  openConfirm('降参しますか？',
+    G.names[resigner] + 'の負けになります。',
+    function(){
+      resign(G, resigner);
+      G.lastEvent = G.names[resigner] + 'が降参しました。';
+      finishGame();
+    });
+});
+
+/* ===== ホームの設定操作 ===== */
+$('mode-cpu').addEventListener('click', function(){
+  settings.mode = 'cpu'; persist(); renderHome();
+});
+$('mode-2p').addEventListener('click', function(){
+  settings.mode = '2p'; persist(); renderHome();
+});
+document.querySelectorAll('[data-diff]').forEach(function(b){
+  b.addEventListener('click', function(){
+    settings.difficulty = b.getAttribute('data-diff');
+    persist(); renderHome();
+  });
+});
+$('name0').addEventListener('input', function(){
+  settings.names[0] = $('name0').value; persist();
+});
+$('name1').addEventListener('input', function(){
+  settings.names[1] = $('name1').value; persist();
+});
+$('btn-start').addEventListener('click', function(){
+  var save = loadSave();
+  if(save && save.game){
+    openConfirm('新しい対戦をはじめますか？',
+      '保存されている途中の対戦は消えます。',
+      startNewGame);
+  }else{
+    startNewGame();
+  }
+});
+$('btn-continue').addEventListener('click', continueGame);
+
+/* ===== ルール・確認ダイアログ ===== */
+function openRules(){ $('rules').hidden = false; }
+$('btn-rules-home').addEventListener('click', openRules);
+$('btn-rules-setup').addEventListener('click', openRules);
+$('btn-rules-game').addEventListener('click', openRules);
+$('btn-rules-close').addEventListener('click', function(){ $('rules').hidden = true; });
+$('rules').addEventListener('click', function(e){
+  if(e.target === $('rules')) $('rules').hidden = true;
+});
+function openConfirm(title, text, onYes){
+  $('confirm-title').textContent = title;
+  $('confirm-text').textContent = text;
+  ui.confirmYes = onYes;
+  $('confirm').hidden = false;
+}
+$('btn-confirm-yes').addEventListener('click', function(){
+  $('confirm').hidden = true;
+  var fn = ui.confirmYes; ui.confirmYes = null;
+  if(fn) fn();
+});
+$('btn-confirm-no').addEventListener('click', function(){
+  $('confirm').hidden = true; ui.confirmYes = null;
+});
+document.addEventListener('keydown', function(e){
+  if(e.key === 'Escape'){
+    $('rules').hidden = true;
+    $('confirm').hidden = true;
+  }
+});
+
+/* ===== ダブルタップ・ピンチズーム禁止 ===== */
+document.addEventListener('gesturestart', function(e){ e.preventDefault(); });
+document.addEventListener('dblclick', function(e){ e.preventDefault(); });
+document.addEventListener('touchmove', function(e){
+  if(e.touches && e.touches.length > 1) e.preventDefault();
+}, {passive:false});
+
+/* ===== 初期化 ===== */
+(function init(){
+  var save = loadSave();
+  if(save){
+    if(save.names) settings.names = [save.names[0] || '', save.names[1] || ''];
+    if(save.mode) settings.mode = save.mode;
+    if(save.difficulty) settings.difficulty = save.difficulty;
+  }
+  $('name0').value = settings.names[0];
+  $('name1').value = settings.names[1];
+  renderHome();
+  showScreen('screen-home');
+})();
+</script>
+<style id="bgc-topband">body{padding-top:52px !important}</style>
+<a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
+(function(){
+var KEY="bgc_sound_on";
+function on(){try{return localStorage.getItem(KEY)!=="0"}catch(e){return true}}
+var ctx=null,bgmTimer=null,started=false;
+function ac(){if(!ctx){try{ctx=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ctx&&ctx.state==="suspended")ctx.resume();return ctx}
+function blip(f,t,d,type,g){if(!on()||!ac())return;var o=ctx.createOscillator(),gn=ctx.createGain();o.type=type||"sine";o.frequency.value=f;gn.gain.setValueAtTime(g||0.06,ctx.currentTime);gn.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+(d||0.09));o.connect(gn);gn.connect(ctx.destination);o.start();o.stop(ctx.currentTime+(d||0.09))}
+var NOTES=[262,294,330,392,440,392,330,294,262,294,330,294,262,220,262,0];
+var step=0;
+function bgmTick(){if(!on()||!ac())return;var f=NOTES[step%NOTES.length];step++;if(f)blip(f,0,0.42,"triangle",0.028);if(step%4===0)blip(131,0,0.5,"sine",0.02)}
+function startBgm(){if(started)return;started=true;bgmTimer=setInterval(bgmTick,430);bgmTick()}
+document.addEventListener("pointerdown",function(e){if(!on())return;ac();startBgm();var t=e.target;if(t&&t.closest&&t.closest("button,a,[role=button],input,select,label"))blip(660,0,0.07,"sine",0.05)},true);
+var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=on()?"♪ 音あり":"♪ 音なし";btn.setAttribute("style","position:fixed;top:8px;right:8px;z-index:99999;padding:7px 12px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 12px/1 sans-serif;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:pointer");
+btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
+document.body.appendChild(btn);
+})();
+</script><script>window.__PAGE_KEY__="gaisuta";window.__PAGE_VER__="20261219-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</html>
