@@ -242,14 +242,16 @@
       .progress-dots span.now { background: var(--navy); transform: scale(1.25); }
 
       /* ---------- guess ---------- */
-      .guess-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-      @media (max-width: 420px) { .guess-grid { grid-template-columns: 1fr; } }
-      .guess-btn {
-        padding: 18px 12px; min-height: 64px; border-radius: 14px; cursor: pointer;
-        border: 2px solid var(--line); background: var(--surface); color: var(--ink);
-        font-family: inherit; font-size: 1.15rem; font-weight: 900;
+      .guess-input {
+        width: 100%; padding: 16px 14px; font-family: inherit; font-size: 1.3rem; font-weight: 900;
+        text-align: center; border: 2px solid var(--line); border-radius: 14px;
+        background: var(--surface); color: var(--ink); min-height: 60px;
       }
-      .guess-btn.selected { border-color: var(--accent); background: var(--accent-soft); }
+      .guess-input:focus { outline: none; border-color: var(--accent); }
+      .tie-notice {
+        background: var(--danger-soft); border: 2px solid var(--danger); color: var(--ink);
+        border-radius: 14px; padding: 12px 14px; margin: 0 0 14px; font-weight: 700; text-align: left;
+      }
 
       /* ---------- result ---------- */
       .winner-banner { text-align: center; padding: 30px 20px 24px; }
@@ -409,9 +411,19 @@
           <div class="chips" id="time-chips">
             <button type="button" class="chip" data-min="1">1分</button>
             <button type="button" class="chip" data-min="2">2分</button>
-            <button type="button" class="chip selected" data-min="3">3分</button>
+            <button type="button" class="chip" data-min="3">3分</button>
             <button type="button" class="chip" data-min="4">4分</button>
-            <button type="button" class="chip" data-min="5">5分</button>
+            <button type="button" class="chip selected" data-min="5">5分</button>
+            <button type="button" class="chip" data-min="6">6分</button>
+          </div>
+          <p class="hint">目安は5分です（人数が多いときは少し長めに）。</p>
+          <div style="margin-top:16px;">
+            <p style="font-weight:900; margin:0 0 8px;">ウルフの大逆転（逆転当て）</p>
+            <div class="chips" id="reverse-chips">
+              <button type="button" class="chip selected" data-reverse="1">あり</button>
+              <button type="button" class="chip" data-reverse="0">なし</button>
+            </div>
+            <p class="hint">「あり」の場合、指名されたウルフが市民のお題を口頭で言い当てれば逆転勝ちになります（答えは1回だけ）。</p>
           </div>
         </div>
 
@@ -471,7 +483,8 @@
           <button class="rules-btn" type="button" data-rules>ルールを見る</button>
         </div>
         <div class="card timer-card">
-          <div class="timer-display" id="timer-display">3:00</div>
+          <p class="tie-notice" id="discuss-notice" style="display:none;"></p>
+          <div class="timer-display" id="timer-display">5:00</div>
           <div class="timer-bar"><div class="fill" id="timer-fill" style="width:100%"></div></div>
           <p class="hint" id="timer-state">タイマーをスタートして話し合いを始めましょう</p>
           <div class="btn-row two">
@@ -485,6 +498,7 @@
             <p>・お題そのものを言わずに、お題について質問し合ったり、感想を言い合ったりしましょう。</p>
             <p>・答えがみんなとズレている人がワードウルフです。</p>
             <p>・自分がウルフかもしれないと思ったら、みんなの話に合わせましょう。</p>
+            <p>・「何文字？」「頭文字は？」のように、お題を「言葉」として扱う質問は反則です。お題が指す「もの」の特徴だけを話しましょう。</p>
           </div>
           <details class="hints">
             <summary>質問の例を見る</summary>
@@ -529,10 +543,22 @@
         </div>
         <div class="card">
           <h2 id="guess-title">最後のチャンス</h2>
-          <p id="guess-text">あなたがワードウルフでした。多数派（市民）のお題を当てれば逆転勝ちです。4つの中から1つ選んでください。</p>
-          <div class="guess-grid" id="guess-grid"></div>
-          <div class="btn-row">
-            <button class="btn btn-primary" id="btn-guess-confirm" type="button" disabled>これに決める</button>
+          <p id="guess-text">あなたがワードウルフでした。多数派（市民）のお題を口頭で答えてください。当てれば逆転勝ちです。答えは1回だけです。</p>
+          <div id="guess-input-area">
+            <label for="guess-input" style="display:block; font-weight:900; margin:14px 0 6px;">市民のお題は？</label>
+            <input class="guess-input" id="guess-input" type="text" maxlength="20" placeholder="答えを入力" autocomplete="off" />
+            <p class="hint">声に出して答えてから、その答えを入力してください。ひらがなとカタカナの違いは正解として扱います。</p>
+            <div class="btn-row">
+              <button class="btn btn-primary" id="btn-guess-confirm" type="button" disabled>この答えで決定する</button>
+            </div>
+          </div>
+          <div id="guess-adjudicate-area" style="display:none;">
+            <p style="font-size:1.1rem;">ウルフの答えは「<strong id="guess-answer-shown"></strong>」でした。</p>
+            <p class="hint">市民のみなさんで判定してください。市民のお題と実質同じ答えなら「正解にする」、違う答えなら「不正解にする」を押してください。</p>
+            <div class="btn-row two">
+              <button class="btn btn-navy" id="btn-adjudicate-yes" type="button">正解にする</button>
+              <button class="btn btn-ghost" id="btn-adjudicate-no" type="button">不正解にする</button>
+            </div>
           </div>
         </div>
       </section>
@@ -580,22 +606,24 @@
         <ol>
           <li><strong>お題の確認</strong>：スマホを回し、1人ずつこっそり自分の言葉だけを見ます。他の人に見せてはいけません。</li>
           <li><strong>話し合い</strong>：お題そのものを言わずに、お題について質問し合います。答えのズレからウルフを探します。</li>
-          <li><strong>投票</strong>：スマホを回し、1人ずつ秘密で「ウルフだと思う人」に投票します。自分には投票できません。</li>
-          <li><strong>結果</strong>：一番多く票を集めた人が指名されます。同点で1人に決まらない場合は、ウルフは逃げ切ったことになります。</li>
+          <li><strong>投票</strong>：せーので一斉に指を差すのが基本です。この版ではスマホを回し、1人ずつ秘密で「ウルフだと思う人」に投票します（他の人の投票は見えません）。自分には投票できません。</li>
+          <li><strong>同点のとき</strong>：票が割れて1人に決まらない場合は、60秒だけ話し合いを延長して、もう一度投票します。それでも同点なら、ウルフは逃げ切ったことになります。</li>
+          <li><strong>結果</strong>：一番多く票を集めた人が指名され、その人の正体を確認します。</li>
         </ol>
 
         <h3>勝敗条件</h3>
         <ul>
-          <li><strong>市民の勝ち</strong>：投票でワードウルフを指名でき、さらにウルフの「逆転当て」を外れさせたとき。</li>
-          <li><strong>ワードウルフの勝ち</strong>：投票で指名を逃れたとき。または指名されても、多数派のお題を言い当てて逆転したとき。</li>
+          <li><strong>市民の勝ち</strong>：投票でワードウルフを指名できたとき（逆転当てが「あり」の場合は、さらにウルフの逆転当てを外れさせたとき）。</li>
+          <li><strong>ワードウルフの勝ち</strong>：投票で指名を逃れたとき、延長の再投票でも同点だったとき。または指名されても、多数派のお題を言い当てて逆転したとき。</li>
         </ul>
 
         <h3>逆転当てとは</h3>
-        <p>投票で指名されたのがワードウルフだった場合、ウルフに最後のチャンスがあります。4つの選択肢から多数派（市民）のお題を当てれば、ウルフの逆転勝ちになります。</p>
+        <p>投票で指名されたのがワードウルフだった場合、ウルフに最後のチャンスがあります。多数派（市民）のお題を口頭でズバリ言い当てれば、ウルフの逆転勝ちになります。答えは1回だけです。声に出して答えてから、その答えを画面に入力してください。ひらがなとカタカナの違いは正解として扱い、言い換えなど微妙な答えは市民のみなさんで「正解にする／不正解にする」を判定します。</p>
+        <p>逆転当ては設定画面で「あり／なし」を選べます（初期設定は「あり」）。「なし」の場合は、ウルフを指名できた時点で市民の勝ちです。</p>
 
         <h3>話し合いのコツ</h3>
         <ul>
-          <li>お題そのものや、それと分かる決定的な特徴は言わないようにしましょう。</li>
+          <li>お題そのものや、それと分かる決定的な特徴は言わないようにしましょう。「何文字？」「頭文字は？」のように、お題を「言葉」として扱う質問も反則です。話していいのは、お題が指す「もの」の特徴だけです。</li>
           <li>「それは食べられる？」「家にある？」のような、はい・いいえで答えられる質問が探りやすいです。</li>
           <li>あいまいな答え方をする人、質問を避ける人は怪しいかもしれません。</li>
           <li>自分がウルフかもと思ったら、他の人の答えをよく聞いて話を合わせましょう。</li>
@@ -638,7 +666,8 @@
         count: 5,
         wolves: 1,
         topic: "random",
-        minutes: 3
+        minutes: 5,
+        reverse: true
       };
       var G = null; // game state
 
@@ -659,13 +688,14 @@
 
       /* ================= autosave / resume ================= */
       var SAVE_KEY = "bgc_save_wadouruhu";
-      var SAVE_VERSION = 1;
+      var SAVE_VERSION = 2;
 
       // 秘密が見える画面は、再開時に受け渡し画面へ戻す
       function normalizedPhase(p) {
         if (p === "word") return "pass-word";
         if (p === "vote") return "pass-vote";
         if (p === "guess") return "pass-guess";
+        if (p === "adjudicate") return "pass-adjudicate";
         return p;
       }
       function saveGame() {
@@ -674,7 +704,7 @@
           var data = {
             v: SAVE_VERSION,
             savedAt: Date.now(),
-            setup: { count: setup.count, wolves: setup.wolves, topic: setup.topic, minutes: setup.minutes },
+            setup: { count: setup.count, wolves: setup.wolves, topic: setup.topic, minutes: setup.minutes, reverse: setup.reverse },
             names: G.players.map(function (p) { return p.name; }),
             custom: {
               a: $("cw-a") ? $("cw-a").value : "",
@@ -692,7 +722,11 @@
               distIdx: G.distIdx,
               voteIdx: G.voteIdx,
               caughtIdx: G.caughtIdx,
-              guessOptions: (G.guessOptions || []).slice(),
+              voteRound: G.voteRound,
+              tieNames: (G.tieNames || []).slice(),
+              tieVotes: G.tieVotes,
+              guessAnswer: G.guessAnswer,
+              guessAdjudicated: !!G.guessAdjudicated,
               timerTotal: G.timerTotal,
               timerLeft: G.timerLeft
             }
@@ -706,13 +740,14 @@
       }
       function isInt(n) { return typeof n === "number" && isFinite(n) && Math.floor(n) === n; }
       function isValidSave(d) {
-        if (!d || d.v !== SAVE_VERSION || !d.setup || !d.game) return false;
-        if (["pass-word", "discuss", "pass-vote", "pass-guess"].indexOf(d.phase) < 0) return false;
+        if (!d || (d.v !== 1 && d.v !== SAVE_VERSION) || !d.setup || !d.game) return false;
+        if (["pass-word", "discuss", "pass-vote", "pass-guess", "pass-adjudicate"].indexOf(d.phase) < 0) return false;
         var s = d.setup, g = d.game;
         if (!isInt(s.count) || s.count < 3 || s.count > 10) return false;
         if (s.wolves !== 1 && s.wolves !== 2) return false;
         if (s.topic !== "random" && s.topic !== "custom") return false;
-        if (!isInt(s.minutes) || s.minutes < 1 || s.minutes > 5) return false;
+        if (!isInt(s.minutes) || s.minutes < 1 || s.minutes > 6) return false;
+        if (s.reverse !== undefined && typeof s.reverse !== "boolean") return false;
         if (!Array.isArray(g.players) || g.players.length !== s.count) return false;
         if (typeof g.citizenWord !== "string" || g.citizenWord === "") return false;
         if (typeof g.wolfWord !== "string" || g.wolfWord === "" || g.wolfWord === g.citizenWord) return false;
@@ -734,11 +769,17 @@
         if (d.phase === "pass-word" && g.distIdx >= g.players.length) return false;
         if (d.phase === "pass-vote" && g.voteIdx >= g.players.length) return false;
         if (!isInt(g.caughtIdx) || g.caughtIdx < -1 || g.caughtIdx >= g.players.length) return false;
-        if (d.phase === "pass-guess" && (g.caughtIdx < 0 || !g.players[g.caughtIdx].isWolf)) return false;
-        if (!Array.isArray(g.guessOptions) || g.guessOptions.length > 4) return false;
-        for (var o = 0; o < g.guessOptions.length; o++) {
-          if (typeof g.guessOptions[o] !== "string") return false;
+        if ((d.phase === "pass-guess" || d.phase === "pass-adjudicate") && (g.caughtIdx < 0 || !g.players[g.caughtIdx].isWolf)) return false;
+        if (g.voteRound !== undefined && g.voteRound !== 1 && g.voteRound !== 2) return false;
+        if (g.tieNames !== undefined) {
+          if (!Array.isArray(g.tieNames)) return false;
+          for (var o = 0; o < g.tieNames.length; o++) {
+            if (typeof g.tieNames[o] !== "string") return false;
+          }
         }
+        if (g.tieVotes !== undefined && (!isInt(g.tieVotes) || g.tieVotes < 0)) return false;
+        if (g.guessAnswer !== undefined && g.guessAnswer !== null && typeof g.guessAnswer !== "string") return false;
+        if (d.phase === "pass-adjudicate" && (typeof g.guessAnswer !== "string" || g.guessAnswer === "")) return false;
         if (!isInt(g.timerTotal) || g.timerTotal <= 0 || g.timerTotal > 3600) return false;
         if (!isInt(g.timerLeft) || g.timerLeft < 0 || g.timerLeft > g.timerTotal) return false;
         if (!Array.isArray(d.names) || d.names.length !== g.players.length) return false;
@@ -760,8 +801,9 @@
         var n = d.game.players.length;
         var where;
         if (d.phase === "pass-word") where = "お題の確認（" + (d.game.distIdx + 1) + " / " + n + " 人目）";
-        else if (d.phase === "discuss") where = "話し合い（残り " + fmt(d.game.timerLeft) + "）";
-        else if (d.phase === "pass-vote") where = "投票（" + (d.game.voteIdx + 1) + " / " + n + " 人目）";
+        else if (d.phase === "discuss") where = (d.game.voteRound === 2 ? "同点の延長話し合い" : "話し合い") + "（残り " + fmt(d.game.timerLeft) + "）";
+        else if (d.phase === "pass-vote") where = (d.game.voteRound === 2 ? "再投票" : "投票") + "（" + (d.game.voteIdx + 1) + " / " + n + " 人目）";
+        else if (d.phase === "pass-adjudicate") where = "逆転当ての判定";
         else where = "ウルフの逆転チャンス";
         var text = n + "人で対局中・" + where;
         if (typeof d.savedAt === "number" && d.savedAt > 0) {
@@ -784,6 +826,7 @@
         setup.wolves = d.setup.wolves;
         setup.topic = d.setup.topic;
         setup.minutes = d.setup.minutes;
+        setup.reverse = d.setup.reverse !== false;
         $("pc-value").textContent = setup.count;
         renderNames(false);
         for (var i = 0; i < d.names.length; i++) {
@@ -805,6 +848,10 @@
         for (var m = 0; m < mChips.length; m++) {
           mChips[m].classList.toggle("selected", parseInt(mChips[m].getAttribute("data-min"), 10) === setup.minutes);
         }
+        var rChips = $("reverse-chips").querySelectorAll(".chip");
+        for (var r = 0; r < rChips.length; r++) {
+          rChips[r].classList.toggle("selected", (rChips[r].getAttribute("data-reverse") === "1") === setup.reverse);
+        }
       }
       function resumeGame() {
         var d = loadSave();
@@ -819,8 +866,12 @@
           }),
           votes: g.votes.slice(),
           distIdx: g.distIdx, voteIdx: g.voteIdx, voteSel: -1,
-          caughtIdx: g.caughtIdx, guessSel: null,
-          guessOptions: g.guessOptions.slice(), guessCorrect: null,
+          caughtIdx: g.caughtIdx,
+          voteRound: g.voteRound === 2 ? 2 : 1,
+          tieNames: Array.isArray(g.tieNames) ? g.tieNames.slice() : [],
+          tieVotes: isInt(g.tieVotes) ? g.tieVotes : 0,
+          guessAnswer: typeof g.guessAnswer === "string" ? g.guessAnswer : null,
+          guessAdjudicated: !!g.guessAdjudicated, guessCorrect: null,
           timerTotal: g.timerTotal, timerLeft: g.timerLeft,
           timerId: null, timerRunning: false,
           phase: d.phase
@@ -829,6 +880,7 @@
           showPassForWord();
         } else if (d.phase === "discuss") {
           G.phase = "discuss";
+          renderDiscussNotice();
           renderTimer();
           if (G.timerLeft <= 0) {
             $("timer-state").textContent = "時間です。投票に進みましょう。";
@@ -843,6 +895,8 @@
           showPassForVote();
         } else if (d.phase === "pass-guess") {
           startGuess();
+        } else if (d.phase === "pass-adjudicate") {
+          showPassForAdjudicate();
         }
       }
       document.addEventListener("visibilitychange", function () {
@@ -913,6 +967,13 @@
         for (var i = 0; i < chips.length; i++) chips[i].classList.toggle("selected", chips[i] === b);
       });
 
+      $("reverse-chips").addEventListener("click", function (e) {
+        var b = e.target.closest(".chip"); if (!b) return;
+        setup.reverse = b.getAttribute("data-reverse") === "1";
+        var chips = $("reverse-chips").querySelectorAll(".chip");
+        for (var i = 0; i < chips.length; i++) chips[i].classList.toggle("selected", chips[i] === b);
+      });
+
       function getNames() {
         var names = [];
         for (var i = 0; i < setup.count; i++) {
@@ -955,7 +1016,8 @@
           pair: pair, citizenWord: citizenWord, wolfWord: wolfWord,
           players: players, votes: new Array(names.length).fill(null),
           distIdx: 0, voteIdx: 0, voteSel: -1,
-          caughtIdx: -1, guessSel: null, guessOptions: [], guessCorrect: null,
+          caughtIdx: -1, voteRound: 1, tieNames: [], tieVotes: 0,
+          guessAnswer: null, guessAdjudicated: false, guessCorrect: null,
           timerTotal: setup.minutes * 60, timerLeft: setup.minutes * 60,
           timerId: null, timerRunning: false, phase: "pass-word"
         };
@@ -1037,8 +1099,22 @@
           });
         } catch (e) { /* 音が出なくてもゲームは続行 */ }
       }
+      function renderDiscussNotice() {
+        var el = $("discuss-notice");
+        if (G.voteRound === 2 && G.tieNames && G.tieNames.length > 0) {
+          el.textContent = "前回の投票は " + G.tieNames.map(function (n) { return n + " さん"; }).join("、") +
+            " が " + G.tieVotes + " 票で同点でした。60秒だけ話し合いを延長して、もう一度投票します。";
+          el.style.display = "block";
+        } else {
+          el.style.display = "none";
+        }
+      }
       function startDiscussion() {
         G.phase = "discuss";
+        G.voteRound = 1;
+        G.tieNames = [];
+        G.tieVotes = 0;
+        renderDiscussNotice();
         G.timerLeft = G.timerTotal;
         stopTimer();
         $("timer-state").textContent = "タイマーをスタートして話し合いを始めましょう";
@@ -1085,6 +1161,8 @@
       $("btn-to-vote").addEventListener("click", function () {
         stopTimer();
         G.voteIdx = 0;
+        G.votes = new Array(G.players.length).fill(null);
+        G.players.forEach(function (p) { p.votes = 0; });
         showPassForVote();
       });
 
@@ -1092,7 +1170,7 @@
       function showPassForVote() {
         G.phase = "pass-vote";
         var p = G.players[G.voteIdx];
-        $("pass-phase").textContent = "投票（" + (G.voteIdx + 1) + " / " + G.players.length + " 人目）";
+        $("pass-phase").textContent = (G.voteRound === 2 ? "再投票" : "投票") + "（" + (G.voteIdx + 1) + " / " + G.players.length + " 人目）";
         $("pass-name").textContent = p.name + " さん";
         $("pass-sub").textContent = "投票のため、スマホを渡してください";
         $("btn-pass-next").textContent = "本人のみ押す（投票する）";
@@ -1151,16 +1229,37 @@
           if (p.votes > max) { max = p.votes; leaders = [i]; }
           else if (p.votes === max) leaders.push(i);
         });
+        if (leaders.length > 1 && G.voteRound === 1) {
+          startTieExtension(leaders, max);
+          return;
+        }
         if (leaders.length === 1) {
           G.caughtIdx = leaders[0];
         } else {
-          G.caughtIdx = -1; // 同点：指名なし
+          G.caughtIdx = -1; // 再投票でも同点：指名なし、ウルフの逃げ切り
         }
-        if (G.caughtIdx >= 0 && G.players[G.caughtIdx].isWolf) {
+        if (G.caughtIdx >= 0 && G.players[G.caughtIdx].isWolf && setup.reverse) {
           startGuess();
         } else {
           showResult();
         }
+      }
+      // 同点：60秒だけ話し合いを延長して再投票する
+      function startTieExtension(leaders, max) {
+        G.voteRound = 2;
+        G.tieNames = leaders.map(function (i) { return G.players[i].name; });
+        G.tieVotes = max;
+        G.caughtIdx = -1;
+        G.phase = "discuss";
+        G.timerTotal = 60;
+        G.timerLeft = 60;
+        stopTimer();
+        renderDiscussNotice();
+        $("timer-state").textContent = "タイマーをスタートして、延長の話し合いを始めましょう";
+        $("btn-timer-toggle").textContent = "スタート";
+        renderTimer();
+        show("scr-discuss");
+        saveGame();
       }
 
       /* ---- reverse guess ---- */
@@ -1176,44 +1275,72 @@
         saveGame();
         $("btn-pass-next").onclick = function () { renderGuess(); };
       }
+      function normalizeAnswer(t) {
+        var out = String(t).trim().replace(/[\s　]+/g, "");
+        out = out.replace(/[！-～]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); });
+        out = out.replace(/[ぁ-ん]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) + 0x60); });
+        return out.toLowerCase();
+      }
       function renderGuess() {
         G.phase = "guess";
         var wolf = G.players[G.caughtIdx];
         $("guess-title").textContent = wolf.name + " さん、最後のチャンス";
-        // 再開時は保存されていた選択肢をそのまま使う
-        if (!G.guessOptions || G.guessOptions.length !== 4 || G.guessOptions.indexOf(G.citizenWord) < 0) {
-          var pool = [];
-          PAIRS.forEach(function (pr) {
-            pr.forEach(function (w) {
-              if (w !== G.citizenWord && w !== G.wolfWord && pool.indexOf(w) < 0) pool.push(w);
-            });
-          });
-          shuffle(pool);
-          G.guessOptions = shuffle([G.citizenWord, pool[0], pool[1], pool[2]]);
-        }
-        G.guessSel = null;
-        var grid = $("guess-grid");
-        grid.innerHTML = "";
-        G.guessOptions.forEach(function (w) {
-          var b = document.createElement("button");
-          b.type = "button"; b.className = "guess-btn"; b.textContent = w;
-          b.addEventListener("click", function () {
-            G.guessSel = w;
-            var btns = grid.querySelectorAll(".guess-btn");
-            for (var k = 0; k < btns.length; k++) btns[k].classList.remove("selected");
-            b.classList.add("selected");
-            $("btn-guess-confirm").disabled = false;
-            saveGame();
-          });
-          grid.appendChild(b);
-        });
+        $("guess-text").textContent = "あなたがワードウルフでした。多数派（市民）のお題を口頭で答えてください。当てれば逆転勝ちです。答えは1回だけです。";
+        $("guess-input-area").style.display = "block";
+        $("guess-adjudicate-area").style.display = "none";
+        $("guess-input").value = "";
         $("btn-guess-confirm").disabled = true;
         show("scr-guess");
         saveGame();
       }
+      $("guess-input").addEventListener("input", function () {
+        $("btn-guess-confirm").disabled = $("guess-input").value.trim() === "";
+      });
+      $("guess-input").addEventListener("keydown", function (e) {
+        if (e.key === "Enter" && $("guess-input").value.trim() !== "") $("btn-guess-confirm").click();
+      });
       $("btn-guess-confirm").addEventListener("click", function () {
-        if (G.guessSel === null) return;
-        G.guessCorrect = (G.guessSel === G.citizenWord);
+        var ans = $("guess-input").value.trim();
+        if (ans === "") return;
+        G.guessAnswer = ans;
+        G.guessAdjudicated = false;
+        if (normalizeAnswer(ans) === normalizeAnswer(G.citizenWord)) {
+          G.guessCorrect = true;
+          showResult();
+        } else {
+          // 言い換えなど微妙な答えは市民のみなさんで判定する
+          showPassForAdjudicate();
+        }
+      });
+      function showPassForAdjudicate() {
+        G.phase = "pass-adjudicate";
+        $("pass-phase").textContent = "ウルフの逆転チャンス（判定）";
+        $("pass-name").textContent = "市民のみなさん";
+        $("pass-sub").textContent = "答えを受け付けました。判定のためスマホを渡してください";
+        $("btn-pass-next").textContent = "判定する人が押す";
+        renderDots($("pass-dots"), 0, -1, 0);
+        show("scr-pass");
+        saveGame();
+        $("btn-pass-next").onclick = function () { renderAdjudicate(); };
+      }
+      function renderAdjudicate() {
+        G.phase = "adjudicate";
+        $("guess-title").textContent = "逆転当ての判定";
+        $("guess-text").textContent = "ウルフの答えが市民のお題と実質同じかどうか、市民のみなさんで決めてください。";
+        $("guess-input-area").style.display = "none";
+        $("guess-adjudicate-area").style.display = "block";
+        $("guess-answer-shown").textContent = G.guessAnswer;
+        show("scr-guess");
+        saveGame();
+      }
+      $("btn-adjudicate-yes").addEventListener("click", function () {
+        G.guessAdjudicated = true;
+        G.guessCorrect = true;
+        showResult();
+      });
+      $("btn-adjudicate-no").addEventListener("click", function () {
+        G.guessAdjudicated = true;
+        G.guessCorrect = false;
         showResult();
       });
 
@@ -1227,17 +1354,29 @@
         banner.classList.remove("citizen", "wolf");
 
         var maxVotes = Math.max.apply(null, G.players.map(function (p) { return p.votes; }));
+        if (G.tieNames && G.tieNames.length > 0) {
+          story.push("最初の投票は " + G.tieNames.map(function (n) { return n + " さん"; }).join("、") + " が " +
+            G.tieVotes + " 票で同点だったため、60秒話し合いを延長して再投票しました。");
+        }
         if (G.caughtIdx >= 0) {
           var caught = G.players[G.caughtIdx];
           story.push("投票の結果、一番票を集めたのは " + caught.name + " さん（" + maxVotes + "票）でした。");
           if (caught.isWolf) {
             story.push(caught.name + " さんはワードウルフでした（お題：「" + G.wolfWord + "」）。");
-            if (G.guessCorrect) {
-              story.push("しかし逆転当てで、市民のお題「" + G.citizenWord + "」を言い当てました。");
+            if (!setup.reverse) {
+              story.push("逆転当ては「なし」の設定のため、そのまま市民の勝ちです。");
+              wolfWin = false;
+              desc = "ワードウルフを指名しました。";
+            } else if (G.guessCorrect) {
+              if (G.guessAdjudicated) {
+                story.push("逆転当ての答え「" + G.guessAnswer + "」は、市民のみなさんの判定で正解になりました（市民のお題：「" + G.citizenWord + "」）。");
+              } else {
+                story.push("しかし逆転当てで、市民のお題「" + G.citizenWord + "」を言い当てました。");
+              }
               wolfWin = true;
               desc = "指名されてもお題を当てたワードウルフの逆転勝ちです。";
             } else {
-              story.push("逆転当てでは「" + G.guessSel + "」と答えて外しました。");
+              story.push("逆転当てでは「" + G.guessAnswer + "」と答えましたが、不正解でした。");
               wolfWin = false;
               desc = "ワードウルフを指名し、逆転も許しませんでした。";
             }
@@ -1249,10 +1388,10 @@
         } else {
           var names = [];
           G.players.forEach(function (p) { if (p.votes === maxVotes) names.push(p.name + " さん"); });
-          story.push("投票は " + names.join("、") + " が " + maxVotes + " 票で同点となり、1人に絞れませんでした。");
+          story.push("延長の再投票でも " + names.join("、") + " が " + maxVotes + " 票で同点となり、1人に絞れませんでした。");
           story.push("ワードウルフは指名を逃れて逃げ切りました。");
           wolfWin = true;
-          desc = "投票が同点で決まらず、ワードウルフの勝ちです。";
+          desc = "再投票でも同点で決まらず、ワードウルフの勝ちです。";
         }
         var wolfNames = G.players.filter(function (p) { return p.isWolf; }).map(function (p) { return p.name + " さん"; }).join("、");
         story.push("ワードウルフは " + wolfNames + " でした（お題：「" + G.wolfWord + "」）。市民のお題は「" + G.citizenWord + "」でした。");
@@ -1332,5 +1471,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="wadouruhu";window.__PAGE_VER__="20261210-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="wadouruhu";window.__PAGE_VER__="20261220-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

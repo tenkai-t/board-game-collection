@@ -268,6 +268,14 @@
       .screen.active { display: block; }
       .center { text-align: center; }
       .mt { margin-top: 14px; }
+      .toggle-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+      .toggle-btn { flex: 1 1 140px; font-family: inherit; font-weight: 700; font-size: 14.5px; border-radius: 10px; border: 2px solid var(--line); background: var(--panel); color: var(--ink-soft); padding: 10px; cursor: pointer; min-height: 48px; }
+      .toggle-btn.on { border-color: var(--gold); background: var(--panel2); color: var(--ink); }
+      .toggle-btn:disabled { opacity: .38; cursor: not-allowed; }
+      .opt-btn.locked { border-color: var(--gold); background: var(--panel2); box-shadow: inset 0 0 0 1px var(--gold); }
+      .opt-btn:disabled { opacity: .55; cursor: default; }
+      .opt-btn.locked:disabled { opacity: 1; }
+      .presenter-name { font-family: "Shippori Mincho B1", serif; font-size: 30px; font-weight: 800; text-align: center; margin: 8px 0 2px; }
       .warn { color: var(--bad); font-weight: 700; }
       .ok { color: var(--good); font-weight: 700; }
     </style>
@@ -296,7 +304,16 @@
         <div class="card">
           <h2>プレイヤー人数</h2>
           <div class="count-row" id="countRow"></div>
-          <p class="small">スマホを1台、順番に回して遊びます。鑑識官1人と犯人1人は必ず入ります。</p>
+          <p class="small">スマホを1台、順番に回して遊びます。4〜12人用で、鑑識官1人と犯人1人は必ず入ります。鑑識官は全員に公開されます。</p>
+          <h3 class="mt">任意役職（6人以上）</h3>
+          <div class="toggle-row">
+            <button class="toggle-btn" id="optAccomplice" type="button" aria-pressed="true">共犯者：入れる</button>
+            <button class="toggle-btn" id="optWitness" type="button" aria-pressed="true">目撃者：入れる</button>
+          </div>
+          <p class="small" id="roleOptNote"></p>
+          <h3 class="mt">カード枚数（難易度）</h3>
+          <div class="toggle-row" id="cardsRow"></div>
+          <p class="small">標準は手段4枚・証拠4枚です。3枚は易しく、5枚は難しくなります（実物の難易度調整）。</p>
           <h3 class="mt">今回の役職</h3>
           <div class="role-comp" id="roleComp"></div>
         </div>
@@ -345,33 +362,47 @@
       </main>
     </section>
 
-    <!-- ============ 鑑識官：ヒント作成 ============ -->
+    <!-- ============ 鑑識官：秘密の確認 ============ -->
     <section class="screen" id="scr-fs">
       <main>
         <div class="card">
-          <h2 id="fsTitle">ヒントを出す</h2>
+          <h2 id="fsTitle">鑑識官の確認</h2>
           <p class="small" id="fsIntro"></p>
           <div class="summary-box" id="fsAnswer"></div>
           <div id="fsTiles"></div>
         </div>
-        <button class="btn primary big" id="fsDoneBtn" type="button" disabled>このヒントで発表する</button>
+        <button class="btn primary big" id="fsDoneBtn" type="button">みんなの前で証拠収集を始める</button>
       </main>
     </section>
 
-    <!-- ============ 鑑識官：タイル入れ替え ============ -->
+    <!-- ============ 証拠収集（公開） ============ -->
+    <section class="screen" id="scr-evidence">
+      <main>
+        <div class="card">
+          <h2 id="evidenceTitle">証拠収集</h2>
+          <p class="small" id="evidenceIntro"></p>
+          <div id="evidenceTiles"></div>
+          <p class="small" id="evidenceNote"></p>
+        </div>
+        <button class="btn gold big" id="evidenceAccuseBtn" type="button">解決を試みる（指名で割り込む）</button>
+        <button class="btn primary big" id="evidenceDoneBtn" type="button" disabled>意見表明の前の話し合いへ</button>
+      </main>
+    </section>
+
+    <!-- ============ 証拠収集：タイル入れ替え（公開・必須） ============ -->
     <section class="screen" id="scr-fsSwap">
       <main>
         <div class="card">
-          <h2 id="swapTitle">ヒントの更新</h2>
-          <p class="small">新しいシーンタイルを1枚引きます。入れ替えるタイルを1枚選んでください（死因は入れ替えられません）。入れ替えないこともできます。</p>
+          <h2 id="swapTitle">証拠収集</h2>
+          <p class="small">鑑識官は新しいシーンタイルを1枚引きました。死因と犯行現場以外のタイル1枚と必ず入れ替え、新しいタイルの項目1つに弾丸マーカーを置きます。一度置いたマーカーは動かせません。</p>
           <div id="swapList"></div>
         </div>
-        <div class="card" id="swapNewCard" style="display:none">
-          <h3>新しいタイル</h3>
+        <div class="card" id="swapNewCard">
+          <h3 id="swapNewTitle">新しいタイル</h3>
           <div id="swapNew"></div>
-          <button class="btn primary big" id="swapDoneBtn" type="button" disabled>このヒントで発表する</button>
+          <button class="btn primary big" id="swapDoneBtn" type="button" disabled>入れ替えてマーカーを置く</button>
         </div>
-        <button class="btn big" id="swapSkipBtn" type="button">入れ替えない</button>
+        <button class="btn gold big" id="swapAccuseBtn" type="button">解決を試みる（指名で割り込む）</button>
       </main>
     </section>
 
@@ -380,14 +411,9 @@
       <main>
         <div class="round-banner">
           <span class="r" id="roundLabel">第1ラウンド</span>
-          <span style="display:flex;align-items:center;gap:8px">
-            <span class="timer" id="timerDisp">2:00</span>
-            <span class="timer-btns">
-              <button class="btn" id="timerBtn" type="button">開始</button>
-              <button class="btn" id="timerReset" type="button">リセット</button>
-            </span>
-          </span>
+          <span class="badge-txt">話し合い</span>
         </div>
+        <p class="small">短く話し合ったら、鑑識官の左隣の人から順に意見表明をします。話し合いの途中でも、バッジを使って解決を試みられます。</p>
 
         <div class="card">
           <h2>鑑識官のヒント</h2>
@@ -401,8 +427,36 @@
           <div id="boardPlayers"></div>
         </div>
 
-        <button class="btn primary big" id="accuseBtn" type="button">指名する（推理の発表）</button>
-        <button class="btn big" id="nextRoundBtn" type="button">議論を終えて次のラウンドへ</button>
+        <button class="btn gold big" id="accuseBtn" type="button">解決を試みる（指名する）</button>
+        <button class="btn primary big" id="nextRoundBtn" type="button">意見表明を始める</button>
+      </main>
+    </section>
+
+    <!-- ============ 意見表明 ============ -->
+    <section class="screen" id="scr-present">
+      <main>
+        <div class="round-banner">
+          <span class="r" id="presentRoundLabel">第1ラウンド・意見表明</span>
+          <span style="display:flex;align-items:center;gap:8px">
+            <span class="timer" id="timerDisp">0:30</span>
+            <span class="timer-btns">
+              <button class="btn" id="timerBtn" type="button">開始</button>
+              <button class="btn" id="timerReset" type="button">リセット</button>
+            </span>
+          </span>
+        </div>
+        <div class="card">
+          <p class="small center" id="presentOrder"></p>
+          <div class="presenter-name" id="presenterName"></div>
+          <p class="small center">犯行の手段と証拠について、約30秒、遮られずに自分の推理を発表してください。他の人は、解決を試みる場合だけ割り込めます。</p>
+          <div class="scene-grid" id="presentScene"></div>
+        </div>
+        <div class="card">
+          <h2>みんなのタイル</h2>
+          <div id="presentPlayers"></div>
+        </div>
+        <button class="btn gold big" id="presentAccuseBtn" type="button">解決を試みる（割り込む）</button>
+        <button class="btn primary big" id="presentNextBtn" type="button">次の人へ</button>
       </main>
     </section>
 
@@ -419,7 +473,7 @@
       <main>
         <div class="card">
           <h2>最後の賭け</h2>
-          <p>犯人は暴かれてしまいました。しかし、犯人と共犯者には最後のチャンスがあります。<br />捜査官の中にいる<strong>目撃者</strong>を当てれば、犯人チームの逆転勝利です。犯人（と共犯者）で相談して、目撃者だと思う人を1人選んでください。</p>
+          <p>犯人は暴かれてしまいました。しかし、犯人と共犯者には最後のチャンスがあります。<br />目撃者を言い当てれば、犯人と共犯者は有罪を逃れて逆転勝利です。犯人と共犯者で相談して、目撃者だと思う人を1人選んでください。</p>
           <div class="pick-list" id="witnessList"></div>
         </div>
         <button class="btn primary big" id="witnessBtn" type="button" disabled>この人を目撃者と断定する</button>
@@ -451,34 +505,41 @@
       <div class="modal" role="dialog" aria-modal="true" aria-label="ルール">
         <button class="modal-x" id="rulesCloseTop" type="button" aria-label="閉じる">×</button>
         <h2>ルール：ディセプション</h2>
-        <p>香港で起きた殺人事件の捜査ゲームです。犯人はプレイヤーの中にいます。鑑識官は言葉を使わず、シーンタイルのヒントだけで「犯人が使った手段」と「残した証拠」を伝えます。捜査官たちはヒントと議論から犯人を当ててください。</p>
+        <p>香港で起きた殺人事件の捜査ゲームです（4〜12人）。犯人は捜査官の中にいます。鑑識官は言葉・身振り・目配せを使わず、シーンタイルに置く弾丸マーカーだけで「犯行の手段」と「重要な証拠」を伝えます。</p>
 
         <h3>役職</h3>
-        <div class="role-line"><b>鑑識官（1人）</b><span>犯人と答え（手段・証拠）を知っている唯一の人。ヒントを出す係で、自分では指名できません。声や表情で答えを伝えるのは反則です。</span></div>
-        <div class="role-line"><b>犯人（1人）</b><span>自分のタイルの中から「手段」1枚と「証拠」1枚を秘密裏に選びます。それが事件の答えになります。指名されずに逃げ切れば勝ちです。</span></div>
-        <div class="role-line"><b>捜査官</b><span>ヒントをもとに話し合い、犯人と答えの組み合わせを当てます。各プレイヤーに1つずつある「バッジ」を使うと、ゲーム中いつでも1回だけ指名できます。</span></div>
-        <div class="role-line"><b>目撃者（5人以上で登場）</b><span>捜査官の一人ですが、最初に犯人が誰かを知らされています。犯人を当てても、正体が犯人にバレると逆転負けになるので、さりげなく誘導しましょう。</span></div>
-        <div class="role-line"><b>共犯者（6人以上で登場）</b><span>犯人の仲間。最初に犯人が誰かを知らされています。議論を犯人からそらす方向に誘導しましょう。</span></div>
+        <div class="role-line"><b>鑑識官（1人）</b><span>全員に公開される進行役。犯人と答え（手段・証拠）を知っています。自分では解決を試みられず、弾丸マーカーと、解決の試みへの「はい／いいえ」以外で情報を伝えてはいけません。</span></div>
+        <div class="role-line"><b>犯人（1人）</b><span>自分のカードから「手段」1枚と「証拠」1枚を秘密裏に選びます。それが事件の答えです。誰にも正しい組み合わせを言い当てられなければ勝ちです。</span></div>
+        <div class="role-line"><b>捜査官</b><span>鑑識官のマーカーをもとに話し合い、意見表明をします。鑑識官以外の全員にバッジが1つずつあり、ゲーム中いつでも1回だけ解決を試みられます。</span></div>
+        <div class="role-line"><b>共犯者（任意・6人以上）</b><span>犯人の仲間。犯人が誰かと、答えの手段・証拠の両方を知っています。疑いを犯人からそらしましょう。</span></div>
+        <div class="role-line"><b>目撃者（任意・共犯者がいる場合のみ）</b><span>捜査官の一人。犯人と共犯者の2人が誰かは知っていますが、どちらが犯人かは分からず、手段と証拠も知りません。さりげなく誘導しましょう。</span></div>
+        <p>4〜5人では共犯者も目撃者も入りません。6人以上では、共犯者だけを入れることも、共犯者と目撃者の両方を入れることも、どちらも入れないこともできます。目撃者だけを入れることはできません。</p>
 
-        <h3>ゲームの進め方</h3>
+        <h3>準備</h3>
+        <ul>
+          <li>鑑識官以外の全員に、手段カードと証拠カードを標準で4枚ずつ配り、全員に見えるよう公開します（易しくするなら3枚ずつ、難しくするなら5枚ずつ）。</li>
+          <li>鑑識官以外の全員がバッジを1つ受け取ります。</li>
+          <li>犯人は自分のカードから手段1枚と証拠1枚を選び、鑑識官に伝えます。共犯者はその答えも知ります。目撃者は犯人と共犯者の2人を知ります。</li>
+        </ul>
+
+        <h3>ゲームの進め方（全3ラウンド）</h3>
         <ol>
-          <li><strong>役職の確認：</strong>スマホを回し、全員が秘密裏に自分の役職を確認します。犯人はこのとき、自分の「手段」と「証拠」を1枚ずつ選びます。</li>
-          <li><strong>タイルの公開：</strong>鑑識官以外の全員に「手段」4枚と「証拠」4枚が配られ、全員に公開されます。犯人の選んだ2枚も、その中に混ざっています。</li>
-          <li><strong>ヒントの発表：</strong>鑑識官は答えを知ったうえで、6枚のシーンタイル（死因・犯行現場など）について、それぞれ6つの選択肢から1つずつ選び、金の丸で示します。</li>
-          <li><strong>議論と指名：</strong>全員で議論します。誰かが「犯人はこの人で、手段はこれ、証拠はこれ」と確信したら、バッジを使って指名します。当たれば捜査チームの勝利、外れたらその人のバッジは無くなります（議論には参加できます）。</li>
-          <li><strong>ラウンド2・3：</strong>鑑識官はラウンドごとにシーンタイルを1枚入れ替えて、新しいヒントを出します。全3ラウンドです。</li>
-          <li><strong>最終指名：</strong>第3ラウンドが終わったら、バッジの残っている人全員に最後の指名の機会があります。</li>
+          <li><strong>証拠収集（第1ラウンド）：</strong>鑑識官は「死因」タイル、選んだ「犯行現場」タイル1枚、ランダムなシーンタイル4枚の計6枚を並べ、1枚ずつ順に弾丸マーカーを1つずつ置きます。最初のマーカーが置かれたら、鑑識官以外は自由に話し合えます。一度置いたマーカーは動かせません。</li>
+          <li><strong>意見表明：</strong>短い話し合いのあと、鑑識官の左隣の人から時計回りに（この画面では名前リストの順に）、鑑識官以外の全員が約30秒ずつ、遮られずに推理を発表します。発表を遮れるのは、解決を試みる場合だけです。</li>
+          <li><strong>証拠収集（第2・第3ラウンド）：</strong>鑑識官は新しいシーンタイルを1枚引き、死因と犯行現場以外のタイル1枚と必ず入れ替えて、新しいタイルにマーカーを置きます。短く話し合ってから、再び意見表明をします。</li>
+          <li><strong>解決の試み：</strong>鑑識官以外の全員（犯人や共犯者も含む）は、話し合い中でも意見表明中でも、いつでも1回だけ「解決を試みる」と宣言し、他の人の前にある手段1枚と証拠1枚を指名できます。</li>
         </ol>
+        <p>第3ラウンドの最後の人の意見表明が終わるまでに解決を試みなければ、その機会は失われます。別に「最終指名」の時間はありません。</p>
 
         <h3>勝敗</h3>
         <ul>
-          <li>誰かの指名が「犯人・手段・証拠」すべて一致すれば、捜査チームの勝利です。</li>
-          <li>ただし目撃者がいる場合、犯人と共犯者が目撃者を言い当てると、犯人チームの逆転勝利になります。</li>
-          <li>最終指名までに誰も当てられなければ、犯人の勝利です。バッジが全員分無くなった時点でも犯人の勝利です。</li>
+          <li>誰かが手段と証拠の両方を正しく言い当てれば、鑑識官・捜査官・目撃者の勝利です。</li>
+          <li>ただし目撃者がいる場合、犯人と共犯者が相談して目撃者を言い当てれば、2人は有罪を逃れて逆転勝利になります。</li>
+          <li>解決の試みを外した人はバッジを失い、二度と試みられません（話し合いと意見表明には参加できます）。全員が機会を失うか、第3ラウンドの意見表明が終わるまでに誰も当てられなければ、犯人（と共犯者）の勝利です。</li>
         </ul>
 
-        <h3>ヒントの読み方のコツ</h3>
-        <p>鑑識官のヒントは「答えの手段と証拠の両方」に結びつくように出されます。たとえば死因が「中毒」なら手段は毒に関係する物、現場や痕跡は証拠の在りかを示している、といった具合です。1つのヒントだけで決めつけず、6枚の組み合わせで考えましょう。</p>
+        <h3>この画面版について</h3>
+        <p>カードとシーンタイルの文言はオリジナルで、実物とは異なります。イベントタイルのバリアントは入れていません。秘密の確認はスマホを受け渡して行い、共犯者・目撃者がいる場合は全員がもう一度受け渡して、それぞれの情報だけを確認します。</p>
 
         <button class="btn primary big" id="rulesClose" type="button">閉じる</button>
       </div>
@@ -565,8 +626,15 @@
       ['makura','枕'],['towel','タオル'],['garasu','ガラスの破片'],['teppu','鉄パイプ'],
       ['driver','ドライバー'],['nokogiri','のこぎり'],['chain','チェーン'],['ishi','石'],
       ['tsurara','つらら'],['belt','ベルト'],['bukuro','ビニール袋'],['kuruma','車'],
-      ['code','電気コード'],['rousoku','ろうそく'],['torophy','トロフィー'],['kabin','花瓶']
-    ].map(function(a){ return { id:a[0], name:a[1], icon:ICON[a[0]], kind:'means' }; });
+      ['code','電気コード'],['rousoku','ろうそく'],['torophy','トロフィー'],['kabin','花瓶'],
+      ['mesu','メス','knife'],['chuuka','中華包丁','houchou'],['wrench','レンチ','driver'],['baaru','バール','teppu'],
+      ['dumbbell','ダンベル','hammer'],['golf','ゴルフクラブ','bat'],['shovel','スコップ','ono'],['tsuruhashi','つるはし','ono'],
+      ['dokugasu','毒ガス','dokuyaku'],['suiminyaku','睡眠薬','kusuribin'],['kaenbin','火炎瓶','kabin'],['dynamite','ダイナマイト','rousoku'],
+      ['crossbow','クロスボウ','yumiya'],['dart','ダーツ','yari'],['icepick','アイスピック','driver'],['pianosen','ピアノ線','wire'],
+      ['scarf','スカーフ','towel'],['bike','バイク','kuruma'],['chainsaw','チェーンソー','nokogiri'],['drill','ドリル','driver'],
+      ['kugiuchi','釘打ち機','juu'],['guitar','ギター','bat'],['shokudai','燭台','rousoku'],['hikakibou','火かき棒','teppu'],
+      ['tsukiotosu','突き落とす','ishi'],['oboresaseru','溺れさせる','koppu'],['houka','放火','matchi'],['kanden','感電させる','code']
+    ].map(function(a){ return { id:a[0], name:a[1], icon:ICON[a[2] || a[0]], kind:'means' }; });
     const CLUES = [
       ['yubiwa','指輪'],['megane','眼鏡'],['tebukuro','手袋'],['kagi','鍵'],
       ['shashin','写真'],['kippu','切符'],['suigara','吸い殻'],['kasa','傘'],
@@ -575,13 +643,25 @@
       ['reshiito','レシート'],['tegami','手紙'],['chizu','地図'],['compass','コンパス'],
       ['kaichuu','懐中電灯'],['matchi','マッチ'],['lighter','ライター'],['haburashi','歯ブラシ'],
       ['kushi','櫛'],['kagami','鏡'],['saifu','財布'],['keitai','携帯電話'],
-      ['calendar','カレンダー'],['shinbun','新聞'],['koppu','コップ'],['sara','皿']
-    ].map(function(a){ return { id:a[0], name:a[1], icon:ICON[a[0]], kind:'clue' }; });
+      ['calendar','カレンダー'],['shinbun','新聞'],['koppu','コップ'],['sara','皿'],
+      ['boushi','帽子','kasa'],['sunglasses','サングラス','megane'],['mask','マスク','hankachi'],['earphone','イヤホン','code'],
+      ['usb','USBメモリ','keitai'],['necktie','ネクタイ','belt'],['kutsu','靴','tebukuro'],['kutsuhimo','靴ひも','rope'],
+      ['kousui','香水の瓶','kabin'],['kuchibeni','口紅','iyaringu'],['shohousen','処方箋','tegami'],['hotelkey','ホテルの鍵','kagi'],
+      ['eigachip','映画のチケット','kippu'],['seikyuusho','請求書','reshiito'],['nikki','日記','techou'],['memo','メモ','tegami'],
+      ['shainshou','社員証','meishi'],['passport','パスポート','techou'],['koukuuken','航空券','kippu'],['suitcase','スーツケース','bukuro'],
+      ['bracelet','ブレスレット','necklace'],['kamidome','髪留め','kushi'],['ribbon','リボン','hankachi'],['ito','糸','wire'],
+      ['hari','針','yari'],['tape','テープ','botan'],['bansoukou','絆創膏','hankachi'],['kusuriseet','薬のシート','kusuribin']
+    ].map(function(a){ return { id:a[0], name:a[1], icon:ICON[a[2] || a[0]], kind:'clue' }; });
     const TILE_BY_ID = {};
     MEANS.concat(CLUES).forEach(function(t){ TILE_BY_ID[t.id] = t; });
 
-    const CAUSE_TILE = { cat:'死因', fixed:true, opts:['窒息','大量出血','感電','中毒','溺死','病死・衰弱'] };
-    const LOCATION_TILE = { cat:'犯行現場', opts:['寝室','浴室','キッチン','リビング','書斎','庭'] };
+    const CAUSE_TILE = { cat:'死因', fixed:true, opts:['窒息','重傷','大量出血','中毒','病気・衰弱','事故'] };
+    const LOCATION_TILES = [
+      { label:'屋内', cat:'犯行現場', fixed:true, opts:['寝室','浴室','キッチン','リビング','書斎','玄関'] },
+      { label:'屋外', cat:'犯行現場', fixed:true, opts:['庭','路地','公園','駐車場','屋上','橋の上'] },
+      { label:'施設', cat:'犯行現場', fixed:true, opts:['ホテル','病院','学校','事務所','飲食店','駅'] },
+      { label:'乗り物・その他', cat:'犯行現場', fixed:true, opts:['車内','電車内','船上','倉庫','工場','劇場'] }
+    ];
     const SCENE_POOL = [
       { cat:'犯行時刻', opts:['深夜','未明','早朝','午前中','午後','夕方'] },
       { cat:'当日の天候', opts:['晴れ','雨','雪','くもり','霧','嵐'] },
@@ -594,21 +674,32 @@
       { cat:'犯人の印象', opts:['背が高い','背が低い','力まかせ','手際がよい','慎重','あわてた様子'] },
       { cat:'現場の様子', opts:['荒らされている','整然としている','物が倒れている','窓が開いている','鍵がかかっている','明かりがついている'] },
       { cat:'二人の関係', opts:['家族','友人','同僚','恋人','知人','面識なし'] },
-      { cat:'季節', opts:['春','夏','秋','冬','梅雨','年末年始'] }
+      { cat:'季節', opts:['春','夏','秋','冬','梅雨','年末年始'] },
+      { cat:'犯行にかかった時間', opts:['一瞬','数分','数十分','1時間ほど','数時間','不明'] },
+      { cat:'被害者の身分', opts:['会社員','学生','医師','店員','芸術家','無職'] },
+      { cat:'現場の明るさ', opts:['真っ暗','薄暗い','普通','明るい','まぶしい','点滅している'] },
+      { cat:'壊れた物', opts:['窓','扉','家具','食器','電化製品','何も壊れていない'] },
+      { cat:'持ち去られた物', opts:['現金','貴金属','書類','電子機器','鍵','何もない'] },
+      { cat:'残された文字', opts:['数字','名前','記号','落書き','手紙の断片','文字なし'] },
+      { cat:'被害者の持ち物', opts:['多い','少ない','高価な物','仕事道具','旅行用品','身軽'] },
+      { cat:'通報した人', opts:['家族','近所の人','同僚','通行人','匿名','犯人本人'] },
+      { cat:'犯人の足取り', opts:['徒歩','車','電車','自転車','その場に留まった','不明'] }
     ];
 
     const ROLES = {
-      fs:          { name:'鑑識官', color:'#33608c', desc:'あなたは鑑識官です。犯人と答えを知る唯一の人として、言葉を使わずヒントだけで捜査官を導きます。自分では指名できません。' },
+      fs:          { name:'鑑識官', color:'#33608c', desc:'あなたは鑑識官です。全員に公開される進行役で、犯人と答えを知っています。言葉・身振り・目配せを使わず、弾丸マーカーだけで捜査官を導きます。自分では解決を試みられません。' },
       murderer:    { name:'犯人', color:'#b3122e', desc:'あなたが犯人です。自分のタイルから「手段」と「証拠」を1枚ずつ選び、それが事件の答えになります。最後まで指名されなければ勝ちです。' },
-      witness:     { name:'目撃者', color:'#a87c1e', desc:'あなたは目撃者です。犯人が誰かを知っています。さりげなく捜査を誘導しましょう。ただし、犯人を当てたあとに犯人から目撃者と見抜かれると逆転負けになります。' },
-      accomplice:  { name:'共犯者', color:'#5d5346', desc:'あなたは共犯者です。犯人が誰かを知っています。議論を誘導して、疑いの目を犯人からそらしましょう。' },
-      investigator:{ name:'捜査官', color:'#2e7d64', desc:'あなたは捜査官です。鑑識官のヒントと議論から、犯人と「手段」「証拠」の組み合わせを当ててください。バッジは1人1回だけ、指名に使えます。' }
+      witness:     { name:'目撃者', color:'#a87c1e', desc:'あなたは目撃者です。犯人と共犯者の2人が誰かは知りますが、どちらが犯人かは分からず、手段と証拠も知りません。さりげなく誘導しましょう。犯人が暴かれたあと目撃者と見抜かれると逆転負けになります。' },
+      accomplice:  { name:'共犯者', color:'#5d5346', desc:'あなたは共犯者です。犯人が誰かと、答えの手段・証拠の両方を知ります。疑いの目を犯人からそらしましょう。' },
+      investigator:{ name:'捜査官', color:'#2e7d64', desc:'あなたは捜査官です。鑑識官のマーカーと話し合いから、犯行の手段と証拠の組み合わせを当ててください。バッジは1人1回だけ、解決の試みに使えます。' }
     };
 
-    function composition(n) {
+    function composition(n, useAccomplice, useWitness) {
       const r = ['fs','murderer'];
-      if (n >= 5) r.push('witness');
-      if (n >= 6) r.push('accomplice');
+      if (n >= 6 && useAccomplice) {
+        r.push('accomplice');
+        if (useWitness) r.push('witness');
+      }
       while (r.length < n) r.push('investigator');
       return r;
     }
@@ -630,27 +721,33 @@
     'use strict';
     /* ================= 状態 ================= */
     let G = null;
-    let playerCount = 5;
+    let playerCount = 6;
+    let useAccomplice = true;
+    let useWitness = true;
+    let cardsPerPlayer = 4;
     let passNext = null;
     const nameStore = {};
 
     /* ================= 自動保存＋つづきから ================= */
     const SAVE_KEY = 'bgc_save_deisepusiyon';
     let curPhase = null;          // 再開地点（秘密画面は受け渡し画面から再開する形で記録）
-    let fsBuildTitle = '', fsBuildIntro = '';
     let keepMurderPick = false, keepWitnessPick = false;
 
     function serializeGame() {
       return {
-        v: 1, savedAt: Date.now(), phase: curPhase,
-        nightIdx: nightIdx, murderPick: murderPick, witnessPick: witnessPick,
-        swapNewTile: swapNewTile, fsBuildTitle: fsBuildTitle, fsBuildIntro: fsBuildIntro,
+        v: 2, savedAt: Date.now(), phase: curPhase,
+        nightIdx: nightIdx, nightStage: nightStage, murderPick: murderPick, witnessPick: witnessPick,
+        swapNewTile: swapNewTile,
+        setup: { playerCount: playerCount, useAccomplice: useAccomplice, useWitness: useWitness, cardsPerPlayer: cardsPerPlayer },
         G: {
           players: G.players.map(function(pl){ return { name: pl.name, role: pl.role, badge: !!pl.badge,
             means: pl.means.map(function(t){ return t.id; }), clues: pl.clues.map(function(t){ return t.id; }) }; }),
           murdererIdx: G.murdererIdx, witnessIdx: G.witnessIdx, accompliceIdx: G.accompliceIdx, fsIdx: G.fsIdx,
           answer: G.answer, scene: G.scene, usedCats: G.usedCats, round: G.round,
-          finalQueue: G.finalQueue, finalCurrent: G.finalCurrent, accuseCtx: G.accuseCtx
+          locationIdx: G.locationIdx, evidencePending: G.evidencePending,
+          swapPendingSlot: G.swapPendingSlot, swapPendingOpt: G.swapPendingOpt,
+          presentOrder: G.presentOrder, presentIdx: G.presentIdx,
+          accuseCtx: G.accuseCtx, accuseReturn: G.accuseReturn, cardsPerPlayer: G.cardsPerPlayer
         }
       };
     }
@@ -673,14 +770,16 @@
       if (!raw) return null;
       try {
         const d = JSON.parse(raw);
-        if (!d || d.v !== 1 || !d.phase || !d.phase.type || !d.G) return null;
+        if (!d || (d.v !== 1 && d.v !== 2) || !d.phase || !d.phase.type || !d.G) return null;
         const g = d.G;
-        if (!Array.isArray(g.players) || g.players.length < 4 || g.players.length > 8) return null;
+        if (!Array.isArray(g.players) || g.players.length < 4 || g.players.length > 12) return null;
+        const cards = [3,4,5].indexOf(g.cardsPerPlayer) >= 0 ? g.cardsPerPlayer : 4;
+        g.cardsPerPlayer = cards;
         for (let i = 0; i < g.players.length; i++) {
           const pl = g.players[i];
           if (!pl || typeof pl.name !== 'string' || !ROLES[pl.role]) return null;
           if (!validTileIds(pl.means, 'means') || !validTileIds(pl.clues, 'clue')) return null;
-          if (pl.role !== 'fs' && (pl.means.length !== 4 || pl.clues.length !== 4)) return null;
+          if (pl.role !== 'fs' && (pl.means.length !== cards || pl.clues.length !== cards)) return null;
         }
         const idxOk = function(x){ return Number.isInteger(x) && x >= 0 && x < g.players.length; };
         if (!idxOk(g.murdererIdx) || !idxOk(g.fsIdx)) return null;
@@ -688,41 +787,47 @@
         if (!(g.accompliceIdx === -1 || idxOk(g.accompliceIdx))) return null;
         if (!Number.isInteger(g.round) || g.round < 1 || g.round > 3) return null;
         if (g.answer !== null && (!g.answer || !TILE_BY_ID[g.answer.means] || !TILE_BY_ID[g.answer.clue])) return null;
-        if (g.scene !== null) {
+        if (g.scene !== null && g.scene !== undefined) {
           if (!Array.isArray(g.scene) || g.scene.length !== 6) return null;
           for (let i = 0; i < g.scene.length; i++) {
             const t = g.scene[i];
             if (!t || typeof t.cat !== 'string' || !Array.isArray(t.opts) || t.opts.length !== 6) return null;
             if (!Number.isInteger(t.pick) || t.pick < -1 || t.pick > 5) return null;
           }
-        }
-        const needAnswer = ['fsBuild','swapList','swapNew','board','accuseAccuser','accuseSuspect','accuseTiles','accuseResolved','finalPass','finalChoice','witness'].indexOf(d.phase.type) >= 0;
-        if (needAnswer && !g.answer) return null;
-        const needScene = ['fsBuild','swapList','swapNew','board','accuseAccuser','accuseSuspect','accuseTiles','accuseResolved','finalPass','finalChoice','witness'].indexOf(d.phase.type) >= 0;
-        if (needScene && !g.scene) return null;
+        } else g.scene = null;
+        // 旧版の局面を新版へ読み替える
+        const oldMap = { fsIntro:'fsPrivate', fsBuild:'evidence', fsSwapIntro:'fsPrivate', swapList:'fsPrivate', swapNew:'fsPrivate', finalPass:'board', finalChoice:'board' };
+        if (oldMap[d.phase.type]) d.phase = { type: oldMap[d.phase.type] };
         const pt = d.phase.type;
+        const known = ['fsAnnounce','night','fsPrivate','evidence','swap','board','presentation','accuseAccuser','accuseSuspect','accuseTiles','accuseResolved','witness'];
+        if (known.indexOf(pt) < 0) return null;
+        const needAnswer = ['fsPrivate','evidence','swap','board','presentation','accuseAccuser','accuseSuspect','accuseTiles','accuseResolved','witness'].indexOf(pt) >= 0;
+        if (needAnswer && !g.answer) return null;
+        const needScene = ['evidence','swap','board','presentation','accuseAccuser','accuseSuspect','accuseTiles','accuseResolved','witness'].indexOf(pt) >= 0;
+        if (needScene && !g.scene) return null;
         if (pt === 'night' && !idxOk(d.phase.idx)) return null;
-        if ((pt === 'accuseSuspect' || pt === 'accuseTiles' || pt === 'accuseResolved')) {
+        if (pt === 'presentation') {
+          if (!Array.isArray(g.presentOrder) || !g.presentOrder.length || !g.presentOrder.every(idxOk)) return null;
+          if (!Number.isInteger(g.presentIdx) || g.presentIdx < 0 || g.presentIdx >= g.presentOrder.length) return null;
+        }
+        if (pt === 'accuseSuspect' || pt === 'accuseTiles' || pt === 'accuseResolved') {
           const c = g.accuseCtx;
           if (!c || !idxOk(c.accuser)) return null;
           if ((pt === 'accuseTiles' || pt === 'accuseResolved') && !idxOk(c.suspect)) return null;
         }
-        if ((pt === 'finalPass' || pt === 'finalChoice') && (!idxOk(g.finalCurrent) || !Array.isArray(g.finalQueue))) return null;
         if (pt === 'witness' && !idxOk(g.witnessIdx)) return null;
-        if (pt === 'swapNew') {
+        if (pt === 'swap') {
           const sw = d.swapNewTile;
-          if (!sw || typeof sw.cat !== 'string' || !Array.isArray(sw.opts) || sw.opts.length !== 6 ||
-              !Number.isInteger(sw.slot) || sw.slot < 0 || sw.slot > 5 ||
-              !Number.isInteger(sw.pick) || sw.pick < -1 || sw.pick > 5) return null;
+          if (!sw || typeof sw.cat !== 'string' || !Array.isArray(sw.opts) || sw.opts.length !== 6) return null;
         }
         return d;
       } catch (e) { return null; }
     }
     function phaseLabel(d) {
-      const map = { night:'役職の確認中', fsIntro:'鑑識官のヒント作成前', fsBuild:'鑑識官のヒント作成中',
-        fsSwapIntro:'ヒントの更新前', swapList:'ヒントの更新中', swapNew:'ヒントの更新中',
-        board:'第' + d.G.round + 'ラウンドの議論中', accuseAccuser:'指名中', accuseSuspect:'指名中',
-        accuseTiles:'指名中', accuseResolved:'指名の結果', finalPass:'最終指名中', finalChoice:'最終指名中',
+      const map = { fsAnnounce:'鑑識官の発表', night:'役職・情報の確認中', fsPrivate:'鑑識官の確認中',
+        evidence:'第' + d.G.round + 'ラウンドの証拠収集中', swap:'第' + d.G.round + 'ラウンドの証拠収集中',
+        board:'第' + d.G.round + 'ラウンドの話し合い中', presentation:'第' + d.G.round + 'ラウンドの意見表明中',
+        accuseAccuser:'解決の試み中', accuseSuspect:'解決の試み中', accuseTiles:'解決の試み中', accuseResolved:'解決の試みの結果',
         witness:'最後の賭け（目撃者当て）' };
       return map[d.phase.type] || '対局中';
     }
@@ -744,41 +849,38 @@
           clues: pl.clues.map(function(id){ return TILE_BY_ID[id]; }) }; }),
         murdererIdx: g.murdererIdx, witnessIdx: g.witnessIdx, accompliceIdx: g.accompliceIdx, fsIdx: g.fsIdx,
         answer: g.answer, scene: g.scene, usedCats: g.usedCats || {}, round: g.round,
-        finalQueue: g.finalQueue, finalCurrent: g.finalCurrent, accuseCtx: g.accuseCtx
+        locationIdx: Number.isInteger(g.locationIdx) ? g.locationIdx : 0,
+        evidencePending: g.evidencePending || null,
+        swapPendingSlot: Number.isInteger(g.swapPendingSlot) ? g.swapPendingSlot : -1,
+        swapPendingOpt: Number.isInteger(g.swapPendingOpt) ? g.swapPendingOpt : -1,
+        presentOrder: g.presentOrder || null, presentIdx: g.presentIdx || 0,
+        accuseCtx: g.accuseCtx || null, accuseReturn: g.accuseReturn || 'board',
+        cardsPerPlayer: g.cardsPerPlayer
       };
       playerCount = G.players.length;
+      cardsPerPlayer = G.cardsPerPlayer;
+      if (d.setup) { useAccomplice = !!d.setup.useAccomplice; useWitness = !!d.setup.useWitness; }
+      else { useAccomplice = G.accompliceIdx >= 0; useWitness = G.witnessIdx >= 0; }
       G.players.forEach(function(pl, i){ nameStore[i] = pl.name; });
       renderSetup();
       nightIdx = d.nightIdx || 0;
+      nightStage = d.nightStage === 2 ? 2 : 1;
       murderPick = d.murderPick || { means: null, clue: null };
       witnessPick = (typeof d.witnessPick === 'number') ? d.witnessPick : -1;
       swapNewTile = d.swapNewTile || null;
-      fsBuildTitle = d.fsBuildTitle || ''; fsBuildIntro = d.fsBuildIntro || '';
       curPhase = d.phase;
       const t = d.phase.type;
-      if (t === 'night') { keepMurderPick = true; nightStep(d.phase.idx, true); }
-      else if (t === 'fsIntro') fsIntro();
-      else if (t === 'fsBuild') {
-        const fs = G.players[G.fsIdx];
-        passTo(fs.name + ' さん（鑑識官）', '鑑識官にスマホを渡してください', 'ヒントの作成を続けます。他の人は画面を見ないでください。', function(){ renderFsBuild(fsBuildTitle, fsBuildIntro); });
-      }
-      else if (t === 'fsSwapIntro') fsSwapIntro();
-      else if (t === 'swapList' || t === 'swapNew') {
-        const fs2 = G.players[G.fsIdx];
-        passTo(fs2.name + ' さん（鑑識官）', '鑑識官にスマホを渡してください', 'ヒントの更新を続けます。他の人は画面を見ないでください。', function(){
-          if (t === 'swapNew' && swapNewTile) renderSwapNewUI(); else renderSwap();
-        });
-      }
+      if (t === 'fsAnnounce') announceFs();
+      else if (t === 'night') { keepMurderPick = true; nightStep(d.phase.idx, nightStage, true); }
+      else if (t === 'fsPrivate') fsIntro();
+      else if (t === 'evidence') renderEvidence();
+      else if (t === 'swap') renderSwap();
       else if (t === 'board') renderBoard();
+      else if (t === 'presentation') renderPresentation();
       else if (t === 'accuseAccuser') accuseStepAccuser();
-      else if (t === 'accuseSuspect' || t === 'accuseTiles' || t === 'accuseResolved') {
-        if (G.finalQueue) setAccuseBack('最終指名の選択に戻る', function(){ finalChoice(G.finalCurrent); });
-        else setAccuseBack('ボードに戻る', function(){ renderBoard(); });
-        if (t === 'accuseSuspect') accuseStepSuspect();
-        else if (t === 'accuseTiles') accuseStepTiles();
-        else renderAccuseResolved(!!d.phase.correct);
-      }
-      else if (t === 'finalPass' || t === 'finalChoice') passFinal(G.finalCurrent);
+      else if (t === 'accuseSuspect') accuseStepSuspect();
+      else if (t === 'accuseTiles') accuseStepTiles();
+      else if (t === 'accuseResolved') renderAccuseResolved(!!d.phase.correct);
       else if (t === 'witness') { keepWitnessPick = true; afterSolved(); }
       else { renderSetup(); show('scr-setup'); refreshContinueUI(); }
     }
@@ -795,13 +897,36 @@
     /* ================= セットアップ ================= */
     function renderSetup() {
       const row = el('countRow'); row.innerHTML = '';
-      for (let n = 4; n <= 8; n++) {
+      for (let n = 4; n <= 12; n++) {
         const b = document.createElement('button');
         b.type = 'button'; b.className = 'count-btn' + (n === playerCount ? ' sel' : ''); b.textContent = n + '人';
         b.addEventListener('click', function(){ playerCount = n; renderSetup(); });
         row.appendChild(b);
       }
-      el('roleComp').innerHTML = composition(playerCount).map(function(r){
+      const accBtn = el('optAccomplice'), witBtn = el('optWitness');
+      const canOpt = playerCount >= 6;
+      accBtn.disabled = !canOpt;
+      witBtn.disabled = !canOpt || !useAccomplice;
+      accBtn.className = 'toggle-btn' + (canOpt && useAccomplice ? ' on' : '');
+      witBtn.className = 'toggle-btn' + (canOpt && useAccomplice && useWitness ? ' on' : '');
+      accBtn.setAttribute('aria-pressed', canOpt && useAccomplice ? 'true' : 'false');
+      witBtn.setAttribute('aria-pressed', canOpt && useAccomplice && useWitness ? 'true' : 'false');
+      accBtn.textContent = '共犯者：' + (useAccomplice ? '入れる' : '入れない');
+      witBtn.textContent = '目撃者：' + (useWitness ? '入れる' : '入れない');
+      accBtn.onclick = function(){ useAccomplice = !useAccomplice; renderSetup(); };
+      witBtn.onclick = function(){ useWitness = !useWitness; renderSetup(); };
+      el('roleOptNote').textContent = !canOpt
+        ? '4〜5人では共犯者も目撃者も入りません。'
+        : (!useAccomplice ? '目撃者は共犯者がいる場合だけ入れられます。' : '共犯者と目撃者はどちらも任意役職です。');
+      const cardsRow = el('cardsRow'); cardsRow.innerHTML = '';
+      [[3,'3枚ずつ（易しい）'],[4,'4枚ずつ（標準）'],[5,'5枚ずつ（難しい）']].forEach(function(pair){
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'toggle-btn' + (cardsPerPlayer === pair[0] ? ' on' : ''); b.textContent = pair[1];
+        b.setAttribute('aria-pressed', cardsPerPlayer === pair[0] ? 'true' : 'false');
+        b.addEventListener('click', function(){ cardsPerPlayer = pair[0]; renderSetup(); });
+        cardsRow.appendChild(b);
+      });
+      el('roleComp').innerHTML = composition(playerCount, useAccomplice, useWitness).map(function(r){
         return '<span class="chip"><span class="dotc" style="background:' + ROLES[r].color + '"></span>' + ROLES[r].name + '</span>';
       }).join('');
       const grid = el('nameGrid'); grid.innerHTML = '';
@@ -820,19 +945,21 @@
     function startGame() {
       const names = [];
       for (let i = 0; i < playerCount; i++) {
-        const v = el('name' + i).value.trim().replace(/[<>&"']/g, '');
+        const inp = el('name' + i);
+        const v = inp ? inp.value.trim().replace(/[<>&"']/g, '') : '';
         names.push(v || ('プレイヤー' + (i + 1)));
+        nameStore[i] = names[i];
       }
-      const roles = shuffle(composition(playerCount));
+      const roles = shuffle(composition(playerCount, useAccomplice, useWitness));
       const meansDeck = shuffle(MEANS), clueDeck = shuffle(CLUES);
       let mi = 0, ci = 0;
       const players = names.map(function(name, i){
-        const p = { name: name, role: roles[i], badge: true, means: [], clues: [] };
+        const pl = { name: name, role: roles[i], badge: roles[i] !== 'fs', means: [], clues: [] };
         if (roles[i] !== 'fs') {
-          p.means = meansDeck.slice(mi, mi + 4); mi += 4;
-          p.clues = clueDeck.slice(ci, ci + 4); ci += 4;
+          pl.means = meansDeck.slice(mi, mi + cardsPerPlayer); mi += cardsPerPlayer;
+          pl.clues = clueDeck.slice(ci, ci + cardsPerPlayer); ci += cardsPerPlayer;
         }
-        return p;
+        return pl;
       });
       G = {
         players: players,
@@ -843,78 +970,107 @@
         answer: null,
         scene: null, usedCats: null,
         round: 1,
-        finalQueue: null,
-        finalCurrent: -1,
-        accuseCtx: null
+        locationIdx: 0, evidencePending: null,
+        swapPendingSlot: -1, swapPendingOpt: -1,
+        presentOrder: null, presentIdx: 0,
+        accuseCtx: null, accuseReturn: 'board',
+        cardsPerPlayer: cardsPerPlayer
       };
-      nightStep(0);
+      swapNewTile = null;
+      announceFs();
+    }
+
+    function announceFs() {
+      saveGame({ type: 'fsAnnounce' });
+      const fs = G.players[G.fsIdx];
+      passTo(fs.name + ' さん', '鑑識官が決まりました', '鑑識官は全員に公開されます。鑑識官以外の全員に、手段と証拠のカードとバッジが配られました。次にスマホを回して、各自の役職を秘密裏に確認します。',
+        function(){ nightStep(0, 1); }, '役職の確認を始める');
     }
 
     /* ================= 受け渡し ================= */
-    function passTo(who, note, sub, next) {
+    function passTo(who, note, sub, next, btnLabel) {
       el('passWho').textContent = who;
       el('passNote').textContent = note;
       el('passSub').textContent = sub || '';
+      el('passBtn').textContent = btnLabel || '私は本人です';
       passNext = next;
       show('scr-pass');
     }
     el('passBtn').addEventListener('click', function(){ if (passNext) passNext(); });
 
-    /* ================= 夜：役職確認 ================= */
+    /* ================= 夜：役職確認と情報確認 ================= */
     let nightIdx = 0;
+    let nightStage = 1;
     let murderPick = { means: null, clue: null };
 
-    function nightStep(i, keepPick) {
-      if (i >= G.players.length) { fsIntro(); return; }
-      nightIdx = i;
+    function nightStep(i, stage, keepPick) {
+      nightStage = stage || 1;
+      let idx = i;
+      while (idx < G.players.length && G.players[idx].role === 'fs') idx++;
+      if (idx >= G.players.length) {
+        if (nightStage === 1 && (G.accompliceIdx >= 0 || G.witnessIdx >= 0)) { nightStep(0, 2); return; }
+        fsIntro(); return;
+      }
+      nightIdx = idx;
       if (!keepPick) murderPick = { means: null, clue: null };
-      saveGame({ type: 'night', idx: i });
-      const p = G.players[i];
-      passTo(p.name + ' さん', 'スマホを渡してください', '自分の役職を確認します。他の人は画面を見ないでください。', function(){ renderRole(); });
+      saveGame({ type: 'night', idx: idx });
+      const pl = G.players[idx];
+      const sub = nightStage === 1
+        ? '自分の役職を確認します。他の人は画面を見ないでください。'
+        : '事件の夜の情報です。自分の情報だけを確認します。他の人は画面を見ないでください。';
+      passTo(pl.name + ' さん', 'スマホを渡してください', sub, function(){ renderRole(); });
     }
 
     function renderRole() {
-      const p = G.players[nightIdx];
-      el('rolePlayerName').textContent = esc(p.name) + ' さんの役職';
+      const pl = G.players[nightIdx];
+      el('rolePlayerName').textContent = esc(pl.name) + ' さんの' + (nightStage === 1 ? '役職' : '情報');
       el('roleHidden').style.display = 'block';
       el('roleBody').style.display = 'none';
       el('roleDoneBtn').disabled = true;
-      if (keepMurderPick) keepMurderPick = false; else murderPick = { means: null, clue: null };
+      if (keepMurderPick) keepMurderPick = false; else if (nightStage === 1) murderPick = { means: null, clue: null };
       show('scr-role');
     }
 
     el('revealBtn').addEventListener('click', function(){
-      const p = G.players[nightIdx];
-      const r = ROLES[p.role];
+      const pl = G.players[nightIdx];
+      const r = ROLES[pl.role];
       el('roleHidden').style.display = 'none';
       el('roleBody').style.display = 'block';
       const badge = el('roleBadge');
-      badge.textContent = 'あ な た の 役 職'; badge.style.background = r.color;
+      badge.textContent = nightStage === 1 ? 'あ な た の 役 職' : 'あ な た の 情 報'; badge.style.background = r.color;
       el('roleName').textContent = r.name;
       el('roleName').style.color = r.color;
       el('roleDesc').textContent = r.desc;
       const extra = el('roleExtra'); extra.innerHTML = '';
+      const ans = G.answer ? ('手段：<strong>' + TILE_BY_ID[G.answer.means].name + '</strong> ／ 証拠：<strong>' + TILE_BY_ID[G.answer.clue].name + '</strong>') : '';
 
-      if (p.role === 'murderer') {
+      if (nightStage === 1 && pl.role === 'murderer') {
         extra.innerHTML =
-          '<p class="small" style="text-align:left">あなたのタイルから、事件に使った<strong>手段</strong>と、現場に残した<strong>証拠</strong>を1枚ずつ選んでください。これが事件の答えになります。</p>' +
+          '<p class="small" style="text-align:left">あなたのカードから、事件に使った<strong>手段</strong>と、現場に残した<strong>証拠</strong>を1枚ずつ選んでください。これが事件の答えになります。</p>' +
           '<div class="sec-label m">手段（1枚選ぶ）</div><div class="tile-grid" id="mpMeans"></div>' +
           '<div class="sec-label c">証拠（1枚選ぶ）</div><div class="tile-grid" id="mpClues"></div>';
         renderMurderPick();
-      } else if (p.role === 'witness' || p.role === 'accomplice') {
-        extra.innerHTML = '<div class="summary-box">犯人は <strong>' + esc(G.players[G.murdererIdx].name) + ' さん</strong> です。この情報は秘密にしてください。</div>';
-      } else if (p.role === 'fs') {
-        extra.innerHTML = '<div class="summary-box">全員の確認が終わったら、あなたにスマホが渡ります。犯人の答えを見て、ヒントを出してください。</div>';
+      } else if (nightStage === 1 && (pl.role === 'accomplice' || pl.role === 'witness')) {
+        extra.innerHTML = '<div class="summary-box">全員の役職確認が終わったあと、もう一度スマホが回ってきます。そのときに、あなただけが知る情報を確認してください。</div>';
+      } else if (nightStage === 2 && pl.role === 'murderer') {
+        extra.innerHTML = '<div class="summary-box">あなたが選んだ答えは ' + ans + ' です。共犯者がいる場合、共犯者もこの答えを知ります。</div>';
+      } else if (nightStage === 2 && pl.role === 'accomplice') {
+        extra.innerHTML = '<div class="summary-box">犯人は <strong>' + esc(G.players[G.murdererIdx].name) + ' さん</strong> です。<br />答えは ' + ans + ' です。この情報は秘密にしてください。</div>';
+      } else if (nightStage === 2 && pl.role === 'witness') {
+        const pair = [G.murdererIdx, G.accompliceIdx].sort(function(a, b){ return a - b; });
+        extra.innerHTML = '<div class="summary-box">事件現場から立ち去る2人を見ました。<strong>' + esc(G.players[pair[0]].name) + ' さん</strong> と <strong>' + esc(G.players[pair[1]].name) + ' さん</strong> です。<br />どちらが犯人でどちらが共犯者かは分かりません。手段と証拠も知りません。</div>';
+      } else if (nightStage === 2) {
+        extra.innerHTML = '<div class="summary-box">あなたへの追加情報はありません。鑑識官のマーカーと話し合いから推理してください。</div>';
       }
       updateRoleDone();
     });
 
     function renderMurderPick() {
-      const p = G.players[nightIdx];
-      el('mpMeans').innerHTML = p.means.map(function(t){
+      const pl = G.players[nightIdx];
+      el('mpMeans').innerHTML = pl.means.map(function(t){
         return tileHTML(t, { sel: murderPick.means === t.id, data: 'mp-means="' + t.id + '"' });
       }).join('');
-      el('mpClues').innerHTML = p.clues.map(function(t){
+      el('mpClues').innerHTML = pl.clues.map(function(t){
         return tileHTML(t, { sel: murderPick.clue === t.id, data: 'mp-clue="' + t.id + '"' });
       }).join('');
       el('mpMeans').querySelectorAll('[data-mp-means]').forEach(function(n){
@@ -926,202 +1082,281 @@
     }
 
     function updateRoleDone() {
-      const p = G.players[nightIdx];
-      el('roleDoneBtn').disabled = (p.role === 'murderer') ? !(murderPick.means && murderPick.clue) : false;
+      const pl = G.players[nightIdx];
+      el('roleDoneBtn').disabled = (nightStage === 1 && pl.role === 'murderer') ? !(murderPick.means && murderPick.clue) : false;
     }
 
     el('roleDoneBtn').addEventListener('click', function(){
-      const p = G.players[nightIdx];
-      if (p.role === 'murderer') G.answer = { means: murderPick.means, clue: murderPick.clue };
-      nightStep(nightIdx + 1);
+      const pl = G.players[nightIdx];
+      if (nightStage === 1 && pl.role === 'murderer') G.answer = { means: murderPick.means, clue: murderPick.clue };
+      nightStep(nightIdx + 1, nightStage);
     });
 
     /* ================= 鑑識官フェーズ ================= */
     function fsIntro() {
-      saveGame({ type: 'fsIntro' });
+      saveGame({ type: 'fsPrivate' });
       const fs = G.players[G.fsIdx];
-      passTo(fs.name + ' さん（鑑識官）', '鑑識官にスマホを渡してください', '犯人の答えを見てヒントを作ります。他の人は画面を見ないでください。', function(){ buildScene(); });
+      passTo(fs.name + ' さん（鑑識官）', '鑑識官にスマホを渡してください', '答えを確認します。他の人は画面を見ないでください。', function(){ renderFsPrivate(); });
     }
 
     function buildScene() {
       const cats = shuffle(SCENE_POOL).slice(0, 4);
       G.usedCats = {};
-      const tiles = [JSON.parse(JSON.stringify(CAUSE_TILE)), JSON.parse(JSON.stringify(LOCATION_TILE))].concat(cats.map(function(c){ return { cat: c.cat, opts: c.opts.slice() }; }));
+      const loc = LOCATION_TILES[G.locationIdx];
+      const tiles = [
+        { cat: CAUSE_TILE.cat, fixed: true, opts: CAUSE_TILE.opts.slice() },
+        { cat: loc.cat, fixed: true, opts: loc.opts.slice() }
+      ].concat(cats.map(function(c){ return { cat: c.cat, opts: c.opts.slice() }; }));
       tiles.forEach(function(t){ t.pick = -1; G.usedCats[t.cat] = true; });
       G.scene = tiles;
-      renderFsBuild('ヒントを出す（第1ラウンド）', '犯人の選んだ手段と証拠に結びつくよう、各タイルで選択肢を1つずつ選び、金の丸で示してください。言葉や表情で伝えるのは反則です。');
+      G.evidencePending = null;
     }
 
     function fsAnswerHTML() {
       const m = TILE_BY_ID[G.answer.means], c = TILE_BY_ID[G.answer.clue];
-      return '犯人：<strong>' + esc(G.players[G.murdererIdx].name) + ' さん</strong><br />' +
-        '手段：<strong>' + m.name + '</strong> ／ 証拠：<strong>' + c.name + '</strong>';
+      let html = '犯人：<strong>' + esc(G.players[G.murdererIdx].name) + ' さん</strong>';
+      if (G.accompliceIdx >= 0) html += '<br />共犯者：<strong>' + esc(G.players[G.accompliceIdx].name) + ' さん</strong>';
+      if (G.witnessIdx >= 0) html += '<br />目撃者：<strong>' + esc(G.players[G.witnessIdx].name) + ' さん</strong>';
+      html += '<br />手段：<strong>' + m.name + '</strong> ／ 証拠：<strong>' + c.name + '</strong>';
+      return html;
     }
 
-    function renderFsBuild(title, intro) {
-      fsBuildTitle = title; fsBuildIntro = intro;
-      saveGame({ type: 'fsBuild' });
-      const keepScroll = el('scr-fs').classList.contains('active');
-      const keepY = window.scrollY;
-      el('fsTitle').textContent = title;
-      el('fsIntro').textContent = intro;
+    function renderFsPrivate() {
+      saveGame({ type: 'fsPrivate' });
+      if (G.round === 1 && !G.scene) buildScene();
+      el('fsTitle').textContent = '鑑識官の確認（第' + G.round + 'ラウンド）';
+      el('fsIntro').textContent = G.round === 1
+        ? '答えを確認し、犯行現場タイルを1枚選んでください。そのあと、みんなの前でシーンタイル6枚に弾丸マーカーを1つずつ置きます。言葉・身振り・目配せで伝えるのは反則です。'
+        : '答えを確認してください。そのあと、みんなの前で新しいシーンタイルを1枚引き、死因と犯行現場以外のタイル1枚と入れ替えてマーカーを置きます。';
       el('fsAnswer').innerHTML = fsAnswerHTML();
       const wrap = el('fsTiles'); wrap.innerHTML = '';
+      if (G.round === 1) {
+        const h = document.createElement('h3'); h.className = 'mt'; h.textContent = '犯行現場タイルを選ぶ';
+        wrap.appendChild(h);
+        const list = document.createElement('div'); list.className = 'pick-list';
+        LOCATION_TILES.forEach(function(loc, li){
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'pick-item' + (G.locationIdx === li ? ' sel' : '');
+          b.innerHTML = '<span><strong>' + loc.label + '</strong><br /><span class="small">' + loc.opts.join('・') + '</span></span>';
+          b.addEventListener('click', function(){
+            G.locationIdx = li;
+            if (G.scene && G.scene[1].pick < 0) G.scene[1].opts = loc.opts.slice();
+            saveGame({ type: 'fsPrivate' });
+            renderFsPrivate();
+          });
+          list.appendChild(b);
+        });
+        wrap.appendChild(list);
+      }
+      el('fsDoneBtn').textContent = G.round === 1 ? 'みんなの前で証拠収集を始める' : 'みんなの前でタイルを入れ替える';
+      show('scr-fs');
+    }
+
+    el('fsDoneBtn').addEventListener('click', function(){
+      if (G.round === 1) renderEvidence();
+      else startSwap();
+    });
+
+    /* ---- 第1ラウンド：証拠収集（公開・マーカーは動かせない） ---- */
+    function renderEvidence() {
+      saveGame({ type: 'evidence' });
+      el('evidenceTitle').textContent = '証拠収集（第1ラウンド）';
+      el('evidenceIntro').textContent = '鑑識官は、シーンタイル6枚のそれぞれについて項目を1つ選び、弾丸マーカーを置きます。置く順番は自由ですが、一度置いたマーカーは動かせません。最初のマーカーが置かれたら、鑑識官以外は自由に話し合えます。';
+      const wrap = el('evidenceTiles'); wrap.innerHTML = '';
+      let placed = 0;
       G.scene.forEach(function(t, ti){
+        if (t.pick >= 0) placed++;
         const block = document.createElement('div');
         block.className = 'fs-tile-block';
-        block.innerHTML = '<h3>' + t.cat + '</h3>';
+        block.innerHTML = '<h3>' + t.cat + (t.pick >= 0 ? '（マーカー設置済み）' : '') + '</h3>';
         const grid = document.createElement('div'); grid.className = 'opt-grid';
         t.opts.forEach(function(o, oi){
           const b = document.createElement('button');
-          b.type = 'button'; b.className = 'opt-btn' + (t.pick === oi ? ' sel' : ''); b.textContent = o;
-          b.addEventListener('click', function(){ t.pick = oi; renderFsBuild(title, intro); });
+          b.type = 'button';
+          const isLocked = t.pick === oi;
+          const isPending = G.evidencePending && G.evidencePending.tile === ti && G.evidencePending.opt === oi;
+          b.className = 'opt-btn' + (isLocked ? ' locked' : (isPending ? ' sel' : ''));
+          b.textContent = o + (isLocked ? ' ●' : '');
+          b.disabled = t.pick >= 0;
+          b.addEventListener('click', function(){
+            G.evidencePending = { tile: ti, opt: oi };
+            saveGame({ type: 'evidence' });
+            renderEvidence();
+          });
           grid.appendChild(b);
         });
-        block.appendChild(grid); wrap.appendChild(block);
+        block.appendChild(grid);
+        if (G.evidencePending && G.evidencePending.tile === ti && t.pick < 0) {
+          const confirm = document.createElement('button');
+          confirm.type = 'button'; confirm.className = 'btn gold big';
+          confirm.textContent = '「' + t.opts[G.evidencePending.opt] + '」に弾丸マーカーを置く（動かせません）';
+          confirm.addEventListener('click', function(){
+            t.pick = G.evidencePending.opt;
+            G.evidencePending = null;
+            saveGame({ type: 'evidence' });
+            renderEvidence();
+          });
+          block.appendChild(confirm);
+        }
+        wrap.appendChild(block);
       });
-      el('fsDoneBtn').disabled = !G.scene.every(function(t){ return t.pick >= 0; });
-      show('scr-fs');
-      if (keepScroll) window.scrollTo(0, keepY);
+      el('evidenceNote').textContent = 'マーカー ' + placed + ' / 6 個を設置済みです。' + (placed > 0 && placed < 6 ? '鑑識官以外は話し合ってかまいません。' : '');
+      el('evidenceDoneBtn').disabled = placed < 6;
+      el('evidenceAccuseBtn').disabled = !G.players.some(function(pl){ return pl.badge && pl.role !== 'fs'; });
+      show('scr-evidence');
     }
+    el('evidenceDoneBtn').addEventListener('click', function(){ renderBoard(); });
+    el('evidenceAccuseBtn').addEventListener('click', function(){ startAccuse('evidence'); });
 
-    el('fsDoneBtn').addEventListener('click', function(){ renderBoard(); });
-
-    /* ---- ラウンド2・3：タイル入れ替え ---- */
+    /* ---- 第2・3ラウンド：タイル入れ替え（必須） ---- */
     let swapNewTile = null;
-    function fsSwapIntro() {
-      saveGame({ type: 'fsSwapIntro' });
-      const fs = G.players[G.fsIdx];
-      passTo(fs.name + ' さん（鑑識官）', '鑑識官にスマホを渡してください', 'ヒントを更新します。他の人は画面を見ないでください。', function(){ renderSwap(); });
+    function startSwap() {
+      const remaining = SCENE_POOL.filter(function(c){ return !G.usedCats[c.cat]; });
+      const nt = shuffle(remaining)[0];
+      swapNewTile = { cat: nt.cat, opts: nt.opts.slice(), pick: -1 };
+      G.swapPendingSlot = -1; G.swapPendingOpt = -1;
+      renderSwap();
     }
-
     function renderSwap() {
-      saveGame({ type: 'swapList' });
-      el('swapTitle').textContent = 'ヒントの更新（第' + G.round + 'ラウンド）';
-      el('swapNewCard').style.display = 'none';
-      el('swapSkipBtn').style.display = 'block';
-      swapNewTile = null;
+      saveGame({ type: 'swap' });
+      el('swapTitle').textContent = '証拠収集（第' + G.round + 'ラウンド）';
       const list = el('swapList'); list.innerHTML = '';
+      const h = document.createElement('h3'); h.textContent = '入れ替えるタイルを1枚選ぶ';
+      list.appendChild(h);
+      const pickList = document.createElement('div'); pickList.className = 'pick-list';
       G.scene.forEach(function(t, ti){
         const b = document.createElement('button');
-        b.type = 'button'; b.className = 'pick-item';
-        b.innerHTML = '<span><strong>' + t.cat + '</strong><br /><span class="small">現在のヒント：' + t.opts[t.pick] + '</span></span>';
+        b.type = 'button'; b.className = 'pick-item' + (G.swapPendingSlot === ti ? ' sel' : '');
+        b.innerHTML = '<span><strong>' + t.cat + '</strong><br /><span class="small">現在のマーカー：' + t.opts[t.pick] + '</span></span>' +
+          (t.fixed ? '<span class="small">（入れ替え不可）</span>' : '');
         b.disabled = !!t.fixed;
-        if (t.fixed) b.innerHTML += '<span class="small">（入れ替え不可）</span>';
-        b.addEventListener('click', function(){ doSwap(ti); });
-        list.appendChild(b);
+        b.addEventListener('click', function(){ G.swapPendingSlot = ti; saveGame({ type: 'swap' }); renderSwap(); });
+        pickList.appendChild(b);
       });
-      show('scr-fsSwap');
-    }
-
-    function doSwap(ti) {
-      const remaining = SCENE_POOL.filter(function(c){ return !G.usedCats[c.cat]; });
-      if (!remaining.length) { renderBoard(); return; }
-      const nt = shuffle(remaining)[0];
-      swapNewTile = { cat: nt.cat, opts: nt.opts.slice(), pick: -1, slot: ti };
-      renderSwapNewUI();
-    }
-    function renderSwapNewUI() {
-      saveGame({ type: 'swapNew' });
-      el('swapTitle').textContent = 'ヒントの更新（第' + G.round + 'ラウンド）';
-      el('swapList').innerHTML = '<p class="small">「' + G.scene[swapNewTile.slot].cat + '」を外して、新しいタイル「' + swapNewTile.cat + '」を入れます。新しいタイルのヒントを選んでください。</p>';
-      el('swapSkipBtn').style.display = 'none';
-      const card = el('swapNewCard'); card.style.display = 'block';
+      list.appendChild(pickList);
+      el('swapNewTitle').textContent = '新しいタイル：「' + swapNewTile.cat + '」';
       const wrap = el('swapNew'); wrap.innerHTML = '';
       const grid = document.createElement('div'); grid.className = 'opt-grid';
       swapNewTile.opts.forEach(function(o, oi){
         const b = document.createElement('button');
-        b.type = 'button'; b.className = 'opt-btn' + (swapNewTile.pick === oi ? ' sel' : ''); b.textContent = o;
-        b.addEventListener('click', function(){ swapNewTile.pick = oi; doSwapRenderOpts(); saveGame({ type: 'swapNew' }); });
+        b.type = 'button'; b.className = 'opt-btn' + (G.swapPendingOpt === oi ? ' sel' : ''); b.textContent = o;
+        b.addEventListener('click', function(){ G.swapPendingOpt = oi; saveGame({ type: 'swap' }); renderSwap(); });
         grid.appendChild(b);
       });
       wrap.appendChild(grid);
-      el('swapDoneBtn').disabled = swapNewTile.pick < 0;
+      el('swapDoneBtn').disabled = !(G.swapPendingSlot >= 0 && G.swapPendingOpt >= 0);
+      el('swapAccuseBtn').disabled = !G.players.some(function(pl){ return pl.badge && pl.role !== 'fs'; });
       show('scr-fsSwap');
-      window.scrollTo(0, document.body.scrollHeight);
-    }
-    function doSwapRenderOpts() {
-      el('swapNew').querySelectorAll('.opt-btn').forEach(function(b, i){
-        b.classList.toggle('sel', swapNewTile.pick === i);
-      });
-      el('swapDoneBtn').disabled = swapNewTile.pick < 0;
     }
     el('swapDoneBtn').addEventListener('click', function(){
-      const old = G.scene[swapNewTile.slot];
+      const old = G.scene[G.swapPendingSlot];
       delete G.usedCats[old.cat];
-      G.scene[swapNewTile.slot] = { cat: swapNewTile.cat, opts: swapNewTile.opts, pick: swapNewTile.pick };
+      G.scene[G.swapPendingSlot] = { cat: swapNewTile.cat, opts: swapNewTile.opts.slice(), pick: G.swapPendingOpt };
       G.usedCats[swapNewTile.cat] = true;
+      swapNewTile = null;
+      G.swapPendingSlot = -1; G.swapPendingOpt = -1;
       renderBoard();
     });
-    el('swapSkipBtn').addEventListener('click', function(){ renderBoard(); });
+    el('swapAccuseBtn').addEventListener('click', function(){ startAccuse('swap'); });
 
-    /* ================= 捜査ボード ================= */
-    let timerSec = 120, timerId = null;
-    function stopTimer() { if (timerId) { clearInterval(timerId); timerId = null; el('timerBtn').textContent = '開始'; } }
+    /* ================= 話し合いボード ================= */
+    function sceneHTML() {
+      return G.scene.map(function(t){
+        return '<div class="scene-tile"><div class="cat">' + t.cat + '</div><div class="pick">' + t.opts[t.pick] + '</div><span class="bullet"></span></div>';
+      }).join('');
+    }
+    function playersHTML() {
+      const cols = 'grid-template-columns:repeat(' + G.cardsPerPlayer + ',1fr)';
+      return G.players.map(function(pl){
+        if (pl.role === 'fs') {
+          return '<div class="player-block"><div class="player-head"><span class="pname">' + esc(pl.name) + '</span><span class="fs-tag">鑑識官</span><span class="badge-txt">マーカーを置く係（解決は試みられません）</span></div></div>';
+        }
+        return '<div class="player-block">' +
+          '<div class="player-head"><span class="pname">' + esc(pl.name) + '</span>' +
+          '<span class="badge-ic' + (pl.badge ? '' : ' lost') + '">' + ICON.badge + '</span>' +
+          '<span class="badge-txt">' + (pl.badge ? 'バッジあり（解決を試みられます）' : 'バッジなし') + '</span></div>' +
+          '<div class="sec-label m">手段</div><div class="tile-grid" style="' + cols + '">' + pl.means.map(function(t){ return tileHTML(t, { static: true }); }).join('') + '</div>' +
+          '<div class="sec-label c">証拠</div><div class="tile-grid" style="' + cols + '">' + pl.clues.map(function(t){ return tileHTML(t, { static: true }); }).join('') + '</div></div>';
+      }).join('');
+    }
+    function renderBoard() {
+      saveGame({ type: 'board' });
+      stopTimer();
+      el('roundLabel').textContent = '第' + G.round + 'ラウンド';
+      el('boardScene').innerHTML = sceneHTML();
+      el('boardPlayers').innerHTML = playersHTML();
+      el('accuseBtn').disabled = !G.players.some(function(pl){ return pl.badge && pl.role !== 'fs'; });
+      show('scr-board');
+    }
+    el('nextRoundBtn').addEventListener('click', function(){ startPresentation(); });
+    el('accuseBtn').addEventListener('click', function(){ startAccuse('board'); });
+
+    /* ================= 意見表明 ================= */
+    let timerSec = 30, timerId = null;
+    function stopTimer() { if (timerId) { clearInterval(timerId); timerId = null; const b = el('timerBtn'); if (b) b.textContent = '開始'; } }
     function drawTimer() {
-      const m = Math.floor(timerSec / 60), s = timerSec % 60;
-      el('timerDisp').textContent = m + ':' + (s < 10 ? '0' : '') + s;
+      const m = Math.floor(timerSec / 60), sec = timerSec % 60;
+      el('timerDisp').textContent = m + ':' + (sec < 10 ? '0' : '') + sec;
     }
     el('timerBtn').addEventListener('click', function(){
       if (timerId) { stopTimer(); return; }
-      if (timerSec <= 0) timerSec = 120;
+      if (timerSec <= 0) timerSec = 30;
       timerId = setInterval(function(){
         timerSec--; drawTimer();
         if (timerSec <= 0) stopTimer();
       }, 1000);
       el('timerBtn').textContent = '停止';
     });
-    el('timerReset').addEventListener('click', function(){ stopTimer(); timerSec = 120; drawTimer(); });
+    el('timerReset').addEventListener('click', function(){ stopTimer(); timerSec = 30; drawTimer(); });
 
-    function renderBoard() {
-      saveGame({ type: 'board' });
-      stopTimer(); timerSec = 120; drawTimer();
-      el('roundLabel').textContent = '第' + G.round + 'ラウンド' + (G.finalQueue ? '・最終指名' : '');
-      el('boardScene').innerHTML = G.scene.map(function(t){
-        return '<div class="scene-tile"><div class="cat">' + t.cat + '</div><div class="pick">' + t.opts[t.pick] + '</div><span class="bullet"></span></div>';
-      }).join('');
-      const wrap = el('boardPlayers'); wrap.innerHTML = '';
-      G.players.forEach(function(p, i){
-        if (p.role === 'fs') {
-          const d = document.createElement('div');
-          d.className = 'player-block';
-          d.innerHTML = '<div class="player-head"><span class="pname">' + esc(p.name) + '</span><span class="fs-tag">鑑識官</span><span class="badge-txt">ヒントを出す係（指名できません）</span></div>';
-          wrap.appendChild(d); return;
-        }
-        const d = document.createElement('div');
-        d.className = 'player-block';
-        d.innerHTML =
-          '<div class="player-head"><span class="pname">' + esc(p.name) + '</span>' +
-          '<span class="badge-ic' + (p.badge ? '' : ' lost') + '">' + ICON.badge + '</span>' +
-          '<span class="badge-txt">' + (p.badge ? 'バッジあり（指名できます）' : 'バッジなし') + '</span></div>' +
-          '<div class="sec-label m">手段</div><div class="tile-grid">' + p.means.map(function(t){ return tileHTML(t, { static: true }); }).join('') + '</div>' +
-          '<div class="sec-label c">証拠</div><div class="tile-grid">' + p.clues.map(function(t){ return tileHTML(t, { static: true }); }).join('') + '</div>';
-        wrap.appendChild(d);
-      });
-      el('accuseBtn').disabled = !G.players.some(function(p){ return p.badge && p.role !== 'fs'; });
-      el('nextRoundBtn').textContent = G.round < 3 ? '議論を終えて次のラウンドへ' : '最終指名へ進む';
-      show('scr-board');
+    function startPresentation() {
+      G.presentOrder = [];
+      for (let k = 1; k <= G.players.length; k++) {
+        const idx = (G.fsIdx + k) % G.players.length;
+        if (G.players[idx].role !== 'fs') G.presentOrder.push(idx);
+      }
+      G.presentIdx = 0;
+      renderPresentation();
     }
-
-    el('nextRoundBtn').addEventListener('click', function(){
+    function renderPresentation() {
+      saveGame({ type: 'presentation' });
+      stopTimer(); timerSec = 30; drawTimer();
+      const idx = G.presentOrder[G.presentIdx];
+      el('presentRoundLabel').textContent = '第' + G.round + 'ラウンド・意見表明';
+      el('presentOrder').textContent = '鑑識官の左隣から順に発表します（' + (G.presentIdx + 1) + ' / ' + G.presentOrder.length + ' 人目）';
+      el('presenterName').textContent = G.players[idx].name + ' さん';
+      el('presentScene').innerHTML = sceneHTML();
+      el('presentPlayers').innerHTML = playersHTML();
+      el('presentAccuseBtn').disabled = !G.players.some(function(pl){ return pl.badge && pl.role !== 'fs'; });
+      el('presentNextBtn').textContent = G.presentIdx < G.presentOrder.length - 1 ? '次の人へ' : '意見表明を終える';
+      show('scr-present');
+    }
+    el('presentNextBtn').addEventListener('click', function(){
       stopTimer();
-      if (G.round < 3) { G.round++; fsSwapIntro(); }
-      else { startFinalPhase(); }
+      if (G.presentIdx < G.presentOrder.length - 1) { G.presentIdx++; renderPresentation(); return; }
+      if (G.round < 3) { G.round++; fsIntro(); }
+      else finishGame('evil', '第3ラウンドの意見表明が終わるまでに、誰も手段と証拠を言い当てられませんでした。');
     });
+    el('presentAccuseBtn').addEventListener('click', function(){ stopTimer(); startAccuse('presentation'); });
 
-    /* ================= 指名 ================= */
-    el('accuseBtn').addEventListener('click', function(){
-      stopTimer();
+    /* ================= 解決の試み（指名） ================= */
+    function startAccuse(returnTo) {
+      G.accuseReturn = returnTo || 'board';
       const holders = [];
-      G.players.forEach(function(p, i){ if (p.badge && p.role !== 'fs') holders.push(i); });
+      G.players.forEach(function(pl, i){ if (pl.badge && pl.role !== 'fs') holders.push(i); });
       if (holders.length === 1) beginAccuse(holders[0]);
       else accuseStepAccuser();
-    });
+    }
+    function returnFromAccuse() {
+      if (G.accuseReturn === 'evidence') renderEvidence();
+      else if (G.accuseReturn === 'swap') renderSwap();
+      else if (G.accuseReturn === 'presentation') renderPresentation();
+      else renderBoard();
+    }
     let accuseBackAction = null;
     el('accuseBackBtn').addEventListener('click', function(){
       if (accuseBackAction) { const f = accuseBackAction; accuseBackAction = null; f(); }
-      else if (G && G.finalQueue) { finalNext(); }
-      else { renderBoard(); }
+      else returnFromAccuse();
     });
     function setAccuseBack(label, action) {
       el('accuseBackBtn').textContent = label;
@@ -1131,28 +1366,22 @@
     function accuseStepAccuser() {
       saveGame({ type: 'accuseAccuser' });
       const card = el('accuseCard');
-      let html = '<div class="step-head"><span class="step-no">1</span><h2>誰が指名しますか</h2></div>' +
-        '<p class="small">指名する本人が操作してください。バッジを使うと、その人のバッジは無くなります（当たればゲーム終了です）。</p><div class="pick-list">';
-      G.players.forEach(function(p, i){
-        if (p.role !== 'fs') html += '<button type="button" class="pick-item" data-accuser="' + i + '"' + (p.badge ? '' : ' disabled') + '>' + esc(p.name) + (p.badge ? '' : '（バッジなし）') + '</button>';
+      let html = '<div class="step-head"><span class="step-no">1</span><h2>誰が解決を試みますか</h2></div>' +
+        '<p class="small">試みる本人が操作してください。鑑識官以外は犯人や共犯者も含め、1回だけ試みられます。外れるとバッジを失います。</p><div class="pick-list">';
+      G.players.forEach(function(pl, i){
+        if (pl.role !== 'fs') html += '<button type="button" class="pick-item" data-accuser="' + i + '"' + (pl.badge ? '' : ' disabled') + '>' + esc(pl.name) + (pl.badge ? '' : '（バッジなし）') + '</button>';
       });
       html += '</div>';
       card.innerHTML = html;
       card.querySelectorAll('[data-accuser]').forEach(function(b){
         b.addEventListener('click', function(){ beginAccuse(parseInt(b.getAttribute('data-accuser'), 10)); });
       });
-      setAccuseBack('ボードに戻る', function(){ renderBoard(); });
+      setAccuseBack('やめて戻る', function(){ returnFromAccuse(); });
       show('scr-accuse');
     }
 
     function beginAccuse(accuserIdx) {
       G.accuseCtx = { accuser: accuserIdx, suspect: -1, means: null, clue: null };
-      if (G.finalQueue) {
-        /* 最終指名フェーズでは、戻る＝その人の選択画面へ（番を消費しない） */
-        setAccuseBack('最終指名の選択に戻る', function(){ finalChoice(G.finalCurrent); });
-      } else {
-        setAccuseBack('ボードに戻る', function(){ renderBoard(); });
-      }
       accuseStepSuspect();
     }
 
@@ -1160,16 +1389,17 @@
       saveGame({ type: 'accuseSuspect' });
       const ctx = G.accuseCtx;
       const card = el('accuseCard');
-      let html = '<div class="step-head"><span class="step-no">2</span><h2>犯人は誰ですか</h2></div>' +
-        '<p class="small">' + esc(G.players[ctx.accuser].name) + ' さんの指名です。犯人だと思う人を選んでください。</p><div class="pick-list">';
-      G.players.forEach(function(p, i){
-        if (p.role !== 'fs' && i !== ctx.accuser) html += '<button type="button" class="pick-item" data-suspect="' + i + '">' + esc(p.name) + '</button>';
+      let html = '<div class="step-head"><span class="step-no">2</span><h2>誰のカードを指名しますか</h2></div>' +
+        '<p class="small">' + esc(G.players[ctx.accuser].name) + ' さんの解決の試みです。他の人の前にある手段と証拠を指名します。犯人だと思う人を選んでください。</p><div class="pick-list">';
+      G.players.forEach(function(pl, i){
+        if (pl.role !== 'fs' && i !== ctx.accuser) html += '<button type="button" class="pick-item" data-suspect="' + i + '">' + esc(pl.name) + '</button>';
       });
       html += '</div>';
       card.innerHTML = html;
       card.querySelectorAll('[data-suspect]').forEach(function(b){
         b.addEventListener('click', function(){ ctx.suspect = parseInt(b.getAttribute('data-suspect'), 10); accuseStepTiles(); });
       });
+      setAccuseBack('やめて戻る', function(){ returnFromAccuse(); });
       show('scr-accuse');
     }
 
@@ -1180,12 +1410,13 @@
       const card = el('accuseCard');
       card.innerHTML =
         '<div class="step-head"><span class="step-no">3</span><h2>手段と証拠はどれですか</h2></div>' +
-        '<p class="small">' + esc(suspect.name) + ' さんのタイルから、犯行に使われた<strong>手段</strong>と<strong>証拠</strong>を1枚ずつ選んでください。</p>' +
-        '<div class="sec-label m">手段（1枚選ぶ）</div><div class="tile-grid" id="acMeans"></div>' +
-        '<div class="sec-label c">証拠（1枚選ぶ）</div><div class="tile-grid" id="acClues"></div>' +
+        '<p class="small">' + esc(suspect.name) + ' さんのカードから、犯行の<strong>手段</strong>と<strong>証拠</strong>を1枚ずつ選んでください。両方当たれば解決です。</p>' +
+        '<div class="sec-label m">手段（1枚選ぶ）</div><div class="tile-grid" id="acMeans" style="grid-template-columns:repeat(' + G.cardsPerPlayer + ',1fr)"></div>' +
+        '<div class="sec-label c">証拠（1枚選ぶ）</div><div class="tile-grid" id="acClues" style="grid-template-columns:repeat(' + G.cardsPerPlayer + ',1fr)"></div>' +
         '<div class="summary-box" id="acSummary"></div>' +
-        '<button class="btn primary big" id="acResolveBtn" type="button" disabled>この内容で指名する</button>';
+        '<button class="btn primary big" id="acResolveBtn" type="button" disabled>この内容で解決を試みる</button>';
       renderAccuseTiles();
+      setAccuseBack('やめて戻る', function(){ returnFromAccuse(); });
       show('scr-accuse');
     }
 
@@ -1220,18 +1451,17 @@
       const accuser = G.players[ctx.accuser];
       const card = el('accuseCard');
       if (correct) {
-        card.innerHTML = '<div class="center"><h2 class="ok">的中</h2><p>' + esc(accuser.name) + ' さんの指名は正解でした。<br />犯人は ' + esc(G.players[G.murdererIdx].name) + ' さんです。</p></div>';
+        card.innerHTML = '<div class="center"><h2 class="ok">解決</h2><p>' + esc(accuser.name) + ' さんの指名は正解でした。<br />犯人は ' + esc(G.players[G.murdererIdx].name) + ' さんです。</p></div>';
         setAccuseBack('次へ進む', function(){ afterSolved(); });
         show('scr-accuse');
         return;
       }
-      const anyBadge = G.players.some(function(p){ return p.badge && p.role !== 'fs'; });
-      card.innerHTML = '<div class="center"><h2 class="warn">はずれ</h2><p>' + esc(accuser.name) + ' さんの指名は外れました。<br />' + esc(accuser.name) + ' さんのバッジは無くなりました。</p>' +
-        (anyBadge ? (G.finalQueue ? '<p class="small">次の人の最終指名に進みます。</p>' : '<p class="small">議論に戻り、捜査を続けてください。</p>') : '<p class="small">全員のバッジが無くなりました。</p>') + '</div>';
-      setAccuseBack(!anyBadge ? '結果を見る' : (G.finalQueue ? '次の人の最終指名へ' : 'ボードに戻る'), function(){
-        if (!anyBadge) { finishGame('evil', '全員のバッジが無くなり、犯人を暴くことはできませんでした。'); }
-        else if (G.finalQueue) { finalNext(); }
-        else { renderBoard(); }
+      const anyBadge = G.players.some(function(pl){ return pl.badge && pl.role !== 'fs'; });
+      card.innerHTML = '<div class="center"><h2 class="warn">はずれ</h2><p>鑑識官の答えは「いいえ」です。' + esc(accuser.name) + ' さんの指名は外れ、バッジを失いました。</p>' +
+        (anyBadge ? '<p class="small">捜査に戻ってください。バッジを失った人も話し合いと意見表明には参加できます。</p>' : '<p class="small">全員が解決の機会を失いました。</p>') + '</div>';
+      setAccuseBack(anyBadge ? '捜査に戻る' : '結果を見る', function(){
+        if (!anyBadge) finishGame('evil', '全員が解決の機会を失い、犯人は逃げ切りました。');
+        else returnFromAccuse();
       });
       show('scr-accuse');
     }
@@ -1240,46 +1470,10 @@
       if (G.witnessIdx >= 0) {
         saveGame({ type: 'witness' });
         const m = G.players[G.murdererIdx];
-        passTo(m.name + ' さん（犯人）', '犯人にスマホを渡してください', '最後の賭けです。共犯者がいる場合は一緒に相談してください。', function(){ renderWitnessPick(); });
+        passTo(m.name + ' さん（犯人）', '犯人にスマホを渡してください', '最後の賭けです。共犯者と一緒に相談してください。', function(){ renderWitnessPick(); });
       } else {
-        finishGame('good', '犯人・手段・証拠のすべてを言い当てました。');
+        finishGame('good', '手段と証拠の両方を言い当てました。');
       }
-    }
-
-    /* ================= 最終指名 ================= */
-    function startFinalPhase() {
-      G.finalQueue = [];
-      G.players.forEach(function(p, i){ if (p.badge && p.role !== 'fs') G.finalQueue.push(i); });
-      if (!G.finalQueue.length) { finishGame('evil', '最終指名の時点で、バッジの残っている人がいませんでした。'); return; }
-      finalNext();
-    }
-    function finalNext() {
-      if (!G.finalQueue || !G.finalQueue.length) {
-        G.finalQueue = null;
-        finishGame('evil', '最終指名でも誰も犯人を当てられませんでした。');
-        return;
-      }
-      const idx = G.finalQueue.shift();
-      G.finalCurrent = idx;
-      passFinal(idx);
-    }
-    function passFinal(idx) {
-      saveGame({ type: 'finalPass' });
-      const p = G.players[idx];
-      passTo(p.name + ' さん', '最終指名の順番です', '指名するか、パスするかを選んでください。', function(){ finalChoice(idx); });
-    }
-    function finalChoice(idx) {
-      saveGame({ type: 'finalChoice' });
-      const p = G.players[idx];
-      const card = el('accuseCard');
-      card.innerHTML = '<div class="center"><h2>' + esc(p.name) + ' さんの最終指名</h2>' +
-        '<p>バッジを使って指名できます。外れるとバッジは無くなります。<br />確信がなければパスもできます。</p>' +
-        '<div class="btn-row"><button class="btn primary" id="finAccuse" type="button">指名する</button>' +
-        '<button class="btn" id="finPass" type="button">パスする</button></div></div>';
-      setAccuseBack('パスする', function(){ finalNext(); });
-      show('scr-accuse');
-      el('finAccuse').addEventListener('click', function(){ beginAccuse(idx); });
-      el('finPass').addEventListener('click', function(){ finalNext(); });
     }
 
     /* ================= 目撃者当て ================= */
@@ -1306,9 +1500,9 @@
     }
     el('witnessBtn').addEventListener('click', function(){
       if (witnessPick === G.witnessIdx) {
-        finishGame('evil-reversal', '犯人と共犯者は目撃者を言い当てました。');
+        finishGame('evil-reversal', '犯人と共犯者は目撃者を言い当て、有罪を逃れました。');
       } else {
-        finishGame('good', '犯人は暴かれ、目撃者も見抜かれませんでした。');
+        finishGame('good', '手段と証拠が暴かれ、目撃者も見抜かれませんでした。');
       }
     });
 
@@ -1316,12 +1510,11 @@
     function finishGame(kind, note) {
       clearSave();
       stopTimer();
-      G.finalQueue = null;
       const banner = el('resultBanner');
       let title, cls;
-      if (kind === 'good') { title = '捜査チームの勝利'; cls = 'good'; }
+      if (kind === 'good') { title = '鑑識官・捜査官の勝利'; cls = 'good'; }
       else if (kind === 'evil-reversal') { title = '犯人チームの逆転勝利'; cls = 'evil'; }
-      else { title = '犯人の勝利'; cls = 'evil'; }
+      else { title = G.accompliceIdx >= 0 ? '犯人・共犯者の勝利' : '犯人の勝利'; cls = 'evil'; }
       banner.className = 'card result-banner ' + cls;
       banner.innerHTML = '<div class="win">' + title + '</div><p class="small">' + note + '</p>';
       el('resultMurderer').textContent = '犯人は ' + esc(G.players[G.murdererIdx].name) + ' さんでした';
@@ -1335,7 +1528,7 @@
       show('scr-result');
     }
 
-    el('againBtn').addEventListener('click', function(){ startGame(); });
+    el('againBtn').addEventListener('click', function(){ G.players.forEach(function(pl, i){ nameStore[i] = pl.name; }); playerCount = G.players.length; renderSetup(); startGame(); });
     el('toSetupBtn').addEventListener('click', function(){ renderSetup(); show('scr-setup'); refreshContinueUI(); });
     el('startBtn').addEventListener('click', startGame);
 
@@ -1377,5 +1570,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="deisepusiyon";window.__PAGE_VER__="20261210-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="deisepusiyon";window.__PAGE_VER__="20261220-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
