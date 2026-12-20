@@ -97,6 +97,7 @@
   .camel-token{width:40px;height:28px;margin-top:-13px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
   .camel-token:first-child{margin-top:0}
   .camel-token.leader{filter:drop-shadow(0 0 4px var(--gold)) drop-shadow(0 1px 1px rgba(0,0,0,.35))}
+  .camel-token.crazy{transform:scaleX(-1)}
   .finish-note{text-align:center;font-weight:800;color:var(--night);font-size:.8rem;margin-top:6px}
   /* dice pyramid */
   .pyramid-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
@@ -186,17 +187,19 @@
   <!-- ======== SETUP ======== -->
   <section id="screen-setup" class="card setup">
     <h2>レースの準備</h2>
-    <p>5頭のラクダが砂漠のコースを競うレースに賭けるゲームです。ピラミッドからダイスを転がしてラクダを進めたり、レッグ（区間）の勝者に賭けたり、砂漠タイルでレースをかき乱したりしながら、最終的にいちばん多くのお金を持っていたプレイヤーの勝ちです。ラクダは重なって運ばれるので、最後まで何が起きるかわかりません。</p>
+    <p>5頭のレーシングラクダがコースを競うレースに賭けるゲームです（3〜8人）。逆向きに走る白と黒の「クレイジーラクダ」もいて、乗ったラクダを後ろへ運んでしまいます。ピラミッドからダイスを転がしてラクダを進めたり、レッグ（区間）の勝者に賭けたり、観客タイルでレースをかき乱したりしながら、最終的にいちばん多くのお金を持っていたプレイヤーの勝ちです。</p>
     <div id="continue-wrap" class="hidden" style="margin:14px 0 4px;padding:14px;border:2px solid var(--accent2);border-radius:14px;background:var(--panel2)">
       <button class="btn teal" id="btn-continue" style="font-size:1.1rem;padding:13px 30px;width:100%">つづきから</button>
       <div id="continue-info" style="text-align:center;font-weight:800;color:var(--ink-soft);margin-top:8px;font-size:.88rem"></div>
     </div>
     <div class="opt-label">プレイヤー人数</div>
     <div class="opt-row" id="opt-count">
-      <button class="chip-opt" data-v="2">2人</button>
       <button class="chip-opt sel" data-v="3">3人</button>
       <button class="chip-opt" data-v="4">4人</button>
       <button class="chip-opt" data-v="5">5人</button>
+      <button class="chip-opt" data-v="6">6人</button>
+      <button class="chip-opt" data-v="7">7人</button>
+      <button class="chip-opt" data-v="8">8人</button>
     </div>
     <div class="opt-label">対戦方法</div>
     <div class="opt-row" id="opt-mode">
@@ -209,7 +212,7 @@
       <button class="btn primary" id="btn-start" style="font-size:1.05rem;padding:12px 26px">レース開始</button>
       <button class="btn" id="btn-rules-setup">ルールを読む</button>
     </div>
-    <p style="font-size:.82rem">※ 簡略化点：スタート配置は各ラクダのダイス1回で決定します。最終賭けの配当は 8・5・3・2・2…、砂漠タイルは1人1枚です（原典どおり）。観客ラクダ（2版の白・黒）は採用していません。</p>
+    <p style="font-size:.82rem">※ 2版ルール準拠：逆走する白・黒のクレイジーラクダ入り、最終賭けの配当は 8・5・3・2・1…、所持金は0金未満になりません。6人以上ではパートナー制度が使えます。</p>
   </section>
 
   <!-- ======== GAME ======== -->
@@ -219,7 +222,7 @@
       <div>
         <div class="track-wrap">
           <div class="track" id="track"></div>
-          <div class="finish-note">16マス目を越えたラクダが出た時点でレース終了</div>
+          <div class="finish-note">ゴールライン（16マス目の先）を越えたラクダが出た時点でレース終了。白・黒は逆向きに走ります</div>
           <div class="pyramid-row">
             <div id="dice-pool" style="display:flex;gap:6px;flex-wrap:wrap"></div>
             <div class="pyr-info" id="pyr-info"></div>
@@ -234,7 +237,8 @@
           <div class="actions">
             <button class="act" id="act-roll"><span class="t">ピラミッドダイスをふる</span><span class="d">残りのダイスから1個が出て、その色のラクダが進む。ピラミッドチケット1枚もらえる</span></button>
             <button class="act" id="act-legbet"><span class="t">レッグ賭けチケットを取る</span><span class="d">このレッグで1位になりそうなラクダに賭ける。早く取るほど配当が高い</span></button>
-            <button class="act" id="act-desert"><span class="t">砂漠タイルを置く／動かす</span><span class="d">オアシス（+1マス）かミラージュ（−1マス）。止まったラクダを動かし、自分は1金もらえる</span></button>
+            <button class="act" id="act-desert"><span class="t">観客タイルを置く／動かす</span><span class="d">応援（進行方向へ+1マス）かブーイング（逆へ1マス戻す）。止まったラクダを動かし、自分は1金もらえる</span></button>
+            <button class="act hidden" id="act-partner"><span class="t">パートナーを組む</span><span class="d">6人以上のみ。このレッグの清算で、相手のチケット報酬を1つコピーできる</span></button>
             <button class="act" id="act-finalbet"><span class="t">最終賭け（勝者／敗者）</span><span class="d">レース全体の優勝ラクダか最下位ラクダに、自分の色カードを伏せて賭ける</span></button>
           </div>
           <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
@@ -270,14 +274,21 @@
   <div class="modal">
     <h2>ルール：キャメルアップ</h2>
     <h3>目的</h3>
-    <p>5頭のラクダのレースに賭けてお金を稼ぐゲームです。レース終了時にいちばん多くのお金を持っていたプレイヤーの勝ちです。各プレイヤーは3金からスタートします。</p>
+    <p>3〜8人で、5頭のレーシングラクダのレースに賭けてお金を稼ぐゲームです。レース終了時にいちばん多くのお金を持っていたプレイヤーの勝ちです。各プレイヤーは3金からスタートし、所持金は0金未満にはなりません（払えない分は免除されます）。</p>
     <h3>レースとレッグ</h3>
-    <p>レースは「レッグ（区間）」の集まりです。ピラミッドの中にはラクダと同じ5色のダイスが1個ずつ入っています。5個すべてのダイスが出たらレッグ終了で、そのつど賭けの清算をします。誰かのラクダが16マス目を越えたら、そのレッグの清算後にレース全体が終わります。</p>
+    <p>レースは「レッグ（区間）」の集まりです。ピラミッドの中にはレーシングラクダと同じ5色のダイスと、白・黒の目がある灰色ダイスの計6個が入っています。6個のうち5個のダイスが出たらレッグ終了で、そのつど賭けの清算をします（1個はピラミッドに残ります）。どのラクダでもゴールラインを越えたら、そのレッグの清算後にレース全体が終わります。</p>
+    <h3>クレイジーラクダ（白・黒）</h3>
+    <ul>
+      <li>白と黒のラクダは逆向き（マス番号が減る方向）に走ります。賭けることはできず、順位にも数えません。</li>
+      <li>灰色ダイスが出たら、出た目の色（白か黒）のラクダが目の数だけ逆向きに進みます。ただし、レーシングラクダを乗せているのが片方だけならそちらを、2頭が直接重なっていたら上の1頭を動かします。</li>
+      <li>クレイジーラクダに乗ったレーシングラクダは、後ろへ運ばれてしまいます。スタート時は14〜16マス目に置かれます。</li>
+    </ul>
     <h3>自分の番にできること（1つだけ）</h3>
     <ul>
       <li><b>ピラミッドダイスをふる</b>：残っているダイスからランダムに1個が出ます。その色のラクダが、出た目（1〜3）だけ進みます。ふった人はピラミッドチケットを1枚受け取り、レッグ終了時に1枚1金に換わります。</li>
       <li><b>レッグ賭けチケットを取る</b>：好きなラクダのチケットを1枚取ります。各色のチケットは 5金→3金→2金→2金 の順に積まれていて、早く取るほど高配当です。</li>
-      <li><b>砂漠タイルを置く／動かす</b>：自分のタイルをコース上に置きます（すでに置いてあれば動かせます）。</li>
+      <li><b>観客タイルを置く／動かす</b>：自分のタイルをコース上に置きます（すでに置いてあれば別のマスへ動かせます）。</li>
+      <li><b>パートナーを組む（6人以上のみ）</b>：まだパートナーのいないプレイヤーと組みます。レッグ清算時に、相手のチケット報酬を1つコピーできます。</li>
       <li><b>最終賭け</b>：自分の賭けカード（5色分）を1枚、優勝予想か最下位予想のどちらかに伏せて置きます。1色につき1枚までです。</li>
     </ul>
     <h3>ラクダの進み方と「重なり」</h3>
@@ -286,12 +297,13 @@
       <li>進んだ先に別のラクダがいたら、その<b>上に乗ります</b>。</li>
       <li>順位は「いちばん遠くのマスにいるラクダ」が1位で、同じマスでは<b>上に乗っているラクダほど上位</b>です。つまり先頭マスのいちばん上が現在のトップです。</li>
     </ul>
-    <h3>オアシスとミラージュ</h3>
+    <h3>観客タイル（応援とブーイング）</h3>
     <ul>
-      <li><b>オアシス面</b>：止まったラクダ（とその上のラクダ）はさらに1マス進み、進んだ先では上に乗ります。</li>
-      <li><b>ミラージュ面</b>：止まったラクダ（とその上のラクダ）は1マス戻り、戻った先では既にいるラクダの<b>下にもぐります</b>。</li>
-      <li>どちらの面でも、タイルの持ち主は銀行から1金もらいます。</li>
-      <li>置ける場所：スタートマス（1マス目）には置けません。ラクダがいるマスには置けません。他の砂漠タイルの隣のマスには置けません。</li>
+      <li><b>応援面</b>：止まったラクダ（とその上のラクダ）は、自分の進行方向へさらに1マス進み、進んだ先では上に乗ります。</li>
+      <li><b>ブーイング面</b>：止まったラクダ（とその上のラクダ）は進行方向と逆へ1マス戻り、戻った先では既にいるラクダの<b>下にもぐります</b>。</li>
+      <li>クレイジーラクダが止まった場合も、進行方向（逆向き）を基準に同じように動きます。</li>
+      <li>どちらの面でも、タイルの持ち主は銀行から1金もらいます。タイルはレッグ終了時に持ち主へ戻ります。</li>
+      <li>置ける場所：1マス目には置けません。ラクダがいるマスには置けません。他の観客タイルの隣のマスには置けません。</li>
     </ul>
     <h3>レッグ終了時の清算</h3>
     <ul>
@@ -300,14 +312,14 @@
     </ul>
     <h3>最終結果</h3>
     <ul>
-      <li>優勝賭け・最下位賭けのカードを公開します。当たったカードは、置かれた順に 8金→5金→3金→2金→2金… の配当です。外れたカードは1金を失います。</li>
+      <li>優勝賭け・最下位賭けのカードを公開します。当たったカードは、置かれた順に 8金→5金→3金→2金→1金… の配当です。外れたカードは1金を失います（所持金は0金未満になりません）。</li>
       <li>最終順位も「重なり」ルールで決まります（先頭マスのいちばん上が優勝、最下位は最後尾マスのいちばん下）。</li>
       <li>お金が同点の場合は同点のまま並びます（タイブレークなし）。</li>
     </ul>
-    <h3>簡略化した点</h3>
+    <h3>補足</h3>
     <ul>
-      <li>スタート配置は、各ラクダのダイスを1回ずつふって決めます。</li>
-      <li>2版の観客ラクダ（白・黒の逆走ラクダ）は採用していません。</li>
+      <li>パートナーの報酬コピーは、自動でいちばん高い報酬を選びます（損になる場合はコピーしません）。</li>
+      <li>お金は公開情報として表示します。</li>
     </ul>
     <div class="close-row"><button class="btn primary" id="btn-rules-close">閉じる</button></div>
   </div>
@@ -354,13 +366,20 @@ var CAMELS = [
   {id:"green",  name:"みどり", color:"#3d9e4f"},
   {id:"purple", name:"むらさき",color:"#7d3fa0"}
 ];
-var PLAYER_COLORS = ["#c1502e","#1f7a6d","#2b62c4","#b8860b","#7d3fa0"];
+var CRAZY = [
+  {id:"white", name:"しろ（逆走）", color:"#f4f1e8"},
+  {id:"black", name:"くろ（逆走）", color:"#2b2622"}
+];
+var ALL_CAMELS = CAMELS.concat(CRAZY);
+function isCrazy(id){ return id==="white" || id==="black"; }
+var PLAYER_COLORS = ["#c1502e","#1f7a6d","#2b62c4","#b8860b","#7d3fa0","#c2185b","#00838f","#5d4037"];
 var TRACK_LEN = 16;               /* spaces 0..15; pos>=16 = finished */
 var LEG_TILE_VALUES = [5,3,2,2];
-var OVERALL_PAYOUTS = [8,5,3,2,2,2,2,2];
+var OVERALL_PAYOUTS = [8,5,3,2,1,1,1,1];
 var DIE_FACES = [1,1,2,2,3,3];
 
-function camelById(id){ for(var i=0;i<CAMELS.length;i++) if(CAMELS[i].id===id) return CAMELS[i]; return null; }
+function camelById(id){ for(var i=0;i<ALL_CAMELS.length;i++) if(ALL_CAMELS[i].id===id) return ALL_CAMELS[i]; return null; }
+function allDice(){ return CAMELS.map(function(c){return c.id;}).concat(["grey"]); }
 function rnd(n){ return Math.floor(Math.random()*n); }
 function rollDie(){ return DIE_FACES[rnd(6)]; }
 
@@ -395,14 +414,15 @@ function makeState(numPlayers, mode, names){
       human: mode==="pass" ? true : (i===0),
       money:3, pyrTiles:0,
       legBets:[],                 /* [{camel, value}] */
-      desert:null,                /* {pos, side:'oasis'|'mirage'} */
+      desert:null,                /* {pos, side:'cheering'|'booing'} */
+      partner:null,               /* player idx or null (6+ players) */
       overallCards: CAMELS.map(function(c){return c.id;}) /* remaining card ids */
     });
   }
   var stacks = {};                /* pos -> [camelIds bottom..top] */
   return {
     players:players, mode:mode, stacks:stacks,
-    diceLeft: CAMELS.map(function(c){return c.id;}),
+    diceLeft: allDice(),
     legTiles: {},                   /* camelId -> remaining values array */
     turn:0, leg:1, over:false, raceEnd:false,
     winnerPile:[], loserPile:[],    /* [{player, camel}] in placement order */
@@ -424,9 +444,15 @@ function placeInitial(st){
   /* shuffle order */
   for(var i=order.length-1;i>0;i--){ var j=rnd(i+1); var t=order[i]; order[i]=order[j]; order[j]=t; }
   order.forEach(function(id){
-    var pos = rollDie()-1; /* 0..2 */
+    var pos = rollDie()-1; /* spaces 1..3 */
     if(!st.stacks[pos]) st.stacks[pos]=[];
     st.stacks[pos].push(id);
+  });
+  /* crazy camels: grey die twice, 1->space16, 2->15, 3->14 */
+  CRAZY.forEach(function(c){
+    var pos = 16 - rollDie(); /* index 15..13 */
+    if(!st.stacks[pos]) st.stacks[pos]=[];
+    st.stacks[pos].push(c.id);
   });
 }
 /* ranking: array of camel ids, 1st first */
@@ -435,7 +461,7 @@ function rankCamels(st){
   var out = [];
   positions.forEach(function(p){
     var s = st.stacks[p];
-    for(var i=s.length-1;i>=0;i--) out.push(s[i]);
+    for(var i=s.length-1;i>=0;i--) if(!isCrazy(s[i])) out.push(s[i]);
   });
   return out;
 }
@@ -461,19 +487,18 @@ function moveCamel(st, id, steps, opts){
       var tile = st.players[owner].desert;
       st.players[owner].money += 1;
       events.push({type:"tilepay", player:owner});
-      if(tile.side==="oasis"){
-        var ev2 = moveUnit(st, unit, newPos, newPos+1, false);
-        events.push({type:"oasis", camel:id, from:newPos, to:newPos+1});
-        if(ev2) events.push(ev2);
+      var dir = isCrazy(id) ? -1 : 1;
+      if(tile.side==="cheering"){
+        moveUnit(st, unit, newPos, newPos+dir, false);
+        events.push({type:"cheering", camel:id, from:newPos, to:newPos+dir});
       } else {
-        moveUnit(st, unit, newPos, newPos-1, true);
-        events.push({type:"mirage", camel:id, from:newPos, to:newPos-1});
+        moveUnit(st, unit, newPos, newPos-dir, true);
+        events.push({type:"booing", camel:id, from:newPos, to:newPos-dir});
       }
     }
   }
-  if(newPos>=TRACK_LEN || (events.length && events[events.length-1].to>=TRACK_LEN)) st.raceEnd = true;
   var finalLoc = camelPos(st,id);
-  if(finalLoc && finalLoc.pos>=TRACK_LEN) st.raceEnd = true;
+  if(finalLoc && (finalLoc.pos>=TRACK_LEN || finalLoc.pos<0)) st.raceEnd = true;
   return events;
 }
 function landStack(st, unit, pos, under){
@@ -487,8 +512,24 @@ function moveUnit(st, unit, fromPos, newPos, under){
   var rest = cur.filter(function(x){ return unit.indexOf(x)<0; });
   if(rest.length) st.stacks[fromPos]=rest; else delete st.stacks[fromPos];
   landStack(st, unit, newPos, under);
-  if(newPos>=TRACK_LEN) st.raceEnd = true;
+  if(newPos>=TRACK_LEN || newPos<0) st.raceEnd = true;
   return null;
+}
+/* which crazy camel moves for a grey-die face color ('white'|'black') */
+function crazyToMove(st, faceColor){
+  var w = camelPos(st,"white"), b = camelPos(st,"black");
+  if(!w || !b) return faceColor;
+  /* directly stacked: top one moves */
+  if(w.pos===b.pos && Math.abs(w.level-b.level)===1) return w.level>b.level ? "white" : "black";
+  function carrying(loc){
+    var s = st.stacks[loc.pos] || [];
+    for(var i=loc.level+1;i<s.length;i++) if(!isCrazy(s[i])) return true;
+    return false;
+  }
+  var cw = carrying(w), cb = carrying(b);
+  if(cw && !cb) return "white";
+  if(cb && !cw) return "black";
+  return faceColor;
 }
 function desertOwnerAt(st,pos){
   for(var i=0;i<st.players.length;i++){
@@ -512,6 +553,23 @@ function legalDesertSpaces(st, playerIdx){
   return out;
 }
 /* ---------- settlement ---------- */
+function legRewards(st, pl, ranks){
+  var rewards = [];
+  for(var i=0;i<pl.pyrTiles;i++) rewards.push(1);
+  pl.legBets.forEach(function(b){
+    var r = ranks.indexOf(b.camel);
+    rewards.push(r===0 ? b.value : (r===1 ? 1 : -1));
+  });
+  return rewards;
+}
+function applyMoney(pl, d){
+  /* money never drops below 0; unpaid part is forgiven */
+  var before = pl.money;
+  pl.money = Math.max(0, pl.money + d.total);
+  var forgiven = (before + d.total) < 0 ? -(before + d.total) : 0;
+  if(forgiven>0) d.rows.push({label:"0金未満にならないため免除", amt:forgiven});
+  d.total = pl.money - before;
+}
 function settleLeg(st){
   var ranks = rankCamels(st);
   var detail = st.players.map(function(pl){
@@ -523,12 +581,17 @@ function settleLeg(st){
       rows.push({label:camelById(b.camel).name+" のレッグ賭け（"+(r+1)+"位）", amt:amt});
       total += amt;
     });
+    if(pl.partner!=null && st.players[pl.partner]){
+      var pr = legRewards(st, st.players[pl.partner], ranks);
+      var best = pr.length ? Math.max.apply(null, pr) : 0;
+      if(best>0){ rows.push({label:"パートナーの報酬コピー", amt:best}); total += best; }
+    }
     return {player:pl.idx, rows:rows, total:total};
   });
-  detail.forEach(function(d){ st.players[d.player].money += d.total; });
-  st.players.forEach(function(pl){ pl.pyrTiles = 0; pl.legBets = []; });
+  detail.forEach(function(d){ applyMoney(st.players[d.player], d); });
+  st.players.forEach(function(pl){ pl.pyrTiles = 0; pl.legBets = []; pl.desert = null; pl.partner = null; });
   resetLegTiles(st);
-  st.diceLeft = CAMELS.map(function(c){return c.id;});
+  st.diceLeft = allDice();
   return detail;
 }
 function settleOverall(st){
@@ -551,8 +614,16 @@ function settleOverall(st){
     });
   }
   pay(st.winnerPile, winner, "優勝賭け");
+  detail.forEach(function(d){ applyMoney(st.players[d.player], d); });
+  var loserDetail = st.players.map(function(pl){ return {player:pl.idx, rows:[], total:0}; });
+  var savedDetail = detail; detail = loserDetail;
   pay(st.loserPile, loser, "最下位賭け");
-  detail.forEach(function(d){ st.players[d.player].money += d.total; });
+  detail = savedDetail;
+  loserDetail.forEach(function(d, i){
+    applyMoney(st.players[d.player], d);
+    detail[i].rows = detail[i].rows.concat(d.rows);
+    detail[i].total += d.total;
+  });
   return {detail:detail, winner:winner, loser:loser, ranks:ranks};
 }
 
@@ -571,15 +642,15 @@ function saveGame(){
   if(!G) return;
   if(G.over){ clearSave(); return; }
   try{
-    localStorage.setItem(SAVE_KEY, JSON.stringify({v:1, savedAt:Date.now(), game:G, pending:pendingSettle}));
+    localStorage.setItem(SAVE_KEY, JSON.stringify({v:2, savedAt:Date.now(), game:G, pending:pendingSettle}));
   }catch(e){ /* storage unavailable: game continues without saving */ }
 }
 function validSaveData(data){
-  if(!data || data.v!==1 || !data.game) return false;
+  if(!data || data.v!==2 || !data.game) return false;
   var g = data.game;
   if(g.over) return false;
   if(g.mode!=="cpu" && g.mode!=="pass") return false;
-  if(!Array.isArray(g.players) || g.players.length<2 || g.players.length>5) return false;
+  if(!Array.isArray(g.players) || g.players.length<3 || g.players.length>8) return false;
   for(var i=0;i<g.players.length;i++){
     var pl = g.players[i];
     if(!pl || typeof pl.name!=="string" || typeof pl.money!=="number" || !isFinite(pl.money)) return false;
@@ -597,9 +668,9 @@ function validSaveData(data){
       seen[id] = true; count++;
     }
   }
-  if(count!==CAMELS.length) return false;
+  if(count!==ALL_CAMELS.length) return false;
   if(!Array.isArray(g.diceLeft)) return false;
-  for(var k=0;k<g.diceLeft.length;k++) if(!camelById(g.diceLeft[k])) return false;
+  for(var k=0;k<g.diceLeft.length;k++) if(!camelById(g.diceLeft[k]) && g.diceLeft[k]!=="grey") return false;
   if(!g.legTiles || typeof g.legTiles!=="object") return false;
   for(var c=0;c<CAMELS.length;c++) if(!Array.isArray(g.legTiles[CAMELS[c].id])) return false;
   if(!Array.isArray(g.winnerPile) || !Array.isArray(g.loserPile)) return false;
@@ -706,11 +777,11 @@ function render(){
       + '<span class="no">'+(p+1)+'</span>';
     if(owner>=0){
       var d = G.players[owner].desert;
-      html += '<span class="tilemark '+d.side+'">'+(d.side==="oasis"?"オアシス+1":"ミラージュ−1")+'</span>';
+      html += '<span class="tilemark '+(d.side==="cheering"?"oasis":"mirage")+'">'+(d.side==="cheering"?"応援+1":"ブーイング−1")+'</span>';
     }
     html += '<div class="stack">';
     stack.forEach(function(id){
-      html += camelSVG(camelById(id), "camel-token"+(id===leader?" leader":""));
+      html += camelSVG(camelById(id), "camel-token"+(id===leader?" leader":"")+(isCrazy(id)?" crazy":""));
     });
     html += '</div></div>';
   }
@@ -730,14 +801,16 @@ function render(){
   }
   /* dice pool */
   var dp = "";
-  CAMELS.forEach(function(c){
+  CAMELS.concat([{id:"grey",name:"灰色（逆走）",color:"#8a8378"}]).forEach(function(c){
     var left = G.diceLeft.indexOf(c.id)>=0;
     dp += '<div class="die" style="background:'+(left?c.color:"#b9a888")+'" title="'+c.name+'のダイス">'+(left?"?":"済")+'</div>';
   });
   $("dice-pool").innerHTML = dp;
-  $("pyr-info").textContent = "レッグ"+G.leg+"：ピラミッドに残り "+G.diceLeft.length+" 個のダイス";
+  $("pyr-info").textContent = "レッグ"+G.leg+"：ピラミッドに残り "+G.diceLeft.length+" 個のダイス（あと "+Math.max(0,G.diceLeft.length-1)+" 個出たら清算）";
   $("last-roll").innerHTML = G.lastRoll
-    ? '<div class="die" style="background:'+camelById(G.lastRoll.camel).color+'">'+G.lastRoll.value+'</div>'
+    ? '<div class="die" style="background:'+(G.lastRoll.camel==="grey"?"#8a8378":camelById(G.lastRoll.camel).color)
+      + (G.lastRoll.face==="white"?';color:#fff':G.lastRoll.face==="black"?';color:#111':"")
+      + '">'+G.lastRoll.value+'</div>'
     : '<span class="pyr-info">まだありません</span>';
   /* ranking */
   $("rank-list").innerHTML = ranks.map(function(id,i){
@@ -753,7 +826,8 @@ function render(){
       + ' <span class="coin">'+pl.money+'金</span></div>'
       + '<div class="dt">ピラミッド券 '+pl.pyrTiles+'枚'
       + (bets ? '／レッグ賭け：'+bets : '')
-      + (pl.desert ? '／タイル：'+(pl.desert.pos+1)+'マス目に'+(pl.desert.side==="oasis"?"オアシス":"ミラージュ") : '')
+      + (pl.desert ? '／タイル：'+(pl.desert.pos+1)+'マス目に'+(pl.desert.side==="cheering"?"応援":"ブーイング") : '')
+      + (pl.partner!=null && G.players[pl.partner] ? '／パートナー：'+esc(G.players[pl.partner].name) : '')
       + (overall ? '／最終賭け '+overall+'枚' : '')
       + '</div></li>';
   }).join("");
@@ -764,17 +838,22 @@ function render(){
   var cur = G.players[G.turn];
   var banner = $("turn-banner");
   if(G.over){ banner.textContent = "レース終了"; banner.className = "turn-banner"; }
-  else if(ui.placing){ banner.textContent = "砂漠タイルを置くマスを選んでください（やめる場合はもう一度ボタンを押す）"; banner.className="turn-banner"; }
+  else if(ui.placing){ banner.textContent = "観客タイルを置くマスを選んでください（やめる場合はもう一度ボタンを押す）"; banner.className="turn-banner"; }
   else{
     banner.textContent = "レッグ"+G.leg+" ― "+cur.name+" の番です";
     banner.className = "turn-banner"+(cur.human?"":" cpu");
   }
   $("action-title").textContent = cur.human ? cur.name+" の行動" : cur.name+" が考え中…";
   var dis = ui.busy || !cur.human || G.over || !!ui.placing;
-  $("act-roll").disabled = dis || G.diceLeft.length===0;
+  $("act-roll").disabled = dis || G.diceLeft.length<=1;
   $("act-legbet").disabled = dis;
   $("act-desert").disabled = ui.busy || !cur.human || G.over;
   $("act-finalbet").disabled = dis || cur.overallCards.length===0;
+  var partnerBtn = $("act-partner");
+  var canPartner = G.players.length>=6 && cur.partner==null
+    && G.players.some(function(pl){ return pl.idx!==cur.idx && pl.partner==null; });
+  partnerBtn.classList.toggle("hidden", G.players.length<6);
+  partnerBtn.disabled = dis || !canPartner;
   renderLog();
   saveGame();
 }
@@ -859,7 +938,7 @@ function checkLegOrRaceEnd(){
     finishRace();
     return true;
   }
-  if(G.diceLeft.length===0){
+  if(G.diceLeft.length<=1){
     var detail = settleLeg(G);
     pendingSettle = {title:"レッグ"+G.leg+" の清算", detail:detail};
     saveGame();
@@ -886,20 +965,29 @@ function finishRace(){
 
 /* ---------- human actions ---------- */
 function doRoll(playerIdx){
-  if(G.diceLeft.length===0) return;
+  if(G.diceLeft.length<=1) return;
   var pick = G.diceLeft[rnd(G.diceLeft.length)];
   G.diceLeft.splice(G.diceLeft.indexOf(pick),1);
   var value = rollDie();
   var pl = G.players[playerIdx];
   pl.pyrTiles += 1;
-  G.lastRoll = {camel:pick, value:value};
-  var c = camelById(pick);
-  logLine(esc(pl.name)+" がダイスをふった："+c.name+" が "+value+" 進む。");
-  var evs = moveCamel(G, pick, value);
+  var moveId, steps;
+  if(pick==="grey"){
+    var face = Math.random()<0.5 ? "white" : "black";
+    moveId = crazyToMove(G, face);
+    steps = -value;
+    G.lastRoll = {camel:"grey", value:value, face:face};
+    logLine(esc(pl.name)+" が灰色ダイスをふった："+(face==="white"?"白":"黒")+"の "+value+"。"+camelById(moveId).name+" が逆向きに "+value+" 進む。");
+  } else {
+    moveId = pick; steps = value;
+    G.lastRoll = {camel:pick, value:value};
+    logLine(esc(pl.name)+" がダイスをふった："+camelById(pick).name+" が "+value+" 進む。");
+  }
+  var evs = moveCamel(G, moveId, steps);
   evs.forEach(function(e){
-    if(e.type==="tilepay") logLine("砂漠タイルの持ち主 "+esc(G.players[e.player].name)+" が1金もらった。");
-    if(e.type==="oasis") logLine(camelById(e.camel).name+" がオアシスでさらに1マス進んだ！", true);
-    if(e.type==="mirage") logLine(camelById(e.camel).name+" がミラージュで1マス戻された！", true);
+    if(e.type==="tilepay") logLine("観客タイルの持ち主 "+esc(G.players[e.player].name)+" が1金もらった。");
+    if(e.type==="cheering") logLine(camelById(e.camel).name+" が応援でさらに1マス進んだ！", true);
+    if(e.type==="booing") logLine(camelById(e.camel).name+" がブーイングで1マス戻された！", true);
   });
   var ranks = rankCamels(G);
   logLine("現在のトップは "+camelById(ranks[0]).name+"。");
@@ -914,7 +1002,14 @@ function doTakeLegTile(playerIdx, camelId){
 }
 function doPlaceDesert(playerIdx, pos, side){
   G.players[playerIdx].desert = {pos:pos, side:side};
-  logLine(esc(G.players[playerIdx].name)+" が "+(pos+1)+"マス目に "+(side==="oasis"?"オアシス":"ミラージュ")+" を置いた。");
+  logLine(esc(G.players[playerIdx].name)+" が "+(pos+1)+"マス目に "+(side==="cheering"?"応援":"ブーイング")+" タイルを置いた。");
+}
+function doPartner(playerIdx, otherIdx){
+  var a = G.players[playerIdx], b = G.players[otherIdx];
+  if(!a || !b || a.partner!=null || b.partner!=null || playerIdx===otherIdx) return false;
+  a.partner = otherIdx; b.partner = playerIdx;
+  logLine(esc(a.name)+" と "+esc(b.name)+" がパートナーになった。");
+  return true;
 }
 function doOverallBet(playerIdx, camelId, pile){
   var pl = G.players[playerIdx];
@@ -1002,7 +1097,7 @@ function showFinal(legDetail, res){
 }
 
 /* ---------- desert placement flow ---------- */
-var desertSide = "oasis";
+var desertSide = "cheering";
 function confirmDesertPlace(pos){
   var idx = G.turn;
   ui.placing = null;
@@ -1012,11 +1107,11 @@ function confirmDesertPlace(pos){
 $("act-desert").addEventListener("click", function(){
   if(ui.placing){ ui.placing = null; render(); return; }
   var legal = legalDesertSpaces(G, G.turn);
-  if(!legal.length){ logLine("砂漠タイルを置けるマスがありません。"); return; }
-  openPick("砂漠タイルの向き", "<p>オアシスは止まったラクダを1マス進め、ミラージュは1マス戻します。置くマスは次の画面でコース上から選びます。</p>",
+  if(!legal.length){ logLine("観客タイルを置けるマスがありません。"); return; }
+  openPick("観客タイルの向き", "<p>応援は止まったラクダを進行方向へ1マス進め、ブーイングは逆へ1マス戻します。置くマスは次の画面でコース上から選びます。</p>",
     [
-      {label:"オアシス（+1マス）", onPick:function(){ desertSide="oasis"; ui.placing={}; render(); }},
-      {label:"ミラージュ（−1マス）", onPick:function(){ desertSide="mirage"; ui.placing={}; render(); }}
+      {label:"応援（進行方向へ+1マス）", onPick:function(){ desertSide="cheering"; ui.placing={}; render(); }},
+      {label:"ブーイング（逆へ1マス）", onPick:function(){ desertSide="booing"; ui.placing={}; render(); }}
     ]);
 });
 $("act-roll").addEventListener("click", function(){ doRoll(G.turn); endAction(); });
@@ -1039,7 +1134,7 @@ $("act-finalbet").addEventListener("click", function(){
     return {
       label: camelSVG(c,"mini-camel")+" "+c.name,
       onPick: function(){
-        openPick(c.name+" への最終賭け", "<p>優勝予想か最下位予想の山に置きます。当たれば置いた順に 8・5・3・2・2… 金、外れると −1金です。</p>", [
+        openPick(c.name+" への最終賭け", "<p>優勝予想か最下位予想の山に置きます。当たれば置いた順に 8・5・3・2・1… 金、外れると −1金です（0金未満にはなりません）。</p>", [
           {label:"優勝予想の山に置く", onPick:function(){ doOverallBet(G.turn, id, "winner"); endAction(); }},
           {label:"最下位予想の山に置く", onPick:function(){ doOverallBet(G.turn, id, "loser"); endAction(); }}
         ]);
@@ -1048,6 +1143,14 @@ $("act-finalbet").addEventListener("click", function(){
   });
   if(!items.length) return;
   openPick("最終賭け：カードを選ぶ", "<p>残っている自分の賭けカードから1枚選びます。カードは伏せて置かれ、レース終了時に公開されます。</p>", items);
+});
+
+$("act-partner").addEventListener("click", function(){
+  var items = G.players.filter(function(pl){ return pl.idx!==G.turn && pl.partner==null; }).map(function(pl){
+    return {label: esc(pl.name), onPick:function(){ doPartner(G.turn, pl.idx); endAction(); }};
+  });
+  if(!items.length) return;
+  openPick("パートナーを選ぶ", "<p>このレッグの清算で、お互いに相手のチケット報酬を1つコピーできます（自動で一番高い報酬）。</p>", items);
 });
 
 /* ---------- CPU ---------- */
@@ -1060,7 +1163,7 @@ function cpuTurn(){
   var r = Math.random();
   var acted = false;
   /* take a good leg tile for leader/second early in leg */
-  var diceRolled = 5 - G.diceLeft.length;
+  var diceRolled = 6 - G.diceLeft.length;
   if(!acted && diceRolled>=1 && r<0.42){
     var target = (Math.random()<0.75)? leader : second;
     if(G.legTiles[target].length && G.legTiles[target][0]>=3){ acted = doTakeLegTile(idx, target); }
@@ -1084,16 +1187,20 @@ function cpuTurn(){
       var leaderPos = camelPos(G, leader).pos;
       var cand = legal.filter(function(p){ return p>leaderPos && p<=leaderPos+3; });
       var pos = cand.length? cand[0] : legal[rnd(legal.length)];
-      doPlaceDesert(idx, pos, Math.random()<0.6?"oasis":"mirage");
+      doPlaceDesert(idx, pos, Math.random()<0.6?"cheering":"booing");
       acted = true;
     }
+  }
+  if(!acted && G.players.length>=6 && pl.partner==null && Math.random()<0.15){
+    var cands = G.players.filter(function(x){ return x.idx!==idx && x.partner==null; });
+    if(cands.length) acted = doPartner(idx, cands[rnd(cands.length)].idx);
   }
   if(!acted && Math.random()<0.18 && pl.overallCards.length){
     var cc = pl.overallCards[rnd(pl.overallCards.length)];
     acted = doOverallBet(idx, cc, Math.random()<0.5?"winner":"loser");
   }
   if(!acted){
-    if(G.diceLeft.length===0){ /* cannot roll; take any tile */
+    if(G.diceLeft.length<=1){ /* cannot roll; take any tile */
       for(var i=0;i<CAMELS.length && !acted;i++) acted = doTakeLegTile(idx, CAMELS[i].id);
       if(!acted){ ui.busy=false; nextTurn(); return; }
     } else {
@@ -1175,7 +1282,7 @@ function runTests(){
   /* oasis: +1 and owner paid */
   (function(){
     var st = makeState(2,"cpu"); st.stacks = {3:["red"]};
-    st.players[1].desert = {pos:4, side:"oasis"};
+    st.players[1].desert = {pos:4, side:"cheering"};
     var m0 = st.players[1].money;
     moveCamel(st,"red",1);
     eq("oasis advance", camelPos(st,"red").pos, 5);
@@ -1184,12 +1291,12 @@ function runTests(){
   /* mirage: -1 and goes under */
   (function(){
     var st = makeState(2,"cpu"); st.stacks = {3:["red"], 5:["green","purple"]};
-    st.players[0].desert = {pos:4, side:"mirage"};
+    st.players[0].desert = {pos:4, side:"booing"};
     moveCamel(st,"green",-1+0); /* green at 5 -> not on tile; do explicit below */
   })();
   (function(){
     var st = makeState(2,"cpu"); st.stacks = {2:["yellow"], 4:["green"]};
-    st.players[1].desert = {pos:3, side:"mirage"};
+    st.players[1].desert = {pos:3, side:"booing"};
     moveCamel(st,"green",-1); /* 4->3 lands on mirage, back to 2 under yellow */
     eq("mirage under", st.stacks[2], ["green","yellow"]);
     eq("mirage origin cleared", st.stacks[3], undefined);
@@ -1197,7 +1304,7 @@ function runTests(){
   /* desert legality */
   (function(){
     var st = makeState(2,"cpu"); st.stacks = {2:["red"]};
-    st.players[0].desert = {pos:6, side:"oasis"};
+    st.players[0].desert = {pos:6, side:"cheering"};
     var legal = legalDesertSpaces(st, 1);
     ok("no start space", legal.indexOf(0)<0);
     ok("no camel space", legal.indexOf(2)<0);
@@ -1217,7 +1324,7 @@ function runTests(){
     eq("leg settle p0", st.players[0].money, m0 + 2 + 5 + (-1)); /* pyr2 + blue1st=5 + green3rd=-1 */
     eq("leg settle p1", st.players[1].money, m1 - 1);            /* purple 5th */
     eq("tiles reset", st.legTiles["blue"], [5,3,2,2]);
-    eq("dice reset", st.diceLeft.length, 5);
+    eq("dice reset 6", st.diceLeft.length, 6);
     ok("detail rows", d[0].rows.length===3);
   })();
   /* second place pays 1 */
@@ -1257,16 +1364,17 @@ function runTests(){
       while(!st.raceEnd && guard++<500){
         var idx = guard % 3;
         var act = rnd(4);
-        if(act===0 && st.diceLeft.length){
+        if(act===0 && st.diceLeft.length>1){
           var pick = st.diceLeft[rnd(st.diceLeft.length)];
           st.diceLeft.splice(st.diceLeft.indexOf(pick),1);
-          moveCamel(st, pick, rollDie());
-          if(st.diceLeft.length===0 && !st.raceEnd) settleLeg(st);
+          if(pick==="grey") moveCamel(st, crazyToMove(st, Math.random()<0.5?"white":"black"), -rollDie());
+          else moveCamel(st, pick, rollDie());
+          if(st.diceLeft.length<=1 && !st.raceEnd) settleLeg(st);
         } else if(act===1){
           var c = CAMELS[rnd(5)].id; if(st.legTiles[c].length) st.players[idx].legBets.push({camel:c, value:st.legTiles[c].shift()});
         } else if(act===2){
           var legal = legalDesertSpaces(st, idx);
-          if(legal.length) st.players[idx].desert = {pos:legal[rnd(legal.length)], side:Math.random()<0.5?"oasis":"mirage"};
+          if(legal.length) st.players[idx].desert = {pos:legal[rnd(legal.length)], side:Math.random()<0.5?"cheering":"booing"};
         } else {
           var pl = st.players[idx];
           if(pl.overallCards.length){
@@ -1274,9 +1382,10 @@ function runTests(){
             (Math.random()<0.5?st.winnerPile:st.loserPile).push({player:idx, camel:cc});
           }
         }
-        /* invariant: exactly 5 camels on track */
+        /* invariant: exactly 7 camels on track */
         var cnt = 0; Object.keys(st.stacks).forEach(function(k){ cnt += st.stacks[k].length; });
-        if(cnt!==5){ fails.push("sim camel count "+cnt+" game "+g); break; }
+        if(cnt!==7){ fails.push("sim camel count "+cnt+" game "+g); break; }
+        st.players.forEach(function(pl){ if(pl.money<0) fails.push("sim negative money g"+g); });
       }
       if(!st.raceEnd){ fails.push("sim did not finish game "+g); continue; }
       settleLeg(st); settleOverall(st);
@@ -1315,6 +1424,77 @@ function runTests(){
       renderNameInputs();
     }
   })();
+  /* crazy camels: ranking ignores, exceptions, spectator direction, finish both ways */
+  (function(){
+    var st = makeState(3,"cpu"); st.stacks = {9:["white","red"], 4:["green"], 2:["yellow"], 1:["purple"], 12:["black"], 3:["blue"]};
+    eq("rank ignores crazy", rankCamels(st), ["red","green","blue","yellow","purple"]);
+    /* only white carrying racing -> white moves regardless of face */
+    eq("crazy carrying exception", crazyToMove(st,"black"), "white");
+    var st2 = makeState(3,"cpu"); st2.stacks = {9:["white","black","red"], 4:["green"]};
+    eq("crazy stacked top moves", crazyToMove(st2,"white"), "black");
+    var st3 = makeState(3,"cpu"); st3.stacks = {9:["white"], 12:["black"]};
+    eq("crazy face color", [crazyToMove(st3,"white"), crazyToMove(st3,"black")], ["white","black"]);
+    /* crazy carries racing backwards */
+    moveCamel(st,"white",-2,{skipTile:true});
+    eq("crazy carries back", st.stacks[7], ["white","red"]);
+    /* spectator: cheering pushes crazy further counterclockwise, booing pushes it back under */
+    var st4 = makeState(3,"cpu"); st4.stacks = {8:["white"], 5:["red"]};
+    st4.players[0].desert = {pos:6, side:"cheering"};
+    moveCamel(st4,"white",-2);
+    eq("cheering crazy -1 more", camelPos(st4,"white").pos, 5);
+    eq("cheering crazy on top", st4.stacks[5], ["red","white"]);
+    var st5 = makeState(3,"cpu"); st5.stacks = {4:["black"], 7:["red"]};
+    st5.players[0].desert = {pos:6, side:"booing"};
+    moveCamel(st5,"black",2); /* lands 6 booing -> back +1=7 underneath red */
+    eq("booing crazy under", st5.stacks[7], ["black","red"]);
+    /* crazy crossing finish counterclockwise ends race; carried racing is last */
+    var st6 = makeState(3,"cpu"); st6.stacks = {1:["white","red"], 9:["green"], 5:["blue"], 4:["yellow"], 3:["purple"], 12:["black"]};
+    moveCamel(st6,"white",-2,{skipTile:true});
+    ok("crazy crosses finish ends", st6.raceEnd===true);
+    eq("carried across is last", rankCamels(st6)[4], "red");
+    /* initial placement ranges */
+    for(var t=0;t<200;t++){
+      var sti = makeState(3,"cpu"); placeInitial(sti);
+      var wp = camelPos(sti,"white").pos, bp = camelPos(sti,"black").pos;
+      if(wp<13||wp>15||bp<13||bp>15){ fails.push("crazy start range"); break; }
+      var rp = camelPos(sti,"red").pos;
+      if(rp<0||rp>2){ fails.push("racing start range"); break; }
+    }
+    n++;
+  })();
+  /* money floor, overall payout 8/5/3/2/1, partnership copy, tile return */
+  (function(){
+    var st = makeState(6,"pass");
+    st.stacks = {9:["red"], 4:["green"], 2:["yellow"], 1:["purple"], 0:["blue"], 13:["white"], 14:["black"]};
+    resetLegTiles(st);
+    st.players[0].money = 1;
+    st.players[0].legBets = [{camel:"blue",value:5},{camel:"purple",value:5},{camel:"yellow",value:5}];
+    st.players[1].legBets = [{camel:"red",value:5}];
+    st.players[0].partner = 1; st.players[1].partner = 0;
+    st.players[2].desert = {pos:7, side:"cheering"};
+    var d = settleLeg(st);
+    eq("money floor leg", st.players[0].money, 1-3+5); /* -3 bets +5 partner copy */
+    eq("partner copy row", d[0].rows.some(function(r){return r.label.indexOf("パートナー")>=0 && r.amt===5;}), true);
+    eq("spectator returned", st.players[2].desert, null);
+    eq("partner cleared", st.players[0].partner, null);
+    var st2 = makeState(3,"cpu"); st2.stacks = {9:["red"], 4:["green"], 2:["yellow"], 1:["purple"], 0:["blue"], 13:["white"], 14:["black"]};
+    resetLegTiles(st2);
+    st2.players[0].money = 1;
+    st2.players[0].legBets = [{camel:"blue",value:5},{camel:"purple",value:5},{camel:"yellow",value:5}];
+    settleLeg(st2);
+    eq("money never below 0", st2.players[0].money, 0);
+    /* overall: 5th correct pays 1, wrong -1 with floor */
+    var st3 = makeState(8,"pass");
+    st3.stacks = {12:["green"], 9:["red"], 5:["blue"], 3:["yellow"], 1:["purple"], 13:["white"], 14:["black"]};
+    st3.winnerPile = [0,1,2,3,4].map(function(i){return {player:i,camel:"green"};});
+    st3.loserPile = [{player:5,camel:"red"}];
+    st3.players[5].money = 0;
+    var m3 = st3.players.map(function(pl){return pl.money;});
+    settleOverall(st3);
+    eq("overall payouts 8/5/3/2/1", [0,1,2,3,4].map(function(i){return st3.players[i].money-m3[i];}), [8,5,3,2,1]);
+    eq("overall wrong floor 0", st3.players[5].money, 0);
+    eq("players up to 8", st3.players.length, 8);
+  })();
   /* autosave: roundtrip, pending settlement, clear on game over, corrupt data */
   (function(){
     var realKey = SAVE_KEY, prevG = G, prevPending = pendingSettle;
@@ -1324,10 +1504,10 @@ function runTests(){
     SAVE_KEY = "bgc_save_kiyameruatupu_selftest";
     try{
       var st = makeState(3,"pass",["たろう","はなこ",""]); resetLegTiles(st);
-      st.stacks = {3:["red","blue"], 5:["green"], 1:["yellow","purple"]};
+      st.stacks = {3:["red","blue"], 5:["green"], 1:["yellow","purple"], 14:["white"], 15:["black"]};
       st.turn = 1; st.leg = 2; st.players[0].money = 7;
       st.players[1].legBets = [{camel:"blue", value:5}];
-      st.players[2].desert = {pos:8, side:"oasis"};
+      st.players[2].desert = {pos:8, side:"cheering"};
       st.winnerPile = [{player:2, camel:"green"}];
       st.log = [{html:"test", hl:false}];
       G = st; pendingSettle = null;
@@ -1383,5 +1563,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="kiyameruatupu";window.__PAGE_VER__="20261215-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="kiyameruatupu";window.__PAGE_VER__="20261220-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

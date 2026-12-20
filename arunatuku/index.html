@@ -184,6 +184,29 @@
         .sites{ grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); }
         .cardrow{ grid-template-columns:repeat(auto-fill,minmax(132px,1fr)); }
       }
+    
+      .tbadge{display:inline-block;padding:0 6px;border-radius:6px;font-size:.72rem;font-weight:900;border:1.5px solid var(--line);background:var(--panel2);margin-right:2px;}
+      .tb-plane{background:var(--gold2);color:#3a2a05;}
+      .tb-car{background:#e8d9b8;color:#5d4c2c;}
+      .tb-ship{background:#c4dde8;color:#1d4356;}
+      .tb-boot{background:#d8e6c8;color:#2f5d3a;}
+      .track2{display:grid;gap:6px;}
+      .trow{border:2px solid var(--line);border-radius:10px;padding:7px 9px;background:var(--panel2);}
+      .temple-row{border-color:var(--gold);background:linear-gradient(180deg,rgba(217,169,47,.2),transparent);}
+      .trow-head{display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;}
+      .tspaces{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:5px;}
+      .tspace{border:1.5px dashed var(--line);border-radius:8px;padding:5px 7px;background:var(--panel);}
+      .rtoken{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;color:#fff;font-size:.65rem;font-weight:900;border:2px solid rgba(0,0,0,.3);margin-right:3px;}
+      .note-tok{border-radius:5px;}
+      .tstacks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:6px;}
+      .tstack{border:2px solid var(--line);border-radius:10px;padding:8px;background:var(--panel2);display:grid;gap:5px;}
+      .space-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;border-top:1.5px dashed var(--line);padding-top:6px;}
+      .space-row button{margin-left:auto;}
+      .site.undiscovered{border-style:dashed;background:var(--panel2);}
+      .moonstaff{text-align:center;font-family:"Zen Old Mincho",serif;font-weight:900;color:var(--gold);margin:10px 0;letter-spacing:.1em;}
+      .pending-panel{border-color:var(--gold2);box-shadow:0 0 0 2px var(--gold2) inset;margin-bottom:10px;}
+      .gcard.card-selected{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold2) inset;}
+      @media (max-width:520px){ .tspaces{grid-template-columns:1fr;} }
     </style>
   <style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
   <body>
@@ -295,82 +318,190 @@ function heroArt(){
 </script>
 <script>
 "use strict";
-/* ================= データ（すべて自作） ================= */
-var PLAYER_COLORS = ["var(--p0)","var(--p1)","var(--p2)","var(--p3)"];
+/* ================= データ（カード・地点・助手等は自作、仕組みは実物準拠） ================= */
 var PLAYER_CSS = ["#b23a2e","#2456a6","#2e7d46","#8a5aa8"];
+RESNAME.ruby = "宝石";
+var TRAVEL_NAME = { boot:"靴", car:"車", ship:"船", plane:"飛行機" };
+function travelCanPay(src, cost){
+  if (src === "plane") return true;
+  if (cost === "boot") return true;
+  return src === cost;
+}
+/* 移動コスト支払い可否（割当問題を総当たり） sources: アイコン配列 */
+function travelPayable(sources, cost){
+  if (cost.length === 0) return true;
+  if (sources.length < cost.length) return false;
+  var used = sources.map(function(){ return false; });
+  function bt(ci){
+    if (ci === cost.length) return true;
+    for (var i = 0; i < sources.length; i++){
+      if (!used[i] && travelCanPay(sources[i], cost[ci])){
+        used[i] = true;
+        if (bt(ci + 1)) return true;
+        used[i] = false;
+      }
+    }
+    return false;
+  }
+  return bt(0);
+}
 
-/* 購入カード：アイテム（コインで購入）／秘宝（コンパスで購入） */
+/* カード：travel=移動アイコン, free=稲妻（無料行動）, 秘宝は手札から使うとき石板1 */
 var SUPPLY = [
-  { id:"rope",   name:"丈夫なロープ",     kind:"item",     cost:{coin:2},    vp:1, art:"peak",   text:"矢じり1とコンパス1を得る。",            effect:{gain:{arrow:1,compass:1}} },
-  { id:"lamp",   name:"探検ランタン",     kind:"item",     cost:{coin:2},    vp:1, art:"cave",   text:"石板1を得る。",                        effect:{gain:{tablet:1}} },
-  { id:"scope",  name:"真鍮の双眼鏡",     kind:"item",     cost:{coin:3},    vp:1, art:"jungle", text:"コンパス2を得る。",                    effect:{gain:{compass:2}} },
-  { id:"herb",   name:"薬草の包み",       kind:"item",     cost:{coin:2},    vp:1, art:"jungle", text:"コイン2を得る。",                      effect:{gain:{coin:2}} },
-  { id:"mapcopy",name:"古地図の写し",     kind:"item",     cost:{coin:3},    vp:1, art:"ruins",  text:"カードを2枚引く。",                    effect:{draw:2} },
-  { id:"hammer", name:"鍛冶の金槌",       kind:"item",     cost:{coin:4},    vp:2, art:"camp",   text:"ルビー1を得る。",                      effect:{gain:{ruby:1}} },
-  { id:"llama",  name:"荷運びラマ",       kind:"item",     cost:{coin:3},    vp:1, art:"camp",   text:"コイン3を得る。",                      effect:{gain:{coin:3}} },
-  { id:"journal",name:"探検日誌",         kind:"item",     cost:{coin:2},    vp:1, art:"ruins",  text:"石板1とコンパス1を得る。",              effect:{gain:{tablet:1,compass:1}} },
-  { id:"torch",  name:"炎のたいまつ",     kind:"item",     cost:{coin:3},    vp:1, art:"cave",   text:"矢じり1と石板1を得る。",                effect:{gain:{arrow:1,tablet:1}} },
-  { id:"sundisk",name:"太陽の円盤",       kind:"artifact", cost:{compass:3}, vp:2, art:"temple", text:"ルビー1を得る。",                      effect:{gain:{ruby:1}} },
-  { id:"moontab",name:"月光の石板",       kind:"artifact", cost:{compass:2}, vp:1, art:"temple", text:"石板2を得る。",                        effect:{gain:{tablet:2}} },
-  { id:"jadeidol",name:"翡翠の小像",      kind:"artifact", cost:{compass:4}, vp:2, art:"temple", text:"偶像1を得る。",                        effect:{idol:1} },
-  { id:"windflute",name:"風呼びの笛",     kind:"artifact", cost:{compass:2}, vp:1, art:"peak",   text:"矢じり2を得る。",                      effect:{gain:{arrow:2}} },
-  { id:"starcompass",name:"星読みの羅針盤",kind:"artifact",cost:{compass:3}, vp:2, art:"peak",   text:"コンパス2と石板1を得る。",              effect:{gain:{compass:2,tablet:1}} },
-  { id:"goldcup",name:"黄金の杯",         kind:"artifact", cost:{compass:4}, vp:3, art:"tomb",   text:"コイン3とルビー1を得る。",              effect:{gain:{coin:3,ruby:1}} },
-  { id:"snakefang",name:"蛇神の牙",       kind:"artifact", cost:{compass:3}, vp:2, art:"cave",   text:"矢じり1とルビー1を得る。",              effect:{gain:{arrow:1,ruby:1}} },
-  { id:"oldkey", name:"古代の鍵",         kind:"artifact", cost:{compass:2}, vp:1, art:"tomb",   text:"カードを1枚引き、石板1を得る。",        effect:{draw:1,gain:{tablet:1}} },
-  { id:"spring", name:"泉のしずく",       kind:"artifact", cost:{compass:3}, vp:1, art:"river",  text:"カードを2枚引く。",                    effect:{draw:2} }
+  { id:"rope",   name:"丈夫なロープ",   kind:"item", cost:{coin:2}, vp:1, art:"peak",   travel:["boot"], free:true,  text:"（無料）矢じり1を得る。", effect:{gain:{arrow:1}} },
+  { id:"lamp",   name:"探検ランタン",   kind:"item", cost:{coin:2}, vp:1, art:"cave",   travel:["boot"], free:true,  text:"（無料）石板1を得る。", effect:{gain:{tablet:1}} },
+  { id:"scope",  name:"真鍮の双眼鏡",   kind:"item", cost:{coin:3}, vp:1, art:"jungle", travel:["car"],  free:true,  text:"（無料）コンパス2を得る。", effect:{gain:{compass:2}} },
+  { id:"herb",   name:"薬草の包み",     kind:"item", cost:{coin:2}, vp:1, art:"jungle", travel:["ship"], free:true,  text:"（無料）コイン2を得る。", effect:{gain:{coin:2}} },
+  { id:"mapcopy",name:"古地図の写し",   kind:"item", cost:{coin:3}, vp:1, art:"ruins",  travel:["car"],  free:false, text:"カードを2枚引く。", effect:{draw:2} },
+  { id:"hammer", name:"鍛冶の金槌",     kind:"item", cost:{coin:4}, vp:2, art:"camp",   travel:["boot"], free:false, text:"宝石1を得る。", effect:{gain:{ruby:1}} },
+  { id:"llama",  name:"荷運びラマ",     kind:"item", cost:{coin:3}, vp:1, art:"camp",   travel:["car"],  free:true,  text:"（無料）コイン2とコンパス1を得る。", effect:{gain:{coin:2,compass:1}} },
+  { id:"journal",name:"探検日誌",       kind:"item", cost:{coin:2}, vp:1, art:"ruins",  travel:["ship"], free:true,  text:"（無料）石板1を得る。", effect:{gain:{tablet:1}} },
+  { id:"torch",  name:"炎のたいまつ",   kind:"item", cost:{coin:3}, vp:1, art:"cave",   travel:["boot","boot"], free:false, text:"矢じり1と石板1を得る。", effect:{gain:{arrow:1,tablet:1}} },
+  { id:"ration", name:"携帯食料",       kind:"item", cost:{coin:1}, vp:0, art:"camp",   travel:["boot"], free:true,  text:"（無料）コイン1を得る。", effect:{gain:{coin:1}} },
+  { id:"survey", name:"測量道具",       kind:"item", cost:{coin:4}, vp:2, art:"peak",   travel:["ship"], free:false, text:"コンパス2と石板1を得る。", effect:{gain:{compass:2,tablet:1}} },
+  { id:"medkit", name:"救急箱",         kind:"item", cost:{coin:3}, vp:1, art:"camp",   travel:["car"],  free:false, text:"カード1枚を追放し、コイン1を得る。", effect:{exile:1,gain:{coin:1}} },
+  { id:"sundisk",name:"太陽の円盤",     kind:"artifact", cost:{compass:3}, vp:2, art:"temple", travel:["plane"], free:false, text:"宝石1を得る。", effect:{gain:{ruby:1}} },
+  { id:"moontab",name:"月光の石板",     kind:"artifact", cost:{compass:2}, vp:1, art:"temple", travel:["ship"],  free:false, text:"石板2を得る。", effect:{gain:{tablet:2}} },
+  { id:"jadeidol",name:"翡翠の小像",    kind:"artifact", cost:{compass:4}, vp:2, art:"temple", travel:["car"],   free:false, text:"偶像1を得る。", effect:{idol:1} },
+  { id:"windflute",name:"風呼びの笛",   kind:"artifact", cost:{compass:2}, vp:1, art:"peak",   travel:["boot"],  free:false, text:"矢じり2を得る。", effect:{gain:{arrow:2}} },
+  { id:"starcompass",name:"星読みの羅針盤",kind:"artifact",cost:{compass:3}, vp:2, art:"peak",  travel:["plane"], free:false, text:"コンパス2と石板1を得る。", effect:{gain:{compass:2,tablet:1}} },
+  { id:"goldcup",name:"黄金の杯",       kind:"artifact", cost:{compass:4}, vp:3, art:"tomb",   travel:["ship"],  free:false, text:"コイン2と宝石1を得る。", effect:{gain:{coin:2,ruby:1}} },
+  { id:"snakefang",name:"蛇神の牙",     kind:"artifact", cost:{compass:3}, vp:2, art:"cave",   travel:["car"],   free:false, text:"矢じり1と宝石1を得る。", effect:{gain:{arrow:1,ruby:1}} },
+  { id:"oldkey", name:"古代の鍵",       kind:"artifact", cost:{compass:2}, vp:1, art:"tomb",   travel:["boot"],  free:false, text:"カードを1枚引き、石板1を得る。", effect:{draw:1,gain:{tablet:1}} },
+  { id:"spring", name:"泉のしずく",     kind:"artifact", cost:{compass:3}, vp:1, art:"river",  travel:["ship","ship"], free:false, text:"カードを2枚引く。", effect:{draw:2} },
+  { id:"birdfeather",name:"鳥神の羽根", kind:"artifact", cost:{compass:5}, vp:3, art:"temple", travel:["plane"], free:false, text:"宝石1を得て、カードを2枚引く。", effect:{gain:{ruby:1},draw:2} },
+  { id:"censer", name:"忘却の香炉",     kind:"artifact", cost:{compass:3}, vp:2, art:"cave",   travel:["car"],   free:false, text:"カード1枚を追放し、コンパス1を得る。", effect:{exile:1,gain:{compass:1}} },
+  { id:"bell",   name:"守護者の鈴",     kind:"artifact", cost:{compass:4}, vp:2, art:"ruins",  travel:["boot"],  free:false, text:"助手1人を回復し、矢じり1を得る。", effect:{refresh:1,gain:{arrow:1}} }
 ];
 var CARD_BY_ID = {};
 SUPPLY.forEach(function(c){ CARD_BY_ID[c.id] = c; });
-/* 初期カード */
 var BASIC_CARDS = {
-  funding:    { id:"funding",    name:"探検資金", kind:"basic", cost:{}, vp:0, art:"camp",   free:true,  text:"（無料）コイン1を得る。",   effect:{gain:{coin:1}} },
-  exploration:{ id:"exploration",name:"探検計画", kind:"basic", cost:{}, vp:0, art:"jungle", free:true,  text:"（無料）コンパス1を得る。", effect:{gain:{compass:1}} },
-  fear:       { id:"fear",       name:"恐怖",     kind:"fear",  cost:{}, vp:-1, art:"cave",  free:false, text:"効果なし。ゲーム終了時に−1点。", effect:{} }
+  funding:    { id:"funding",    name:"資金調達", kind:"basic", cost:{}, vp:0, art:"camp",   travel:["car"],  free:true,  text:"（無料）コイン1を得る。",   effect:{gain:{coin:1}} },
+  exploration:{ id:"exploration",name:"探検",     kind:"basic", cost:{}, vp:0, art:"jungle", travel:["ship"], free:true,  text:"（無料）コンパス1を得る。", effect:{gain:{compass:1}} },
+  fear:       { id:"fear",       name:"恐怖",     kind:"fear",  cost:{}, vp:-1, art:"cave",  travel:["boot"], free:false, text:"効果なし。移動（靴）には使える。終了時に−1点。", effect:{} }
 };
 Object.keys(BASIC_CARDS).forEach(function(k){ CARD_BY_ID[k] = BASIC_CARDS[k]; });
 
-/* 基本の発掘地点 */
-var BASIC_SITES = [
-  { id:"altar",  name:"苔むした祭壇",   art:"ruins",  cost:{compass:1}, gain:{tablet:1} },
-  { id:"mine",   name:"渓谷の金鉱",     art:"river",  cost:{compass:1}, gain:{coin:2} },
-  { id:"quarry", name:"石切り場",       art:"peak",   cost:{compass:1}, gain:{arrow:1} },
-  { id:"trade",  name:"交易ポスト",     art:"camp",   cost:{coin:2},    gain:{compass:2} },
-  { id:"hut",    name:"古文書の小屋",   art:"jungle", cost:{compass:2}, gain:{tablet:1,coin:1} }
+/* 基本地点（5か所。各2マス：靴／靴靴。人数により2マス目が封鎖） */
+var START_SITES = [
+  { id:"s_coin",    name:"交易キャンプ", art:"camp",   effect:{gain:{coin:2}},    text:"コイン2" },
+  { id:"s_compass", name:"見晴らし台",   art:"peak",   effect:{gain:{compass:2}}, text:"コンパス2" },
+  { id:"s_tablet",  name:"碑文の壁",     art:"ruins",  effect:{gain:{tablet:2}},  text:"石板2" },
+  { id:"s_arrow",   name:"狩人の小屋",   art:"jungle", effect:{gain:{arrow:1}},   text:"矢じり1" },
+  { id:"s_jewel",   name:"供物の祭壇",   art:"temple", effect:{useup:{ruby:1}},   text:"手札1枚を使い切って宝石1" }
 ];
-/* 発見できる遺跡とガーディアン */
-var SITE_POOL = [
-  { id:"falls", name:"滝の裏の洞窟", art:"cave",   cost:{compass:1}, gain:{ruby:1},
-    guardian:{ name:"大蛇の守護者", art:"snake",  cost:{arrow:2},            bonus:{coin:2} } },
-  { id:"skyt",  name:"天空の神殿",   art:"temple", cost:{compass:2}, gain:{tablet:1,ruby:1},
-    guardian:{ name:"石の番人",     art:"stone",  cost:{tablet:2},           bonus:{idol:1} } },
-  { id:"vault", name:"沈んだ宝物庫", art:"river",  cost:{coin:2},    gain:{coin:3},
-    guardian:{ name:"猿の石像",     art:"monkey", cost:{compass:2,tablet:1}, bonus:{arrow:2} } },
-  { id:"jag",   name:"ジャガーの聖域", art:"jungle", cost:{compass:1}, gain:{arrow:2},
-    guardian:{ name:"ジャガーの霊", art:"jaguar", cost:{arrow:1,ruby:1},     bonus:{ruby:1} } },
-  { id:"obs",   name:"星の観測所",   art:"peak",   cost:{compass:1}, gain:{tablet:2},
-    guardian:{ name:"フクロウの像", art:"owl",    cost:{tablet:1,compass:1}, bonus:{compass:2} } },
-  { id:"tomb",  name:"王の墓",       art:"tomb",   cost:{compass:2}, gain:{ruby:1,coin:1},
-    guardian:{ name:"王の守護者",   art:"king",   cost:{ruby:1,arrow:1},     bonus:{idol:1} } }
+/* 未発見マスの移動コスト（レベルI 8マス／レベルII 4マス） */
+var L1_TRAVEL = [["car"],["car"],["ship"],["ship"],["car","boot"],["ship","boot"],["car"],["ship"]];
+var L2_TRAVEL = [["plane"],["car","ship"],["plane"],["ship","ship"]];
+var SITE_TILES_1 = [
+  { name:"滝の裏の洞窟", art:"cave",   effect:{gain:{ruby:1}},              text:"宝石1" },
+  { name:"苔むした祭壇", art:"ruins",  effect:{gain:{tablet:2}},            text:"石板2" },
+  { name:"渓谷の金鉱",   art:"river",  effect:{gain:{coin:3}},              text:"コイン3" },
+  { name:"石切り場",     art:"peak",   effect:{gain:{arrow:2}},             text:"矢じり2" },
+  { name:"古文書の小屋", art:"jungle", effect:{gain:{tablet:1,compass:1}},  text:"石板1・コンパス1" },
+  { name:"星の観測所",   art:"peak",   effect:{draw:2},                      text:"カード2枚引く" },
+  { name:"沈んだ宝物庫", art:"river",  effect:{gain:{coin:2,compass:1}},    text:"コイン2・コンパス1" },
+  { name:"ジャガーの聖域",art:"jungle",effect:{gain:{arrow:1,compass:2}},   text:"矢じり1・コンパス2" },
+  { name:"泉のほとり",   art:"river",  effect:{gain:{compass:3}},           text:"コンパス3" },
+  { name:"崩れた回廊",   art:"ruins",  effect:{gain:{tablet:1,arrow:1}},    text:"石板1・矢じり1" }
 ];
-var DISCOVER_COST = { compass:3 };
-var MAX_NEW_SITES = 3;
-/* 研究トラック：steps[i] はマス i+1 の情報。vp はそのマスでの累計点 */
-var RESEARCH = [
-  { cost:{compass:1},          gain:{coin:1},    vp:1  },
-  { cost:{tablet:1},           gain:{arrow:1},   vp:2  },
-  { cost:{compass:2},          gain:{tablet:1},  vp:4  },
-  { cost:{arrow:1},            gain:{coin:2},    vp:5  },
-  { cost:{tablet:1,compass:1}, gain:{}, idol:1,  vp:7  },
-  { cost:{tablet:2},           gain:{arrow:1},   vp:9  },
-  { cost:{ruby:1},             gain:{tablet:1},  vp:11 },
-  { cost:{arrow:2},            gain:{}, idol:1,  vp:14 },
-  { cost:{tablet:1,ruby:1},    gain:{compass:2}, vp:17 },
-  { cost:{ruby:2},             gain:{}, idol:1,  vp:21, temple:true },
-  { cost:{tablet:3},           gain:{ruby:1},    vp:25, temple:true },
-  { cost:{ruby:2,arrow:2},     gain:{},          vp:31, temple:true }
+var SITE_TILES_2 = [
+  { name:"天空の神殿",   art:"temple", effect:{gain:{tablet:1,ruby:1}},     text:"石板1・宝石1" },
+  { name:"王の墓",       art:"tomb",   effect:{gain:{ruby:1,coin:2}},       text:"宝石1・コイン2" },
+  { name:"鳥神の祠",     art:"temple", effect:{idol:1},                      text:"偶像1" },
+  { name:"深淵の書庫",   art:"cave",   effect:{draw:2,gain:{tablet:1}},     text:"2枚引く・石板1" },
+  { name:"黄金の間",     art:"tomb",   effect:{gain:{coin:4}},              text:"コイン4" },
+  { name:"風の塔",       art:"peak",   effect:{gain:{compass:2,arrow:2}},   text:"コンパス2・矢じり2" }
 ];
+var GUARDIANS = [
+  { name:"大蛇の守護者", art:"snake",  cost:{arrow:2},            boon:{gain:{coin:2}},    boonText:"コイン2" },
+  { name:"石の番人",     art:"stone",  cost:{tablet:2},           boon:{gain:{compass:2}}, boonText:"コンパス2" },
+  { name:"猿の石像",     art:"monkey", cost:{compass:2,tablet:1}, boon:{gain:{arrow:2}},   boonText:"矢じり2" },
+  { name:"ジャガーの霊", art:"jaguar", cost:{arrow:1,ruby:1},     boon:{gain:{ruby:1}},    boonText:"宝石1" },
+  { name:"フクロウの像", art:"owl",    cost:{tablet:1,compass:1}, boon:{draw:2},           boonText:"カード2枚引く" },
+  { name:"王の守護者",   art:"king",   cost:{ruby:1,arrow:1},     boon:{gain:{tablet:2}},  boonText:"石板2" },
+  { name:"亀の石像",     art:"stone",  cost:{coin:3},             boon:{gain:{coin:3}},    boonText:"コイン3" },
+  { name:"鷲の守護者",   art:"owl",    cost:{compass:3},          boon:{gain:{compass:3}}, boonText:"コンパス3" },
+  { name:"蛙の石像",     art:"monkey", cost:{tablet:1,arrow:1},   boon:{gain:{tablet:1,arrow:1}}, boonText:"石板1・矢じり1" },
+  { name:"蜘蛛の女王",   art:"snake",  cost:{arrow:3},            boon:{gain:{ruby:1}},    boonText:"宝石1" },
+  { name:"猪の霊",       art:"jaguar", cost:{coin:2,arrow:1},     boon:{gain:{arrow:1,coin:2}}, boonText:"矢じり1・コイン2" },
+  { name:"月守りの像",   art:"king",   cost:{tablet:3},           boon:{draw:1,gain:{tablet:1}}, boonText:"1枚引く・石板1" }
+];
+/* 助手12人：銀／金。discount助手だけメイン行動、他は無料行動 */
+var ASSISTANTS = [
+  { id:"guide",   name:"案内人", silver:{gain:{compass:1}}, gold:{gain:{compass:2}}, silverText:"コンパス1", goldText:"コンパス2" },
+  { id:"cook",    name:"料理人", silver:{gain:{coin:1}}, gold:{gain:{coin:2}}, silverText:"コイン1", goldText:"コイン2" },
+  { id:"scribe",  name:"記録係", silver:{gain:{tablet:1}}, gold:{gain:{tablet:2}}, silverText:"石板1", goldText:"石板2" },
+  { id:"hunter",  name:"狩人",   silver:{gain:{arrow:1}}, gold:{gain:{arrow:2}}, silverText:"矢じり1", goldText:"矢じり2" },
+  { id:"jeweler", name:"宝石商", silver:{pay:{coin:1},gain:{ruby:1}}, gold:{gain:{ruby:1}}, silverText:"コイン1払って宝石1", goldText:"宝石1" },
+  { id:"scholar", name:"学者",   silver:{draw:1}, gold:{draw:1,gain:{tablet:1}}, silverText:"カード1枚引く", goldText:"1枚引く・石板1" },
+  { id:"organizer",name:"整理係",silver:{exile:1}, gold:{exile:1,gain:{coin:1}}, silverText:"カード1枚追放", goldText:"1枚追放・コイン1" },
+  { id:"merchant",name:"商人",   silver:{discount:1}, gold:{discount:2}, silverText:"カードを1割引で購入（メイン行動）", goldText:"カードを2割引で購入（メイン行動）" },
+  { id:"captain", name:"船長",   silver:{choice:[{coin:1},{compass:1}]}, gold:{gain:{coin:1,compass:1}}, silverText:"コイン1かコンパス1", goldText:"コイン1・コンパス1" },
+  { id:"engineer",name:"技師",   silver:{refresh:1}, gold:{refresh:1,gain:{tablet:1}}, silverText:"他の助手1人を回復", goldText:"他の助手回復・石板1" },
+  { id:"priestess",name:"巫女",  silver:{pay:{tablet:1},gain:{ruby:1}}, gold:{pay:{tablet:1},gain:{ruby:1,arrow:1}}, silverText:"石板1払って宝石1", goldText:"石板1払って宝石1・矢じり1" },
+  { id:"explorer",name:"探検家", silver:{pay:{compass:1},gain:{arrow:2}}, gold:{pay:{compass:1},gain:{arrow:2,tablet:1}}, silverText:"コンパス1払って矢じり2", goldText:"コンパス1払って矢じり2・石板1" }
+];
+var ASSISTANT_BY_ID = {};
+ASSISTANTS.forEach(function(a){ ASSISTANT_BY_ID[a.id] = a; });
+/* 偶像の発見時効果（表向き偶像のみ解決） */
+var IDOL_EFFECTS = [
+  { gain:{coin:2} }, { gain:{compass:2} }, { gain:{tablet:2} }, { gain:{arrow:2} },
+  { gain:{ruby:1} }, { draw:2 }, { gain:{coin:1,compass:1} }, { gain:{tablet:1,arrow:1} },
+  { gain:{coin:3} }, { gain:{compass:3} }, { gain:{tablet:1,compass:1} }, { gain:{arrow:1,coin:1} },
+  { gain:{ruby:1} }, { draw:1,gain:{compass:1} }, { gain:{coin:2,tablet:1} }, { gain:{arrow:1,compass:2} }
+];
+/* 研究ボーナスタイル（先着のみ） */
+var BONUS_EFFECTS = [
+  { gain:{coin:2} }, { gain:{compass:2} }, { gain:{tablet:1} }, { gain:{arrow:1} },
+  { gain:{ruby:1} }, { draw:1 }, { gain:{coin:1,tablet:1} }, { gain:{compass:1,arrow:1} },
+  { gain:{tablet:2} }, { gain:{coin:3} }, { gain:{compass:3} }, { draw:2 },
+  { gain:{arrow:2} }, { gain:{coin:1,compass:1} }, { gain:{tablet:1,compass:1} },
+  { gain:{ruby:1} }, { gain:{coin:2,arrow:1} }, { gain:{tablet:1,ruby:1} }
+];
+/* 研究トラック：8段＋失われた神殿。各段2マス（橋コストが違う）、マスごとに先着ボーナスタイル */
+var RESEARCH_ROWS = [
+  { glassPts:0,  notePts:0,  costs:[{compass:1},{tablet:1}],                 glass:{gain:{compass:1}}, note:{gain:{coin:1}},      noteText:"コイン1", glassText:"コンパス1" },
+  { glassPts:2,  notePts:1,  costs:[{tablet:1,arrow:1},{compass:2}],         glass:{gain:{tablet:1}},  note:{assistant:"silver"}, noteText:"銀の助手", glassText:"石板1" },
+  { glassPts:4,  notePts:3,  costs:[{tablet:2},{compass:1,arrow:1}],         glass:{gain:{arrow:1}},   note:{gain:{tablet:1}},    noteText:"石板1", glassText:"矢じり1" },
+  { glassPts:6,  notePts:5,  costs:[{arrow:2},{tablet:1,ruby:1}],            glass:{gain:{coin:2}},    note:{assistant:"silver"}, noteText:"銀の助手", glassText:"コイン2" },
+  { glassPts:9,  notePts:7,  costs:[{tablet:2,arrow:1},{compass:3}],         glass:{gain:{compass:2}}, note:{gain:{compass:1}},   noteText:"コンパス1", glassText:"コンパス2" },
+  { glassPts:12, notePts:10, costs:[{ruby:1,tablet:1},{arrow:2,compass:1}],  glass:{gain:{tablet:2}},  note:{assistant:"gold"},   noteText:"助手強化", glassText:"石板2" },
+  { glassPts:15, notePts:12, costs:[{ruby:2},{tablet:3}],                    glass:{gain:{arrow:1,compass:1}}, note:{draw:1},       noteText:"1枚引く", glassText:"矢じり1・コンパス1" },
+  { glassPts:18, notePts:14, costs:[{ruby:1,arrow:2},{tablet:2,ruby:1}],     glass:{gain:{ruby:1}},    note:{assistant:"gold"},   noteText:"助手強化", glassText:"宝石1" }
+];
+var TEMPLE_COST = { ruby:1, tablet:2 };
+var TEMPLE_ARRIVAL_PTS = [23,21,20,19];
+/* 神殿タイルの山：A=コイン1+石板2, B=宝石1, C=コンパス1+矢じり1 */
+var TEMPLE_A = { coin:1, tablet:2 }, TEMPLE_B = { ruby:1 }, TEMPLE_C = { compass:1, arrow:1 };
+function mergeCost(){
+  var out = {};
+  for (var i = 0; i < arguments.length; i++){
+    var c = arguments[i];
+    for (var k in c) out[k] = (out[k] || 0) + c[k];
+  }
+  return out;
+}
+var TEMPLE_STACK_DEFS = [
+  { vp:11, cost:mergeCost(TEMPLE_A,TEMPLE_B,TEMPLE_C), label:"A+B+C" },
+  { vp:6,  cost:mergeCost(TEMPLE_A,TEMPLE_B),          label:"A+B" },
+  { vp:6,  cost:mergeCost(TEMPLE_B,TEMPLE_C),          label:"B+C" },
+  { vp:2,  cost:mergeCost(TEMPLE_A),                   label:"A" },
+  { vp:2,  cost:mergeCost(TEMPLE_B),                   label:"B" },
+  { vp:2,  cost:mergeCost(TEMPLE_C),                   label:"C" }
+];
+/* 偶像スロット：左から空きで1,2,3,4点。入れると下の5効果から1つ（無料行動） */
+var IDOL_SLOT_PTS = [1,2,3,4];
+var IDOL_SLOT_EFFECTS = [
+  { pay:{coin:1}, gain:{ruby:1}, label:"コイン1払って宝石1" },
+  { gain:{arrow:1}, label:"矢じり1" },
+  { gain:{tablet:2}, label:"石板2" },
+  { gain:{coin:1,compass:1}, label:"コイン1・コンパス1" },
+  { draw:1, label:"カード1枚引く" }
+];
+var START_RES = [ {coin:2}, {coin:1,compass:1}, {coin:2,compass:1}, {coin:1,compass:2} ];
 var GUARDIAN_VP = 5, IDOL_VP = 3, HAND_SIZE = 5, LAST_ROUND = 5;
+var DISCOVER_COST = { 1:{compass:3}, 2:{compass:6} };
 
 /* ================= 状態とロジック（DOM非依存） ================= */
 function shuffle(a){
@@ -381,191 +512,523 @@ function shuffle(a){
   return a;
 }
 function emptyRes(){ return { compass:0, coin:0, tablet:0, arrow:0, ruby:0 }; }
-function canPay(p, cost){
-  for (var k in cost){ if ((p.res[k]||0) < cost[k]) return false; }
-  return true;
-}
+function canPay(p, cost){ for (var k in cost){ if ((p.res[k]||0) < cost[k]) return false; } return true; }
 function pay(p, cost){ for (var k in cost){ p.res[k] -= cost[k]; } }
 function gainRes(p, gain){ for (var k in gain){ p.res[k] = (p.res[k]||0) + gain[k]; } }
-function applyGainObj(p, obj){
-  if (!obj) return;
-  if (obj.gain) gainRes(p, obj.gain);
-  if (obj.idol) p.idols += obj.idol;
-  if (obj.bonus){ if (obj.bonus.idol) p.idols += obj.bonus.idol; var b = {}; for (var k in obj.bonus){ if (k !== "idol") b[k] = obj.bonus[k]; } gainRes(p, b); }
-}
 function drawCards(p, n){
   var drawn = 0;
-  for (var i = 0; i < n; i++){
-    if (p.deck.length === 0){
-      if (p.discard.length === 0) break;
-      p.deck = shuffle(p.discard.slice()); p.discard = [];
-    }
-    p.hand.push(p.deck.pop()); drawn++;
-  }
+  for (var i = 0; i < n && p.deck.length > 0; i++){ p.hand.push(p.deck.pop()); drawn++; }
   return drawn;
 }
-function allCards(p){ return p.deck.concat(p.hand, p.discard); }
+function allCards(p){ return p.deck.concat(p.hand, p.play); }
+function effectText(eff){
+  if (!eff) return "なし";
+  var parts = [];
+  if (eff.pay) parts.push("払う：" + resHTML(eff.pay, {onlyPositive:true, keepZero:true}));
+  if (eff.gain) parts.push(resHTML(eff.gain, {onlyPositive:true, keepZero:true}));
+  if (eff.draw) parts.push("カード" + eff.draw + "枚引く");
+  if (eff.idol) parts.push(icon("idol") + eff.idol);
+  if (eff.exile) parts.push("追放" + eff.exile);
+  if (eff.refresh) parts.push("助手回復");
+  if (eff.useup) parts.push("手札1枚使い切って" + resHTML(eff.useup, {onlyPositive:true, keepZero:true}));
+  return parts.length ? parts.join(" ") : "なし";
+}
+/* 効果を適用。選択が必要なら pending を立てて true を返す */
+function applyEffect(g, p, eff){
+  if (!eff) return false;
+  if (eff.pay) pay(p, eff.pay);
+  if (eff.gain) gainRes(p, eff.gain);
+  if (eff.idol) p.idols += eff.idol;
+  if (eff.draw) drawCards(p, eff.draw);
+  if (eff.choice){ g.pending = { kind:"choiceGain", options: eff.choice }; return true; }
+  if (eff.exile && (p.hand.length + p.play.length) > 0){ g.pending = { kind:"exile" }; return true; }
+  if (eff.refresh && p.assistants.some(function(a){ return a.exhausted; })){ g.pending = { kind:"refresh" }; return true; }
+  if (eff.useup && p.hand.length > 0){ g.pending = { kind:"useup", gain: eff.useup }; return true; }
+  return false;
+}
 
 function newPlayer(name, idx){
-  var deck = shuffle(["funding","funding","exploration","exploration","fear","fear"]);
   var p = {
-    name: name, idx: idx, res: emptyRes(), idols: 0,
-    deck: deck, hand: [], discard: [],
-    workers: 2, research: 0, guardians: 0, passed: false
+    name:name, idx:idx, res:emptyRes(), idols:0, idolSlotsUsed:0,
+    deck: shuffle(["funding","funding","exploration","exploration","fear","fear"]),
+    hand:[], play:[],
+    glass:0, glassSpace:0, note:0, noteSpace:0, templePts:0, templeOrder:0,
+    templeTiles:[], assistants:[], guardians:[], passed:false
   };
-  p.res.coin = 2; p.res.compass = 1;
-  if (idx === 2) p.res.coin += 1;
-  if (idx === 3) p.res.tablet += 1;
+  gainRes(p, START_RES[idx]);
   drawCards(p, HAND_SIZE);
   return p;
 }
 function newGame(names){
+  var n = names.length;
+  var idolFx = shuffle(IDOL_EFFECTS.slice());
+  var bonusFx = shuffle(BONUS_EFFECTS.slice());
   var g = {
-    players: names.map(function(n, i){ return newPlayer(n, i); }),
-    round: 1, current: 0, first: 0,
-    sites: BASIC_SITES.map(function(s){
-      return { def:s, discovered:false, guardian:null, discoverer:-1, workersHere:[] };
+    players: names.map(function(nm, i){ return newPlayer(nm, i); }),
+    round:1, current:0, first:0, phase:"main", pending:null,
+    startSites: START_SITES.map(function(def){
+      return { def:def, spaces:[{travel:["boot"],occupant:-1,blocked:false},{travel:["boot","boot"],occupant:-1,blocked:false}] };
     }),
-    sitePool: shuffle(SITE_POOL.slice()),
-    cardDeck: shuffle(SUPPLY.map(function(c){ return c.id; })),
-    cardRow: [],
-    log: "探検が始まりました。",
-    over: false
+    spaces1: L1_TRAVEL.map(function(t){ return { level:1, travel:t, idolFx:idolFx.pop(), tile:null, guardian:null, occupant:-1 }; }),
+    spaces2: L2_TRAVEL.map(function(t){ return { level:2, travel:t, idolFx:idolFx.pop(), tile:null, guardian:null, occupant:-1 }; }),
+    tiles1: shuffle(SITE_TILES_1.slice()), tiles2: shuffle(SITE_TILES_2.slice()),
+    guardianPool: shuffle(GUARDIANS.slice()),
+    itemDeck: shuffle(SUPPLY.filter(function(c){ return c.kind==="item"; }).flatMap(function(c){ return [c.id,c.id]; })),
+    artDeck: shuffle(SUPPLY.filter(function(c){ return c.kind==="artifact"; }).flatMap(function(c){ return [c.id,c.id]; })),
+    cardRowArt:[], cardRowItem:[],
+    assistantStacks: (function(){
+      var ids = shuffle(ASSISTANTS.map(function(a){ return a.id; }));
+      return [ids.slice(0,4), ids.slice(4,8), ids.slice(8,12)];
+    })(),
+    bonusTiles: RESEARCH_ROWS.map(function(row, ri){
+      return row.costs.map(function(_, si){
+        /* 一部マスは3人以上／4人でのみタイル配置 */
+        var minPlayers = (ri + si) % 4 === 3 ? 4 : ((ri + si) % 3 === 2 ? 3 : 2);
+        return n >= minPlayers ? bonusFx.pop() : null;
+      });
+    }),
+    templeBonusStack: bonusFx.slice(0, n),
+    templeStacks: TEMPLE_STACK_DEFS.map(function(d){ return { vp:d.vp, cost:d.cost, label:d.label, count:n }; }),
+    templeArrivals:0,
+    log:"探検が始まりました。", over:false
   };
-  while (g.cardRow.length < 5 && g.cardDeck.length) g.cardRow.push(g.cardDeck.pop());
+  /* 封鎖タイル：2人=全部、3人=ランダム3か所、4人=なし */
+  var blockIdx = shuffle([0,1,2,3,4]);
+  var blockCount = n === 2 ? 5 : n === 3 ? 3 : 0;
+  for (var i = 0; i < blockCount; i++) g.startSites[blockIdx[i]].spaces[1].blocked = true;
+  refillCardRow(g);
   return g;
 }
+function cardRowCounts(g){ return { art: g.round, item: 6 - g.round }; }
+function refillCardRow(g){
+  var counts = cardRowCounts(g);
+  while (g.cardRowArt.length < counts.art && g.artDeck.length) g.cardRowArt.push(g.artDeck.pop());
+  while (g.cardRowItem.length < counts.item && g.itemDeck.length) g.cardRowItem.push(g.itemDeck.pop());
+}
 function cur(g){ return g.players[g.current]; }
-function siteFull(s){ return false; } /* 簡略化：同じ地点に何人でも入れる */
+function workersPlaced(g, pi){
+  var c = 0;
+  g.startSites.forEach(function(s){ s.spaces.forEach(function(sp){ if (sp.occupant === pi) c++; }); });
+  g.spaces1.concat(g.spaces2).forEach(function(sp){ if (sp.occupant === pi) c++; });
+  return c;
+}
+function workersFree(g, pi){ return 2 - workersPlaced(g, pi); }
 
-/* --- アクション：成功で null、失敗で理由文字列を返す --- */
-function actDig(g, siteIdx){
-  var p = cur(g), s = g.sites[siteIdx];
-  if (!s) return "地点がありません。";
-  if (p.workers <= 0) return "考古学者が残っていません。";
-  if (!canPay(p, s.def.cost)) return "移動・発掘のコストが足りません。";
-  pay(p, s.def.cost); p.workers--;
-  s.workersHere.push(g.current);
-  gainRes(p, s.def.gain);
-  g.log = p.name + " が「" + s.def.name + "」を発掘しました。";
+/* --- メイン行動の開始（移動支払いが必要なものは pending travel） --- */
+function beginTravel(g, action, travelCost){
+  g.pending = { kind:"travel", action:action, cost:travelCost.slice(), selected:[], pilots:0 };
   return null;
 }
-function actDiscover(g){
+function actDig(g, siteIdx, spaceIdx){
+  var p = cur(g), s = g.startSites[siteIdx], sp = s.spaces[spaceIdx];
+  if (g.phase !== "main" || g.pending) return "今はその行動ができません。";
+  if (workersFree(g, g.current) <= 0) return "考古学者が残っていません。";
+  if (sp.blocked) return "そのマスは封鎖されています。";
+  if (sp.occupant >= 0) return "そのマスには既に考古学者がいます。";
+  return beginTravel(g, { type:"dig", site:siteIdx, space:spaceIdx }, sp.travel);
+}
+function actDigDiscovered(g, level, idx){
+  var sp = (level === 1 ? g.spaces1 : g.spaces2)[idx];
+  if (g.phase !== "main" || g.pending) return "今はその行動ができません。";
+  if (!sp.tile) return "まだ発見されていません。";
+  if (workersFree(g, g.current) <= 0) return "考古学者が残っていません。";
+  if (sp.occupant >= 0) return "そのマスには既に考古学者がいます。";
+  return beginTravel(g, { type:"digNew", level:level, idx:idx }, sp.travel);
+}
+function actDiscover(g, level, idx){
+  var p = cur(g), sp = (level === 1 ? g.spaces1 : g.spaces2)[idx];
+  if (g.phase !== "main" || g.pending) return "今はその行動ができません。";
+  if (sp.tile) return "既に発見されています。";
+  if (workersFree(g, g.current) <= 0) return "考古学者が残っていません。";
+  if (!canPay(p, DISCOVER_COST[level])) return "発見にはコンパス" + DISCOVER_COST[level].compass + "が必要です。";
+  return beginTravel(g, { type:"discover", level:level, idx:idx }, sp.travel);
+}
+function confirmTravel(g){
+  var pend = g.pending;
+  if (!pend || pend.kind !== "travel") return "移動の支払い中ではありません。";
   var p = cur(g);
-  if (p.workers <= 0) return "考古学者が残っていません。";
-  if (!canPay(p, DISCOVER_COST)) return "発見にはコンパス3が必要です。";
-  var discovered = g.sites.filter(function(s){ return s.discovered; }).length;
-  if (discovered >= MAX_NEW_SITES) return "新しい遺跡の空き枠がありません。";
-  if (!g.sitePool.length) return "発見できる遺跡はもうありません。";
-  pay(p, DISCOVER_COST); p.workers--;
-  var def = g.sitePool.pop();
-  var s = { def:def, discovered:true, guardian:def.guardian, discoverer:g.current, workersHere:[g.current] };
-  g.sites.push(s);
-  p.idols += 1;
-  gainRes(p, def.gain);
-  g.log = p.name + " が新しい遺跡「" + def.name + "」を発見！ 偶像1を得て、ガーディアン「" + def.guardian.name + "」が現れました。";
+  var sources = [];
+  pend.selected.forEach(function(hi){ sources = sources.concat(CARD_BY_ID[p.hand[hi]].travel); });
+  for (var i = 0; i < pend.pilots; i++) sources.push("plane");
+  if (!travelPayable(sources, pend.cost)) return "選んだ移動アイコンではコストを払えません。";
+  if (p.res.coin < pend.pilots * 2) return "パイロット代のコインが足りません。";
+  var a = pend.action;
+  /* 供物の祭壇は移動後に使い切る手札が要る */
+  if (a.type === "dig" && g.startSites[a.site].def.effect.useup && p.hand.length - pend.selected.length <= 0)
+    return "祭壇では移動のあとに使い切る手札が1枚必要です。";
+  /* 支払い確定：カードはプレイエリアへ、コインはパイロット代 */
+  var sel = pend.selected.slice().sort(function(x,y){ return y - x; });
+  sel.forEach(function(hi){ p.play.push(p.hand.splice(hi, 1)[0]); });
+  p.res.coin -= pend.pilots * 2;
+  g.pending = null;
+  if (a.type === "dig"){
+    var s = g.startSites[a.site];
+    s.spaces[a.space].occupant = g.current;
+    g.log = p.name + " が「" + s.def.name + "」を発掘しました。";
+    applyEffect(g, p, s.def.effect);
+  } else if (a.type === "digNew"){
+    var sp = (a.level === 1 ? g.spaces1 : g.spaces2)[a.idx];
+    sp.occupant = g.current;
+    g.log = p.name + " が「" + sp.tile.name + "」を発掘しました。";
+    applyEffect(g, p, sp.tile.effect);
+  } else if (a.type === "discover"){
+    var dsp = (a.level === 1 ? g.spaces1 : g.spaces2)[a.idx];
+    pay(p, DISCOVER_COST[a.level]);
+    dsp.occupant = g.current;
+    p.idols += (a.level === 2 ? 2 : 1);
+    var tile = (a.level === 1 ? g.tiles1 : g.tiles2).pop();
+    dsp.tile = tile;
+    dsp.guardian = g.guardianPool.pop() || null;
+    g.log = p.name + " がレベル" + a.level + "の遺跡「" + tile.name + "」を発見！ 偶像" + (a.level === 2 ? 2 : 1) + "を得ました"
+      + (dsp.guardian ? "。ガーディアン「" + dsp.guardian.name + "」が目覚めました。" : "。");
+    /* 表向き偶像の効果→地点効果の順（選択効果は地点側に無い設計） */
+    applyEffect(g, p, dsp.idolFx);
+    if (!g.pending) applyEffect(g, p, tile.effect);
+    else { var prev = g.pending; g.pending = null; applyEffect(g, p, tile.effect); if (!g.pending) g.pending = prev; }
+  }
+  g.phase = "after";
   return null;
 }
-function actDefeatGuardian(g, siteIdx){
-  var p = cur(g), s = g.sites[siteIdx];
-  if (!s || !s.guardian) return "ガーディアンがいません。";
-  if (!canPay(p, s.guardian.cost)) return "ガーディアンを倒すコストが足りません。";
-  pay(p, s.guardian.cost);
-  applyGainObj(p, { bonus: s.guardian.bonus });
-  p.guardians++;
-  g.log = p.name + " がガーディアン「" + s.guardian.name + "」を倒しました（" + GUARDIAN_VP + "点）。";
-  s.guardian = null;
+function actDefeatGuardian(g, level, idx){
+  var p = cur(g), sp = (level === 1 ? g.spaces1 : g.spaces2)[idx];
+  if (g.phase !== "main" || g.pending) return "今はその行動ができません。";
+  if (!sp.guardian) return "ガーディアンがいません。";
+  if (sp.occupant !== g.current) return "自分の考古学者がいる地点のガーディアンだけ倒せます。";
+  if (!canPay(p, sp.guardian.cost)) return "ガーディアンを倒すコストが足りません。";
+  pay(p, sp.guardian.cost);
+  p.guardians.push({ def:sp.guardian, boonUsed:false });
+  g.log = p.name + " がガーディアン「" + sp.guardian.name + "」を倒しました（5点、恩恵1回）。";
+  sp.guardian = null;
+  g.phase = "after";
   return null;
 }
-function actBuy(g, rowIdx){
+function buyCard(g, kind, rowIdx, discount){
   var p = cur(g);
-  var id = g.cardRow[rowIdx];
+  var row = kind === "artifact" ? g.cardRowArt : g.cardRowItem;
+  var id = row[rowIdx];
   if (!id) return "そのカードはありません。";
   var c = CARD_BY_ID[id];
-  if (!canPay(p, c.cost)) return "購入コストが足りません。";
-  pay(p, c.cost);
-  p.discard.push(id);
-  g.cardRow.splice(rowIdx, 1);
-  if (g.cardDeck.length) g.cardRow.push(g.cardDeck.pop());
-  g.log = p.name + " がカード「" + c.name + "」を購入し、捨て札に加えました。";
+  var cost = {};
+  for (var k in c.cost) cost[k] = Math.max(0, c.cost[k] - (discount || 0));
+  if (!canPay(p, cost)) return "購入コストが足りません。";
+  pay(p, cost);
+  row.splice(rowIdx, 1);
+  if (kind === "item"){
+    p.deck.unshift(id); /* アイテムは山札の一番下 */
+    g.log = p.name + " がアイテム「" + c.name + "」を購入し、山札の下に入れました。";
+  } else {
+    p.play.push(id); /* 秘宝はすぐ効果を解決（石板コスト不要） */
+    g.log = p.name + " が秘宝「" + c.name + "」を購入し、効果を解決しました。";
+    applyEffect(g, p, c.effect);
+  }
+  refillCardRow(g);
+  g.phase = "after";
   return null;
+}
+function actBuy(g, kind, rowIdx){
+  if (g.phase !== "main" || g.pending) return "今はその行動ができません。";
+  return buyCard(g, kind, rowIdx, 0);
 }
 function actPlayCard(g, handIdx){
-  var p = cur(g);
-  var id = p.hand[handIdx];
-  if (!id) return "そのカードはありません。";
+  var p = cur(g), id = p.hand[handIdx];
+  if (!id || g.pending) return "今はそのカードを使えません。";
   var c = CARD_BY_ID[id];
-  if (c.kind === "fear") return "恐怖カードは使えません。";
+  if (c.kind === "fear") return "恐怖カードに効果はありません（移動に使えます）。";
+  if (!c.free && g.phase !== "main") return "メイン行動は済んでいます。";
+  if (c.kind === "artifact" && p.res.tablet < 1) return "秘宝を手札から使うには石板1が必要です。";
+  if (c.kind === "artifact") p.res.tablet -= 1;
   p.hand.splice(handIdx, 1);
-  if (c.effect.gain) gainRes(p, c.effect.gain);
-  if (c.effect.idol) p.idols += c.effect.idol;
-  if (c.effect.draw) drawCards(p, c.effect.draw);
-  p.discard.push(id);
+  p.play.push(id);
   g.log = p.name + " がカード「" + c.name + "」を使いました。";
+  applyEffect(g, p, c.effect);
+  if (!c.free) g.phase = "after";
   return null;
 }
-function isFreeCard(id){ var c = CARD_BY_ID[id]; return !!(c && c.free); }
-function actResearch(g){
+function actResearch(g, token, spaceIdx){
   var p = cur(g);
-  if (p.research >= RESEARCH.length) return "研究は最後まで進んでいます。";
-  var step = RESEARCH[p.research];
-  if (!canPay(p, step.cost)) return "研究のコストが足りません。";
-  pay(p, step.cost);
-  p.research++;
-  applyGainObj(p, step);
-  g.log = p.name + " が研究を進めました（マス" + p.research + "、" + step.vp + "点）。";
+  if (g.phase !== "main" || g.pending) return "今はその行動ができません。";
+  if (token === "glass"){
+    if (p.glass >= 9) return "拡大鏡は既に失われた神殿にあります（神殿タイルを買えます）。";
+    if (p.glass === 8){
+      if (!canPay(p, TEMPLE_COST)) return "神殿への橋のコストが足りません。";
+      pay(p, TEMPLE_COST);
+      p.glass = 9;
+      p.templeOrder = ++g.templeArrivals;
+      p.templePts = TEMPLE_ARRIVAL_PTS[p.templeOrder - 1] || 19;
+      g.log = p.name + " が失われた神殿に到達！（" + p.templePts + "点）";
+      if (g.templeBonusStack.length) g.pending = { kind:"templeBonus" };
+      g.phase = "after";
+      return null;
+    }
+    var rowG = RESEARCH_ROWS[p.glass];
+    if (!canPay(p, rowG.costs[spaceIdx])) return "研究のコストが足りません。";
+    pay(p, rowG.costs[spaceIdx]);
+    p.glass++; p.glassSpace = spaceIdx;
+    g.log = p.name + " が拡大鏡を研究" + p.glass + "段目へ進めました。";
+    takeBonusTile(g, p, p.glass - 1, spaceIdx);
+    if (!g.pending) applyEffect(g, p, rowG.glass);
+    g.phase = "after";
+    return null;
+  } else {
+    if (p.note >= 8) return "手帳はこれ以上進めません（神殿には入れません）。";
+    if (p.note + 1 > p.glass) return "手帳は拡大鏡より先へ進めません。";
+    var rowN = RESEARCH_ROWS[p.note];
+    if (!canPay(p, rowN.costs[spaceIdx])) return "研究のコストが足りません。";
+    pay(p, rowN.costs[spaceIdx]);
+    p.note++; p.noteSpace = spaceIdx;
+    g.log = p.name + " が手帳を研究" + p.note + "段目へ進めました。";
+    takeBonusTile(g, p, p.note - 1, spaceIdx);
+    if (!g.pending){
+      if (rowN.note.assistant === "silver") g.pending = { kind:"recruit" };
+      else if (rowN.note.assistant === "gold"){
+        if (p.assistants.some(function(a){ return !a.gold; })) g.pending = { kind:"upgrade" };
+        else g.log += "（強化できる助手がいません）";
+      } else applyEffect(g, p, rowN.note);
+    } else if (rowN.note.assistant){
+      /* ボーナス選択後に助手処理へつなぐ */
+      g.pending.thenAssistant = rowN.note.assistant;
+    }
+    g.phase = "after";
+    return null;
+  }
+}
+function takeBonusTile(g, p, rowIdx, spaceIdx){
+  var tile = g.bonusTiles[rowIdx][spaceIdx];
+  if (tile){
+    g.bonusTiles[rowIdx][spaceIdx] = null;
+    g.log += " 先着ボーナスタイルを獲得。";
+    applyEffect(g, p, tile);
+  }
+}
+function actTempleTile(g, stackIdx){
+  var p = cur(g), st = g.templeStacks[stackIdx];
+  if (g.phase !== "main" || g.pending) return "今はその行動ができません。";
+  if (p.glass < 9) return "神殿タイルは拡大鏡が失われた神殿にあるときだけ買えます。";
+  if (!st || st.count <= 0) return "その山は空です。";
+  if (!canPay(p, st.cost)) return "神殿タイルのコストが足りません。";
+  pay(p, st.cost);
+  st.count--;
+  p.templeTiles.push(st.vp);
+  g.log = p.name + " が神殿タイル（" + st.vp + "点）を獲得しました。";
+  g.phase = "after";
   return null;
 }
 function actPass(g){
-  var p = cur(g);
-  p.passed = true;
-  g.log = p.name + " はこのラウンドをパスしました。";
+  if (g.phase !== "main" || g.pending) return "今はパスできません。";
+  cur(g).passed = true;
+  g.log = cur(g).name + " はこのラウンドをパスしました。";
   return null;
 }
-/* ターンを進める。全員パスなら true（ラウンド終了） */
-function advanceTurn(g){
-  if (g.players.every(function(p){ return p.passed; })) return true;
+/* --- 無料行動 --- */
+function actUseAssistant(g, idx){
+  var p = cur(g), a = p.assistants[idx];
+  if (!a || g.pending) return "今は助手を使えません。";
+  if (a.exhausted) return "その助手は使用済みです（ラウンド終了で回復）。";
+  var def = ASSISTANT_BY_ID[a.id];
+  var eff = a.gold ? def.gold : def.silver;
+  if (eff.discount){
+    if (g.phase !== "main") return "商人の割引購入はメイン行動です。";
+    g.pending = { kind:"buyDiscount", assistantIdx:idx, discount:eff.discount };
+    return null;
+  }
+  if (eff.pay && !canPay(p, eff.pay)) return "助手の効果のコストが足りません。";
+  a.exhausted = true;
+  g.log = p.name + " が助手「" + def.name + "」を使いました。";
+  if (eff.refresh){
+    var others = p.assistants.some(function(x, xi){ return xi !== idx && x.exhausted; });
+    if (eff.gain) gainRes(p, eff.gain);
+    if (others) g.pending = { kind:"refresh", exceptIdx:idx };
+  } else {
+    applyEffect(g, p, eff);
+  }
+  return null;
+}
+function actIdolSlot(g){
+  var p = cur(g);
+  if (g.pending) return "先に選択を終えてください。";
+  if (p.idols - p.idolSlotsUsed <= 0) return "スロットに入れられる偶像がありません。";
+  if (p.idolSlotsUsed >= 4) return "偶像スロットは全部埋まっています。";
+  g.pending = { kind:"idolSlot" };
+  return null;
+}
+function actBoon(g, idx){
+  var p = cur(g), gd = p.guardians[idx];
+  if (!gd || g.pending) return "今は恩恵を使えません。";
+  if (gd.boonUsed) return "その恩恵は使用済みです。";
+  gd.boonUsed = true;
+  g.log = p.name + " がガーディアン「" + gd.def.name + "」の恩恵を使いました。";
+  applyEffect(g, p, gd.def.boon);
+  return null;
+}
+/* --- pending 選択の解決 --- */
+function pendingOptions(g){
+  var pend = g.pending, p = cur(g);
+  if (!pend) return [];
+  if (pend.kind === "choiceGain") return pend.options.map(function(o){ return effectText({gain:o}); });
+  if (pend.kind === "exile"){
+    var opts = p.hand.map(function(id, i){ return { label:"手札「" + CARD_BY_ID[id].name + "」を追放", zone:"hand", idx:i }; });
+    p.play.forEach(function(id, i){ opts.push({ label:"使用済み「" + CARD_BY_ID[id].name + "」を追放", zone:"play", idx:i }); });
+    return opts.map(function(o){ return o.label; });
+  }
+  if (pend.kind === "useup") return p.hand.map(function(id){ return "「" + CARD_BY_ID[id].name + "」を使い切る"; });
+  if (pend.kind === "refresh"){
+    return p.assistants.map(function(a, i){
+      return (a.exhausted && i !== pend.exceptIdx) ? ASSISTANT_BY_ID[a.id].name + "を回復" : null;
+    });
+  }
+  if (pend.kind === "recruit") return g.assistantStacks.map(function(st){
+    return st.length ? ASSISTANT_BY_ID[st[st.length - 1]].name + "（" + ASSISTANT_BY_ID[st[st.length - 1]].silverText + "）を雇う" : null;
+  });
+  if (pend.kind === "upgrade") return p.assistants.map(function(a){
+    return a.gold ? null : ASSISTANT_BY_ID[a.id].name + "を金に強化（" + ASSISTANT_BY_ID[a.id].goldText + "）";
+  });
+  if (pend.kind === "templeBonus") return g.templeBonusStack.map(function(eff){ return "ボーナス：" + effectText(eff); });
+  if (pend.kind === "idolSlot") return IDOL_SLOT_EFFECTS.map(function(eff){
+    return (eff.pay && !canPay(p, eff.pay)) ? null : eff.label;
+  });
+  return [];
+}
+function resolvePending(g, choiceIdx){
+  var pend = g.pending, p = cur(g);
+  if (!pend) return "選択中ではありません。";
+  var opts = pendingOptions(g);
+  if (choiceIdx < 0 || choiceIdx >= opts.length || opts[choiceIdx] === null) return "その選択はできません。";
+  var thenAssistant = pend.thenAssistant;
+  if (pend.kind === "choiceGain"){
+    gainRes(p, pend.options[choiceIdx]);
+    g.pending = null;
+  } else if (pend.kind === "exile"){
+    if (choiceIdx < p.hand.length) p.hand.splice(choiceIdx, 1);
+    else p.play.splice(choiceIdx - p.hand.length, 1);
+    g.log = p.name + " がカード1枚を追放しました。";
+    g.pending = null;
+  } else if (pend.kind === "useup"){
+    var id = p.hand.splice(choiceIdx, 1)[0];
+    p.play.push(id);
+    gainRes(p, pend.gain);
+    g.pending = null;
+  } else if (pend.kind === "refresh"){
+    p.assistants[choiceIdx].exhausted = false;
+    g.pending = null;
+  } else if (pend.kind === "recruit"){
+    var aid = g.assistantStacks[choiceIdx].pop();
+    p.assistants.push({ id:aid, gold:false, exhausted:false });
+    g.log = p.name + " が助手「" + ASSISTANT_BY_ID[aid].name + "」を雇いました。";
+    g.pending = null;
+  } else if (pend.kind === "upgrade"){
+    p.assistants[choiceIdx].gold = true;
+    p.assistants[choiceIdx].exhausted = false; /* 強化で回復もする */
+    g.log = p.name + " が助手「" + ASSISTANT_BY_ID[p.assistants[choiceIdx].id].name + "」を金に強化しました。";
+    g.pending = null;
+  } else if (pend.kind === "templeBonus"){
+    var eff = g.templeBonusStack.splice(choiceIdx, 1)[0];
+    g.pending = null;
+    applyEffect(g, p, eff);
+  } else if (pend.kind === "idolSlot"){
+    var seff = IDOL_SLOT_EFFECTS[choiceIdx];
+    p.idolSlotsUsed++;
+    g.log = p.name + " が偶像をスロットに入れました（空き点" + IDOL_SLOT_PTS[p.idolSlotsUsed - 1] + "点を失います）。";
+    g.pending = null;
+    applyEffect(g, p, seff);
+  } else {
+    return "その選択はここでは解決できません。";
+  }
+  if (!g.pending && thenAssistant){
+    if (thenAssistant === "silver") g.pending = { kind:"recruit" };
+    else if (p.assistants.some(function(a){ return !a.gold; })) g.pending = { kind:"upgrade" };
+  }
+  return null;
+}
+function cancelPending(g){
+  var pend = g.pending;
+  if (!pend) return null;
+  if (pend.kind === "travel" || pend.kind === "buyDiscount" || pend.kind === "idolSlot"){ g.pending = null; return null; }
+  return "その選択は取り消せません。";
+}
+/* --- ターン／ラウンド進行 --- */
+function endTurn(g){
+  if (g.pending) return "先に選択を終えてください。";
+  if (g.phase === "main" && !cur(g).passed) return "メイン行動かパスをしてください。";
+  g.phase = "main";
+  if (g.players.every(function(p){ return p.passed; })) return "roundEnd";
   var n = g.current;
   do { n = (n + 1) % g.players.length; } while (g.players[n].passed);
   g.current = n;
-  return false;
+  return null;
 }
 function endRound(g){
   var notes = [];
-  g.sites.forEach(function(s){
-    if (s.guardian && s.discoverer >= 0){
-      var dp = g.players[s.discoverer];
-      dp.discard.push("fear");
-      notes.push("「" + s.def.name + "」のガーディアンが残り、" + dp.name + " に恐怖カードが入りました。");
-    }
+  /* 考古学者帰還：ガーディアンのいる地点からは恐怖1枚ずつ（プレイエリアへ） */
+  g.players.forEach(function(p){ p._fear = 0; });
+  g.spaces1.concat(g.spaces2).forEach(function(sp){
+    if (sp.guardian && sp.occupant >= 0) g.players[sp.occupant]._fear++;
+    sp.occupant = -1;
   });
+  g.startSites.forEach(function(s){ s.spaces.forEach(function(sp){ sp.occupant = -1; }); });
   g.players.forEach(function(p){
-    p.discard = p.discard.concat(p.hand); p.hand = [];
-    p.workers = 2; p.passed = false;
-    drawCards(p, HAND_SIZE);
+    for (var i = 0; i < p._fear; i++) p.play.push("fear");
+    if (p._fear) notes.push(p.name + " はガーディアンの地点から戻り、恐怖カードを" + p._fear + "枚受け取りました。");
+    delete p._fear;
+    p.assistants.forEach(function(a){ a.exhausted = false; });
+    p.passed = false;
   });
-  g.sites.forEach(function(s){ s.workersHere = []; });
+  if (g.round >= LAST_ROUND){ g.over = true; return notes; }
+  /* 使用済みカードを混ぜて山札の一番下へ。手札は残し、5枚まで引く */
+  g.players.forEach(function(p){
+    var shuffled = shuffle(p.play.slice());
+    p.play = [];
+    p.deck = shuffled.concat(p.deck);
+    drawCards(p, Math.max(0, HAND_SIZE - p.hand.length));
+  });
+  /* 月の杖：両隣のカードを追放して右へ。秘宝が増えアイテムが減る */
+  if (g.cardRowArt.length) g.cardRowArt.pop();
+  if (g.cardRowItem.length) g.cardRowItem.shift();
+  g.round++;
+  refillCardRow(g);
   g.first = (g.first + 1) % g.players.length;
   g.current = g.first;
-  g.round++;
+  g.phase = "main";
+  g.pending = null;
   return notes;
+}
+function researchPoints(p){
+  var glassPts = p.glass >= 9 ? p.templePts : (p.glass > 0 ? RESEARCH_ROWS[p.glass - 1].glassPts : 0);
+  var notePts = p.note > 0 ? RESEARCH_ROWS[p.note - 1].notePts : 0;
+  return glassPts + notePts;
 }
 function scorePlayer(p){
   var cardVP = 0, fearCount = 0;
   allCards(p).forEach(function(id){
-    var c = CARD_BY_ID[id];
-    if (id === "fear"){ fearCount++; return; } /* 恐怖は下の fear で別途数える（二重計上しない） */
-    cardVP += c.vp;
+    if (id === "fear"){ fearCount++; return; }
+    cardVP += CARD_BY_ID[id].vp;
   });
-  var researchVP = p.research > 0 ? RESEARCH[p.research - 1].vp : 0;
-  var guardianVP = p.guardians * GUARDIAN_VP;
-  var idolVP = p.idols * IDOL_VP;
-  var fearVP = -fearCount;
+  var research = researchPoints(p);
+  var temple = p.templeTiles.reduce(function(a, b){ return a + b; }, 0);
+  var emptySlots = 0;
+  for (var i = p.idolSlotsUsed; i < 4; i++) emptySlots += IDOL_SLOT_PTS[i];
+  var idols = p.idols * IDOL_VP + emptySlots;
+  var guardians = p.guardians.length * GUARDIAN_VP;
   return {
-    research: researchVP, cards: cardVP, guardians: guardianVP,
-    idols: idolVP, fear: fearVP, fearCount: fearCount,
-    total: researchVP + cardVP + guardianVP + idolVP + fearVP
+    research:research, temple:temple, cards:cardVP, guardians:guardians,
+    idols:idols, emptySlots:emptySlots, fear:-fearCount, fearCount:fearCount,
+    total: research + temple + cardVP + guardians + idols - fearCount
   };
+}
+function winnersOf(g){
+  var scored = g.players.map(function(p, i){ return { p:p, i:i, s:scorePlayer(p) }; });
+  var best = Math.max.apply(null, scored.map(function(x){ return x.s.total; }));
+  var tied = scored.filter(function(x){ return x.s.total === best; });
+  if (tied.length > 1){
+    var temple = tied.filter(function(x){ return x.p.templeOrder > 0; });
+    if (temple.length){
+      var firstOrder = Math.min.apply(null, temple.map(function(x){ return x.p.templeOrder; }));
+      tied = temple.filter(function(x){ return x.p.templeOrder === firstOrder; });
+    } else {
+      var bestResearch = Math.max.apply(null, tied.map(function(x){ return x.s.research; }));
+      tied = tied.filter(function(x){ return x.s.research === bestResearch; });
+    }
+  }
+  return { scored:scored, winners:tied, best:best };
 }
 </script>
 <script>
@@ -573,46 +1036,36 @@ function scorePlayer(p){
 /* ================= UI ================= */
 var app = document.getElementById("app");
 var G = null;
-var screen = "title"; /* title | handoff | game | roundEnd | final */
+var screen = "title";
 var playerCount = 2;
 var roundNotes = [];
 var msg = "";
 
-/* ---------- 自動保存＋つづきから再開 ---------- */
 var SAVE_KEY = "bgc_save_arunatuku";
 function saveGame(){
   try {
     if (!G || screen === "title" || screen === "final") return;
-    /* 手札が見える画面の途中では、受け渡し画面から再開させる */
     var resumeScreen = (screen === "game") ? "handoff" : screen;
-    var data = { v: 1, savedAt: Date.now(), screen: resumeScreen, G: G, roundNotes: roundNotes, playerCount: playerCount };
-    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
-  } catch (e) { /* 保存できない環境でもゲームは続行 */ }
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ v:2, savedAt:Date.now(), screen:resumeScreen, G:G, roundNotes:roundNotes, playerCount:playerCount }));
+  } catch (e) {}
 }
-function clearSave(){
-  try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
-}
+function clearSave(){ try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
 function isValidSave(d){
-  if (!d || d.v !== 1 || !d.G) return false;
+  if (!d || d.v !== 2 || !d.G) return false;
   if (d.screen !== "handoff" && d.screen !== "roundEnd") return false;
   var g = d.G;
   if (!Array.isArray(g.players) || g.players.length < 2 || g.players.length > 4) return false;
-  if (typeof g.round !== "number" || g.round < 1 || g.round > LAST_ROUND + 1) return false;
+  if (typeof g.round !== "number" || g.round < 1 || g.round > LAST_ROUND) return false;
   if (typeof g.current !== "number" || g.current < 0 || g.current >= g.players.length) return false;
-  if (!Array.isArray(g.sites) || !Array.isArray(g.sitePool) || !Array.isArray(g.cardDeck) || !Array.isArray(g.cardRow)) return false;
+  if (!Array.isArray(g.startSites) || !Array.isArray(g.spaces1) || !Array.isArray(g.spaces2)) return false;
+  if (!Array.isArray(g.cardRowArt) || !Array.isArray(g.cardRowItem) || !Array.isArray(g.templeStacks)) return false;
   for (var i = 0; i < g.players.length; i++){
     var p = g.players[i];
     if (!p || typeof p.name !== "string" || !p.res) return false;
-    if (!Array.isArray(p.deck) || !Array.isArray(p.hand) || !Array.isArray(p.discard)) return false;
-    if (typeof p.workers !== "number" || typeof p.research !== "number") return false;
-    var cards = p.deck.concat(p.hand, p.discard);
+    if (!Array.isArray(p.deck) || !Array.isArray(p.hand) || !Array.isArray(p.play)) return false;
+    if (!Array.isArray(p.assistants) || !Array.isArray(p.guardians) || !Array.isArray(p.templeTiles)) return false;
+    var cards = p.deck.concat(p.hand, p.play);
     for (var j = 0; j < cards.length; j++){ if (!CARD_BY_ID[cards[j]]) return false; }
-  }
-  for (var k = 0; k < g.cardRow.length; k++){ if (!CARD_BY_ID[g.cardRow[k]]) return false; }
-  for (var m = 0; m < g.sites.length; m++){
-    var s = g.sites[m];
-    if (!s || !s.def || typeof s.def.name !== "string" || !s.def.cost || !s.def.gain) return false;
-    if (!Array.isArray(s.workersHere)) return false;
   }
   return true;
 }
@@ -625,16 +1078,11 @@ function loadSaveData(){
     return d;
   } catch (e) { return null; }
 }
-
 function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
 function resIcons(res){ return resHTML(res, {onlyPositive:true, keepZero:true}); }
-function gainText(gain, idol){
-  var parts = [];
-  if (gain) RESKEYS.forEach(function(k){ if (gain[k]) parts.push('<span class="res">'+icon(k)+gain[k]+"</span>"); });
-  if (idol) parts.push('<span class="res">'+icon("idol")+idol+"</span>");
-  return parts.length ? parts.join("") : '<span class="res">なし</span>';
+function travelBadges(travel){
+  return travel.map(function(t){ return '<span class="tbadge tb-'+t+'">'+TRAVEL_NAME[t]+'</span>'; }).join("");
 }
-
 function render(){
   if (screen === "final") clearSave();
   else if (screen !== "title") saveGame();
@@ -645,8 +1093,6 @@ function render(){
   else if (screen === "final") renderFinal();
   window.scrollTo(0, 0);
 }
-
-/* ---------- タイトル／設定 ---------- */
 function renderTitle(){
   var names = "";
   for (var i = 0; i < playerCount; i++){
@@ -654,33 +1100,29 @@ function renderTitle(){
       + '<input id="pname'+i+'" type="text" maxlength="8" value="探検家'+(i+1)+'" aria-label="プレイヤー'+(i+1)+'の名前" /></label>';
   }
   var counts = "";
-  [2,3,4].forEach(function(n){
-    counts += '<button data-count="'+n+'" class="'+(n===playerCount?"sel":"")+'">'+n+'人</button>';
-  });
+  [2,3,4].forEach(function(n){ counts += '<button data-count="'+n+'" class="'+(n===playerCount?"sel":"")+'">'+n+'人</button>'; });
   var save = loadSaveData();
   var continueHTML = "";
   if (save){
     var sg = save.G;
-    var where = (save.screen === "roundEnd")
-      ? "ラウンド " + (sg.round - 1) + " 終了時点"
+    var where = (save.screen === "roundEnd") ? "ラウンド " + (sg.round - 1) + " 終了時点"
       : "ラウンド " + sg.round + "・" + esc(sg.players[sg.current].name) + " さんの番";
     var who = sg.players.map(function(p){ return esc(p.name); }).join("／");
     continueHTML = '<div class="panel" style="display:grid;gap:8px;border-color:var(--gold2);">'
       + '<div style="font-weight:900;text-align:center;">途中の探検があります（' + where + '）</div>'
       + '<div class="note" style="text-align:center;">' + who + '</div>'
       + '<button class="gold" id="btn-continue" style="font-size:1.15rem;padding:13px;">つづきから再開する</button>'
-      + '<button class="ghost small" id="btn-delete-save">保存を消す</button>'
-      + '</div>';
+      + '<button class="ghost small" id="btn-delete-save">保存を消す</button></div>';
   }
   app.innerHTML =
     '<div class="title-hero">' + heroArt()
     + '<h1>アルナック</h1>'
     + '<div class="sub">失われし遺跡の探検 ― スマホ1台でみんなで遊べます</div></div>'
-    + '<div class="setup">'
-    + continueHTML
+    + '<div class="setup">' + continueHTML
     + '<div class="panel"><h2 style="font-size:1.05rem;margin-bottom:8px;">プレイヤー人数</h2>'
     + '<div class="count-row">' + counts + '</div>'
-    + '<div class="team-names" style="margin-top:12px;">' + names + '</div></div>'
+    + '<div class="team-names" style="margin-top:12px;">' + names + '</div>'
+    + '<p class="note" style="margin-top:10px;">初期資源は手番順で変わります（1番手コイン2／2番手コイン1・コンパス1／3番手コイン2・コンパス1／4番手コイン1・コンパス2）。2人では基本地点の2マス目が全部、3人では3か所が封鎖されます。</p></div>'
     + '<button class="primary" id="btn-start" style="font-size:1.1rem;padding:12px;">探検をはじめる</button>'
     + '<button id="btn-rules-title">ルールを見る</button>'
     + '<p class="note" style="text-align:center;">手札は受け渡し画面をはさんで本人のときだけ表示されます。順番にスマホを回して遊んでください。</p>'
@@ -692,17 +1134,10 @@ function renderTitle(){
     document.getElementById("btn-continue").addEventListener("click", function(){
       var d = loadSaveData();
       if (!d){ renderTitle(); return; }
-      G = d.G;
-      roundNotes = Array.isArray(d.roundNotes) ? d.roundNotes : [];
-      playerCount = G.players.length;
-      msg = "";
-      screen = d.screen; /* handoff か roundEnd（手札は見えない画面） */
-      render();
+      G = d.G; roundNotes = Array.isArray(d.roundNotes) ? d.roundNotes : [];
+      playerCount = G.players.length; msg = ""; screen = d.screen; render();
     });
-    document.getElementById("btn-delete-save").addEventListener("click", function(){
-      clearSave();
-      renderTitle();
-    });
+    document.getElementById("btn-delete-save").addEventListener("click", function(){ clearSave(); renderTitle(); });
   }
   document.getElementById("btn-start").addEventListener("click", function(){
     var namesArr = [];
@@ -710,14 +1145,10 @@ function renderTitle(){
       var v = document.getElementById("pname"+i).value.trim();
       namesArr.push(v || ("探検家"+(i+1)));
     }
-    G = newGame(namesArr);
-    screen = "handoff";
-    render();
+    G = newGame(namesArr); screen = "handoff"; render();
   });
   document.getElementById("btn-rules-title").addEventListener("click", openRules);
 }
-
-/* ---------- 受け渡し ---------- */
 function renderHandoff(){
   var p = cur(G);
   app.innerHTML =
@@ -732,8 +1163,6 @@ function renderHandoff(){
   document.getElementById("btn-go").addEventListener("click", function(){ screen = "game"; render(); });
   document.getElementById("btn-rules-handoff").addEventListener("click", openRules);
 }
-
-/* ---------- ゲーム画面 ---------- */
 function playersStrip(){
   var out = '<div class="players">';
   G.players.forEach(function(p, i){
@@ -742,207 +1171,366 @@ function playersStrip(){
       + '<div class="pname"><span class="dot" style="background:'+PLAYER_CSS[i]+'"></span>' + esc(p.name)
       + (p.passed ? '<span class="pass-tag">パス済み</span>' : '') + '</div>'
       + '<div class="resline">' + resHTML(p.res) + '</div>'
-      + '<div class="mini">' + icon("worker",14) + ' 残り' + p.workers + '　研究マス ' + p.research
-      + '　' + icon("idol",14) + ' ' + p.idols + '　倒した守護者 ' + p.guardians + '　現在 ' + sc.total + '点</div>'
-      + '</div>';
+      + '<div class="mini">' + icon("worker",14) + ' 残り' + workersFree(G, i)
+      + '　拡大鏡 ' + (p.glass >= 9 ? "神殿" + p.templePts + "点" : p.glass + "段")
+      + '／手帳 ' + p.note + '段'
+      + '　' + icon("idol",14) + ' ' + p.idols + '（スロット' + p.idolSlotsUsed + '/4）'
+      + '　助手 ' + p.assistants.length + '　守護者 ' + p.guardians.length
+      + '　神殿タイル ' + p.templeTiles.reduce(function(a,b){return a+b;},0) + '点'
+      + '　現在 ' + sc.total + '点</div></div>';
   });
   return out + '</div>';
 }
 function trackHTML(){
-  var out = '<div class="track">';
-  RESEARCH.forEach(function(st, i){
-    var tokens = "";
-    G.players.forEach(function(p, pi){ if (p.research === i + 1) tokens += '<span class="token" style="background:'+PLAYER_CSS[pi]+'" title="'+esc(p.name)+'"></span>'; });
-    out += '<div class="step'+(st.temple?" temple":"")+'"><span class="snum">'+(i+1)+'</span>'
-      + '<div class="svp">' + st.vp + '点</div>'
-      + '<div class="scost">費用 ' + resIcons(st.cost) + '</div>'
-      + '<div class="sgain">報酬 ' + gainText(st.gain, st.idol) + '</div>'
-      + '<div class="tokens">' + tokens + '</div></div>';
-  });
-  return out + '</div>';
-}
-function siteCardHTML(s, idx){
   var p = cur(G);
-  var workers = s.workersHere.map(function(pi){ return '<span class="token" style="background:'+PLAYER_CSS[pi]+'"></span>'; }).join("");
-  var g = "";
-  if (s.guardian){
-    var canDef = canPay(p, s.guardian.cost);
-    var bonusRes = {};
-    Object.keys(s.guardian.bonus || {}).forEach(function(k){ if (k !== "idol") bonusRes[k] = s.guardian.bonus[k]; });
-    var bonusParts = gainText(bonusRes, s.guardian.bonus ? s.guardian.bonus.idol : 0);
-    g = '<div class="guardian"><div class="gname">' + guardianArt(s.guardian.art) + esc(s.guardian.name) + '</div>'
-      + '<div class="eff">倒す費用 ' + resIcons(s.guardian.cost) + '</div>'
-      + '<div class="eff">報酬 ' + GUARDIAN_VP + '点＋' + bonusParts + '</div>'
-      + '<button class="small" data-defeat="'+idx+'" '+(canDef?"":"disabled")+'>ガーディアンを倒す（メイン行動）</button></div>';
+  var out = '<div class="track2">';
+  /* 神殿段 */
+  var templeTokens = "";
+  G.players.forEach(function(pl, pi){ if (pl.glass >= 9) templeTokens += '<span class="token" style="background:'+PLAYER_CSS[pi]+'" title="'+esc(pl.name)+'"></span>'; });
+  out += '<div class="trow temple-row"><div class="trow-head"><b>失われた神殿</b><span class="note">到達順に23・21・20・19点。橋の費用 ' + resIcons(TEMPLE_COST) + '（8段目から）</span></div>'
+    + '<div class="tokens">' + templeTokens + '</div></div>';
+  for (var ri = RESEARCH_ROWS.length - 1; ri >= 0; ri--){
+    var row = RESEARCH_ROWS[ri];
+    out += '<div class="trow"><div class="trow-head"><b>' + (ri + 1) + '段目</b>'
+      + '<span class="note">拡大鏡 ' + row.glassPts + '点（' + row.glassText + '）／手帳 ' + row.notePts + '点（' + row.noteText + '）</span></div>'
+      + '<div class="tspaces">';
+    row.costs.forEach(function(cost, si){
+      var tokens = "";
+      G.players.forEach(function(pl, pi){
+        if (pl.glass === ri + 1 && pl.glassSpace === si) tokens += '<span class="rtoken" style="background:'+PLAYER_CSS[pi]+'" title="'+esc(pl.name)+' 拡大鏡">拡</span>';
+        if (pl.note === ri + 1 && pl.noteSpace === si) tokens += '<span class="rtoken note-tok" style="background:'+PLAYER_CSS[pi]+'" title="'+esc(pl.name)+' 手帳">手</span>';
+      });
+      var bonus = G.bonusTiles[ri][si];
+      out += '<div class="tspace"><div class="eff">橋の費用 ' + resIcons(cost) + '</div>'
+        + '<div class="eff">' + (bonus ? "先着ボーナス：" + effectText(bonus) : '<span class="note">ボーナスなし</span>') + '</div>'
+        + '<div class="tokens">' + tokens + '</div></div>';
+    });
+    out += '</div></div>';
   }
-  var canDig = p.workers > 0 && canPay(p, s.def.cost);
-  return '<div class="site'+(s.discovered?" new":"")+'">'
-    + '<div class="sart">' + sceneArt(s.def.art, 300) + '</div>'
-    + '<h3>' + esc(s.def.name) + (s.discovered ? ' <span class="note">（発見済み）</span>' : '') + '</h3>'
-    + '<div class="eff">発掘の費用 ' + resIcons(s.def.cost) + '</div>'
-    + '<div class="eff">得られるもの ' + resIcons(s.def.gain) + '</div>'
-    + '<div class="workers-here">' + workers + '</div>'
-    + g
-    + '<button class="primary small" data-dig="'+idx+'" '+(canDig?"":"disabled")+'>ここを発掘する（メイン行動）</button>'
-    + '</div>';
+  out += '</div>';
+  /* 研究ボタン */
+  var btns = "";
+  if (G.phase === "main" && !G.pending){
+    if (p.glass < 8){
+      RESEARCH_ROWS[p.glass].costs.forEach(function(cost, si){
+        btns += '<button class="small primary" data-research="glass:'+si+'" '+(canPay(p,cost)?"":"disabled")+'>拡大鏡を' + (p.glass+1) + '段目へ（費用' + (si+1) + '）</button>';
+      });
+    } else if (p.glass === 8){
+      btns += '<button class="small gold" data-research="glass:0" '+(canPay(p,TEMPLE_COST)?"":"disabled")+'>拡大鏡で失われた神殿へ</button>';
+    }
+    if (p.note < 8 && p.note + 1 <= p.glass){
+      RESEARCH_ROWS[p.note].costs.forEach(function(cost, si){
+        btns += '<button class="small" data-research="note:'+si+'" '+(canPay(p,cost)?"":"disabled")+'>手帳を' + (p.note+1) + '段目へ（費用' + (si+1) + '）</button>';
+      });
+    } else if (p.note < 8){
+      btns += '<span class="note">手帳は拡大鏡より先へ進めません</span>';
+    }
+  }
+  if (btns) out = '<div class="actionbar" style="margin:0 0 10px;">' + btns + '</div>' + out;
+  /* 神殿タイル */
+  var stacks = G.templeStacks.map(function(st, i){
+    var can = G.phase === "main" && !G.pending && p.glass >= 9 && st.count > 0 && canPay(p, st.cost);
+    return '<div class="tstack"><b>' + st.vp + '点</b> <span class="note">山' + st.label + '・残り' + st.count + '</span>'
+      + '<div class="eff">費用 ' + resIcons(st.cost) + '</div>'
+      + '<button class="small gold" data-temple="'+i+'" '+(can?"":"disabled")+'>神殿タイルを買う（メイン行動）</button></div>';
+  }).join("");
+  out += '<div class="note" style="margin-top:8px;">神殿タイル（A=コイン1・石板2／B=宝石1／C=コンパス1・矢じり1。拡大鏡が神殿にあるとき研究行動で購入）</div>'
+    + '<div class="tstacks">' + stacks + '</div>';
+  return out;
+}
+function startSiteHTML(s, idx){
+  var p = cur(G);
+  var spaces = s.spaces.map(function(sp, si){
+    var occ = sp.occupant >= 0 ? '<span class="token" style="background:'+PLAYER_CSS[sp.occupant]+'"></span>' : "";
+    var label = sp.blocked ? "封鎖中" : sp.occupant >= 0 ? "使用中" : "ここを発掘（メイン行動）";
+    var can = G.phase === "main" && !G.pending && !sp.blocked && sp.occupant < 0 && workersFree(G, G.current) > 0;
+    return '<div class="space-row"><span class="eff">移動 ' + travelBadges(sp.travel) + '</span>' + occ
+      + '<button class="small primary" data-dig="'+idx+':'+si+'" '+(can?"":"disabled")+'>' + label + '</button></div>';
+  }).join("");
+  return '<div class="site"><div class="sart">' + sceneArt(s.def.art, 300) + '</div>'
+    + '<h3>' + esc(s.def.name) + ' <span class="note">基本地点</span></h3>'
+    + '<div class="eff">得られるもの：' + esc(s.def.text) + '</div>' + spaces + '</div>';
+}
+function levelSpaceHTML(sp, idx){
+  var p = cur(G);
+  if (!sp.tile){
+    var can = G.phase === "main" && !G.pending && workersFree(G, G.current) > 0 && canPay(p, DISCOVER_COST[sp.level]);
+    return '<div class="site undiscovered"><h3>未発見の遺跡（レベル' + sp.level + '）</h3>'
+      + '<div class="eff">発見費用 ' + resIcons(DISCOVER_COST[sp.level]) + '＋移動 ' + travelBadges(sp.travel) + '</div>'
+      + '<div class="eff">偶像' + (sp.level === 2 ? "2個" : "1個") + '（表向き効果：' + effectText(sp.idolFx) + '）</div>'
+      + '<button class="primary small" data-discover="'+sp.level+':'+idx+'" '+(can?"":"disabled")+'>発見する（メイン行動）</button></div>';
+  }
+  var occ = sp.occupant >= 0 ? '<span class="token" style="background:'+PLAYER_CSS[sp.occupant]+'"></span>' : "";
+  var g = "";
+  if (sp.guardian){
+    var canDef = G.phase === "main" && !G.pending && sp.occupant === G.current && canPay(p, sp.guardian.cost);
+    g = '<div class="guardian"><div class="gname">' + guardianArt(sp.guardian.art) + esc(sp.guardian.name) + '</div>'
+      + '<div class="eff">倒す費用 ' + resIcons(sp.guardian.cost) + '／5点＋恩恵（' + esc(sp.guardian.boonText) + '・1回）</div>'
+      + '<div class="note">ラウンド終了時にここに考古学者がいると恐怖1枚</div>'
+      + '<button class="small" data-defeat="'+sp.level+':'+idx+'" '+(canDef?"":"disabled")+'>ガーディアンを倒す（メイン行動）</button></div>';
+  }
+  var canDig = G.phase === "main" && !G.pending && sp.occupant < 0 && workersFree(G, G.current) > 0;
+  return '<div class="site new"><div class="sart">' + sceneArt(sp.tile.art, 300) + '</div>'
+    + '<h3>' + esc(sp.tile.name) + ' <span class="note">レベル' + sp.level + '</span></h3>'
+    + '<div class="eff">発掘の移動 ' + travelBadges(sp.travel) + '／得られるもの：' + esc(sp.tile.text) + '</div>'
+    + '<div class="workers-here">' + occ + '</div>' + g
+    + '<button class="primary small" data-dignew="'+sp.level+':'+idx+'" '+(canDig?"":"disabled")+'>ここを発掘する（メイン行動）</button></div>';
 }
 function cardHTML(c, opts){
   opts = opts || {};
   var kindLabel = c.kind === "item" ? "アイテム" : c.kind === "artifact" ? "秘宝" : c.kind === "fear" ? "恐怖" : "基本カード";
-  var cls = "gcard" + (c.kind === "artifact" ? " artifact" : "") + (c.kind === "fear" ? " fear" : "") + (c.free ? " free-card" : "");
+  var cls = "gcard" + (c.kind === "artifact" ? " artifact" : "") + (c.kind === "fear" ? " fear" : "") + (c.free ? " free-card" : "")
+    + (opts.selected ? " card-selected" : "");
   var btn = "";
-  if (opts.buy){ btn = '<button class="small gold" data-buy="'+opts.idx+'" '+(opts.canBuy?"":"disabled")+'>購入する（メイン行動）</button>'; }
+  if (opts.buy) btn = '<button class="small gold" data-buy="'+opts.kind+':'+opts.idx+'" '+(opts.canBuy?"":"disabled")+'>購入する（メイン行動）</button>';
   if (opts.play){
-    if (c.kind === "fear") btn = '<button class="small" disabled>使えません</button>';
-    else if (c.free) btn = '<button class="small primary" data-playfree="'+opts.idx+'">使う（無料）</button>';
-    else btn = '<button class="small primary" data-play="'+opts.idx+'">使う（メイン行動）</button>';
+    if (c.kind === "fear") btn = '<button class="small" disabled>効果なし（移動に使えます）</button>';
+    else if (c.free) btn = '<button class="small primary" data-play="'+opts.idx+'" '+(G.pending?"disabled":"")+'>使う（無料行動）</button>';
+    else btn = '<button class="small primary" data-play="'+opts.idx+'" '+((G.phase==="main" && !G.pending)?"":"disabled")+'>使う（メイン行動' + (c.kind==="artifact" ? "・石板1" : "") + '）</button>';
   }
+  if (opts.travelToggle) btn = '<button class="small '+(opts.selected?"gold":"")+'" data-travelcard="'+opts.idx+'">' + (opts.selected ? "移動に使う（選択中）" : "移動に使う") + '</button>';
   return '<div class="'+cls+'"><div class="cart">' + sceneArt(c.art, 300) + '</div>'
-    + '<div class="cbody"><div class="kind">' + kindLabel + '　<span class="vp">' + (c.vp > 0 ? c.vp + "点" : c.vp < 0 ? c.vp + "点" : "") + '</span></div>'
+    + '<div class="cbody"><div class="kind">' + kindLabel + '　移動 ' + travelBadges(c.travel)
+    + '　<span class="vp">' + (c.vp !== 0 ? c.vp + "点" : "") + '</span></div>'
     + '<h3>' + esc(c.name) + '</h3>'
     + (opts.showCost ? '<div class="ccost">費用 ' + resIcons(c.cost) + '</div>' : '')
     + '<div class="ctext">' + esc(c.text) + '</div>' + btn + '</div></div>';
 }
-function renderGame(){
-  saveGame(); /* 無料カード使用など render() を通らない状態変化も保存 */
-  var p = cur(G);
-  var discoveredCount = G.sites.filter(function(s){ return s.discovered; }).length;
-  var canDiscover = p.workers > 0 && canPay(p, DISCOVER_COST) && discoveredCount < MAX_NEW_SITES && G.sitePool.length > 0;
-  var nextStep = p.research < RESEARCH.length ? RESEARCH[p.research] : null;
-  var canResearch = nextStep && canPay(p, nextStep.cost);
-
-  var sites = G.sites.map(function(s, i){ return siteCardHTML(s, i); }).join("");
-  var slots = "";
-  for (var i = discoveredCount; i < MAX_NEW_SITES; i++){
-    slots += '<div class="empty-slot"><div>未発見の遺跡エリア</div>'
-      + '<div class="eff" style="display:flex;gap:6px;align-items:center;">発見の費用 ' + resIcons(DISCOVER_COST) + '＋偶像1と遺跡の恵み</div>'
-      + '<button class="primary small" data-discover="1" '+(canDiscover?"":"disabled")+'>新しい遺跡を発見する（メイン行動）</button></div>';
+function pendingHTML(){
+  var pend = G.pending, p = cur(G);
+  if (!pend) return "";
+  if (pend.kind === "travel"){
+    var cards = p.hand.map(function(id, i){
+      return cardHTML(CARD_BY_ID[id], { travelToggle:true, idx:i, selected: pend.selected.indexOf(i) >= 0 });
+    }).join("");
+    return '<div class="panel pending-panel" id="pending-panel"><h2 style="font-size:1.05rem;">移動コストの支払い：' + travelBadges(pend.cost) + '</h2>'
+      + '<p class="note">移動に使うカードを選んでください（効果は使えません）。飛行機はどれにも、車・船は靴にも使えます。車と船は互いに代用できません。コイン2でパイロット（飛行機1つ）を雇えます。</p>'
+      + '<div class="cardrow">' + (cards || '<p class="note">手札がありません。</p>') + '</div>'
+      + '<div class="actionbar"><button class="small" id="btn-pilot" '+(p.res.coin >= (pend.pilots+1)*2 ? "" : "disabled")+'>パイロットを雇う（コイン2）現在' + pend.pilots + '人</button>'
+      + '<button class="small" id="btn-pilot-minus" '+(pend.pilots>0?"":"disabled")+'>パイロットを減らす</button></div>'
+      + '<div class="actionbar"><button class="primary" id="btn-travel-confirm">この支払いで進む</button>'
+      + '<button id="btn-pending-cancel">やめる</button></div></div>';
   }
-  var row = G.cardRow.map(function(id, i){
+  if (pend.kind === "buyDiscount"){
+    var arts = G.cardRowArt.map(function(id, i){
+      var c = CARD_BY_ID[id], cost = { compass: Math.max(0, c.cost.compass - pend.discount) };
+      return '<button class="small gold" data-buydiscount="artifact:'+i+'" '+(canPay(p,cost)?"":"disabled")+'>秘宝「' + esc(c.name) + '」をコンパス' + cost.compass + 'で購入</button>';
+    }).join("");
+    var items = G.cardRowItem.map(function(id, i){
+      var c = CARD_BY_ID[id], cost = { coin: Math.max(0, c.cost.coin - pend.discount) };
+      return '<button class="small gold" data-buydiscount="item:'+i+'" '+(canPay(p,cost)?"":"disabled")+'>アイテム「' + esc(c.name) + '」をコイン' + cost.coin + 'で購入</button>';
+    }).join("");
+    return '<div class="panel pending-panel" id="pending-panel"><h2 style="font-size:1.05rem;">商人の割引購入（' + pend.discount + '割引・メイン行動）</h2>'
+      + '<div class="actionbar">' + arts + items + '</div>'
+      + '<div class="actionbar"><button id="btn-pending-cancel">やめる</button></div></div>';
+  }
+  var titles = {
+    choiceGain:"効果を選んでください", exile:"追放するカードを選んでください",
+    useup:"使い切る手札を選んでください", refresh:"回復する助手を選んでください",
+    recruit:"雇う助手を選んでください（各山の一番上）", upgrade:"金に強化する助手を選んでください（回復もします）",
+    templeBonus:"神殿のボーナスタイルを1枚選んでください", idolSlot:"偶像スロットの効果を選んでください"
+  };
+  var opts = pendingOptions(G).map(function(label, i){
+    if (label === null) return "";
+    return '<button class="small primary" data-pending="'+i+'">' + label + '</button>';
+  }).join("");
+  var cancel = pend.kind === "idolSlot" ? '<button id="btn-pending-cancel">やめる</button>' : "";
+  return '<div class="panel pending-panel" id="pending-panel"><h2 style="font-size:1.05rem;">' + (titles[pend.kind] || "選んでください") + '</h2>'
+    + '<div class="actionbar">' + opts + cancel + '</div></div>';
+}
+function freeActionsHTML(){
+  var p = cur(G);
+  var parts = [];
+  p.assistants.forEach(function(a, i){
+    var def = ASSISTANT_BY_ID[a.id];
+    var eff = a.gold ? def.gold : def.silver;
+    var label = "助手「" + def.name + "」" + (a.gold ? "（金）" : "（銀）") + "：" + (a.gold ? def.goldText : def.silverText)
+      + (eff.discount ? "" : "（無料行動）");
+    var can = !a.exhausted && !G.pending && (!eff.discount || G.phase === "main") && (!eff.pay || canPay(p, eff.pay));
+    parts.push('<button class="small" data-assistant="'+i+'" '+(can?"":"disabled")+'>' + label + (a.exhausted ? "（使用済み）" : "") + '</button>');
+  });
+  var stacks = G.assistantStacks.map(function(st){
+    return st.length ? ASSISTANT_BY_ID[st[st.length-1]].name : "（空）";
+  }).join("／");
+  var canIdol = !G.pending && p.idols - p.idolSlotsUsed > 0 && p.idolSlotsUsed < 4;
+  parts.push('<button class="small" id="btn-idol-slot" '+(canIdol?"":"disabled")+'>偶像をスロットに入れる（無料行動・空き点' + (p.idolSlotsUsed < 4 ? IDOL_SLOT_PTS[p.idolSlotsUsed] : "-") + '点を失う）</button>');
+  p.guardians.forEach(function(gd, i){
+    parts.push('<button class="small" data-boon="'+i+'" '+((!gd.boonUsed && !G.pending)?"":"disabled")+'>恩恵「' + esc(gd.def.name) + '」：' + esc(gd.def.boonText) + '（無料行動・1回）' + (gd.boonUsed ? "（使用済み）" : "") + '</button>');
+  });
+  return '<div class="panel"><div class="note">雇える助手（山の一番上）：' + esc(stacks) + '　偶像スロットの空き点：左から1・2・3・4点</div>'
+    + '<div class="actionbar">' + parts.join("") + '</div></div>';
+}
+function renderGame(){
+  saveGame();
+  var p = cur(G);
+  var counts = cardRowCounts(G);
+  var artRow = G.cardRowArt.map(function(id, i){
     var c = CARD_BY_ID[id];
-    return cardHTML(c, { buy:true, idx:i, showCost:true, canBuy: canPay(p, c.cost) });
-  }).join("");
-  if (!row) row = '<p class="note">カードの山は空です。</p>';
-  var hand = p.hand.map(function(id, i){
-    return cardHTML(CARD_BY_ID[id], { play:true, idx:i });
-  }).join("");
-  if (!hand) hand = '<p class="note">手札はありません。</p>';
-
+    return cardHTML(c, { buy:true, kind:"artifact", idx:i, showCost:true, canBuy: G.phase==="main" && !G.pending && canPay(p, c.cost) });
+  }).join("") || '<p class="note">秘宝の山は空です。</p>';
+  var itemRow = G.cardRowItem.map(function(id, i){
+    var c = CARD_BY_ID[id];
+    return cardHTML(c, { buy:true, kind:"item", idx:i, showCost:true, canBuy: G.phase==="main" && !G.pending && canPay(p, c.cost) });
+  }).join("") || '<p class="note">アイテムの山は空です。</p>';
+  var hand = p.hand.map(function(id, i){ return cardHTML(CARD_BY_ID[id], { play:true, idx:i }); }).join("")
+    || '<p class="note">手札はありません。</p>';
+  var phaseNote = G.pending ? "選択を終えてください。"
+    : G.phase === "main" ? "無料行動は何回でも。メイン行動を1つ行うか、パスしてください。"
+    : "メイン行動済みです。無料行動を使い切ったらターンを終えてください。";
   app.innerHTML =
     '<div class="topbar"><span class="round">ラウンド ' + G.round + ' ／ ' + LAST_ROUND + '</span>'
     + '<span class="turn-chip"><span class="dot" style="background:'+PLAYER_CSS[G.current]+'"></span>' + esc(p.name) + ' のターン</span>'
-    + '<span class="spacer"></span>'
-    + '<button class="small" id="btn-rules-game">ルール</button></div>'
+    + '<span class="note">' + phaseNote + '</span>'
+    + '<span class="spacer"></span><button class="small" id="btn-rules-game">ルール</button></div>'
     + playersStrip()
-    + '<div class="sec-title"><h2>研究トラックと神殿</h2><span class="hint">研究はメイン行動。次のマスへ進むと報酬と点が入ります</span></div>'
-    + '<div class="panel" style="padding:8px 10px 2px;">' + trackHTML()
-    + (nextStep
-        ? '<div class="note" style="padding:2px 2px 6px;">' + esc(p.name) + ' の次のマス（' + (p.research+1) + '）：費用 ' + resIcons(nextStep.cost) + '　報酬 ' + gainText(nextStep.gain, nextStep.idol) + '　到達で ' + nextStep.vp + '点</div>'
-        : '<div class="note" style="padding:2px 2px 6px;">' + esc(p.name) + ' の研究は最後まで進んでいます。</div>')
-    + '<div class="actionbar" style="margin:2px 0 10px;"><button id="btn-research" class="primary" '+(canResearch?"":"disabled")+'>研究を進める（メイン行動）</button></div>'
-    + '</div>'
-    + '<div class="sec-title"><h2>発掘地点</h2><span class="hint">考古学者を置いて発掘します（残り ' + p.workers + ' 人）</span></div>'
-    + '<div class="sites">' + sites + slots + '</div>'
-    + '<div class="sec-title"><h2>カード市場</h2><span class="hint">買ったカードは捨て札に入り、山札を回すと手札に来ます</span></div>'
-    + '<div class="cardrow">' + row + '</div>'
-    + '<div class="sec-title"><h2>あなたの手札</h2><span class="hint">山札 ' + p.deck.length + '枚／捨て札 ' + p.discard.length + '枚</span></div>'
+    + pendingHTML()
+    + '<div class="sec-title"><h2>研究トラックと失われた神殿</h2><span class="hint">拡大鏡と手帳の2つ。手帳は拡大鏡より先へ進めません</span></div>'
+    + '<div class="panel">' + trackHTML() + '</div>'
+    + '<div class="sec-title"><h2>基本地点</h2><span class="hint">考古学者残り ' + workersFree(G, G.current) + ' 人。マスは1人まで</span></div>'
+    + '<div class="sites">' + G.startSites.map(function(s, i){ return startSiteHTML(s, i); }).join("") + '</div>'
+    + '<div class="sec-title"><h2>レベルIの遺跡</h2><span class="hint">発見はコンパス3＋移動。偶像1個</span></div>'
+    + '<div class="sites">' + G.spaces1.map(function(sp, i){ return levelSpaceHTML(sp, i); }).join("") + '</div>'
+    + '<div class="sec-title"><h2>レベルIIの遺跡</h2><span class="hint">発見はコンパス6＋移動。偶像2個（効果は表向きの1個だけ）</span></div>'
+    + '<div class="sites">' + G.spaces2.map(function(sp, i){ return levelSpaceHTML(sp, i); }).join("") + '</div>'
+    + '<div class="sec-title"><h2>カード列（月の杖）</h2><span class="hint">左が秘宝' + counts.art + '枚、右がアイテム' + counts.item + '枚。ラウンドごとに秘宝が増えます</span></div>'
+    + '<div class="cardrow">' + artRow + '</div>'
+    + '<div class="moonstaff">― 月の杖（ラウンド' + G.round + '）―</div>'
+    + '<div class="cardrow">' + itemRow + '</div>'
+    + '<div class="sec-title"><h2>助手・偶像スロット・恩恵</h2><span class="hint">助手はラウンドに1回（終了時に回復）</span></div>'
+    + freeActionsHTML()
+    + '<div class="sec-title"><h2>あなたの手札</h2><span class="hint">山札 ' + p.deck.length + '枚／使用済み ' + p.play.length + '枚</span></div>'
     + '<div class="panel handzone"><div class="cardrow">' + hand + '</div>'
-    + '<div class="actionbar"><button id="btn-pass">パスしてターンを終える</button></div>'
-    + '<div class="deckinfo">無料カードは何枚でも使えます。通常カードの使用・発掘・発見・購入・研究・ガーディアン討伐がメイン行動で、1つ行うと次の人の番になります。</div>'
+    + '<div class="actionbar">'
+    + (G.phase === "main"
+        ? '<button id="btn-pass" '+(G.pending?"disabled":"")+'>パスする（このラウンド終了）</button>'
+        : '<button id="btn-endturn" class="primary" '+(G.pending?"disabled":"")+'>ターンを終える</button>')
+    + '</div>'
+    + '<div class="deckinfo">カードは移動アイコンか効果のどちらか一方に使います。使用済みカードはラウンド終了時に混ぜて山札の一番下へ戻り、手札は残して5枚まで引きます。</div>'
     + '</div>'
     + '<div class="log">' + esc(msg || G.log) + '</div>';
-
-  document.getElementById("btn-rules-game").addEventListener("click", openRules);
-  document.getElementById("btn-research").addEventListener("click", function(){ doMain(function(){ return actResearch(G); }); });
-  document.getElementById("btn-pass").addEventListener("click", function(){
-    actPass(G); msg = "";
-    finishTurn();
-  });
-  app.querySelectorAll("[data-dig]").forEach(function(b){ b.addEventListener("click", function(){ doMain(function(){ return actDig(G, parseInt(b.getAttribute("data-dig"),10)); }); }); });
-  app.querySelectorAll("[data-discover]").forEach(function(b){ b.addEventListener("click", function(){ doMain(function(){ return actDiscover(G); }); }); });
-  app.querySelectorAll("[data-defeat]").forEach(function(b){ b.addEventListener("click", function(){ doMain(function(){ return actDefeatGuardian(G, parseInt(b.getAttribute("data-defeat"),10)); }); }); });
-  app.querySelectorAll("[data-buy]").forEach(function(b){ b.addEventListener("click", function(){ doMain(function(){ return actBuy(G, parseInt(b.getAttribute("data-buy"),10)); }); }); });
-  app.querySelectorAll("[data-play]").forEach(function(b){ b.addEventListener("click", function(){ doMain(function(){ return actPlayCard(G, parseInt(b.getAttribute("data-play"),10)); }); }); });
-  app.querySelectorAll("[data-playfree]").forEach(function(b){ b.addEventListener("click", function(){
-    var err = actPlayCard(G, parseInt(b.getAttribute("data-playfree"),10));
-    msg = err || G.log;
-    renderGame();
-  }); });
+  bindGame();
+  if (G.pending){
+    var pp = document.getElementById("pending-panel");
+    if (pp) pp.scrollIntoView({ block:"start" });
+  }
 }
-function doMain(fn){
-  var err = fn();
-  if (err){ msg = err; renderGame(); return; }
-  msg = "";
-  finishTurn();
+function afterAction(err){
+  msg = err || "";
+  if (!err && G.players[G.current].passed && G.phase === "main"){
+    finishTurn();
+    return;
+  }
+  renderGame();
 }
 function finishTurn(){
   var prev = G.current;
-  var roundOver = advanceTurn(G);
-  if (roundOver){
-    if (G.round >= LAST_ROUND){
-      G.over = true;
-      screen = "final";
-    } else {
-      roundNotes = endRound(G);
-      screen = "roundEnd";
-    }
+  var res = endTurn(G);
+  if (res === "roundEnd"){
+    roundNotes = endRound(G);
+    screen = G.over ? "final" : "roundEnd";
+  } else if (res){
+    msg = res; renderGame(); return;
   } else {
+    msg = "";
     screen = (G.current === prev) ? "game" : "handoff";
   }
   render();
 }
-
-/* ---------- ラウンド終了 ---------- */
+function bindGame(){
+  document.getElementById("btn-rules-game").addEventListener("click", openRules);
+  var passBtn = document.getElementById("btn-pass");
+  if (passBtn) passBtn.addEventListener("click", function(){ var err = actPass(G); if (err){ msg = err; renderGame(); } else finishTurn(); });
+  var endBtn = document.getElementById("btn-endturn");
+  if (endBtn) endBtn.addEventListener("click", finishTurn);
+  var idolBtn = document.getElementById("btn-idol-slot");
+  if (idolBtn) idolBtn.addEventListener("click", function(){ afterAction(actIdolSlot(G)); });
+  function on(sel, fn){
+    app.querySelectorAll(sel).forEach(function(b){ b.addEventListener("click", function(){ fn(b); }); });
+  }
+  on("[data-dig]", function(b){ var a = b.getAttribute("data-dig").split(":"); afterAction(actDig(G, +a[0], +a[1])); });
+  on("[data-dignew]", function(b){ var a = b.getAttribute("data-dignew").split(":"); afterAction(actDigDiscovered(G, +a[0], +a[1])); });
+  on("[data-discover]", function(b){ var a = b.getAttribute("data-discover").split(":"); afterAction(actDiscover(G, +a[0], +a[1])); });
+  on("[data-defeat]", function(b){ var a = b.getAttribute("data-defeat").split(":"); afterAction(actDefeatGuardian(G, +a[0], +a[1])); });
+  on("[data-buy]", function(b){ var a = b.getAttribute("data-buy").split(":"); afterAction(actBuy(G, a[0], +a[1])); });
+  on("[data-play]", function(b){ afterAction(actPlayCard(G, +b.getAttribute("data-play"))); });
+  on("[data-research]", function(b){ var a = b.getAttribute("data-research").split(":"); afterAction(actResearch(G, a[0], +a[1])); });
+  on("[data-temple]", function(b){ afterAction(actTempleTile(G, +b.getAttribute("data-temple"))); });
+  on("[data-assistant]", function(b){ afterAction(actUseAssistant(G, +b.getAttribute("data-assistant"))); });
+  on("[data-boon]", function(b){ afterAction(actBoon(G, +b.getAttribute("data-boon"))); });
+  on("[data-pending]", function(b){ afterAction(resolvePending(G, +b.getAttribute("data-pending"))); });
+  on("[data-travelcard]", function(b){
+    var idx = +b.getAttribute("data-travelcard"), pend = G.pending;
+    var pos = pend.selected.indexOf(idx);
+    if (pos >= 0) pend.selected.splice(pos, 1); else pend.selected.push(idx);
+    msg = ""; renderGame();
+  });
+  on("[data-buydiscount]", function(b){
+    var a = b.getAttribute("data-buydiscount").split(":");
+    var pend = G.pending;
+    var err = buyCard(G, a[0], +a[1], pend.discount);
+    if (!err){
+      cur(G).assistants[pend.assistantIdx].exhausted = true;
+      G.pending = null;
+    }
+    afterAction(err);
+  });
+  var pilot = document.getElementById("btn-pilot");
+  if (pilot) pilot.addEventListener("click", function(){ G.pending.pilots++; msg = ""; renderGame(); });
+  var pilotMinus = document.getElementById("btn-pilot-minus");
+  if (pilotMinus) pilotMinus.addEventListener("click", function(){ G.pending.pilots--; msg = ""; renderGame(); });
+  var confirm = document.getElementById("btn-travel-confirm");
+  if (confirm) confirm.addEventListener("click", function(){ afterAction(confirmTravel(G)); });
+  var cancel = document.getElementById("btn-pending-cancel");
+  if (cancel) cancel.addEventListener("click", function(){ afterAction(cancelPending(G)); });
+}
 function renderRoundEnd(){
-  var notes = roundNotes.length ? roundNotes.map(function(n){ return '<p>'+esc(n)+'</p>'; }).join("") : '<p>残ったガーディアンはいませんでした。</p>';
+  var notes = roundNotes.length ? roundNotes.map(function(n){ return '<p>'+esc(n)+'</p>'; }).join("") : '<p>ガーディアンの地点から戻った考古学者はいませんでした。</p>';
   app.innerHTML =
     '<div class="center-box"><div class="panel" style="display:grid;gap:12px;padding:24px 18px;text-align:left;">'
     + '<h2 style="text-align:center;">ラウンド ' + (G.round - 1) + ' 終了</h2>'
     + notes
-    + '<p class="note">考古学者は全員戻り、手札は新しく5枚引き直しました。次のラウンドは ' + esc(cur(G).name) + ' さんからです。</p>'
+    + '<p class="note">考古学者は全員戻り、助手は回復しました。使用済みカードは山札の下へ戻り、手札は5枚まで引き足しました。月の杖が進み、秘宝が1枚増えてアイテムが1枚減ります。次のラウンドは ' + esc(cur(G).name) + ' さんからです。</p>'
     + '<button class="primary" id="btn-next-round" style="padding:12px;">ラウンド ' + G.round + ' をはじめる</button>'
     + '<button class="ghost" id="btn-rules-rend">ルールを見る</button>'
     + '</div></div>';
   document.getElementById("btn-next-round").addEventListener("click", function(){ screen = "handoff"; render(); });
   document.getElementById("btn-rules-rend").addEventListener("click", openRules);
 }
-
-/* ---------- 最終結果 ---------- */
 function renderFinal(){
-  var scored = G.players.map(function(p, i){ return { p:p, i:i, s: scorePlayer(p) }; });
-  var best = Math.max.apply(null, scored.map(function(x){ return x.s.total; }));
-  var winners = scored.filter(function(x){ return x.s.total === best; });
+  var result = winnersOf(G);
+  var scored = result.scored;
   var rows = "";
   function row(label, fn, total){
     var tds = scored.map(function(x){ return '<td>' + fn(x.s, x.p) + '</td>'; }).join("");
     return '<tr'+(total?' class="total"':'')+'><th>' + label + '</th>' + tds + '</tr>';
   }
-  rows += row("研究トラック・神殿", function(s){ return s.research; });
+  rows += row("研究（拡大鏡＋手帳）", function(s){ return s.research; });
+  rows += row("神殿タイル", function(s){ return s.temple; });
   rows += row("カード", function(s){ return s.cards; });
   rows += row("倒したガーディアン", function(s){ return s.guardians; });
-  rows += row("偶像", function(s){ return s.idols; });
+  rows += row("偶像＋空きスロット", function(s){ return s.idols; });
   rows += row("恐怖", function(s){ return s.fear; });
   rows += row("合計", function(s){ return s.total; }, true);
   var head = scored.map(function(x){
     return '<th><span class="dot" style="background:'+PLAYER_CSS[x.i]+';display:inline-block;vertical-align:-3px;"></span> ' + esc(x.p.name) + '</th>';
   }).join("");
-  var winText = winners.map(function(x){ return esc(x.p.name); }).join("・") + (winners.length > 1 ? " の引き分け" : " の勝利") + "（" + best + "点）";
+  var winText = result.winners.map(function(x){ return esc(x.p.name); }).join("・")
+    + (result.winners.length > 1 ? " の引き分け" : " の勝利") + "（" + result.best + "点）";
+  var notes = roundNotes.length ? '<p class="note">' + roundNotes.map(esc).join("<br/>") + '</p>' : "";
   app.innerHTML =
     '<div class="panel" style="margin-top:4vh;">'
-    + '<div class="winner-banner">' + winText + '</div>'
+    + '<div class="winner-banner">' + winText + '</div>' + notes
     + '<div style="overflow-x:auto;"><table class="score-table"><tr><th>得点内訳</th>' + head + '</tr>' + rows + '</table></div>'
+    + '<p class="note">同点の場合は、失われた神殿に先に着いた人（いなければ研究点の高い人）の勝ちです。</p>'
     + '<div class="actionbar"><button class="primary" id="btn-again">もう一度探検する</button>'
-    + '<button id="btn-rules-final">ルールを見る</button></div>'
-    + '</div>';
+    + '<button id="btn-rules-final">ルールを見る</button></div></div>';
   document.getElementById("btn-again").addEventListener("click", function(){ screen = "title"; render(); });
   document.getElementById("btn-rules-final").addEventListener("click", openRules);
 }
-
-/* ---------- ルール ---------- */
 function openRules(){
   var root = document.getElementById("rules-root");
   var legend = RESKEYS.map(function(k){
-    var d = { compass:"新しい遺跡の発見、秘宝の購入、研究や移動に使う中心の資源。", coin:"アイテムの購入や交易に使う。", tablet:"研究とガーディアン討伐に要る古代の記録。", arrow:"発掘とガーディアン討伐に要る道具。", ruby:"研究の終盤と神殿に要る貴重な宝石。" }[k];
+    var d = { compass:"遺跡の発見、秘宝の購入、研究に使う中心の資源。", coin:"アイテムの購入やパイロット代（2コインで飛行機）に使う。", tablet:"秘宝を手札から使うとき1枚必要。研究やガーディアン討伐にも。", arrow:"ガーディアン討伐や研究に要る道具。", ruby:"研究の終盤と神殿に要る貴重な宝石。" }[k];
     return '<span class="res">' + icon(k, 20) + '<b>' + RESNAME[k] + '</b>：' + d + '</span>';
   }).join("");
   root.innerHTML =
@@ -950,47 +1538,47 @@ function openRules(){
     + '<button class="modal-close" id="btn-rules-close">閉じる</button>'
     + '<h2>アルナック ルール</h2>'
     + '<p>ジャングルの奥に眠る失われし遺跡を探検するゲームです。2〜4人でスマホを順番に受け渡して遊びます。5ラウンドのあいだに遺跡を発掘し、新しい遺跡を見つけ、研究を進めて、もっとも多くの得点を集めた人の勝ちです。</p>'
+    + '<h3>準備と初期資源</h3>'
+    + '<ul><li>初期デッキは全員同じ6枚（資金調達2・探検2・恐怖2）。考古学者は2人、研究コマは拡大鏡と手帳の2つです。</li>'
+    + '<li>初期資源は手番順で変わります。1番手コイン2、2番手コイン1・コンパス1、3番手コイン2・コンパス1、4番手コイン1・コンパス2。</li>'
+    + '<li>基本地点は5か所で各2マス（移動は靴／靴・靴）。2人では2マス目が全部、3人ではランダムに3か所が封鎖され、4人では封鎖なしです。1マスに考古学者は1人までです。</li></ul>'
     + '<h3>ターンの流れ</h3>'
-    + '<ul><li>自分の番では、まず<b>無料カード</b>（探検資金・探検計画）を何枚でも使えます。</li>'
-    + '<li>次に<b>メイン行動を1つ</b>行うと、次の人の番になります。メイン行動は「発掘」「新しい遺跡の発見」「ガーディアンを倒す」「カードの購入」「カードを使う」「研究」の6つです。</li>'
-    + '<li>行動したくなければ「パス」ができます。全員がパスするとラウンドが終わります。</li></ul>'
-    + '<h3>考古学者の配置と発掘</h3>'
-    + '<ul><li>各プレイヤーは考古学者を<b>2人</b>持っています。「発掘」は考古学者を1人、発掘地点に置く行動です。</li>'
-    + '<li>地点ごとに決まった費用（コンパスなど）を払うと、表示された資源がすぐ手に入ります。</li>'
-    + '<li>考古学者はラウンド終了時に全員手元に戻ります。本作では簡略化のため、同じ地点に何人でも入ることができます。</li></ul>'
+    + '<ul><li>各ラウンド、手札は5枚まで引きます。自分の番では<b>無料行動</b>（稲妻のカード、助手、偶像スロット、ガーディアンの恩恵）を何回でも、メイン行動の前後どちらでも使えます。</li>'
+    + '<li><b>メイン行動は1つ</b>です。「発掘」「新しい遺跡の発見」「ガーディアンを倒す」「カードの購入」「カードを使う（無料でないもの）」「研究」「パス」のいずれかを行い、無料行動を使い切ったらターンを終えます。</li>'
+    + '<li>カードは<b>移動アイコンか効果のどちらか一方</b>に使います。使用済みカードはそのラウンド中は戻りません。ラウンド終了時に使用済みカードを混ぜて山札の一番下へ入れ、手札は残したまま5枚まで引きます。</li></ul>'
+    + '<h3>移動と発掘</h3>'
+    + '<ul><li>発掘・発見には地点の移動コスト（靴・車・船・飛行機）を手札のカードの移動アイコンで払います。飛行機はどれにも、車・船は靴にも使えますが、車と船は互いに代用できません。恐怖カードは靴として使えます。</li>'
+    + '<li>いつでも<b>コイン2でパイロット（飛行機1つ）</b>を雇えます。</li>'
+    + '<li>基本地点の効果は、コイン2／コンパス2／石板2／矢じり1／手札1枚を使い切って宝石1、の5つです。</li></ul>'
     + '<h3>資源の使い方</h3>'
     + '<div class="res-legend">' + legend + '</div>'
-    + '<ul><li>偶像（' + icon("idol",16) + '）は遺跡の発見や研究で手に入る特別な宝物で、1つ<b>3点</b>になります。</li>'
-    + '<li>資源は手番をまたいで持ち越せます。余らせるより、研究と発見に使うのが高得点への近道です。</li></ul>'
+    + '<ul><li>偶像（' + icon("idol",16) + '）は1つ<b>3点</b>です。無料行動で偶像スロット（左から空きで1・2・3・4点）に入れると、5つの効果（コイン1→宝石1／矢じり1／石板2／コイン1・コンパス1／1枚引く）から1つ得られますが、そのスロットの空き点は失われます。</li></ul>'
     + '<h3>新しい遺跡の発見とガーディアン</h3>'
-    + '<ul><li>コンパス3と考古学者1人で、新しい遺跡を発見できます（場には最大3つまで）。発見すると<b>偶像1</b>とその遺跡の恵みがすぐ手に入り、考古学者はその遺跡に置かれます。</li>'
-    + '<li>発見した遺跡には<b>ガーディアン</b>が現れます。費用を払って倒すと<b>5点</b>とボーナスが手に入ります（メイン行動）。</li>'
-    + '<li>ラウンド終了時にまだ残っているガーディアンがいると、<b>発見した人の捨て札に恐怖カード</b>が入ります。恐怖は終了時に1枚−1点です。</li></ul>'
-    + '<h3>カードの購入とデッキ構築</h3>'
-    + '<ul><li>カード市場には5枚のカードが並びます。アイテムはコイン、秘宝はコンパスで買います（メイン行動）。買ったカードは捨て札に入り、山札が尽きて混ぜ直されたときに手札へ巡ってきます。</li>'
-    + '<li>各ラウンド、手札は5枚です。ラウンド終了時に手札をすべて捨て、新しく5枚引きます。</li>'
-    + '<li>カードを使うと書かれた効果が得られます。カード自体の点数は、山札・手札・捨て札のどこにあっても終了時に数えます。</li>'
-    + '<li>初期デッキは探検資金2枚・探検計画2枚・恐怖2枚の6枚です。買い足して自分だけのデッキを作りましょう。</li></ul>'
-    + '<h3>研究トラックと神殿</h3>'
-    + '<ul><li>「研究」はメイン行動です。次のマスの費用を払うと1マス進み、そのマスの報酬と点数が得られます。</li>'
-    + '<li>マス10〜12は<b>神殿</b>エリアで、大きな点数（21・25・31点）が得られます。終盤はルビーと矢じりが必要になるので、発掘で集めておきましょう。</li>'
-    + '<li>研究の点数は「今いるマスの点数」がそのまま得点になります。</li></ul>'
+    + '<ul><li>レベルIはコンパス3、レベルIIはコンパス6と移動コストで発見できます。偶像（レベルIは1個、レベルIIは2個）を得て、<b>表向き偶像の効果だけ</b>を解決し、地点タイルの効果も解決します。そこへガーディアンが現れます。</li>'
+    + '<li>ガーディアンは、自分の考古学者がいる地点のものだけ、費用を払って倒せます（メイン行動）。倒すと<b>5点</b>と、ゲーム中1回使える<b>恩恵</b>（無料行動）が得られます。</li>'
+    + '<li>ラウンド終了時、ガーディアンのいる地点から戻る考古学者1人につき<b>恐怖カード1枚</b>を受け取ります（発見者でなくても）。恐怖は終了時に1枚−1点です。発見済みの地点は次のラウンドから発掘できます。</li></ul>'
+    + '<h3>カード列とデッキ構築</h3>'
+    + '<ul><li>カード列は月の杖で分かれ、左が秘宝、右がアイテムです。ラウンド1は秘宝1・アイテム5で、ラウンドごとに月の杖が進んで秘宝が1枚増え、アイテムが1枚減ります。ラウンド終了時に杖の両隣のカードが追放されます。</li>'
+    + '<li>アイテムはコインで買い、<b>山札の一番下</b>に入ります。秘宝はコンパスで買い、<b>すぐ効果を解決</b>します（石板コスト不要）。秘宝を手札から使うときは<b>石板1</b>が必要です。</li>'
+    + '<li>カードの点数は、山札・手札・使用済みのどこにあっても終了時に数えます。追放したカードは戻りません。</li></ul>'
+    + '<h3>研究トラック・助手・失われた神殿</h3>'
+    + '<ul><li>研究はメイン行動です。拡大鏡か手帳のどちらか1つを、橋の費用を払って1段進めます。<b>手帳は拡大鏡より先へ進めません</b>（同じ段までは可）。各段に2マスあり、費用が違います。マスの先着ボーナスタイルは最初に着いた人だけがもらえます。段の効果は、進めたコマ（拡大鏡／手帳）で変わります。</li>'
+    + '<li>手帳が銀の助手の段に着くと、3つの山の一番上から助手を1人雇えます。金の段では助手1人を金に強化し、回復もします。助手はラウンドに1回使え、終了時に回復します。商人の割引購入だけメイン行動で、他は無料行動です。</li>'
+    + '<li>拡大鏡が8段目から橋を渡ると<b>失われた神殿</b>に到達し、到達順に23・21・20・19点と、ボーナスタイルの山から1枚選んで得られます。手帳は神殿に入れません。</li>'
+    + '<li>神殿到達後の研究行動では、神殿タイルを買えます。費用はA（コイン1・石板2）／B（宝石1）／C（コンパス1・矢じり1）の組合せで、2点タイルはA・B・Cの各山、6点はA+BとB+C、11点はA+B+Cです。各山の枚数はプレイヤー人数分です。</li></ul>'
     + '<h3>5ラウンドの流れと得点計算</h3>'
-    + '<ul><li>全員がパスしたらラウンド終了です。残ったガーディアンの処理をし、考古学者が戻り、手札を引き直して次のラウンドへ進みます（開始プレイヤーは毎ラウンド交代）。</li>'
-    + '<li>5ラウンド目が終わるとゲーム終了です。得点は次の合計です。</li>'
-    + '<li>研究トラックの点数 ＋ カードの点数 ＋ 倒したガーディアン（1体5点）＋ 偶像（1つ3点）− 恐怖（1枚1点）。</li></ul>'
+    + '<ul><li>全員がパスしたらラウンド終了です。考古学者が戻り（ガーディアンで恐怖）、助手が回復し、使用済みカードが山札の下へ戻り、月の杖が進み、開始プレイヤーが左へ移ります。</li>'
+    + '<li>5ラウンド目が終わるとゲーム終了です。得点は、研究（拡大鏡＋手帳）＋神殿タイル＋カード＋ガーディアン（1体5点）＋偶像（1つ3点）＋空き偶像スロットの点−恐怖（1枚1点）です。</li>'
+    + '<li>同点の場合は、失われた神殿に先に着いた人（いなければ研究点の高い人）の勝ちです。</li></ul>'
     + '<h3>本作での簡略化</h3>'
-    + '<ul><li>カードはアイテム9種・秘宝9種、発見できる遺跡は6種に絞っています。</li>'
-    + '<li>移動コストは地点ごとの費用としてまとめ、助手・偶像の供え物・神殿のタイル競争などは省略しています。</li>'
-    + '<li>研究は1本のトラックにまとめ（本来は双眼鏡とノートの2つ）、1回の研究で1マス進みます。</li>'
-    + '<li>ガーディアンは誰でも費用を払えば倒せます（本来は同じ地点の考古学者が必要）。同じ発掘地点に何人でも入ることができます。</li>'
-    + '<li>カード市場はアイテムと秘宝の混合で、ラウンドによる入れ替えはありません。</li></ul>'
+    + '<ul><li>カード・地点タイル・ガーディアン・助手・偶像やボーナスの効果は自作で、種類と枚数は実物より絞っています（アイテム・秘宝は各12種×2枚）。</li>'
+    + '<li>研究トラックは鳥の神殿側の仕組み（8段＋神殿、2マス／段）で、費用・効果・点数は自作です。蛇の神殿側と拡張は入っていません。</li>'
+    + '<li>ラウンド終了時に手札を捨てる選択は省略し、手札は残して5枚まで引きます。カード列の補充は購入直後に行います。</li></ul>'
     + '</div></div>';
   document.getElementById("btn-rules-close").addEventListener("click", closeRules);
   document.getElementById("rules-back").addEventListener("click", function(e){ if (e.target === this) closeRules(); });
 }
 function closeRules(){ document.getElementById("rules-root").innerHTML = ""; }
-
 render();
 </script>
 <style id="bgc-topband">body{padding-top:52px !important}</style>
@@ -1010,5 +1598,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="arunatuku";window.__PAGE_VER__="20261211-6";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="arunatuku";window.__PAGE_VER__="20261220-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

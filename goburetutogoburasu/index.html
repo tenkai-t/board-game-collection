@@ -198,10 +198,6 @@
         background:var(--panel); box-shadow:var(--shadow); margin-top:10px;
       }
       #message.warn{ color:var(--warn); }
-      #stack-info{
-        text-align:center; font-size:.85rem; font-weight:700; color:var(--ink-soft);
-        min-height:1.5em; margin-top:8px; line-height:1.5;
-      }
       .game-actions{ display:flex; justify-content:center; gap:10px; margin-top:12px; flex-wrap:wrap; }
 
       /* ---------- モーダル ---------- */
@@ -317,7 +313,6 @@
         <div class="reserve-zone" id="zone-bottom"></div>
 
         <div id="message" role="status"></div>
-        <div id="stack-info"></div>
       </section>
     </div>
 
@@ -367,24 +362,25 @@
             <li>大きいコマは、自分より<strong>小さいコマの上に かぶせて</strong>置くことができます。下のコマは隠れて見えなくなります。</li>
             <li>かぶせる相手は、自分のコマでも<strong>相手のコマでもOK</strong>。相手のコマを隠すのも作戦のうちです。</li>
             <li>小さいコマは ほかのコマにかぶせられません。同じ大きさ同士も かぶせられません。</li>
-            <li>マスの下に何が隠れているかは、マスをタップすると下の表示で確認できます。</li>
+            <li>かぶせられた下のコマは<strong>見て確認できません</strong>。実物と同じで、どこに何が隠れているかは<strong>覚えておく</strong>のが勝負です。</li>
           </ul>
 
           <h3>いちばん大事な注意</h3>
-          <p>かぶせたコマを<strong>持ち上げて動かすと、下に隠れていたコマが見える</strong>ようになります。そのとき、下から出てきた色で<strong>相手の列が3つそろってしまったら、その時点で相手の勝ち</strong>です。自分の列が同時にそろっても、持ち上げて相手の列を出したほうが負けになります。</p>
+          <p>かぶせたコマを<strong>持ち上げて動かすと、下に隠れていたコマが見える</strong>ようになります。そのとき下から出てきた色で<strong>相手の列が3つそろったら、原則として相手の勝ち</strong>です。</p>
+          <p>ただし救済があります。持ち上げたそのコマを、<strong>そろった相手の列のうち別のマスのコマにかぶせれば</strong>、列がくずれるので負けにはなりません（もとのマスに戻すのは救済になりません）。かぶせられない大きさだったり、列の外に置いたりすると、そのまま相手の勝ちです。自分の列が同時にそろっても、相手の列が残っていれば相手の勝ちになります。</p>
           <p>反対に、動かしたことで<strong>自分の色の列が下から出てきて そろうこともあります</strong>。かぶせる・動かす前に、下に何があるか よく思い出してね。</p>
 
           <h3>勝ち負け</h3>
           <div class="win-lines-note">
-            <p>・自分の番の終わりに、自分の色が3つ並んでいたら自分の勝ち。<br />・コマを持ち上げて相手の色が3つ並んだら、その場で相手の勝ち。<br />・動かせるコマが1つもなくなったら引き分けです。</p>
+            <p>・自分の番の終わりに、自分の色が3つ並んでいたら自分の勝ち。<br />・コマを持ち上げて相手の色が3つ並び、同じ列の別のコマにかぶせて防げなかったら相手の勝ち。<br />・動かせるコマが1つもなくなったら引き分けです。</p>
           </div>
 
           <h3>コンピュータの強さ（1人プレイのとき）</h3>
           <p>「コンピュータと対戦」のときは、タイトル画面で強さを3段階から選べます。</p>
           <ul>
             <li><strong>よわい</strong>：ほとんどランダムに動きます。勝てる手に気づかないこともあるので、はじめて遊ぶ人向けです。</li>
-            <li><strong>ふつう</strong>：自分の即勝ちは逃さず、相手に即勝ちされる手や、持ち上げて相手の列が出てしまう手は避けます。</li>
-            <li><strong>つよい</strong>：2手先まで読む強敵です。持ち上げで下から列が出る負けや、相手の反撃まで考えて動きます。</li>
+            <li><strong>ふつう</strong>：自分の即勝ちは逃さず、相手に即勝ちされる手や、持ち上げて出た相手の列を防げない手は避けます。</li>
+            <li><strong>つよい</strong>：2手先まで読む強敵です。持ち上げで出る列への救済や、相手の反撃まで考えて動きます。</li>
           </ul>
           <p>2人対戦では強さの設定は使いません。</p>
         </div>
@@ -458,35 +454,31 @@ function coreLegalMoves(state, p){
 function coreClone(state){ return JSON.parse(JSON.stringify(state)); }
 
 /* 手を適用した新しい状態を返す。
-   勝利判定の順序（公式ルール準拠）:
-   1) コマを持ち上げた瞬間に相手の列が見えたら相手の勝ち（reveal）
-   2) 手の完了後、自分の列がそろっていたら自分の勝ち（line）
-   3) それ以外で相手の列が見えていたら相手の勝ち（安全側の確認） */
+   勝利判定（実物ルール準拠）:
+   コマを持ち上げて相手の列が出ても、持ち上げたコマをその列の
+   別のマスのコマにかぶせれば列がくずれて救済される。
+   そのため判定は「手の完了後」に行い、相手の列が残っていれば
+   （自分の列が同時にそろっていても）相手の勝ち、
+   残っていなければ自分の列の有無で判定する。 */
 function coreApply(state, move){
   var p = state.turn, opp = 1 - p;
   var s = coreClone(state);
-  var liftedRevealLine = null;
   if (move.type === "move"){
     var piece = s.board[move.from].pop();
-    liftedRevealLine = coreHasLine(s, opp);   /* 持ち上げた瞬間の判定 */
     s.board[move.to].push(piece);
   } else {
     s.reserve[p][move.size]--;
     s.board[move.to].push({p:p, size:move.size});
   }
   s.plies++;
-  if (liftedRevealLine){
-    s.winner = opp; s.winReason = "reveal"; s.winLine = liftedRevealLine;
+  var oppLine = coreHasLine(s, opp);
+  if (oppLine){
+    s.winner = opp; s.winReason = "reveal"; s.winLine = oppLine;
     return s;
   }
   var myLine = coreHasLine(s, p);
   if (myLine){
     s.winner = p; s.winReason = "line"; s.winLine = myLine;
-    return s;
-  }
-  var oppLine = coreHasLine(s, opp);
-  if (oppLine){
-    s.winner = opp; s.winReason = "reveal"; s.winLine = oppLine;
     return s;
   }
   s.turn = opp;
@@ -784,7 +776,6 @@ function resumeGame(){
   sel = null; busy = false; lastMoveTo = -1; msgOverride = null;
   syncSetupUI();
   saveGame();
-  $("stack-info").textContent = "";
   $("result-modal").classList.add("hidden");
   $("screen-setup").classList.add("hidden");
   $("screen-game").classList.remove("hidden");
@@ -823,23 +814,6 @@ function legalDests(){
   }
   return res;
 }
-/* 盤のコマを持ち上げたときに相手の列が出るか（警告用シミュレーション） */
-function liftWarning(from){
-  var s = coreClone(state);
-  s.board[from].pop();
-  return !!coreHasLine(s, 1 - state.turn);
-}
-
-function stackText(c){
-  var st = state.board[c];
-  if (!st.length) return "";
-  var parts = [];
-  for (var i = st.length - 1; i >= 0; i--){
-    parts.push(SNAME[st[i].size] + "（" + playerName(st[i].p) + "）");
-  }
-  return "このマスは 上から " + parts.join(" → ") + " の順に重なっています。";
-}
-
 function render(){
   if (!state) return;
   /* ターンバナー */
@@ -928,11 +902,7 @@ function renderMessage(){
   } else if (sel.kind === "reserve"){
     el.textContent = SNAME[sel.size] + "のコマを置くマスをタップしてね（小さいコマには かぶせられるよ）。";
   } else {
-    el.textContent = "動かす先のマスをタップしてね。やめるときは同じコマをもう一度タップ。";
-    if (liftWarning(sel.from)){
-      el.textContent = "注意！このコマを持ち上げると、下から相手の列がそろってしまいます。";
-      el.className = "warn";
-    }
+    el.textContent = "動かす先のマスをタップしてね。下に何が隠れているか思い出して！やめるときは同じコマをもう一度タップ。";
   }
 }
 
@@ -944,13 +914,12 @@ function onReserveTap(size){
   clearMessage();
   if (sel && sel.kind === "reserve" && sel.size === size){ sel = null; }
   else sel = {kind:"reserve", size:size};
-  $("stack-info").textContent = "";
   render();
 }
 
 function onCellTap(c){
-  if (!state || state.winner !== null || state.draw) { showStackInfo(c); return; }
-  if (busy || !isHumanTurn()){ showStackInfo(c); return; }
+  if (!state || state.winner !== null || state.draw) return;
+  if (busy || !isHumanTurn()) return;
   var t = coreTop(state, c);
   /* 選択中 → 移動/配置を試みる */
   if (sel){
@@ -972,21 +941,12 @@ function onCellTap(c){
     setMessage("そこには置けません。かぶせられるのは、自分より小さいコマの上だけです。", true);
     return;
   }
-  /* 未選択 → 自分のコマを選ぶ / それ以外は重なり表示 */
+  /* 未選択 → 自分のコマを選ぶ（かぶせた下は確認できない） */
   if (t && t.p === state.turn){
     sel = {kind:"board", from:c};
     clearMessage();
-    showStackInfo(c);
     render();
-  } else {
-    showStackInfo(c);
   }
-}
-
-function showStackInfo(c){
-  if (!state) return;
-  var txt = stackText(c);
-  $("stack-info").textContent = txt || "このマスは空っぽです。";
 }
 
 function shakeCell(c){
@@ -995,12 +955,22 @@ function shakeCell(c){
 }
 
 function doMove(m){
+  /* 救済の告知用：持ち上げた瞬間に相手の列が出たかどうか（手の後にだけ知らせる） */
+  var revealedOppLine = false;
+  if (m.type === "move"){
+    var probe = coreClone(state);
+    probe.board[m.from].pop();
+    revealedOppLine = !!coreHasLine(probe, 1 - state.turn);
+  }
+  var mover = state.turn;
   state = coreApply(state, m);
   lastMoveTo = m.to;
   sel = null;
   clearMessage();
   render();
-  showStackInfo(m.to);
+  if (revealedOppLine && state.winner !== 1 - mover){
+    setMessage(playerName(mover) + "が持ち上げたら相手の列が出たけど、同じ列の別のコマにかぶせて防いだ！");
+  }
   if (state.winner !== null || state.draw){
     var seq = gameSeq;
     setTimeout(function(){ if (seq === gameSeq) showResult(); }, 550);
@@ -1040,7 +1010,7 @@ function showResult(){
     text.textContent = playerName(w) + "の勝ち！";
     if (state.winReason === "reveal"){
       var loser = 1 - w;
-      reason.textContent = playerName(loser) + "がコマを持ち上げたら、下から" + playerName(w) + "の列がそろって出てきました。";
+      reason.textContent = playerName(loser) + "がコマを持ち上げたら、下から" + playerName(w) + "の列がそろって出てきて、同じ列にかぶせて防げませんでした。";
     } else {
       reason.textContent = playerName(w) + "の色が3つ並びました。";
     }
@@ -1053,7 +1023,6 @@ function startGame(){
   readNameInputs();
   state = coreNewGame();
   sel = null; busy = false; lastMoveTo = -1; msgOverride = null;
-  $("stack-info").textContent = "";
   $("result-modal").classList.add("hidden");
   $("screen-setup").classList.add("hidden");
   $("screen-game").classList.remove("hidden");
@@ -1135,5 +1104,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="goburetutogoburasu";window.__PAGE_VER__="20261215-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="goburetutogoburasu";window.__PAGE_VER__="20261220-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

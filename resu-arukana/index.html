@@ -317,6 +317,8 @@
        解説を参考に再現。絵柄はオリジナルのSVGで描いています。
        エッセンスは 活力(赤)・生命(緑)・死(黒)・平穏(青)・黄金(金)
        の5種に、独自追加の 真珠(白) を加えた6種。
+       収集の選択・要素上の回収可否、生命喪失への反応（防御）と
+       代替支払いの本人選択は実物どおりに解決する。
        ============================================================ */
 
     /* ---------- エッセンス定義 ---------- */
@@ -397,6 +399,7 @@
       shard: svgWrap('<path d="M12 2l2.8 6.2L12 22 9.2 8.2z"/><path d="M9.2 8.2h5.6M12 2v20" stroke="var(--panel,#fbf5e6)" stroke-width="1.2" opacity=".7"/>'),
       sword: svgWrap('<path d="M5 19L16.5 7.5M14 3.5l6.5 6.5-3 1-4.5-4.5z"/><path d="M4 15.5L8.5 20M6.2 13.2l4.6 4.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M17.5 3.2l3 3" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>'),
       vault: svgWrap('<rect x="3.5" y="5" width="17" height="15" rx="2"/><circle cx="12" cy="12.5" r="4.6" fill="none" stroke="var(--panel,#fbf5e6)" stroke-width="1.8"/><path d="M12 9.8v-1.6M12 16.8v-1.6M9.3 12.5H7.7M16.3 12.5h-1.6" stroke="var(--panel,#fbf5e6)" stroke-width="1.6" stroke-linecap="round"/>'),
+      shield: svgWrap('<path d="M12 2.5l7.5 2.8v6.2c0 4.8-3.1 8-7.5 10-4.4-2-7.5-5.2-7.5-10V5.3z"/><path d="M8.8 12.2l2.2 2.2 4.2-4.4" fill="none" stroke="var(--panel,#fbf5e6)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'),
       handIcon: svgWrap('<path d="M8.5 11.5V5.8a1.6 1.6 0 0 1 3.2 0V4.5a1.6 1.6 0 0 1 3.2 0v6.8l4.9 1.6c.9.3 1.3 1.2 1 2.1l-1.3 3.7a4.5 4.5 0 0 1-4.3 3H11a6 6 0 0 1-4.9-2.9L3.6 14a1.7 1.7 0 0 1 2.9-1.6l2 2.1z"/>'),
       mageDuel: svgWrap('<circle cx="12" cy="7.6" r="3.6"/><path d="M5 21.5c.8-4.4 3.5-6.8 7-6.8s6.2 2.4 7 6.8z"/><path d="M18.5 2.5l2 4-4 1z"/>'),
       mageSeer: svgWrap('<circle cx="12" cy="8" r="3.6"/><path d="M5 21.5c.8-4.4 3.5-6.8 7-6.8s6.2 2.4 7 6.8z"/><circle cx="12" cy="4.6" r="1.5"/>'),
@@ -464,7 +467,7 @@
       if (pw.peek) t.push("自分の山札の上" + pw.peek + "枚から1枚を引く（残りは戻す）");
       if (pw.untap === "creature") t.push("自分のクリーチャー1体を縦向きにする");
       if (pw.untap === "any") t.push("自分の要素1つを縦向きにする");
-      if (pw.attack) t.push("パスしていない対戦相手全員に生命" + pw.attack + "個の喪失（足りない分は他のエッセンス2個で1個分）");
+      if (pw.attack) t.push("パスしていない対戦相手全員に生命" + pw.attack + "個の喪失" + (pw.attackReact ? "（対戦相手は" + reactCostText(pw.attackReact) + "で無効化できる）" : "") + "。足りない分は本人が選ぶ他のエッセンス2個で1個分");
       if (pw.dagger) t.push("手札1枚を捨て、そのカードのコスト分のエッセンスをこのカードの上に置く（任意分は死として置く）");
       return t.join("。");
     }
@@ -480,9 +483,18 @@
       if (c.draw) t.push("カード" + c.draw + "枚を引く");
       return "収集：" + t.join("＋");
     }
+    function reactCostText(r) {
+      var t = [];
+      if (r.tap) t.push("この要素を横倒しにする");
+      if (r.discard) t.push("手札1枚を捨てる");
+      ESS_ORDER.forEach(function (e) { if (r.cost && r.cost[e]) t.push(ESS[e].name + r.cost[e] + "個を支払う"); });
+      if (r.gainOnSelf && essListText(r.gainOnSelf)) t.push(essListText(r.gainOnSelf) + "をこの要素の上に置く");
+      return t.join("＋");
+    }
     function powersText(def) {
       var t = [];
       if (def.collect) t.push(collectText(def.collect));
+      if (def.react) t.push("反応（生命喪失時）：" + reactCostText(def.react) + " → その生命喪失を無効化する");
       (def.powers || []).forEach(function (pw) {
         var c = costText(pw.cost, pw);
         t.push("パワー：" + (c ? c + " → " : "") + gainText(pw));
@@ -532,24 +544,24 @@
       { id: "a_pegasus",name: "天馬",             icon: "horse",     frame: "life",  cost: { life: 2, calm: 1 },           vp: 0, tag: "creature", collect: { gainAny: 2, gainAnyFrom: ESS_NODG } },
       { id: "a_hawk",   name: "鷹",               icon: "hawk",      frame: "calm",  cost: { calm: 1, elan: 1 },           vp: 0, tag: "creature", powers: [ { tap: true, cost: { calm: 2 }, draw: 1 } ] },
       { id: "a_night",  name: "ナイチンゲール",   icon: "feather",   frame: "life",  cost: { life: 2 },                    vp: 1, tag: "creature", powers: [ { tap: true, gain: { life: 1 } } ] },
-      { id: "a_dog",    name: "番犬",             icon: "dog",       frame: "elan",  cost: { elan: 1 },                    vp: 0, tag: "creature", collect: { gain: { elan: 1 } } },
+      { id: "a_dog",    name: "番犬",             icon: "dog",       frame: "elan",  cost: { elan: 1 },                    vp: 0, tag: "creature", collect: { gain: { elan: 1 } }, react: { tap: true } },
       { id: "a_dagger", name: "生贄の短剣",       icon: "dagger",    frame: "death", cost: { death: 1, life: 1 },          vp: 0, powers: [ { tap: true, dagger: true } ] },
       { id: "a_serpent",name: "シーサーペント",   icon: "serpent",   frame: "death", cost: { death: 3, gold: 1 },          vp: 1, tag: "creature", collect: { gain: { death: 1 } } },
       { id: "a_fang",   name: "ドラゴンの牙",     icon: "dagger",    frame: "elan",  cost: { elan: 2 },                    vp: 0, dragonDiscount: 3, passive: "ドラゴンを置くとき、コストを好きなエッセンス3個分少なくできる" },
-      { id: "a_spring", name: "元素の泉",         icon: "spring",    frame: "mix",   cost: { life: 1, calm: 1 },           vp: 0, collect: { gainAny: 1, gainAnyFrom: ["elan", "life", "calm"] } },
+      { id: "a_spring", name: "元素の泉",         icon: "spring",    frame: "mix",   cost: { life: 1, calm: 1 },           vp: 0, collect: { gainAny: 1, gainAnyFrom: ["elan", "life", "calm"] }, react: { cost: { calm: 1 } } },
       { id: "a_hand",   name: "栄光の手",         icon: "handIcon",  frame: "death", cost: { death: 2 },                   vp: 1, powers: [ { tap: true, gainOnSelf: { gold: 1 } } ] },
       { id: "a_vault",  name: "貯蔵庫",           icon: "vault",     frame: "gold",  cost: { any: 2 },                     vp: 0, powers: [ { tap: true, cost: { any: 3 }, gain: { gold: 1 } } ] },
-      { id: "a_chalice",name: "生命の聖杯",       icon: "chalice",   frame: "life",  cost: { life: 2, gold: 1 },           vp: 1, powers: [ { tap: true, gain: { life: 2 } } ] },
+      { id: "a_chalice",name: "生命の聖杯",       icon: "chalice",   frame: "life",  cost: { life: 2, gold: 1 },           vp: 1, powers: [ { tap: true, gain: { life: 2 } } ], react: { tap: true } },
       { id: "a_pit",    name: "燃え盛る縦穴",     icon: "pit",       frame: "elan",  cost: { elan: 3 },                    vp: 0, powers: [ { tap: true, attack: 1 } ] },
       { id: "a_shard",  name: "魔力の欠片",       icon: "shard",     frame: "mix",   cost: { any: 1 },                     vp: 0, collect: { gainAny: 1 } },
-      { id: "a_tree",   name: "生命の木",         icon: "branch",    frame: "life",  cost: { life: 3 },                    vp: 1, collect: { gain: { life: 1, calm: 1 } } },
-      { id: "a_sword",  name: "踊る剣",           icon: "sword",     frame: "elan",  cost: { elan: 2, death: 1 },         vp: 1, powers: [ { tap: true, gain: { elan: 2 } } ] },
+      { id: "a_tree",   name: "生命の木",         icon: "branch",    frame: "life",  cost: { life: 3 },                    vp: 1, collect: { gain: { life: 1, calm: 1 } }, react: { cost: { life: 1 } } },
+      { id: "a_sword",  name: "踊る剣",           icon: "sword",     frame: "elan",  cost: { elan: 2, death: 1 },         vp: 1, powers: [ { tap: true, gain: { elan: 2 } } ], react: { cost: { elan: 1 }, gainOnSelf: { death: 1 } } },
       { id: "a_fountain",name: "若返りの泉",      icon: "spring",    frame: "life",  cost: { life: 2, calm: 1 },          vp: 0, powers: [ { tap: true, gain: { life: 1 }, gainAny: 1 } ] },
       { id: "a_reanimate",name: "リアニメイト",   icon: "scythe",    frame: "death", cost: { death: 2 },                   vp: 0, powers: [ { tap: true, cost: { death: 1 }, untap: "creature" } ] },
       { id: "a_windup", name: "ネジ巻き人形",     icon: "golem",     frame: "mix",   cost: { any: 2 },                     vp: 0, powers: [ { tap: true, gainAny: 1 } ] },
       { id: "a_mermaid",name: "マーメイド",       icon: "waterSpirit",frame: "pearl", cost: { calm: 2, life: 1 },         vp: 0, tag: "creature", collect: { gain: { pearl: 1 } }, powers: [ { tap: true, gainOnOther: { gold: 1 } } ] },
-      { id: "a_fdragon",name: "ファイア・ドラゴン",icon: "dragon",   frame: "elan",  cost: { elan: 4, death: 1 },         vp: 2, tag: "dragon", powers: [ { tap: true, attack: 2 } ] },
-      { id: "a_bdragon",name: "ボーン・ドラゴン", icon: "dragon",    frame: "death", cost: { death: 4 },                  vp: 2, tag: "dragon", collect: { gain: { death: 1 } }, powers: [ { tap: true, attack: 1 } ] },
+      { id: "a_fdragon",name: "ファイア・ドラゴン",icon: "dragon",   frame: "elan",  cost: { elan: 4, death: 1 },         vp: 2, tag: "dragon", powers: [ { tap: true, attack: 2, attackReact: { cost: { calm: 1 } } } ] },
+      { id: "a_bdragon",name: "ボーン・ドラゴン", icon: "dragon",    frame: "death", cost: { death: 4 },                  vp: 2, tag: "dragon", collect: { gain: { death: 1 } }, powers: [ { tap: true, attack: 1, attackReact: { cost: { death: 1 } } } ] },
       { id: "a_wdragon",name: "ウォーター・ドラゴン",icon: "dragon", frame: "calm",  cost: { calm: 4 },                   vp: 2, tag: "dragon", powers: [ { tap: true, draw: 1 } ] },
       { id: "a_edragon",name: "アース・ドラゴン", icon: "dragon",    frame: "life",  cost: { life: 4 },                   vp: 2, tag: "dragon", collect: { gain: { life: 1 } } },
       { id: "a_golem",  name: "炎のゴーレム",     icon: "golem",     frame: "elan",  cost: { elan: 3 },                   vp: 1, tag: "creature", collect: { gain: { elan: 1 } } },
@@ -587,7 +599,7 @@
              powers: [ { tap: true, untap: "creature" } ] } },
       { a: { id: "pl_castle", name: "珊瑚の城", icon: "temple", frame: "pearl",
              cost: { calm: 4, pearl: 1 }, vp: 2, collect: { gain: { calm: 1 } },
-             powers: [ { tap: true, draw: 1 } ] },
+             powers: [ { tap: true, draw: 1 } ], react: { tap: true } },
         b: { id: "pl_palace", name: "海底宮殿", icon: "shell", frame: "calm",
              cost: { calm: 3, life: 2 }, vp: 1,
              powers: [ { tap: true, gain: { calm: 2 } }, { cost: { calm: 3 }, gain: { pearl: 1 } } ] } },
@@ -618,7 +630,7 @@
       { id: "m_cathedral",name: "大聖堂",          icon: "temple",   frame: "life", cost: { gold: 4 }, vp: 2, collect: { gain: { life: 1 } } },
       { id: "m_tomb",    name: "王の墓",           icon: "tomb",     frame: "death",cost: { gold: 4 }, vp: 2, collect: { gain: { death: 1 } } },
       { id: "m_gate",    name: "勝利の門",         icon: "gate",     frame: "elan", cost: { gold: 4 }, vp: 2 },
-      { id: "m_temple",  name: "太陽の神殿",       icon: "temple",   frame: "gold", cost: { gold: 4 }, vp: 2, collect: { gain: { elan: 1 } } }
+      { id: "m_temple",  name: "太陽の神殿",       icon: "temple",   frame: "gold", cost: { gold: 4 }, vp: 2, collect: { gain: { elan: 1 } }, react: { tap: true } }
     ];
 
     /* ---------- マジックアイテム8種 ---------- */
@@ -630,7 +642,7 @@
       { id: "i_life",    name: "生命のアイテム", icon: "life",  powers: [ { tap: true, gain: { life: 2 } } ] },
       { id: "i_death",   name: "死のアイテム",   icon: "death", powers: [ { tap: true, gain: { death: 2 } } ] },
       { id: "i_calm",    name: "平穏のアイテム", icon: "calm",  powers: [ { tap: true, gain: { calm: 2 } } ] },
-      { id: "i_gold",    name: "黄金のアイテム", icon: "gold",  powers: [ { tap: true, gain: { gold: 1 }, gainAny: 1 } ] }
+      { id: "i_gold",    name: "防護",           icon: "shield", react: { tap: true } }
     ];
 
     function defOf(list, id) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i]; return null; }
@@ -670,7 +682,7 @@
           mage: null,
           ess: { elan: 1, life: 1, death: 1, calm: 1, gold: 1, pearl: 1 },
           deck: [], hand: [], discard: [], tableau: [],
-          place: null, monuments: [], item: null, passed: false
+          place: null, monuments: [], item: null, passed: false, cpuActions: 0
         };
         for (var k = 0; k < 8; k++) p.deck.push(artDeck.pop());
         shuffle(p.deck);
@@ -687,7 +699,7 @@
         token: -1, firstPasser: -1,
         places: places, monDeck: monDeck, monUp: [],
         items: ITEMS.map(function (x) { return x.id; }),
-        phase: "mage", over: false, winners: []
+        phase: "mage", over: false, winners: [], pendingAttack: null, collectState: null
       };
       S.token = S.first;
       S.monUp.push(S.monDeck.pop(), S.monDeck.pop());
@@ -910,27 +922,156 @@
       return out;
     }
 
-    /* 生命の喪失：パスしていない対戦相手が対象。不足分は他のエッセンス2個で代替（自動） */
-    function applyAttack(S, pi, n) {
-      var results = [];
-      S.players.forEach(function (op, oi) {
-        if (oi === pi || op.passed) return;
-        var lostLife = Math.min(n, op.ess.life);
-        op.ess.life -= lostLife;
-        var missing = n - lostLife;
-        var lostOther = 0;
-        for (var m = 0; m < missing; m++) {
-          for (var k = 0; k < 2; k++) {
-            var pick = null;
-            ESS_NOGOLD_PAY.concat(["gold"]).forEach(function (e) {
-              if (e !== "life" && op.ess[e] > 0 && pick === null) pick = e;
-            });
-            if (!pick) break;
-            op.ess[pick]--; lostOther++;
-          }
-        }
-        results.push({ name: op.name, life: lostLife, other: lostOther });
+    /* ---------- 生命の喪失と反応（防御） ----------
+       パス済みは対象外。各対戦相手は、要素の反応パワーや攻撃側が提示する
+       反応コストで無効化できる。受け入れる場合は生命を失い、不足分は
+       本人が選ぶ他のエッセンス2個（黄金・真珠を含む）で1個分をまかなう。
+       反応はアクションではなく、横倒しの要素でも使える（ただし横倒し自体が
+       コストの反応は、すでに横倒しなら使えない）。 */
+    function attackTargets(S, pi) {
+      var out = [], n = S.players.length;
+      for (var k = 1; k < n; k++) {
+        var i = (pi + k) % n;
+        if (!S.players[i].passed) out.push(i);
+      }
+      return out;
+    }
+    function reactPayable(p, r) {
+      if (!r) return false;
+      if (r.discard && p.hand.length === 0) return false;
+      return specificPayable(p, r.cost);
+    }
+    /* 現在の防御者が選べる反応の一覧 */
+    function defenseOptions(S, pi) {
+      var pa = S.pendingAttack;
+      if (!pa || pa.queue[0] !== pi) return [];
+      var p = S.players[pi], out = [];
+      allSources(S, pi).forEach(function (src) {
+        var ps = powerSource(S, pi, src);
+        if (!ps || !ps.def.react) return;
+        var r = ps.def.react;
+        if (r.tap && ps.inst.tapped) return;
+        if (!reactPayable(p, r)) return;
+        out.push({ type: "react", src: src, label: ps.def.name + " の反応（" + reactCostText(r) + "）" });
       });
+      if (pa.react && reactPayable(p, pa.react)) {
+        out.push({ type: "attackReact", label: pa.sourceName + " への反応（" + reactCostText(pa.react) + "）" });
+      }
+      return out;
+    }
+    function substituteNeed(p, amount) {
+      var missing = Math.max(0, amount - p.ess.life);
+      var avail = 0;
+      ESS_ORDER.forEach(function (e) { if (e !== "life") avail += p.ess[e]; });
+      return { missing: missing, count: Math.min(missing * 2, avail), avail: avail };
+    }
+    function payReact(p, r, inst, discardIdx) {
+      if (r.cost) doPay(p, r.cost, null);
+      if (r.discard) p.discard.push(p.hand.splice(discardIdx, 1)[0]);
+      if (r.tap && inst) inst.tapped = true;
+      if (r.gainOnSelf && inst) ESS_ORDER.forEach(function (e) { if (r.gainOnSelf[e]) inst.stored[e] += r.gainOnSelf[e]; });
+    }
+    /* 防御者1人分の解決。choice:
+       {type:"react",src,discardIdx} / {type:"attackReact",discardIdx} /
+       {type:"take",substitutePicks:[...]} */
+    function coreApplyDefense(S, choice) {
+      var pa = S.pendingAttack;
+      if (!pa || !pa.queue.length) return { ok: false, err: "解決中の生命喪失がありません" };
+      var pi = pa.queue[0], p = S.players[pi];
+      choice = choice || {};
+      var result = { name: p.name, defended: false, how: "", life: 0, other: 0, otherPicks: [] };
+      if (choice.type === "react" || choice.type === "attackReact") {
+        var opts = defenseOptions(S, pi), chosen = null;
+        opts.forEach(function (o) {
+          if (o.type !== choice.type) return;
+          if (o.type === "attackReact" || srcKey(o.src) === srcKey(choice.src || {})) chosen = o;
+        });
+        if (!chosen) return { ok: false, err: "その反応は使えません" };
+        var r = choice.type === "attackReact" ? pa.react : powerSource(S, pi, chosen.src).def.react;
+        if (r.discard && (choice.discardIdx === undefined || !p.hand[choice.discardIdx])) {
+          return { ok: false, err: "捨てる手札を選んでください" };
+        }
+        payReact(p, r, choice.type === "react" ? powerSource(S, pi, chosen.src).inst : null, choice.discardIdx);
+        result.defended = true; result.how = chosen.label;
+      } else if (choice.type === "take") {
+        var need = substituteNeed(p, pa.amount);
+        var picks = choice.substitutePicks || [];
+        if (picks.length !== need.count) return { ok: false, err: "代替に失うエッセンスを" + need.count + "個選んでください" };
+        var tmp = {}; ESS_ORDER.forEach(function (e) { tmp[e] = p.ess[e]; });
+        for (var i = 0; i < picks.length; i++) {
+          if (picks[i] === "life" || !tmp[picks[i]]) return { ok: false, err: "代替に選べないエッセンスが含まれています" };
+          tmp[picks[i]]--;
+        }
+        result.life = Math.min(pa.amount, p.ess.life);
+        p.ess.life -= result.life;
+        picks.forEach(function (e) { p.ess[e]--; });
+        result.other = picks.length; result.otherPicks = picks.slice();
+      } else return { ok: false, err: "防御の方法が不正です" };
+      pa.queue.shift();
+      pa.results.push(result);
+      var done = pa.queue.length === 0;
+      var results = pa.results.slice();
+      if (done) S.pendingAttack = null;
+      return { ok: true, result: result, done: done, results: results };
+    }
+    /* CPU・自動解決用の防御判断と代替選択（黄金・真珠は最後まで残す） */
+    function autoSubstitutePicks(p, amount) {
+      var need = substituteNeed(p, amount), picks = [];
+      var tmp = {}; ESS_ORDER.forEach(function (e) { tmp[e] = p.ess[e]; });
+      var order = ["elan", "death", "calm", "life", "pearl", "gold"];
+      while (picks.length < need.count) {
+        var best = null;
+        order.forEach(function (e) {
+          if (e === "life" || tmp[e] <= 0) return;
+          if (best === null || order.indexOf(e) < order.indexOf(best) ||
+              (order.indexOf(e) === order.indexOf(best) && tmp[e] > tmp[best])) best = e;
+        });
+        /* 同じ優先度内では多い種類から。上の比較では優先度が支配的なので、
+           非黄金・非真珠の中では最多の種類を選び直す */
+        var plain = ["elan", "death", "calm"].filter(function (e) { return tmp[e] > 0; });
+        if (plain.length) {
+          best = plain[0];
+          plain.forEach(function (e) { if (tmp[e] > tmp[best]) best = e; });
+        }
+        if (!best) break;
+        picks.push(best); tmp[best]--;
+      }
+      return picks;
+    }
+    function autoDefenseChoice(S, pi) {
+      var pa = S.pendingAttack, p = S.players[pi];
+      var need = substituteNeed(p, pa.amount);
+      var lossCost = Math.min(pa.amount, p.ess.life) + need.count +
+        autoSubstitutePicks(p, pa.amount).filter(function (e) { return e === "gold" || e === "pearl"; }).length * 2;
+      var opts = defenseOptions(S, pi), best = null, bestCost = 99;
+      opts.forEach(function (o) {
+        var r = o.type === "attackReact" ? pa.react : powerSource(S, pi, o.src).def.react;
+        var c = 0;
+        if (r.tap) c += o.src && o.src.t === "item" ? 0.6 : 1.2;
+        if (r.discard) c += 2.2;
+        if (r.cost) ESS_ORDER.forEach(function (e) { c += (r.cost[e] || 0) * (e === "gold" || e === "pearl" ? 3 : 1); });
+        if (c < bestCost) { bestCost = c; best = o; }
+      });
+      if (best && bestCost < lossCost) {
+        var ch = { type: best.type, src: best.src };
+        var rr = best.type === "attackReact" ? pa.react : powerSource(S, pi, best.src).def.react;
+        if (rr.discard) {
+          var bi = 0, bv = 999;
+          p.hand.forEach(function (id, i) { if ((artDef(id).vp || 0) < bv) { bv = artDef(id).vp || 0; bi = i; } });
+          ch.discardIdx = bi;
+        }
+        return ch;
+      }
+      return { type: "take", substitutePicks: autoSubstitutePicks(p, pa.amount) };
+    }
+    function coreResolveAttackAuto(S) {
+      var results = [];
+      while (S.pendingAttack && S.pendingAttack.queue.length) {
+        var pi = S.pendingAttack.queue[0];
+        var r = coreApplyDefense(S, autoDefenseChoice(S, pi));
+        if (!r.ok) throw new Error("auto defense failed: " + r.err);
+        results = r.results;
+      }
       return results;
     }
 
@@ -999,7 +1140,15 @@
         ESS_ORDER.forEach(function (e) { if (dc[e]) ps.inst.stored[e] += dc[e]; });
         if (dc.any) ps.inst.stored.death += dc.any;
       }
-      if (pw.attack) info.attackResults = applyAttack(S, pi, pw.attack);
+      if (pw.attack) {
+        var targets = attackTargets(S, pi);
+        if (targets.length) {
+          S.pendingAttack = { attacker: pi, amount: pw.attack, sourceName: ps.def.name,
+                              react: pw.attackReact || null, queue: targets, results: [] };
+          info.pendingAttack = true;
+          if (opts.autoDefense) info.attackResults = coreResolveAttackAuto(S);
+        } else info.attackResults = [];
+      }
       return { ok: true, info: info };
     }
 
@@ -1080,7 +1229,12 @@
     }
 
     /* ---------- 収集フェイズ ----------
-       選択式の収集は「プールが最も少ない種類を優先」で自動解決し、内訳を返す */
+       実物どおり、各プレイヤーが自分の収集能力の選択（「生命か死か」・
+       好きなエッセンス）と、要素の上に置かれたエッセンスの回収可否を決める。
+       回収する要素については全部取る（力ある場所も回収でき、その分
+       勝利点は減る）。順序は任意だが、本作では先手から順に解決する。
+       choices: { or:{srcKey:ess}, any:{srcKey:[ess...]}, takeStored:[srcKey] }
+       choices を渡さない場合は自動選択（CPU・シミュレーション用）。 */
     function autoPick(p, allowed, n) {
       var picks = [];
       var tmp = {}; ESS_ORDER.forEach(function (e) { tmp[e] = p.ess[e]; });
@@ -1091,42 +1245,74 @@
       }
       return picks;
     }
-    function coreCollectPlayer(S, pi) {
+    function collectSources(S, pi) {
+      return allSources(S, pi).map(function (src) {
+        var ps = powerSource(S, pi, src);
+        return ps ? { src: src, key: srcKey(src), def: ps.def, inst: ps.inst, kindLabel: ps.kindLabel } : null;
+      }).filter(Boolean);
+    }
+    /* そのプレイヤーに選択が必要か（選択式収集 or 回収できる上のエッセンス） */
+    function collectNeedsChoice(S, pi) {
+      return collectSources(S, pi).some(function (cs) {
+        return (cs.def.collect && (cs.def.collect.gainOr || cs.def.collect.gainAny)) ||
+               storedCount(cs.inst) > 0;
+      });
+    }
+    function autoCollectChoices(S, pi) {
+      var p = S.players[pi], choices = { or: {}, any: {}, takeStored: [] };
+      collectSources(S, pi).forEach(function (cs) {
+        var c = cs.def.collect;
+        if (c && c.gainOr) choices.or[cs.key] = p.ess[c.gainOr[0]] <= p.ess[c.gainOr[1]] ? c.gainOr[0] : c.gainOr[1];
+        if (c && c.gainAny) choices.any[cs.key] = autoPick(p, c.gainAnyFrom || ESS_NOGOLD, c.gainAny);
+        if (storedCount(cs.inst) > 0) {
+          /* 勝利点になる場所の上は残し、それ以外は回収する */
+          if (!(cs.src.t === "place" && cs.def.vpPer)) choices.takeStored.push(cs.key);
+        }
+      });
+      return choices;
+    }
+    function coreCollectPlayer(S, pi, choices) {
       var p = S.players[pi];
+      var srcs = collectSources(S, pi);
+      if (!choices) choices = autoCollectChoices(S, pi);
+      choices.or = choices.or || {}; choices.any = choices.any || {}; choices.takeStored = choices.takeStored || [];
+      /* 検証（不正な選択では何も変えない） */
+      for (var v = 0; v < srcs.length; v++) {
+        var cs0 = srcs[v], c0 = cs0.def.collect;
+        if (!c0) continue;
+        if (c0.gainOr && c0.gainOr.indexOf(choices.or[cs0.key]) < 0) {
+          return { ok: false, err: cs0.def.name + " の収集で得るエッセンスを選んでください" };
+        }
+        if (c0.gainAny) {
+          var from = c0.gainAnyFrom || ESS_NOGOLD, picks0 = choices.any[cs0.key] || [];
+          if (picks0.length !== c0.gainAny || picks0.some(function (e) { return from.indexOf(e) < 0; })) {
+            return { ok: false, err: cs0.def.name + " の収集で得るエッセンスを" + c0.gainAny + "個選んでください" };
+          }
+        }
+      }
       var gained = emptyEss(), drew = 0, sources = [], collected = [];
-      function applyCollect(def, inst) {
-        var c = def.collect;
-        if (!c) return;
-        var got = [];
-        if (c.gain) { doGain(p, c.gain); ESS_ORDER.forEach(function (e) { if (c.gain[e]) { gained[e] += c.gain[e]; got.push(ESS[e].name + c.gain[e]); } }); }
-        if (c.gainOr) {
-          var pick = p.ess[c.gainOr[0]] <= p.ess[c.gainOr[1]] ? c.gainOr[0] : c.gainOr[1];
-          p.ess[pick]++; gained[pick]++; got.push(ESS[pick].name + "1（選択）");
+      srcs.forEach(function (cs) {
+        var c = cs.def.collect;
+        if (c) {
+          var got = [];
+          if (c.gain) { doGain(p, c.gain); ESS_ORDER.forEach(function (e) { if (c.gain[e]) { gained[e] += c.gain[e]; got.push(ESS[e].name + c.gain[e]); } }); }
+          if (c.gainOr) {
+            var pick = choices.or[cs.key];
+            p.ess[pick]++; gained[pick]++; got.push(ESS[pick].name + "1（選択）");
+          }
+          if (c.gainAny) {
+            choices.any[cs.key].forEach(function (e) { p.ess[e]++; gained[e]++; got.push(ESS[e].name + "1（選択）"); });
+          }
+          if (c.draw) { var d = drawCards(p, c.draw); drew += d; if (d) got.push("カード" + d + "枚"); }
+          if (got.length) sources.push(cs.def.name + "：" + got.join("・"));
         }
-        if (c.gainAny) {
-          var picks = autoPick(p, c.gainAnyFrom || ESS_NOGOLD, c.gainAny);
-          picks.forEach(function (e) { p.ess[e]++; gained[e]++; got.push(ESS[e].name + "1"); });
+        if (choices.takeStored.indexOf(cs.key) >= 0 && storedCount(cs.inst) > 0) {
+          ESS_ORDER.forEach(function (e) { if (cs.inst.stored[e]) { p.ess[e] += cs.inst.stored[e]; gained[e] += cs.inst.stored[e]; } });
+          collected.push(cs.def.name);
+          cs.inst.stored = emptyEss();
         }
-        if (c.draw) { var d = drawCards(p, c.draw); drew += d; if (d) got.push("カード" + d + "枚"); }
-        if (got.length) sources.push(def.name + "：" + got.join("・"));
-      }
-      if (p.mage) applyCollect(mageDef(p.mage.id), p.mage);
-      p.tableau.forEach(function (t) { applyCollect(artDef(t.id), t); });
-      if (p.place) applyCollect(placeDef(p.place.id), p.place);
-      p.monuments.forEach(function (m) { applyCollect(monDef(m.id), m); });
-      /* 要素の上に置かれたエッセンスの回収（力ある場所の分は勝利点になるため残す） */
-      function sweep(inst, label) {
-        if (!inst) return;
-        if (storedCount(inst) > 0) {
-          ESS_ORDER.forEach(function (e) { if (inst.stored[e]) { p.ess[e] += inst.stored[e]; gained[e] += inst.stored[e]; } });
-          collected.push(label);
-          inst.stored = emptyEss();
-        }
-      }
-      if (p.mage) sweep(p.mage, mageDef(p.mage.id).name);
-      p.tableau.forEach(function (t) { sweep(t, artDef(t.id).name); });
-      p.monuments.forEach(function (m) { sweep(m, monDef(m.id).name); });
-      return { name: p.name, gained: gained, drew: drew, sources: sources, collected: collected };
+      });
+      return { ok: true, name: p.name, gained: gained, drew: drew, sources: sources, collected: collected };
     }
     function coreCollect(S) {
       return S.players.map(function (p, i) { return coreCollectPlayer(S, i); });
@@ -1158,7 +1344,7 @@
     /* 次ラウンドへの片付け：横倒しを戻し、先手はトークン保持者 */
     function coreCleanup(S) {
       S.players.forEach(function (p) {
-        p.passed = false;
+        p.passed = false; p.cpuActions = 0;
         [p.mage].concat(p.tableau, p.monuments, [p.place], [p.item]).forEach(function (inst) {
           if (inst) inst.tapped = false;
         });
@@ -1175,7 +1361,7 @@
     var toastRoot = document.getElementById("toast-root");
     var S = null;
     var ui = { screen: "title", mode: "pass", numPlayers: 2, cpuCount: 1, lastHuman: -1, draftPos: 0,
-               stage: "mage", collectSummary: null, cpuLogs: null };
+               stage: "mage", collectSummary: null, cpuLogs: null, defenseReturn: "turn" };
 
     /* ---------- 自動保存＋つづきから再開 ----------
        対局の状態が変わるたびに localStorage へ保存し、次回起動時に
@@ -1184,7 +1370,7 @@
        （lastHuman を保存せず、再開時は必ず -1 に戻すため）。
        保存できない環境・壊れた保存データでも通常通り遊べる。 */
     var SAVE_KEY = "bgc_save_resu-arukana";
-    var SAVE_VERSION = 1;
+    var SAVE_VERSION = 2;
     function clearSave() {
       try { window.localStorage.removeItem(SAVE_KEY); } catch (e) { /* 保存できない環境では何もしない */ }
     }
@@ -1196,7 +1382,8 @@
           v: SAVE_VERSION, savedAt: Date.now(), S: S,
           ui: { mode: ui.mode, numPlayers: ui.numPlayers, cpuCount: ui.cpuCount,
                 draftPos: ui.draftPos, stage: ui.stage,
-                collectSummary: ui.collectSummary, cpuLogs: ui.cpuLogs }
+                collectSummary: ui.collectSummary, cpuLogs: ui.cpuLogs,
+                defenseReturn: ui.defenseReturn }
         };
         window.localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
       } catch (e) { /* 容量不足・プライベートモード等でもゲームは続行 */ }
@@ -1216,7 +1403,7 @@
     /* 保存データの形式チェック。壊れている・古い形式なら null（通常起動） */
     function validateSave(payload) {
       try {
-        if (!payload || payload.v !== SAVE_VERSION) return null;
+        if (!payload || (payload.v !== SAVE_VERSION && payload.v !== 1)) return null;
         var st = payload.S, u = payload.ui;
         if (!st || !u || st.over) return null;
         if (!Array.isArray(st.players) || st.players.length < 2 || st.players.length > 4) return null;
@@ -1237,9 +1424,27 @@
               !validInst(pl.item, itemDef, true)) return null;
         }
         if (u.mode !== "pass" && u.mode !== "cpu") return null;
-        if (["mage", "draft", "collect", "cpu", "roundEnd", "play"].indexOf(u.stage) < 0) return null;
+        if (["mage", "draft", "collect", "cpu", "roundEnd", "play", "defense"].indexOf(u.stage) < 0) return null;
+        /* v1 保存には無い項目を補う（収集・防御の途中状態） */
+        if (st.pendingAttack === undefined) st.pendingAttack = null;
+        if (st.collectState === undefined) st.collectState = null;
+        if (st.pendingAttack !== null) {
+          var pa = st.pendingAttack;
+          if (!pa || !isNum(pa.attacker) || pa.attacker < 0 || pa.attacker >= n ||
+              !isNum(pa.amount) || pa.amount < 1 || !Array.isArray(pa.queue) || !pa.queue.length ||
+              pa.queue.some(function (i) { return !isNum(i) || i < 0 || i >= n; }) ||
+              !Array.isArray(pa.results)) return null;
+        }
+        if (st.collectState !== null) {
+          var cs = st.collectState;
+          if (!cs || !Array.isArray(cs.order) || !isNum(cs.pos) || cs.pos < 0 || cs.pos > cs.order.length ||
+              cs.order.some(function (i) { return !isNum(i) || i < 0 || i >= n; }) ||
+              !Array.isArray(cs.summaries)) return null;
+        }
+        if (u.defenseReturn !== "cpu") u.defenseReturn = "turn";
         if (!isNum(u.draftPos) || u.draftPos < 0 || u.draftPos > n) return null;
-        if (u.stage === "collect" && !Array.isArray(u.collectSummary)) u.stage = "play";
+        if (u.stage === "collect" && !Array.isArray(u.collectSummary) && !st.collectState) u.stage = "play";
+        if (u.stage === "defense" && !st.pendingAttack) u.stage = "play";
         if (u.stage === "cpu" && !Array.isArray(u.cpuLogs)) u.cpuLogs = [];
         return payload;
       } catch (e) { return null; }
@@ -1263,11 +1468,14 @@
       ui.stage = payload.ui.stage;
       ui.collectSummary = payload.ui.collectSummary || null;
       ui.cpuLogs = payload.ui.cpuLogs || null;
+      ui.defenseReturn = payload.ui.defenseReturn || "turn";
       ui.lastHuman = -1; /* 再開時は必ず受け渡し画面をはさむ */
       closeModal();
       var mageMissing = S.players.some(function (pl) { return !pl.mage; });
       if (mageMissing) { ui.stage = "mage"; setupStep(); }
       else if (ui.stage === "draft") draftStep();
+      else if (S.pendingAttack) { ui.stage = "defense"; defenseStep(); }
+      else if (ui.stage === "collect" && S.collectState) collectStep();
       else if (ui.stage === "collect") showCollectModal(ui.collectSummary);
       else if (ui.stage === "cpu") showCpuModal(ui.cpuLogs || []);
       else if (ui.stage === "roundEnd" || allPassed(S)) endRound();
@@ -1428,7 +1636,7 @@
       }
       S = newGame(names.length, names, cpuFlags);
       ui.lastHuman = -1;
-      ui.stage = "mage"; ui.collectSummary = null; ui.cpuLogs = null;
+      ui.stage = "mage"; ui.collectSummary = null; ui.cpuLogs = null; ui.defenseReturn = "turn";
       saveGame(); /* 新しい対局で保存は上書きされる */
       setupStep();
     }
@@ -1532,11 +1740,130 @@
 
     /* ---------- ラウンド開始（収集→手番へ） ---------- */
     function beginRound(isFirst) {
-      var summary = coreCollect(S);
-      ui.stage = "collect"; ui.collectSummary = summary;
+      var order = [], n = S.players.length;
+      for (var k = 0; k < n; k++) order.push((S.first + k) % n);
+      S.collectState = { order: order, pos: 0, summaries: [] };
+      ui.stage = "collect"; ui.collectSummary = null; ui.lastHuman = -1;
       saveGame();
-      showCollectModal(summary);
+      collectStep();
       void isFirst;
+    }
+    function collectStep() {
+      var cs = S.collectState;
+      if (!cs) { beginRound(false); return; }
+      while (cs.pos < cs.order.length) {
+        var pi = cs.order[cs.pos];
+        if (S.players[pi].isCPU || !collectNeedsChoice(S, pi)) {
+          cs.summaries.push(coreCollectPlayer(S, pi));
+          cs.pos++;
+          continue;
+        }
+        ui.stage = "collect"; saveGame();
+        handoffWrap(pi, "収集フェイズ：得るエッセンスと回収する要素を選びます", "", "収集を選ぶ", function () {
+          renderCollectChoice(pi);
+        });
+        return;
+      }
+      ui.collectSummary = cs.summaries;
+      S.collectState = null;
+      ui.stage = "collect"; saveGame();
+      showCollectModal(ui.collectSummary);
+    }
+    function renderCollectChoice(pi) {
+      ui.screen = "collect";
+      var p = S.players[pi];
+      var choices = autoCollectChoices(S, pi);
+      var srcs = collectSources(S, pi);
+      renderGameShell();
+      var area = document.getElementById("turn-area");
+      var h = '<div class="turn-banner"><div><div class="who">' + esc(p.name) + ' の収集</div>' +
+        '<div class="note">ラウンド' + S.round + 'の収集フェイズ。選択式の収集と、要素の上に置かれたエッセンスの回収可否を選んでください。回収する要素からは全部取ります（力ある場所から取ると、その分の勝利点は減ります）。</div></div></div>';
+      h += '<div class="section-title">現在のエッセンス</div>' + essPoolHTML(p);
+      h += '<div id="collect-list"></div>';
+      h += '<div class="pass-banner"><button class="btn primary" id="btn-collect-ok">この内容で収集する</button></div>';
+      area.innerHTML = h;
+      var list = document.getElementById("collect-list");
+      srcs.forEach(function (cs) {
+        var c = cs.def.collect;
+        var hasStored = storedCount(cs.inst) > 0;
+        if (!c && !hasStored) return;
+        var box = document.createElement("div");
+        box.className = "player-sum";
+        var inner = '<div class="ps-head"><span class="ps-name">' + esc(cs.def.name) + '</span>' +
+          '<span class="note">' + esc(cs.kindLabel) + "</span></div>";
+        if (c) inner += '<div class="ps-cards">' + esc(collectText(c)) + "</div>";
+        box.innerHTML = inner;
+        if (c && c.gainOr) {
+          var row = document.createElement("div");
+          row.className = "btn-row";
+          c.gainOr.forEach(function (e) {
+            var b = document.createElement("button");
+            b.type = "button"; b.className = "btn small";
+            b.innerHTML = essToken(e) + ESS[e].name + "1個";
+            function paint() { b.classList.toggle("primary", choices.or[cs.key] === e); }
+            b.addEventListener("click", function () {
+              choices.or[cs.key] = e;
+              Array.prototype.forEach.call(row.children, function (x) { x.classList.remove("primary"); });
+              paint();
+            });
+            paint(); row.appendChild(b);
+          });
+          box.appendChild(row);
+        }
+        if (c && c.gainAny) {
+          var from = c.gainAnyFrom || ESS_NOGOLD;
+          var grid = document.createElement("div");
+          grid.className = "pick-grid";
+          var status = document.createElement("p");
+          status.className = "pick-count";
+          function paintAny() {
+            grid.innerHTML = "";
+            from.forEach(function (e) {
+              var cnt = choices.any[cs.key].filter(function (x) { return x === e; }).length;
+              var b = document.createElement("button");
+              b.type = "button"; b.className = "pick-btn" + (cnt ? " sel" : "");
+              b.innerHTML = essToken(e) + "<span>" + ESS[e].name + '</span><span class="pick-count">選択中 ' + cnt + "</span>";
+              b.addEventListener("click", function () {
+                if (choices.any[cs.key].length < c.gainAny) choices.any[cs.key].push(e);
+                else { choices.any[cs.key].shift(); choices.any[cs.key].push(e); }
+                paintAny();
+              });
+              grid.appendChild(b);
+            });
+            status.textContent = "選択中 " + choices.any[cs.key].length + " / " + c.gainAny + "個（タップで変更）";
+          }
+          paintAny();
+          box.appendChild(grid); box.appendChild(status);
+        }
+        if (hasStored) {
+          var takeBtn = document.createElement("button");
+          takeBtn.type = "button"; takeBtn.className = "btn small";
+          takeBtn.style.marginTop = "8px";
+          function paintTake() {
+            var taking = choices.takeStored.indexOf(cs.key) >= 0;
+            takeBtn.classList.toggle("primary", taking);
+            takeBtn.innerHTML = (taking ? "回収する：" : "残す：") + storedHTML(cs.inst.stored) +
+              (cs.src.t === "place" && cs.def.vpPer ? "（回収すると勝利点が減ります）" : "");
+          }
+          takeBtn.addEventListener("click", function () {
+            var idx = choices.takeStored.indexOf(cs.key);
+            if (idx >= 0) choices.takeStored.splice(idx, 1); else choices.takeStored.push(cs.key);
+            paintTake();
+          });
+          paintTake();
+          box.appendChild(takeBtn);
+        }
+        list.appendChild(box);
+      });
+      document.getElementById("btn-collect-ok").addEventListener("click", function () {
+        var r = coreCollectPlayer(S, pi, choices);
+        if (!r.ok) { toast(r.err); return; }
+        S.collectState.summaries.push(r);
+        S.collectState.pos++;
+        ui.lastHuman = pi;
+        saveGame();
+        collectStep();
+      });
     }
     function showCollectModal(summary) {
       renderGameShell();
@@ -1551,22 +1878,156 @@
       }).join("");
       openModal(
         "<h2>ラウンド" + S.round + " ― エッセンスの収集</h2>" +
-        "<p>全員の場の要素の収集能力が発動しました（選択式の収集は、プールの少ない種類を優先して自動で選んでいます）。</p>" + rows +
+        "<p>全員の収集が終わりました。選択式の収集と要素上のエッセンスの回収は、各プレイヤーが選んだ内容で解決しています。</p>" + rows +
         '<div class="close-row"></div>'
       );
       var btn = modalBtn("確認して手番へ", function () {
         closeModal();
         S.turn = S.first;
-        ui.stage = "play"; ui.collectSummary = null;
+        ui.stage = "play"; ui.collectSummary = null; ui.lastHuman = -1;
         saveGame();
         advance();
       }, "primary");
       modalRoot.querySelector(".close-row").appendChild(btn);
     }
 
+    /* ---------- 生命喪失への防御（反応） ---------- */
+    function defenseResultLine(r) {
+      if (r.defended) return r.name + "：反応で無効化（" + r.how + "）";
+      return r.name + "：生命" + r.life + "個" +
+        (r.other ? "＋代替 " + r.otherPicks.map(function (e) { return ESS[e].name; }).join("・") : "") + "を失った";
+    }
+    function defenseStep() {
+      if (!S.pendingAttack) { finishDefense([]); return; }
+      ui.stage = "defense"; saveGame();
+      var pi = S.pendingAttack.queue[0];
+      if (S.players[pi].isCPU) {
+        var r = coreApplyDefense(S, autoDefenseChoice(S, pi));
+        if (!r.ok) { toast(r.err); return; }
+        saveGame();
+        if (r.done) finishDefense(r.results); else defenseStep();
+        return;
+      }
+      var pa = S.pendingAttack;
+      handoffWrap(pi, pa.sourceName + " による生命" + pa.amount + "個の喪失への防御を選びます", "", "防御を選ぶ", function () {
+        renderDefense(pi);
+      });
+    }
+    function applyDefenseChoice(choice) {
+      var r = coreApplyDefense(S, choice);
+      if (!r.ok) { toast(r.err); return; }
+      saveGame();
+      if (r.done) finishDefense(r.results); else defenseStep();
+    }
+    function finishDefense(results) {
+      var lines = results.map(defenseResultLine);
+      if (ui.defenseReturn === "cpu") {
+        ui.cpuLogs = (ui.cpuLogs || []).concat(lines);
+        /* CPUのアクションは終わっているので、次の手番へ進めて続行する */
+        if (allPassed(S)) { ui.stage = "cpu"; saveGame(); showCpuModal(ui.cpuLogs); return; }
+        var nxt = nextActive(S, S.turn);
+        if (nxt >= 0) S.turn = nxt;
+        ui.defenseReturn = "turn";
+        saveGame();
+        runCpuSequence(true);
+        return;
+      }
+      if (lines.length) toast(lines.join("／"));
+      endAction();
+    }
+    function renderDefense(pi) {
+      ui.screen = "defense";
+      var pa = S.pendingAttack;
+      var p = S.players[pi];
+      var need = substituteNeed(p, pa.amount);
+      renderGameShell();
+      var area = document.getElementById("turn-area");
+      var h = '<div class="turn-banner"><div><div class="who">' + esc(p.name) + ' さんへの生命喪失</div>' +
+        '<div class="note">' + esc(S.players[pa.attacker].name) + " さんの「" + esc(pa.sourceName) + "」により、生命" + pa.amount +
+        "個を失います。反応で無効化するか、そのまま受けてください。反応はアクションを消費しません。" +
+        (need.missing ? "生命が" + need.missing + "個足りないため、受ける場合は代わりに他のエッセンス" + need.count + "個（黄金・真珠を含む）を本人が選んで失います。" : "") +
+        "</div></div></div>";
+      h += '<div class="section-title">現在のエッセンス</div>' + essPoolHTML(p);
+      h += '<div class="section-title">防御の方法</div><div class="item-list" id="def-list"></div>';
+      h += '<div id="def-sub"></div>';
+      area.innerHTML = h;
+      var list = document.getElementById("def-list");
+      var sub = document.getElementById("def-sub");
+      function showDiscard(choice) {
+        sub.innerHTML = '<div class="section-title">捨てる手札を選ぶ</div><div class="item-list">' +
+          p.hand.map(function (id, i) {
+            var d = artDef(id);
+            return '<button type="button" class="item-row" data-h="' + i + '"><span class="i-art" style="color:var(--gold)">' + (ICON[d.icon] || ICON.stone) + '</span>' +
+              '<span><span class="i-name">' + esc(d.name) + '</span><br><span class="i-text">勝利点 ' + (d.vp || 0) + "</span></span></button>";
+          }).join("") + "</div>";
+        Array.prototype.forEach.call(sub.querySelectorAll("[data-h]"), function (b) {
+          b.addEventListener("click", function () {
+            choice.discardIdx = parseInt(b.getAttribute("data-h"), 10);
+            applyDefenseChoice(choice);
+          });
+        });
+      }
+      defenseOptions(S, pi).forEach(function (o) {
+        var r = o.type === "attackReact" ? pa.react : powerSource(S, pi, o.src).def.react;
+        var b = document.createElement("button");
+        b.type = "button"; b.className = "item-row";
+        b.innerHTML = '<span class="i-art" style="color:var(--gold)">' + ICON.shield + '</span><span><span class="i-name">反応で無効化する</span><br><span class="i-text">' + esc(o.label) + "</span></span>";
+        b.addEventListener("click", function () {
+          var choice = { type: o.type, src: o.src };
+          if (r.discard) showDiscard(choice); else applyDefenseChoice(choice);
+        });
+        list.appendChild(b);
+      });
+      var takeBtn = document.createElement("button");
+      takeBtn.type = "button"; takeBtn.className = "item-row";
+      takeBtn.innerHTML = '<span class="i-art" style="color:var(--danger)">' + ICON.life + '</span><span><span class="i-name">そのまま受ける</span><br><span class="i-text">生命' +
+        Math.min(pa.amount, p.ess.life) + "個" + (need.count ? "＋代替エッセンス" + need.count + "個" : "") + "を失います</span></span>";
+      takeBtn.addEventListener("click", function () {
+        if (!need.count) { applyDefenseChoice({ type: "take", substitutePicks: [] }); return; }
+        var picks = [];
+        sub.innerHTML = '<div class="section-title">代替に失うエッセンスを選ぶ（' + need.count + '個）</div>' +
+          '<div class="pick-grid" id="sub-grid"></div><p class="pick-count" id="sub-status"></p>' +
+          '<div class="btn-row"><button class="btn primary" id="sub-ok" disabled>この内容で受ける</button></div>';
+        var grid = document.getElementById("sub-grid");
+        var status = document.getElementById("sub-status");
+        var okBtn = document.getElementById("sub-ok");
+        function paint() {
+          grid.innerHTML = "";
+          ESS_ORDER.filter(function (e) { return e !== "life"; }).forEach(function (e) {
+            var cnt = picks.filter(function (x) { return x === e; }).length;
+            var avail = p.ess[e] - cnt;
+            var b = document.createElement("button");
+            b.type = "button"; b.className = "pick-btn" + (cnt ? " sel" : "");
+            b.innerHTML = essToken(e) + "<span>" + ESS[e].name + '</span><span class="pick-count">残り' + avail + "／選択中" + cnt + "</span>";
+            b.disabled = avail <= 0;
+            b.addEventListener("click", function () {
+              if (picks.length < need.count) picks.push(e);
+              else { picks.shift(); picks.push(e); }
+              paint();
+            });
+            grid.appendChild(b);
+          });
+          status.textContent = "選択中 " + picks.length + " / " + need.count + "個";
+          okBtn.disabled = picks.length !== need.count;
+        }
+        paint();
+        okBtn.addEventListener("click", function () {
+          applyDefenseChoice({ type: "take", substitutePicks: picks.slice() });
+        });
+      });
+      list.appendChild(takeBtn);
+      if (defenseOptions(S, pi).length === 0) {
+        var note = document.createElement("p");
+        note.className = "note";
+        note.textContent = "使える反応はありません（横倒しがコストの反応は、すでに横倒しの要素では使えません）。";
+        list.appendChild(note);
+      }
+    }
+
     /* ---------- 進行管理 ---------- */
     function advance() {
       if (!S || S.over) return;
+      if (S.pendingAttack) { ui.stage = "defense"; defenseStep(); return; }
       if (allPassed(S)) { endRound(); return; }
       ui.stage = "play"; saveGame();
       var pi = S.turn;
@@ -1827,6 +2288,7 @@
         (ps.inst.tapped ? '<p style="color:var(--danger);font-weight:700">横倒しになっています（このラウンドはパワーを使えません）。</p>' : "") +
         "</div></div>";
       if (def.collect) html += '<div class="kv"><span class="k">収集</span><span>' + esc(collectText(def.collect)) + "</span></div>";
+      if (def.react) html += '<div class="kv"><span class="k">反応</span><span>生命喪失時：' + esc(reactCostText(def.react)) + " → 無効化（アクション不要）</span></div>";
       if (def.passive) html += '<div class="kv"><span class="k">常時</span><span>' + esc(def.passive) + "</span></div>";
       html += '<div id="pw-list"></div><div class="btn-row"><button class="btn ghost" id="cd-close">閉じる</button></div>';
       openModal(html);
@@ -1860,6 +2322,13 @@
             return a.name + "：生命" + a.life + "個" + (a.other ? "＋他" + a.other + "個" : "") + "を失った";
           }).join("／");
           msg += "（" + lines + "）";
+        }
+        if (r.info.pendingAttack && S.pendingAttack) {
+          toast(msg + "（防御の解決へ）");
+          ui.defenseReturn = "turn"; ui.stage = "defense";
+          saveGame();
+          defenseStep();
+          return;
         }
         toast(msg);
         endAction();
@@ -1946,6 +2415,7 @@
         (def.powers ? def.powers.map(function (pw) {
           return '<div class="kv"><span class="k">パワー</span><span>' + esc((costText(pw.cost, pw) ? costText(pw.cost, pw) + " → " : "") + gainText(pw)) + "</span></div>";
         }).join("") : "") +
+        (def.react ? '<div class="kv"><span class="k">反応</span><span>生命喪失時：' + esc(reactCostText(def.react)) + " → 無効化</span></div>" : "") +
         (def.passive ? '<div class="kv"><span class="k">常時</span><span>' + esc(def.passive) + "</span></div>" : "") +
         (playable ? "" : '<p style="color:var(--danger);font-weight:700">コストのエッセンスが足りません。</p>') +
         "</div></div>" +
@@ -2214,7 +2684,7 @@
         "<h3>エッセンス（6種）</h3>" +
         '<div class="rules-ess">' + essRows + "</div>" +
         "<h3>ラウンドの流れ</h3>" +
-        "<p><strong>1. エッセンスの収集</strong>：全員の場の要素（メイジ・カード・場所・モニュメント）の収集能力が発動し、エッセンスやカードが増えます。要素の上に置かれたエッセンスも回収します（力ある場所の上のエッセンスは勝利点になるため回収しません）。選択式の収集は、プールの少ない種類を優先して自動で選びます。</p>" +
+        "<p><strong>1. エッセンスの収集</strong>：各プレイヤーが自分の場の要素（メイジ・カード・場所・モニュメント・アイテム）の収集能力を解決します。「生命か死か」「好きなエッセンス◯個」のような選択は本人が決めます。要素の上に置かれたエッセンスは、回収するかどうかを要素ごとに選べます。回収する場合は全部取ります。力ある場所の上から回収することもできますが、その分の勝利点は減ります。</p>" +
         "<p><strong>2. アクション</strong>：スタートプレイヤーから順に、1人1アクションずつ、全員がパスするまで続けます。</p>" +
         "<p><strong>3. 勝利判定</strong>：全員がパスしたら点数を数えます。10点以上がいれば終了、いなければ横倒しの要素をすべて縦向きに戻し、次のラウンドへ。先手はトークン保持者です。</p>" +
         "<h3>アクション（手番に1つ）</h3>" +
@@ -2222,16 +2692,14 @@
         "<li><strong>a. アーティファクトの配置</strong>：手札1枚のコストを支払って自分の場に出します。「任意」と書かれたコストは好きなエッセンスで支払えます。場に出したラウンドからパワーを使えます。</li>" +
         "<li><strong>b. モニュメント／力ある場所の獲得</strong>：コストを支払ってサプライから1枚取ります。モニュメントのコストは常に黄金4個で、表向きの2枚から選ぶか、山札の一番上（中身は見えない）を取ることもできます。力ある場所は1人1つまでです。</li>" +
         "<li><strong>c. 手札を捨てて獲得</strong>：手札1枚を捨て札に置き、黄金1個、または黄金と真珠以外のエッセンス2個を得ます。山札が尽きたら捨て札を混ぜて新しい山札にします。</li>" +
-        "<li><strong>d. パワーの使用</strong>：自分の場の要素のパワーを1つ使います。コストに「横倒しにする」とあるパワーを使うと、その要素は横倒しになり、縦向きに戻るまで（次のラウンド）その要素のパワーは使えません。横倒しがコストでないパワーは、縦向きの間は何度でも（1回ごとに1アクション）使えます。一部のパワーはエッセンスを要素の上に置きます。また、ドラゴンなどの攻撃パワーでは、パスしていない対戦相手全員が生命を失います（足りない分は他のエッセンス2個で1個分をまかないます）。</li>" +
+        "<li><strong>d. パワーの使用</strong>：自分の場の要素のパワーを1つ使います。コストに「横倒しにする」とあるパワーを使うと、その要素は横倒しになり、縦向きに戻るまで（次のラウンド）その要素のパワーは使えません。横倒しがコストでないパワーは、縦向きの間は何度でも（1回ごとに1アクション）使えます。一部のパワーはエッセンスを要素の上に置きます。また、ドラゴンなどの攻撃パワーでは、パスしていない対戦相手全員が生命の喪失を受けます。</li>" +
+        "<li><strong>生命の喪失と防御（反応）</strong>：生命の喪失を受ける人は、要素の反応パワー（防護アイテム・番犬・珊瑚の城・太陽の神殿など）や、攻撃側のカードが提示する反応コスト（ファイア・ドラゴンなら平穏1個、ボーン・ドラゴンなら死1個）を払って、その生命喪失を無効化できます。反応は手番のアクションを消費せず、横倒しの要素でも使えます（ただし横倒し自体がコストの反応は、すでに横倒しなら使えません）。無効化しない場合は生命を失い、足りない分は本人が選ぶ他のエッセンス2個（黄金・真珠を含む）で1個分をまかないます。パスした人は生命の喪失を受けません。</li>" +
         "<li><strong>e. パス</strong>：そのラウンドの残りの手番を休みます。サプライのマジックアイテム1枚と自分のアイテムを交換し、山札から1枚引きます。そのラウンドで最初にパスした人がスタートプレイヤートークンを取り（1点）、次のラウンドの先手になります。パスした人は生命の喪失を受けません。</li></ul>" +
         "<h3>勝敗</h3>" +
         "<ul><li>勝利判定で10点以上の人がいればゲーム終了。最も勝利点が高い人の勝ちです（スタートプレイヤートークンの1点も数えます）。</li>" +
         "<li>同点の場合はエッセンスの総数で比べます。このときだけ黄金1個は2個分として数えます。それも同じなら共同勝利です。</li></ul>" +
         "<h3>この再現版での簡略化</h3>" +
         "<ul><li>真珠は本作独自の追加エッセンスです（原作は5種）。プールの真珠は1個につき勝利点1点として数えます。</li>" +
-        "<li>収集フェイズの選択（「生命か死か」など）は自動で解決しています。</li>" +
-        "<li>生命の喪失への「対応パワー」による防御は省略し、不足分の代替支払いまで自動で行います。</li>" +
-        "<li>力ある場所の上に置いたエッセンスは回収せず、勝利点として残します。</li>" +
         "<li>「最初のゲーム」用の固定セットとドラフト、拡張『光と闇』の要素は含みません。カードの絵はオリジナルの図形で描いています。</li></ul>" +
         '<div class="btn-row"><button class="btn primary" id="rl-close">閉じる</button></div>'
       );
@@ -2249,8 +2717,15 @@
     function cpuChooseItem(S, pi) {
       var p = S.players[pi];
       var pref = [];
-      if (totalEss(p) >= 5) pref.push("i_alchemy");
-      if (p.ess.gold < 4) pref.push("i_gold");
+      if (S.round >= 7 && p.ess.gold < 4) pref.push("i_alchemy");
+      if (totalEss(p) >= 4 || p.ess.gold >= 2) pref.push("i_alchemy");
+      var dragonThreat = S.players.some(function (op, oi) {
+        return oi !== pi && op.tableau.some(function (t) {
+          var d = artDef(t.id);
+          return d.powers && d.powers.some(function (pw) { return pw.attack; });
+        });
+      });
+      if (dragonThreat || p.ess.life <= 1) pref.push("i_gold"); /* 防護 */
       pref.push("i_research", "i_divine");
       for (var i = 0; i < pref.length; i++) if (S.items.indexOf(pref[i]) >= 0) return pref[i];
       return S.items[Math.floor(Math.random() * S.items.length)];
@@ -2262,7 +2737,7 @@
       for (var i = 0; i < (cost.any || 0); i++) {
         var best = null;
         ESS_ORDER.forEach(function (e) {
-          if (e === "gold") return;
+          if (e === "gold" || e === "pearl") return; /* 勝利点になる真珠も残す */
           if (tmp[e] > 0 && (best === null || tmp[e] > tmp[best])) best = e;
         });
         if (best === null) { ESS_ORDER.forEach(function (e) { if (tmp[e] > 0 && best === null) best = e; }); }
@@ -2317,12 +2792,40 @@
     function cpuAction(S, pi, log) {
       var p = S.players[pi];
       function say(msg) { if (log) log.push(p.name + "：" + msg); }
+      p.cpuActions = (p.cpuActions || 0) + 1;
+      /* 縦向き化と獲得の繰り返しでパスできなくなるのを防ぐ */
+      if (p.cpuActions > 12 && !(p.ess.gold >= 4 && (S.monUp.length || S.monDeck.length))) {
+        var rCap = corePass(S, pi, cpuChooseItem(S, pi));
+        if (!rCap.ok) corePass(S, pi, S.items[0]);
+        say("パス（アイテムを交換し1枚引いた）");
+        return;
+      }
+      /* 9点なら最初にパスしてトークン1点で決着を狙う */
+      if (calcVP(S, p).total >= 9 && S.token !== pi && S.firstPasser < 0 && p.ess.gold < 4) {
+        var rWin = corePass(S, pi, cpuChooseItem(S, pi));
+        if (!rWin.ok) corePass(S, pi, S.items[0]);
+        say("パス（スタートプレイヤートークンを獲得）");
+        return;
+      }
       /* 1. モニュメント獲得（黄金4） */
       if (p.ess.gold >= 4 && (S.monUp.length || S.monDeck.length)) {
         var bestMon = null;
         S.monUp.forEach(function (id) { if (!bestMon || monDef(id).vp > monDef(bestMon).vp) bestMon = id; });
         var r1 = coreClaimMonument(S, pi, bestMon || "__deck", null);
         if (r1.ok) { say("モニュメントを獲得"); return; }
+      }
+      /* 終盤は勝利点へ確実に変換する：黄金が足りなければ手札を黄金に変える */
+      if (S.round >= 7 && p.ess.gold < 4 && p.hand.length > 0) {
+        var hasVpPlay = p.hand.some(function (id) {
+          var d = artDef(id);
+          return (d.vp || 0) > 0 && specificPayable(p, effectiveCost(p, d).cost);
+        });
+        if (!hasVpPlay) {
+          var di2 = 0, dv2 = 999;
+          p.hand.forEach(function (id, i) { if ((artDef(id).vp || 0) < dv2) { dv2 = artDef(id).vp || 0; di2 = i; } });
+          var rLate = coreDiscard(S, pi, di2, "gold", null);
+          if (rLate.ok) { say("手札を捨てて黄金を獲得"); return; }
+        }
       }
       /* 2. 力ある場所の獲得 */
       if (!p.place) {
@@ -2347,6 +2850,8 @@
         var ct = 0; ESS_ORDER.forEach(function (e) { ct += eff.cost[e] || 0; }); ct += eff.cost.any || 0;
         if ((d.vp || 0) > bestVp || ((d.vp || 0) === bestVp && ct < bestCost)) { bestVp = d.vp || 0; bestCost = ct; bestPlay = i; }
       });
+      /* 場が育っているときは、0点カードを出すより捨てて黄金に変える */
+      if (bestPlay >= 0 && bestVp === 0 && p.tableau.length >= 5 && p.hand.length >= 2 && p.ess.gold < 4) bestPlay = -1;
       if (bestPlay >= 0) {
         var eff2 = effectiveCost(p, artDef(p.hand[bestPlay]));
         var picks = eff2.cost.any ? cpuPayPicks(p, eff2.cost, true) : null;
@@ -2362,14 +2867,26 @@
         ps.def.powers.forEach(function (pw, idx) {
           if (!powerUsable(S, pi, src, idx)) return;
           var sc = Math.random() * 0.5;
-          if (pw.gain && pw.gain.gold) sc += 4;
-          if (pw.gainOnSelf && ps.def.vpPer) sc += 4;
+          /* 任意コストで黄金・真珠を払うパワーは、黄金が増える場合以外避ける */
+          if (pw.cost && pw.cost.any) {
+            var plain = 0;
+            ESS_ORDER.forEach(function (e) {
+              if (e !== "gold" && e !== "pearl") plain += Math.max(0, p.ess[e] - (pw.cost[e] || 0));
+            });
+            var goldNeeded = Math.max(0, pw.cost.any - plain);
+            if (goldNeeded > 0 && !(pw.gain && pw.gain.gold > goldNeeded)) sc -= 10;
+          }
+          if (pw.gain && pw.gain.gold) sc += S.round >= 7 && p.ess.gold < 4 ? 16 : (p.ess.gold < 4 ? 9 : 4);
+          if (pw.gainOnSelf && ps.def.vpPer) sc += S.round >= 7 ? 16 : 8;
           if (pw.draw || pw.peek) sc += 2.5;
-          if (pw.attack) sc += 2;
+          if (pw.attack) sc += S.players.some(function (op, oi) { return oi !== pi && !op.passed && totalEss(op) >= 4 && calcVP(S, op).total > calcVP(S, p).total && (S.round < 7 || calcVP(S, op).total >= 9); }) ? 2.5 : -5;
           if (pw.gainAny) sc += pw.gainAny;
           if (pw.gainSame) sc += 2;
           if (pw.gain) ESS_ORDER.forEach(function (e) { sc += (pw.gain[e] || 0) * 0.8; });
           if (pw.gainOnSelf) sc += 1.5;
+          /* エッセンスが余っているときは、ただ増やすだけのパワーを繰り返さない */
+          if (totalEss(p) > 24 && !(pw.gain && pw.gain.gold) && !pw.draw && !pw.peek && !pw.attack &&
+              !(pw.gainOnSelf && ps.def.vpPer)) sc -= 3;
           if (pw.gainOnOther) sc += 2;
           if (pw.untap) sc += 1.5;
           if (pw.dagger) sc += 1;
@@ -2379,10 +2896,16 @@
       if (bestPw && bestPw.sc >= 1.2) {
         var pwDef = powerSource(S, pi, bestPw.src).def.powers[bestPw.idx];
         var r3 = coreUsePower(S, pi, bestPw.src, bestPw.idx, cpuBuildOpts(S, pi, bestPw.src, pwDef));
-        if (r3.ok) { say(bestPw.name + " のパワーを使用"); return; }
+        if (r3.ok) {
+          say(bestPw.name + " のパワーを使用");
+          if (S.pendingAttack && S.pendingAttack.queue.every(function (qi) { return S.players[qi].isCPU; })) {
+            coreResolveAttackAuto(S).forEach(function (rr) { say(defenseResultLine(rr)); });
+          }
+          return;
+        }
       }
       /* 5. 手札を捨てる */
-      if (p.hand.length >= 2) {
+      if (p.hand.length >= 1) {
         var di = 0, dv = 999;
         p.hand.forEach(function (id, i) { if ((artDef(id).vp || 0) < dv) { dv = artDef(id).vp || 0; di = i; } });
         var r4;
@@ -2397,13 +2920,20 @@
       corePass(S, pi, S.items[0]);
       say("パス");
     }
-    function runCpuSequence() {
-      var logs = [];
+    function runCpuSequence(continuing) {
+      var logs = continuing && ui.cpuLogs ? ui.cpuLogs : [];
       var guard = 0;
       while (!allPassed(S) && S.players[S.turn].isCPU && guard < 300) {
         guard++;
         var pi = S.turn;
         cpuAction(S, pi, logs);
+        if (S.pendingAttack) {
+          /* 人間が防御を選ぶ間、CPUの進行を止める（ログは保存して再開） */
+          ui.cpuLogs = logs; ui.defenseReturn = "cpu"; ui.stage = "defense";
+          saveGame();
+          defenseStep();
+          return;
+        }
         if (allPassed(S)) break;
         var nxt = nextActive(S, pi);
         if (nxt < 0) break;
@@ -2459,7 +2989,7 @@
       var act = options[Math.floor(Math.random() * options.length)];
       var r;
       if (act.k === "play") r = corePlayCard(st, pi, act.i, act.eff.cost.any ? cpuPayPicks(p, act.eff.cost, true) : null);
-      else if (act.k === "power") r = coreUsePower(st, pi, act.src, act.idx, act.opts);
+      else if (act.k === "power") { act.opts.autoDefense = true; r = coreUsePower(st, pi, act.src, act.idx, act.opts); }
       else if (act.k === "place") r = coreClaimPlace(st, pi, act.id, null);
       else if (act.k === "mon") r = coreClaimMonument(st, pi, act.id, null);
       else r = coreDiscard(st, pi, act.i, Math.random() < 0.5 ? "gold" : "ess", autoPick(p, ESS_NOGOLD, 2));
@@ -2623,10 +3153,99 @@
         var st = newGame(2, ["A", "B"]);
         var atk = st.players[0], def = st.players[1];
         atk.tableau.push(newInst("a_fdragon"));
-        def.ess.life = 1; def.ess.elan = 3;
+        def.ess.life = 1; def.ess.elan = 3; def.ess.calm = 0;
         var totalBefore = totalEss(def);
         coreUsePower(st, 0, { t: "card", i: 0 }, 0, {});
-        assert(def.ess.life === 0 && totalEss(def) === totalBefore - 3, "attack: lose 1 life + 2 other essences as substitute");
+        assert(!!st.pendingAttack && st.pendingAttack.queue[0] === 1, "attack: pending defense for the rival");
+        var rd = coreApplyDefense(st, { type: "take", substitutePicks: ["elan", "gold"] });
+        assert(rd.ok && rd.done && def.ess.life === 0 && def.ess.elan === 2 && def.ess.gold === 0 &&
+               totalEss(def) === totalBefore - 3, "attack: lose 1 life + chosen substitute essences (incl. gold)");
+      })();
+      /* --- 収集の選択（gainOr / gainAny / 要素上の回収可否） --- */
+      (function () {
+        var st = newGame(2, ["A", "B"]);
+        var p = st.players[0];
+        p.mage = newInst("mg_witch");            /* 生命か死か */
+        p.tableau.push(newInst("a_pegasus"));    /* 好きな2個（死・黄金・真珠以外） */
+        p.tableau.push(newInst("a_hand"));
+        p.tableau[1].stored.gold = 2;            /* 回収するか選べる */
+        p.place = newInst("pl_smithy");
+        p.place.stored.gold = 3;                 /* 場所の上も回収可（勝利点は減る） */
+        assert(collectNeedsChoice(st, 0), "collect: choice needed for or/any/stored");
+        var bad = coreCollectPlayer(st, 0, { or: { "mage:0": "gold" }, any: { "card:0": ["life", "life"] }, takeStored: [] });
+        assert(!bad.ok && p.ess.death === 1, "collect: invalid or-choice rejected without changes");
+        var life0 = p.ess.life, gold0 = p.ess.gold;
+        var r = coreCollectPlayer(st, 0, {
+          or: { "mage:0": "death" }, any: { "card:0": ["calm", "elan"] }, takeStored: ["card:1"]
+        });
+        assert(r.ok && p.ess.death === 2 && p.ess.calm === 2 && p.ess.elan === 2 && p.ess.life === life0,
+          "collect: player choices applied (witch=death, pegasus=calm+elan)");
+        assert(p.ess.gold === gold0 + 2 && p.tableau[1].stored.gold === 0,
+          "collect: stored essences taken all at once when chosen");
+        assert(p.place.stored.gold === 3, "collect: place essences left when not chosen (VP kept)");
+        var r2 = coreCollectPlayer(st, 0, {
+          or: { "mage:0": "life" }, any: { "card:0": ["life", "life"] }, takeStored: ["place:0"]
+        });
+        assert(r2.ok && p.place.stored.gold === 0 && p.ess.gold === gold0 + 5,
+          "collect: place essences may be taken (VP given up)");
+        /* 自動選択（CPU）は場所の勝利点分を残す */
+        var st2 = newGame(2, ["A", "B"]);
+        var q = st2.players[0];
+        q.place = newInst("pl_smithy"); q.place.stored.gold = 2;
+        coreCollectPlayer(st2, 0);
+        assert(q.place.stored.gold === 2, "collect: auto choice leaves VP essences on place");
+      })();
+      /* --- 防御（反応）：要素の反応・攻撃側の反応コスト・横倒し条件・パス済み除外 --- */
+      (function () {
+        /* 防護アイテムを横倒しにして無効化 */
+        var st = newGame(2, ["A", "B"]);
+        st.players[0].tableau.push(newInst("a_fdragon"));
+        st.players[1].item = newInst("i_gold"); /* 防護 */
+        st.players[1].ess.life = 0;
+        coreUsePower(st, 0, { t: "card", i: 0 }, 0, {});
+        var opts = defenseOptions(st, 1);
+        assert(opts.some(function (o) { return o.type === "react" && o.src.t === "item"; }),
+          "defense: protection item offered as react");
+        var lifeBefore = totalEss(st.players[1]);
+        var r = coreApplyDefense(st, { type: "react", src: { t: "item" } });
+        assert(r.ok && r.result.defended && st.players[1].item.tapped && totalEss(st.players[1]) === lifeBefore,
+          "defense: protection taps and ignores life loss");
+        /* すでに横倒しの防護は使えない／攻撃側の反応コスト（平穏1）は払える */
+        var st2 = newGame(2, ["A", "B"]);
+        st2.players[0].tableau.push(newInst("a_fdragon"));
+        st2.players[1].item = newInst("i_gold"); st2.players[1].item.tapped = true;
+        st2.players[1].ess.calm = 1; st2.players[1].ess.life = 0;
+        coreUsePower(st2, 0, { t: "card", i: 0 }, 0, {});
+        var opts2 = defenseOptions(st2, 1);
+        assert(!opts2.some(function (o) { return o.type === "react"; }) &&
+               opts2.some(function (o) { return o.type === "attackReact"; }),
+          "defense: tapped tap-react unavailable, dragon react cost offered");
+        var r2 = coreApplyDefense(st2, { type: "attackReact" });
+        assert(r2.ok && r2.result.defended && st2.players[1].ess.calm === 0,
+          "defense: pay 1 calm to ignore fire dragon");
+        /* 横倒しでも使える反応（元素の泉：平穏1支払い） */
+        var st3 = newGame(2, ["A", "B"]);
+        st3.players[0].tableau.push(newInst("a_bdragon"));
+        var dog = newInst("a_spring"); dog.tapped = true;
+        st3.players[1].tableau.push(dog);
+        st3.players[1].ess.calm = 1; st3.players[1].ess.death = 0;
+        coreUsePower(st3, 0, { t: "card", i: 0 }, 0, {});
+        var opts3 = defenseOptions(st3, 1);
+        assert(opts3.some(function (o) { return o.type === "react" && o.src.t === "card"; }),
+          "defense: pay-cost react usable while tapped");
+        assert(!opts3.some(function (o) { return o.type === "attackReact"; }),
+          "defense: bone dragon react needs death essence");
+        /* パス済みは対象外、順序は攻撃者の次から */
+        var st4 = newGame(4, ["A", "B", "C", "D"]);
+        st4.players[0].tableau.push(newInst("a_fdragon"));
+        st4.players[1].passed = true;
+        coreUsePower(st4, 0, { t: "card", i: 0 }, 0, {});
+        assert(JSON.stringify(st4.pendingAttack.queue) === "[2,3]",
+          "defense: passed rival excluded, queue in turn order");
+        var r4 = coreApplyDefense(st4, { type: "take", substitutePicks: [] });
+        assert(!r4.ok, "defense: substitute picks required when life is short");
+        coreResolveAttackAuto(st4);
+        assert(st4.pendingAttack === null, "defense: auto resolution clears pending attack");
       })();
       /* --- 勝利判定とタイブレーク（黄金2個分） --- */
       (function () {
@@ -2673,6 +3292,25 @@
           assert(JSON.stringify(payload.S) === JSON.stringify(st), "save: reloaded state matches saved state exactly");
           assert(payload.ui.stage === "play" && payload.S.turn === st.turn && payload.S.round === st.round,
             "save: resume point (stage/turn/round) is preserved");
+          /* 防御・収集の途中状態も保存して再開できる */
+          st.players[st.turn].tableau.push(newInst("a_fdragon"));
+          coreUsePower(st, st.turn, { t: "card", i: st.players[st.turn].tableau.length - 1 }, 0, {});
+          st.collectState = { order: [0, 1, 2], pos: 1, summaries: [] };
+          ui.stage = "defense"; ui.defenseReturn = "cpu"; ui.cpuLogs = ["log"];
+          saveGame();
+          var payload2 = loadSave();
+          assert(!!payload2 && !!payload2.S.pendingAttack && payload2.S.collectState.pos === 1 &&
+                 payload2.ui.stage === "defense" && payload2.ui.defenseReturn === "cpu",
+            "save: pending defense and collect state are preserved");
+          st.pendingAttack = null; st.collectState = null; ui.stage = "play";
+          /* v1 形式の保存は移行して読み込める */
+          var v1 = JSON.parse(JSON.stringify({ v: 1, savedAt: Date.now(), S: st,
+            ui: { mode: "pass", stage: "play", draftPos: 0 } }));
+          delete v1.S.pendingAttack; delete v1.S.collectState;
+          window.localStorage.setItem(SAVE_KEY, JSON.stringify(v1));
+          var migrated = loadSave();
+          assert(!!migrated && migrated.S.pendingAttack === null && migrated.S.collectState === null,
+            "save: v1 data migrates with defaults");
           /* 壊れた保存・古い形式は無視して通常起動できる */
           window.localStorage.setItem(SAVE_KEY, "{broken json");
           assert(loadSave() === null, "save: corrupted data is ignored");
@@ -2724,5 +3362,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="resu-arukana";window.__PAGE_VER__="20261211-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="resu-arukana";window.__PAGE_VER__="20261220-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
