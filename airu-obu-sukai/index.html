@@ -129,54 +129,84 @@ var ICONS={
   broch:{lb:'塔',val:4}, light:{lb:'灯台',val:4}, farm:{lb:'農場',val:3},
   ship:{lb:'船',val:4}, scroll:{lb:'巻物',val:4}, castle:{lb:'城',val:0}
 };
-var SCHEDULE=[['A'],['B'],['A','C'],['B','D'],['A','C'],['B','D']];
+var SCHEDULE=[['A'],['B'],['A','C'],['B','D'],['A','C','D'],['B','C','D']];
+var SCHEDULE5=[['A'],['B','D'],['A','C'],['B','C','D'],['A','B','C','D']];
+var CATCHUP=[0,0,1,2,3,4]; var CATCHUP5=[0,0,2,3,4];
+function totalRounds(){return S&&S.players.length===5?5:6;}
+function schedule(){return S&&S.players.length===5?SCHEDULE5:SCHEDULE;}
+function roundLetters(){return schedule()[S.round-1];}
 var DIRS=[[0,-1],[1,0],[0,1],[-1,0]]; /* N E S W */
 var OPP=[2,3,0,1];
+var SCROLLS={sheep:{lb:'羊の巻物',per:2},barrel:{lb:'樽の巻物',per:2},ship:{lb:'船の巻物',per:2},
+ cattle:{lb:'牛の巻物',per:1},broch:{lb:'塔の巻物',per:1},farm:{lb:'農場の巻物',per:1},light:{lb:'灯台の巻物',per:1}};
+function majority(p,S,pi,valFn){
+  var vals=S.players.map(valFn),mine=vals[pi];
+  if(mine<1)return 0;
+  var sorted=vals.slice().sort(function(a,b){return b-a;});
+  if(mine===sorted[0])return 5;
+  if(vals.filter(function(v){return v===sorted[0];}).length>1)return 0;
+  var second=null;
+  for(var i=0;i<sorted.length;i++)if(sorted[i]<sorted[0]){second=sorted[i];break;}
+  return mine===second?2:0;
+}
 var CONDS=[
- {id:'sheep', name:'羊飼い', desc:'羊1つにつき2点', fn:function(p){return countIcon(p,'sheep')*2;}},
- {id:'cattle',name:'牧場主', desc:'牛1つにつき2点', fn:function(p){return countIcon(p,'cattle')*2;}},
- {id:'barrel',name:'蒸留所', desc:'城と道でつながる樽1つにつき3点', fn:function(p){return connectedBarrels(p)*3;}},
- {id:'broch', name:'古塔',   desc:'塔1つにつき3点', fn:function(p){return countIcon(p,'broch')*3;}},
- {id:'light', name:'灯台守', desc:'灯台1つにつき3点', fn:function(p){return countIcon(p,'light')*3;}},
- {id:'farm',  name:'農家',   desc:'農場1つにつき2点', fn:function(p){return countIcon(p,'farm')*2;}},
- {id:'ship',  name:'船乗り', desc:'船1つにつき3点', fn:function(p){return countIcon(p,'ship')*3;}},
- {id:'scroll',name:'古文書', desc:'巻物1つにつき3点', fn:function(p){return countIcon(p,'scroll')*3;}},
- {id:'mount', name:'山の民', desc:'山の辺を持つタイル1枚につき1点', fn:function(p){return tilesWithTerrain(p,1);}},
- {id:'water', name:'湖畔',   desc:'水辺の辺を持つタイル1枚につき1点', fn:function(p){return tilesWithTerrain(p,2);}},
- {id:'grassA',name:'大草原', desc:'いちばん大きな草原エリアのタイル数×1点', fn:function(p){return largestArea(p,0);}},
- {id:'mountA',name:'山脈',   desc:'いちばん大きな山エリアのタイル数×2点', fn:function(p){return largestArea(p,1)*2;}},
- {id:'waterA',name:'大湖',   desc:'いちばん大きな水辺エリアのタイル数×2点', fn:function(p){return largestArea(p,2)*2;}},
- {id:'road',  name:'街道',   desc:'城と道でつながるタイル1枚につき1点', fn:function(p){return roadNetwork(p).length;}},
- {id:'tiles', name:'領地',   desc:'タイル1枚につき1点', fn:function(p){return Object.keys(p.island).length;}},
- {id:'set',   name:'三種の恵み', desc:'羊・牛・樽のセット1組につき5点',
-   fn:function(p){return Math.min(countIcon(p,'sheep'),countIcon(p,'cattle'),countIcon(p,'barrel'))*5;}},
- {id:'adj',   name:'城下町', desc:'城に隣接するタイル1枚につき2点', fn:function(p){return castleAdjacent(p)*2;}},
- {id:'money', name:'金庫',   desc:'所持金5金につき1点', fn:function(p){return Math.floor(p.gold/5);}}
+ {id:'square',name:'四つ角',desc:'2×2に並んだタイル4枚の組1つにつき2点',fn:function(p){return squares(p)*2;}},
+ {id:'completed',name:'完成エリア',desc:'完成エリア（異なる地形に囲まれたエリア）1つにつき1点',fn:function(p){return areas(p).filter(function(a){return a.completed;}).length;}},
+ {id:'sheep',name:'羊飼い',desc:'羊1つにつき1点',fn:function(p){return countIcon(p,'sheep');}},
+ {id:'bigCompleted',name:'大きな完成エリア',desc:'タイル3枚以上の完成エリア1つにつき3点',fn:function(p){return areas(p).filter(function(a){return a.completed&&a.tiles.length>=3;}).length*3;}},
+ {id:'brochMount',name:'山の塔',desc:'山エリアごとに塔1/2/3個以上で1/3/6点',fn:function(p){return areas(p,1).reduce(function(sum,a){var n=a.tiles.filter(function(k){return p.island[k].icon==='broch';}).length;return sum+(n>=3?6:n===2?3:n===1?1:0);},0);}},
+ {id:'buildingSet',name:'建物セット',desc:'塔・農場・灯台のセット1組につき5点',fn:function(p){return Math.min(countIcon(p,'broch'),countIcon(p,'farm'),countIcon(p,'light'))*5;}},
+ {id:'barrelMaj',name:'樽の多数派',desc:'樽タイル最多5点・2番目2点（最低1個）',fn:function(p,S,pi){return majority(p,S,pi,function(q){return countIcon(q,'barrel');});}},
+ {id:'shipMaj',name:'船の多数派',desc:'船最多5点・2番目2点（最低1隻）',fn:function(p,S,pi){return majority(p,S,pi,function(q){return countIcon(q,'ship');});}},
+ {id:'farmAdj',name:'農場の家畜',desc:'農場に隣接（斜め含む）する羊・牛1つにつき1点',fn:function(p){return farmAnimals(p);}},
+ {id:'goldMaj',name:'金持ち',desc:'所持金最多5点・2番目2点（最低1金）',fn:function(p,S,pi){return majority(p,S,pi,function(q){return q.gold;});}},
+ {id:'cattleRoad',name:'街道の牛',desc:'城と道でつながる牛1つにつき2点',fn:function(p){return roadNetwork(p).filter(function(k){return p.island[k].icon==='cattle';}).length*2;}},
+ {id:'shipLight',name:'港',desc:'船があり灯台に隣接する水辺エリア1つにつき3点',fn:function(p){return portAreas(p)*3;}},
+ {id:'road',name:'街道',desc:'城と道でつながるタイル1枚につき1点',fn:function(p){return roadNetwork(p).length;}},
+ {id:'vline',name:'南北の列',desc:'縦に3枚以上連続する列1つにつき3点',fn:function(p){return verticalLines(p)*3;}},
+ {id:'waterBig',name:'大きな湖',desc:'いちばん大きな完成した水辺エリアのタイル1枚につき2点',fn:function(p){var m=0;areas(p,2).forEach(function(a){if(a.completed)m=Math.max(m,a.tiles.length);});return m*2;}},
+ {id:'mountCompleted',name:'完成した山',desc:'完成した山エリア1つにつき2点',fn:function(p){return areas(p,1).filter(function(a){return a.completed;}).length*2;}}
 ];
 function condById(id){for(var i=0;i<CONDS.length;i++)if(CONDS[i].id===id)return CONDS[i];return null;}
 
 /* ===== tile helpers ===== */
-function castleTile(){return {e:[0,0,0,0],road:[true,true,true,true],icon:'castle'};}
-function randTile(){
-  var e=[],i,r;
-  for(i=0;i<4;i++){r=Math.random();e.push(r<0.52?0:(r<0.76?1:2));}
-  var road=[false,false,false,false];
-  var nr=Math.random()<0.25?0:(Math.random()<0.55?2:(Math.random()<0.7?3:1));
-  var idx=[0,1,2,3].sort(function(){return Math.random()-0.5;});
-  for(i=0;i<nr;i++)road[idx[i]]=true;
-  var icon=null; r=Math.random();
-  if(r<0.16)icon='sheep'; else if(r<0.30)icon='cattle'; else if(r<0.44)icon='barrel';
-  else if(r<0.53)icon='farm'; else if(r<0.61)icon='broch'; else if(r<0.69)icon='light';
-  else if(r<0.77)icon='ship'; else if(r<0.85)icon='scroll';
-  return {e:e,road:road,icon:icon};
+function castleTile(){return {e:[0,0,0,0],road:[true,true,true,true],icon:'castle',scroll:null};}
+var PATTERNS=[[0,0,0,0],[0,0,0,1],[0,0,1,1],[0,1,0,1],[0,0,0,2],[0,0,2,2],[0,2,0,2],
+ [1,1,1,0],[2,2,2,0],[0,1,2,0],[1,2,1,2],[0,1,1,2],[0,2,2,1],[1,1,2,2],[0,0,1,2],[1,0,2,0]];
+function makeBag(){
+  var kinds=[];
+  function add(icon,scroll,n){for(var i=0;i<n;i++)kinds.push({icon:icon,scroll:scroll});}
+  add(null,null,14);add('sheep',null,8);add('cattle',null,7);add('barrel',null,8);
+  add('broch',null,5);add('farm',null,5);add('light',null,5);add('ship',null,6);
+  add(null,'sheep',3);add(null,'barrel',2);add(null,'ship',2);add(null,'cattle',2);
+  add(null,'broch',2);add(null,'farm',2);add(null,'light',2); /* 合計73枚 */
+  var bag=kinds.map(function(kd,i){
+    var pat=PATTERNS[i%PATTERNS.length].slice(),rot=i%4,e=[],j;
+    for(j=0;j<4;j++)e.push(pat[(j+rot)%4]);
+    function ensure(t,n){var c=e.filter(function(x){return x===t;}).length;
+      for(j=0;c<n&&j<4;j++)if(e[j]!==t){e[j]=t;c++;}}
+    if(kd.icon==='broch')ensure(1,2);
+    if(kd.icon==='ship')ensure(2,2);
+    if(kd.icon==='light'){ensure(2,1);ensure(0,1);}
+    if(kd.icon==='sheep'||kd.icon==='cattle'||kd.icon==='farm')ensure(0,2);
+    var road=[false,false,false,false],nr=[0,1,2,2,3,2,1,4][i%8];
+    for(j=0;j<nr;j++)road[(i+j)%4]=true;
+    return {e:e,road:road,icon:kd.icon,scroll:kd.scroll};
+  });
+  return shuffle(bag);
+}
+function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}return a;}
+function drawTile(){
+  if(!S.bag||!S.bag.length)S.bag=makeBag();
+  return S.bag.pop();
 }
 function rotTile(t,k){ /* rotate k times clockwise */
   var e=t.e.slice(),road=t.road.slice(),i;
   for(i=0;i<k;i++){e=[e[3],e[0],e[1],e[2]];road=[road[3],road[0],road[1],road[2]];}
-  return {e:e,road:road,icon:t.icon};
+  return {e:e,road:road,icon:t.icon,scroll:t.scroll||null};
 }
 function tileValue(t){
-  var v=1+(t.icon?ICONS[t.icon].val:0);
+  var v=1+(t.icon?ICONS[t.icon].val:0)+(t.scroll?2:0);
   var roads=t.road.filter(Boolean).length; v+=roads*0.4;
   var kinds={}; t.e.forEach(function(x){kinds[x]=1;});
   v+=Object.keys(kinds).length*0.3;
@@ -234,6 +264,67 @@ function largestArea(p,t){
   });
   return best;
 }
+function areas(p,terrain){
+  var seen={},out=[];
+  Object.keys(p.island).forEach(function(k){
+    [0,1,2].forEach(function(t){
+      if(terrain!=null&&t!==terrain)return;
+      if(p.island[k].e.indexOf(t)<0||seen[k+'|'+t])return;
+      var stack=[k],tiles=[],completed=true;seen[k+'|'+t]=1;
+      while(stack.length){
+        var cur=stack.pop();tiles.push(cur);var xy=parseKey(cur);
+        for(var d=0;d<4;d++){
+          if(p.island[cur].e[d]!==t)continue;
+          var nk=key(xy[0]+DIRS[d][0],xy[1]+DIRS[d][1]);
+          if(!p.island[nk])completed=false;
+          else if(!seen[nk+'|'+t]){seen[nk+'|'+t]=1;stack.push(nk);}
+        }
+      }
+      out.push({terrain:t,tiles:tiles,completed:completed});
+    });
+  });
+  return out;
+}
+function squares(p){var n=0;Object.keys(p.island).forEach(function(k){var xy=parseKey(k);
+  if(p.island[key(xy[0]+1,xy[1])]&&p.island[key(xy[0],xy[1]+1)]&&p.island[key(xy[0]+1,xy[1]+1)])n++;});return n;}
+function farmAnimals(p){
+  var farms=Object.keys(p.island).filter(function(k){return p.island[k].icon==='farm';});
+  var n=0;
+  Object.keys(p.island).forEach(function(k){
+    var ic=p.island[k].icon;if(ic!=='sheep'&&ic!=='cattle')return;
+    var xy=parseKey(k);
+    var near=farms.some(function(fk){var f=parseKey(fk);
+      return Math.abs(f[0]-xy[0])<=1&&Math.abs(f[1]-xy[1])<=1;});
+    if(near)n++;
+  });
+  return n;
+}
+function portAreas(p){
+  return areas(p,2).filter(function(a){
+    var hasShip=a.tiles.some(function(k){return p.island[k].icon==='ship';});
+    if(!hasShip)return false;
+    return a.tiles.some(function(k){
+      if(p.island[k].icon==='light')return true;
+      var xy=parseKey(k);
+      return DIRS.some(function(d){var n=p.island[key(xy[0]+d[0],xy[1]+d[1])];
+        return n&&n.icon==='light';});
+    });
+  }).length;
+}
+function verticalLines(p){
+  var cols={};
+  Object.keys(p.island).forEach(function(k){var xy=parseKey(k);
+    (cols[xy[0]]=cols[xy[0]]||[]).push(xy[1]);});
+  var n=0;
+  Object.keys(cols).forEach(function(x){
+    var ys=cols[x].sort(function(a,b){return a-b;}),run=1;
+    for(var i=1;i<=ys.length;i++){
+      if(i<ys.length&&ys[i]===ys[i-1]+1)run++;
+      else{if(run>=3)n++;run=1;}
+    }
+  });
+  return n;
+}
 function roadNetwork(p){
   var start=null;
   Object.keys(p.island).forEach(function(k){if(p.island[k].icon==='castle')start=k;});
@@ -264,17 +355,27 @@ function castleAdjacent(p){
   return n;
 }
 function incomeFor(S,p){
-  var leader=Math.max.apply(null,S.players.map(function(q){return q.vp;}));
-  var bonus=Math.min(5,Math.floor((leader-p.vp)/10));
-  return 5+bonus+connectedBarrels(p);
+  var amt=(S.players.length===5?CATCHUP5:CATCHUP)[S.round-1]||0;
+  var ahead=S.players.filter(function(q){return q.vp>p.vp;}).length;
+  return 5+amt*ahead+connectedBarrels(p);
 }
-function finalBonus(p){
-  return countIcon(p,'barrel')*1+countIcon(p,'scroll')*2+Math.floor(p.gold/5);
+function scrollPoints(p){
+  var total=0,detail=[];
+  var completedTiles={};
+  areas(p).forEach(function(a){if(a.completed)a.tiles.forEach(function(k){completedTiles[k]=1;});});
+  Object.keys(p.island).forEach(function(k){
+    var sc=p.island[k].scroll;if(!sc)return;
+    var pts=Math.floor(countIcon(p,sc)/SCROLLS[sc].per);
+    var dbl=!!completedTiles[k];
+    if(dbl)pts*=2;
+    total+=pts;detail.push(SCROLLS[sc].lb+' '+pts+'点'+(dbl?'（完成エリアで2倍）':''));
+  });
+  return {pts:total,detail:detail};
 }
-
+function finalBonus(p){return scrollPoints(p).pts+Math.floor(p.gold/5);}
 /* ===== state ===== */
 var S=null;
-var UI={selTile:0,rot:0,discard:-1,prices:[0,0],viewIsland:0,msg:''};
+var UI={selTile:0,rot:0,discard:-1,prices:[1,1],viewIsland:0,msg:''};
 function save(){ if(S&&S.phase!=='final'){try{localStorage.setItem(SAVE_KEY,JSON.stringify(S));}catch(e){}} }
 function clearSave(){try{localStorage.removeItem(SAVE_KEY);}catch(e){}}
 function loadSave(){
@@ -292,19 +393,15 @@ function startGame(names,cpuCount){
   for(var i=0;i<cpuCount;i++)players.push(newPlayer(clan[i%clan.length]+'(CPU)',true));
   var pool=CONDS.map(function(c){return c.id;}).sort(function(){return Math.random()-0.5;});
   S={phase:'price',round:1,start:0,players:players,conds:pool.slice(0,4),
-     offers:[],priceIdx:0,buyOrder:[],buyIdx:0,buildIdx:0,log:[],scoreRows:null,finalRows:null};
+     offers:[],priceIdx:0,buyOrder:[],buyIdx:0,buildIdx:0,log:[],scoreRows:null,finalRows:null,bag:makeBag(),discards:[]};
   log('ゲーム開始。得点条件A〜Dが決まりました。');
   beginRound();
 }
 function beginRound(){
   S.offers=S.players.map(function(){return null;});
   S.priceIdx=0;
-  var lines=[];
-  S.players.forEach(function(p){
-    var inc=incomeFor(S,p); p.gold+=inc;
-    lines.push(p.name+' 収入+'+inc+'金');
-  });
-  log('ラウンド'+S.round+' 収入: '+lines.join(' / '));
+  S.players.forEach(function(p){p.gold+=incomeFor(S,p);});
+  log('ラウンド'+S.round+'：全員が収入を受け取りました（所持金は秘密です）。');
   advancePricing();
 }
 function advancePricing(){
@@ -313,14 +410,14 @@ function advancePricing(){
   }
   if(S.priceIdx>=S.players.length){beginBuy();return;}
   S.phase='pass'; S.passTo=S.priceIdx; S.afterPass='price';
-  UI.discard=-1; UI.prices=[0,0]; UI.msg='';
+  UI.discard=-1; UI.prices=[1,1]; UI.msg='';
   save(); render();
 }
-function drawThree(){return [randTile(),randTile(),randTile()];}
+function drawThree(){return [drawTile(),drawTile(),drawTile()];}
 function applyPricing(pi,tiles,discardIdx,prices){
   var offers=[],j=0;
   tiles.forEach(function(t,i){
-    if(i===discardIdx)return;
+    if(i===discardIdx){(S.discards=S.discards||[]).push(t);return;}
     offers.push({tile:t,price:prices[j++],sold:false,buyer:-1});
   });
   var total=prices[0]+prices[1];
@@ -334,13 +431,14 @@ function cpuPrice(pi){
   var rest=tiles.filter(function(_,i){return i!==discard;});
   var budget=p.gold;
   var prices=rest.map(function(t){
-    var pr=Math.max(0,Math.round(tileValue(t)+Math.random()*3-1.5));
-    pr=Math.min(pr,Math.max(0,budget)); budget-=pr; return pr;
+    var pr=Math.max(1,Math.round(tileValue(t)+Math.random()*3-1.5));
+    pr=Math.max(1,Math.min(pr,Math.max(1,budget))); budget-=pr; return pr;
   });
   applyPricing(pi,tiles,discard,prices);
   log(p.name+' が値付けしました。');
 }
 function beginBuy(){
+  if(S.discards&&S.discards.length){S.bag=shuffle((S.bag||[]).concat(S.discards));S.discards=[];}
   S.phase='buy';
   S.buyOrder=[];
   for(var i=0;i<S.players.length;i++)S.buyOrder.push((S.start+i)%S.players.length);
@@ -353,6 +451,7 @@ function advanceBuy(){
     cpuBuy(S.buyOrder[S.buyIdx]); S.buyIdx++;
   }
   if(S.buyIdx>=S.buyOrder.length){resolveUnsold();return;}
+  S.phase='pass'; S.passTo=S.buyOrder[S.buyIdx]; S.afterPass='buy'; UI.msg='';
   save(); render();
 }
 function doBuy(buyer,owner,oi){
@@ -414,16 +513,16 @@ function cpuBuild(p){
     }
     if(best){p.island[key(best.x,best.y)]=best.tile;
       log(p.name+' がタイルを配置しました。');}
-    else log(p.name+' は置ける場所がなくタイルを捨てました。');
+    else{(S.bag=S.bag||[]).push(t);log(p.name+' は置ける場所がなくタイルを袋に戻しました。');}
     p.hand.shift();
   }
 }
 function doScoring(){
-  var letters=SCHEDULE[S.round-1];
+  var letters=roundLetters();
   var rows=S.players.map(function(p,pi){
     var parts=letters.map(function(L){
       var c=condById(S.conds['ABCD'.indexOf(L)]);
-      return {letter:L,name:c.name,pts:c.fn(p)};
+      return {letter:L,name:c.name,pts:c.fn(p,S,pi)};
     });
     var total=parts.reduce(function(a,b){return a+b.pts;},0);
     p.vp+=total;
@@ -434,16 +533,16 @@ function doScoring(){
   save(); render();
 }
 function nextRound(){
-  if(S.round>=6){doFinal();return;}
+  if(S.round>=totalRounds()){doFinal();return;}
   S.round++; S.start=(S.start+1)%S.players.length;
   beginRound();
 }
 function doFinal(){
   S.finalRows=S.players.map(function(p,pi){
-    var fb=finalBonus(p);
-    return {pi:pi,base:p.vp,barrel:countIcon(p,'barrel'),scroll:countIcon(p,'scroll')*2,
-            money:Math.floor(p.gold/5),total:p.vp+fb,gold:p.gold};
-  }).sort(function(a,b){return b.total-a.total||b.gold-a.gold;});
+    var sp=scrollPoints(p);
+    return {pi:pi,base:p.vp,scroll:sp.pts,scrollDetail:sp.detail,
+            money:Math.floor(p.gold/5),total:p.vp+sp.pts+Math.floor(p.gold/5),gold:p.gold};
+  }).sort(function(a,b){return b.total-a.total||(b.gold%5)-(a.gold%5)||b.gold-a.gold;});
   S.phase='final';
   clearSave();
   render();
@@ -474,6 +573,7 @@ function tileHTML(t,opts){
     roads+='<line x1="50" y1="50" x2="'+pts[d2][0]+'" y2="'+pts[d2][1]+'" stroke="#d9c9a3" stroke-width="11"/><line x1="50" y1="50" x2="'+pts[d2][0]+'" y2="'+pts[d2][1]+'" stroke="#a68d5f" stroke-width="2" stroke-dasharray="5 5"/>';
   if(roads)h+='<svg class="roads" viewBox="0 0 100 100" preserveAspectRatio="none">'+roads+'</svg>';
   if(t.icon)h+='<div class="icon">'+iconSVG(t.icon)+'<div class="lb">'+ICONS[t.icon].lb+'</div></div>';
+  else if(t.scroll)h+='<div class="icon">'+iconSVG('scroll')+'<div class="lb">'+SCROLLS[t.scroll].lb+'</div></div>';
   if(opts.price!=null)h+='<div class="price">'+opts.price+'</div>';
   if(opts.axe)h+='<div class="axe">斧で捨てる</div>';
   h+='</div>';
@@ -503,8 +603,8 @@ function esc(s){return String(s).replace(/[&<>"']/g,function(c){
 /* ===== rendering ===== */
 var app=document.getElementById('app');
 function headerHTML(phaseLabel){
-  var letters=SCHEDULE[S.round-1];
-  var h='<div class="tartan"></div><div class="phasebar"><span class="ph">ラウンド'+S.round+' / 6 ・ '+phaseLabel+'</span><span class="grow"></span>'
+  var letters=roundLetters();
+  var h='<div class="tartan"></div><div class="phasebar"><span class="ph">ラウンド'+S.round+' / '+totalRounds()+' ・ '+phaseLabel+'</span><span class="grow"></span>'
     +'<button data-act="rules">ルール</button><button data-act="quit">中断してタイトルへ</button></div>';
   h+='<div class="scoreboard">'+S.players.map(function(p,i){
     var turn=(S.phase==='buy'&&S.buyOrder[S.buyIdx]===i)||
@@ -512,7 +612,7 @@ function headerHTML(phaseLabel){
              (S.phase==='price'&&S.priceIdx===i)||
              (S.phase==='build'&&S.buildIdx===i);
     return '<div class="pchip'+(turn?' turn':'')+'"><div class="nm">'+esc(p.name)+'</div>'
-      +'<div class="st">'+p.vp+'点 ・ '+p.gold+'金 ・ タイル'+Object.keys(p.island).length+'枚</div></div>';
+      +'<div class="st">'+p.vp+'点 ・ タイル'+Object.keys(p.island).length+'枚</div></div>';
   }).join('')+'</div>';
   h+='<div class="conds">'+S.conds.map(function(id,i){
     var c=condById(id),L='ABCD'[i];
@@ -542,7 +642,7 @@ function renderSetup(){
   var saved=loadSave();
   var h='<div class="tartan"></div><h1>アイル・オブ・スカイ</h1>'
     +'<p class="sub">スコットランドの島で、タイルに値段をつけて売り買いしながら自分の領地を広げるゲーム。'
-    +'2016年ドイツ年間ゲーム大賞エキスパート部門受賞作の、スマホ1台・オリジナルタイル版です。2〜5人（CPU補充可）、全6ラウンド。</p>';
+    +'2016年ドイツ年間ゲーム大賞エキスパート部門受賞作の、スマホ1台・オリジナルタイル版です。2〜5人（CPU補充可）、2〜4人は全6ラウンド・5人は全5ラウンド。風景タイル73枚。</p>';
   if(saved)h+='<div class="card"><h2>つづきがあります</h2><p class="sub">ラウンド'+saved.round
     +' ・ '+saved.players.map(function(p){return esc(p.name);}).join('、')+'</p>'
     +'<div class="row"><button class="primary" data-act="continue">つづきから再開</button>'
@@ -556,11 +656,11 @@ function renderSetup(){
     +'<div class="row" style="margin-top:14px"><button class="primary" data-act="start">ゲーム開始</button>'
     +'<button data-act="rules">ルールを見る</button></div></div>';
   h+='<div class="card"><h2>遊び方の流れ</h2><ol style="line-height:1.7;margin:6px 0">'
-    +'<li>収入：城から5金＋順位補正＋城と道でつながる樽1つにつき1金</li>'
-    +'<li>タイルを3枚引き、1枚を斧で捨て、残り2枚に秘密で値段をつける</li>'
+    +'<li>収入：城から5金＋城と道でつながる樽1つにつき1金＋3ラウンド目からは自分より得点が上の人1人につき補正金</li>'
+    +'<li>タイルを3枚引き、1枚を斧で捨て（袋に戻る）、残り2枚に最低1金ずつ秘密で値段をつける</li>'
     +'<li>順番に他人のタイルをその値段で1枚買う（売れ残りは自分が値段分払って入手）</li>'
     +'<li>入手したタイルを自分の領地に配置（辺の地形を合わせる）</li>'
-    +'<li>そのラウンドの得点条件（A〜D）で得点。6ラウンドで終了</li></ol></div>';
+    +'<li>そのラウンドの得点条件（A〜D、各条件は3回ずつ）で得点。最終ラウンド後に巻物とお金の最終得点</li></ol></div>';
   app.innerHTML=h;
   var total=document.getElementById('total'),cpus=document.getElementById('cpus'),names=document.getElementById('names');
   function refresh(){
@@ -582,10 +682,10 @@ function renderSetup(){
 }
 function renderPass(){
   var p=S.players[S.passTo];
-  var what=S.afterPass==='price'?'値付けの番です（ほかの人は見ないでください）':'配置の番です';
+  var what=S.afterPass==='price'?'値付けの番です（ほかの人は見ないでください）':S.afterPass==='buy'?'購入の番です（ほかの人は見ないでください）':'配置の番です';
   app.innerHTML=headerHTML('受け渡し')
     +'<div class="card bigmsg"><div class="sub">スマホを渡してください</div>'
-    +'<div class="who">'+esc(p.name)+' さん</div><p>'+what+'</p>'
+    +'<div class="who">'+esc(p.name)+' さん</div><p>'+what+'</p><p>あなたの所持金：<b>'+p.gold+'金</b></p>'
     +'<button class="primary" data-act="passOk" style="font-size:18px;padding:12px 28px">準備OK</button></div>'
     +logHTML();
 }
@@ -600,7 +700,7 @@ function renderPrice(){
   var h=headerHTML('値付け');
   h+='<div class="card"><h2>'+esc(p.name)+' の値付け（所持金 '+p.gold+'金）</h2>'
     +'<p class="sub">タイルを1枚タップして斧で捨て、残り2枚に値段をつけてください。'
-    +'値段の合計は所持金まで。安くすると買われ、高くすると売れ残って自分がその値段で買うことになります。</p>'
+    +'値段は各タイル最低1金、合計は所持金まで。安くすると買われ、高くすると売れ残って自分がその値段で買うことになります。</p>'
     +legendHTML()+'<div class="row" style="justify-content:center;gap:14px">';
   tiles.forEach(function(t,i){
     var ri=UI.discard<0?-1:rest.indexOf(i);
@@ -657,7 +757,7 @@ function renderBuild(){
       +tileHTML(i===UI.selTile?rt:ht,{sel:i===UI.selTile})+'</button>';
   });
   h+='<div><button data-act="rotate">右に回転</button>'
-    +(anyLegal(p.island,t)?'':'<div style="margin-top:8px"><button class="danger" data-act="discardTile">置けないので捨てる</button></div>')
+    +(anyLegal(p.island,t)?'':'<div style="margin-top:8px"><button class="danger" data-act="discardTile">置けないので袋に戻す</button></div>')
     +'</div></div><p class="msg">'+esc(UI.msg)+'</p>'
     +islandHTML(p,spots)+'</div>'+logHTML();
   app.innerHTML=h;
@@ -680,7 +780,7 @@ function placeTile(x,y){
   else{save();render();}
 }
 function renderScore(){
-  var letters=SCHEDULE[S.round-1];
+  var letters=roundLetters();
   var h=headerHTML('得点計算');
   h+='<div class="card"><h2>ラウンド'+S.round+' 得点（条件 '+letters.join(' + ')+'）</h2><table>'
     +'<tr><th>プレイヤー</th>'+letters.map(function(L){return '<th>'+L+'</th>';}).join('')
@@ -691,20 +791,21 @@ function renderScore(){
       +'<td><b>+'+r.total+'点</b></td><td>'+S.players[r.pi].vp+'点</td></tr>';
   });
   h+='</table><div class="row" style="margin-top:12px"><button class="primary" data-act="nextRound">'
-    +(S.round>=6?'最終得点へ':'次のラウンドへ')+'</button></div></div>';
+    +(S.round>=totalRounds()?'最終得点へ':'次のラウンドへ')+'</button></div></div>';
   h+=S.players.map(function(p){
-    return '<div class="card"><h2>'+esc(p.name)+' の領地（'+p.vp+'点・'+p.gold+'金）</h2>'+islandHTML(p)+'</div>';
+    return '<div class="card"><h2>'+esc(p.name)+' の領地（'+p.vp+'点）</h2>'+islandHTML(p)+'</div>';
   }).join('')+logHTML();
   app.innerHTML=h;
 }
 function renderFinal(){
   var h='<div class="tartan"></div><h1>最終結果</h1>'
-    +'<p class="sub">最終得点：樽1つ1点、巻物1つ2点、所持金5金につき1点を加算しました。</p><div class="card"><table>'
-    +'<tr><th>順位</th><th>プレイヤー</th><th>本編</th><th>樽</th><th>巻物</th><th>お金</th><th>合計</th></tr>';
+    +'<p class="sub">最終得点：巻物ごとに、羊2・樽タイル2・船2・牛1・塔1・農場1・灯台1につき1点（完成エリア内の巻物は2倍）。所持金5金につき1点。同点は余ったお金が多い方が上位です。</p><div class="card"><table>'
+    +'<tr><th>順位</th><th>プレイヤー</th><th>本編</th><th>巻物</th><th>お金</th><th>合計</th></tr>';
   S.finalRows.forEach(function(r,i){
     h+='<tr'+(i===0?' class="rank1"':'')+'><td>'+(i+1)+'位</td><td>'+esc(S.players[r.pi].name)+'</td>'
-      +'<td>'+r.base+'点</td><td>+'+r.barrel+'</td><td>+'+r.scroll+'</td><td>+'+r.money+'</td>'
-      +'<td><b>'+r.total+'点</b></td></tr>';
+      +'<td>'+r.base+'点</td><td>+'+r.scroll+'</td><td>+'+r.money+'（'+r.gold+'金）</td>'
+      +'<td><b>'+r.total+'点</b></td></tr>'
+      +(r.scrollDetail&&r.scrollDetail.length?'<tr><td></td><td colspan="5" class="sub">'+esc(r.scrollDetail.join(' / '))+'</td></tr>':'');
   });
   h+='</table><p class="rank1">優勝：'+esc(S.players[S.finalRows[0].pi].name)+' さん</p>'
     +'<div class="row"><button class="primary" data-act="again">タイトルへ戻る</button>'
@@ -718,28 +819,38 @@ function showRules(){
   var m=document.getElementById('modal');
   m.innerHTML='<div class="modal" data-act="closeRules"><div class="sheet" onclick="event.stopPropagation()">'
    +'<div class="row between"><h2>ルール</h2><button data-act="closeRules">閉じる</button></div>'
-   +'<p>スコットランドの氏族長となり、タイルを売り買いして領地を広げ、王を目指すゲームです。2〜5人、全6ラウンド。スマホ1台を回して遊びます（CPU補充可）。</p>'
+   +'<p>スコットランドの氏族長となり、タイルを売り買いして領地を広げ、王を目指すゲームです。2〜5人、2〜4人は全6ラウンド・5人は全5ラウンド。風景タイル73枚の袋から引きます。スマホ1台を回して遊びます（CPU補充可）。所持金は秘密で、受け渡し・自分の番の画面でのみ表示されます。</p>'
    +'<h2>準備</h2><ul><li>各自、城タイル1枚からスタートします。</li>'
    +'<li>得点条件A・B・C・Dがランダムに4つ決まります。ラウンドごとの組み合わせは下の表のとおりです。</li></ul>'
-   +'<table><tr><th>ラウンド</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th></tr>'
-   +'<tr><td>条件</td><td>A</td><td>B</td><td>A+C</td><td>B+D</td><td>A+C</td><td>B+D</td></tr></table>'
+   +'<table><tr><th></th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th></tr>'
+   +'<tr><td>2〜4人</td><td>A</td><td>B</td><td>A+C</td><td>B+D</td><td>A+C+D</td><td>B+C+D</td></tr>'
+   +'<tr><td>5人</td><td>A</td><td>B+D</td><td>A+C</td><td>B+C+D</td><td>A+B+C+D</td><td>―</td></tr></table>'
+   +'<p>得点条件は全16種から4つが選ばれ、各条件は3回ずつ得点します。完成エリアとは、同じ地形のエリアが異なる地形にすっかり囲まれた状態です（道はエリアを分けません）。</p>'
    +'<h2>各ラウンドの流れ</h2><ol>'
-   +'<li><b>収入</b>：城から5金。首位との点差10点ごとに+1金（最大+5金の順位補正）。城と道でつながっている樽1つにつき+1金。</li>'
-   +'<li><b>値付け（秘密）</b>：タイルを3枚引き、1枚を斧で捨て、残り2枚に値段をつけます。値段の合計は所持金までで、その分は預かり金として差し引かれます。受け渡し画面をはさむので、ほかの人は見ないでください。</li>'
+   +'<li><b>収入</b>：城から5金。城と道でつながっている樽タイル1枚につき+1金。3ラウンド目からは、自分より得点が上のプレイヤー1人につき補正金（2〜4人：3ラウンド目1金・4ラウンド目2金・5ラウンド目3金・6ラウンド目4金／5人：2金・3金・4金）。</li>'
+   +'<li><b>値付け（秘密）</b>：タイルを3枚引き、1枚を斧で捨て、残り2枚に最低1金ずつ値段をつけます。捨てたタイルは袋に戻ります。値段の合計は所持金までで、その分は預かり金として差し引かれます。受け渡し画面をはさむので、ほかの人は見ないでください。</li>'
    +'<li><b>購入</b>：スタートプレイヤーから順に、他人のタイルを値段どおりに1枚買うか、見送ります。買われたタイルの持ち主には、預かり金が戻り、買った人の支払いも入ります。</li>'
    +'<li><b>売れ残り</b>：売れなかったタイルは、持ち主が値段分を支払って自分のものにします（預かり金がそのまま支払いになります）。安すぎると買われ、高すぎると自分が高く買うことになるのが駆け引きです。</li>'
-   +'<li><b>配置</b>：入手したタイルを自分の領地に置きます。すでに置かれたタイルに隣接し、接する辺の地形（草原・山・水辺）がすべて一致しなければなりません。道は一致しなくて構いません。回転は自由です。どうしても置けないタイルは捨てます。</li>'
+   +'<li><b>配置</b>：入手したタイルを自分の領地に置きます。すでに置かれたタイルに隣接し、接する辺の地形（草原・山・水辺）がすべて一致しなければなりません。道は一致しなくて構いません。回転は自由です。どうしても置けないタイルは袋に戻します（お金は戻りません）。</li>'
    +'<li><b>得点</b>：そのラウンドの条件で全員が得点します。</li></ol>'
-   +'<h2>最終得点</h2><ul><li>樽1つにつき1点、巻物1つにつき2点、所持金5金につき1点を加算します。同点なら所持金の多い方が上位です。</li></ul>'
+   +'<h2>最終得点</h2><ul><li>巻物タイルごとに、羊2・樽タイル2・船2・牛1・塔1・農場1・灯台1につき1点。完成エリア内にある巻物は2倍です。さらに所持金5金につき1点。同点なら余ったお金の多い方が上位です。</li></ul>'
    +'<h2>この版の簡略化点</h2><ul>'
-   +'<li>タイルの絵柄・構成と得点条件はオリジナルです（公式の絵・文章は使っていません）。</li>'
-   +'<li>収入の順位補正と最終得点は、遊びやすく簡略化しています。</li>'
+   +'<li>タイルの絵柄はオリジナルで、73枚の構成は実物に近づけた固定構成です（公式の絵・文章は使っていません）。地形エリアは辺の地形で判定します。</li>'
    +'<li>進行は自動保存され、タイトル画面の「つづきから再開」で戻れます。秘密の値付け・配置の途中では受け渡し画面から再開します。</li></ul>'
    +'<div class="row"><button class="primary" data-act="closeRules">閉じる</button></div>'
    +'</div></div>';
 }
 function hideRules(){document.getElementById('modal').innerHTML='';}
 
+function migrateSave(){
+  if(!S.bag)S.bag=makeBag();
+  if(!S.discards)S.discards=[];
+  function fix(t){if(t&&t.icon==='scroll'){t.scroll='sheep';t.icon=null;}if(t&&t.scroll===undefined)t.scroll=null;}
+  S.players.forEach(function(p){Object.keys(p.island).forEach(function(k){fix(p.island[k]);});
+    (p.hand||[]).forEach(fix);});
+  (S.offers||[]).forEach(function(os){if(os)os.forEach(function(o){fix(o.tile);});});
+  if(S.draw)S.draw.forEach(fix);
+}
 /* ===== actions ===== */
 document.addEventListener('click',function(ev){
   var el=ev.target.closest('[data-act]');
@@ -758,12 +869,13 @@ document.addEventListener('click',function(ev){
   }
   if(act==='continue'){
     var s=loadSave(); if(!s){renderSetup();return;}
-    S=s;
+    S=s; migrateSave();
+    if(S.phase==='buy'){S.passTo=S.buyOrder[S.buyIdx];S.afterPass='buy';S.phase='pass';}
     if(S.phase==='price'||S.phase==='build'){
       S.passTo=S.phase==='price'?S.priceIdx:S.buildIdx;
       S.afterPass=S.phase; S.phase='pass';
     }
-    UI={selTile:0,rot:0,discard:-1,prices:[0,0],viewIsland:0,msg:''};
+    UI={selTile:0,rot:0,discard:-1,prices:[1,1],viewIsland:0,msg:''};
     render(); return;
   }
   if(act==='discardSave'){clearSave();renderSetup();return;}
@@ -771,17 +883,18 @@ document.addEventListener('click',function(ev){
   if(act==='again'){S=null;renderSetup();return;}
   if(act==='passOk'){
     S.phase=S.afterPass;
-    if(S.phase==='price'){S.draw=null;S.drawFor=-1;UI.discard=-1;UI.prices=[0,0];}
+    if(S.phase==='price'){S.draw=null;S.drawFor=-1;UI.discard=-1;UI.prices=[1,1];}
     UI.msg=''; save(); render(); return;
   }
   if(act==='discard'){UI.discard=parseInt(el.getAttribute('data-i'),10);UI.msg='';render();return;}
   if(act==='price'){
     var i=parseInt(el.getAttribute('data-i'),10),d=parseInt(el.getAttribute('data-d'),10);
-    UI.prices[i]=Math.max(0,UI.prices[i]+d); render(); return;
+    UI.prices[i]=Math.max(1,UI.prices[i]+d); render(); return;
   }
   if(act==='priceDone'){
     var pi=S.priceIdx,p=S.players[pi];
     if(UI.discard<0){UI.msg='捨てるタイルを1枚選んでください。';render();return;}
+    if(UI.prices[0]<1||UI.prices[1]<1){UI.msg='各タイルに最低1金つけてください。';render();return;}
     if(UI.prices[0]+UI.prices[1]>p.gold){UI.msg='値段の合計が所持金を超えています。';render();return;}
     applyPricing(pi,currentDraw(),UI.discard,UI.prices);
     log(p.name+' が値付けしました。');
@@ -801,8 +914,9 @@ document.addEventListener('click',function(ev){
   if(act==='rotate'){UI.rot=(UI.rot+1)%4;render();return;}
   if(act==='discardTile'){
     var bp=S.players[S.buildIdx];
+    (S.bag=S.bag||[]).push(bp.hand[UI.selTile]);
     bp.hand.splice(UI.selTile,1);
-    log(bp.name+' は置ける場所がなくタイルを捨てました。');
+    log(bp.name+' は置ける場所がなくタイルを袋に戻しました。');
     UI.selTile=0;UI.rot=0;
     if(bp.hand.length===0){S.buildIdx++;advanceBuild();}
     else{save();render();}
@@ -828,17 +942,28 @@ window.__skyeTest=function(){
   ok('道でつながる樽を数える',connectedBarrels(p)===1);
   p.island[key(1,0)].road=[false,false,false,false];
   ok('道が切れると樽は数えない',connectedBarrels(p)===0);
-  ok('羊の得点',condById('sheep').fn({island:{'0,0':{e:[0,0,0,0],road:[],icon:'sheep'},'1,0':{e:[0,0,0,0],road:[],icon:'sheep'}},gold:0})===4);
+  ok('羊の得点',condById('sheep').fn({island:{'0,0':{e:[0,0,0,0],road:[],icon:'sheep'},'1,0':{e:[0,0,0,0],road:[],icon:'sheep'}},gold:0})===2);
   ok('エリア計算',largestArea(p,0)===2);
   var fakeS={players:[{vp:30},{vp:0}]};
   p.vp=0; p.island[key(1,0)].road=[false,false,false,true];
-  ok('収入=5+補正3+樽1',incomeFor({players:[{vp:30},p]},p)===9);
-  ok('最終得点',finalBonus({island:{'0,0':{icon:'barrel'},'1,0':{icon:'scroll'}},gold:12})===1+2+2);
+  ok('収入=5+樽1（2ラウンド目までは補正なし）',incomeFor({round:2,players:[{vp:30},p]},p)===6);
+  ok('収入補正5ラウンド目3金×上位1人',incomeFor({round:5,players:[{vp:30},p]},p)===9);
+  ok('最終得点（巻物なし・お金のみ）',finalBonus({island:{'0,0':{e:[0,0,0,0],icon:'barrel'}},gold:12})===2);
+  ok('袋は73枚',makeBag().length===73);
+  ok('得点条件は16種',CONDS.length===16);
+  ok('スケジュール各3回',SCHEDULE.flat().filter(function(x){return x==='C';}).length===3&&SCHEDULE5.flat().filter(function(x){return x==='D';}).length===3);
+  var sp=scrollPoints({island:{'0,0':{e:[0,0,0,0],icon:'castle'},'1,0':{e:[0,0,0,0],icon:'sheep'},'2,0':{e:[0,0,0,0],icon:'sheep'},'0,1':{e:[0,0,0,0],scroll:'sheep'}},gold:0});
+  ok('羊の巻物2匹で1点・未完成エリアは等倍',sp.pts===1);
+  var cp={island:{'0,0':{e:[1,0,0,0],icon:'broch'},'0,-1':{e:[0,0,1,0],icon:null},'1,0':{e:[0,0,0,0],icon:null},'-1,0':{e:[0,0,0,0],icon:null},'0,1':{e:[0,0,0,0],icon:null}},gold:0};
+  ok('完成エリア判定',areas(cp,1).some(function(a){return a.completed;}));
+  ok('多数派同点1位は5点',majority(null,{players:[{gold:5},{gold:5},{gold:3}]},0,function(q){return q.gold;})===5);
+  ok('多数派同点1位では2位得点なし',majority(null,{players:[{gold:5},{gold:5},{gold:3}]},2,function(q){return q.gold;})===0);
+  ok('多数派2位は2点',majority(null,{players:[{gold:5},{gold:3},{gold:3}]},1,function(q){return q.gold;})===2);
   /* buy resolution on a cloned mini game */
   var keepS=S;
-  S={phase:'buy',round:1,start:0,log:[],conds:['sheep','cattle','farm','ship'],
+  S={phase:'buy',round:1,start:0,log:[],conds:['sheep','square','road','vline'],
      players:[newPlayer('A',false),newPlayer('B',false)],offers:[null,null],
-     buyOrder:[0,1],buyIdx:0,buildIdx:0,priceIdx:0};
+     buyOrder:[0,1],buyIdx:0,buildIdx:0,priceIdx:0,bag:[],discards:[]};
   S.players[0].gold=20;S.players[1].gold=20;
   applyPricing(0,[grass,grass,grass],0,[3,4]);
   applyPricing(1,[grass,grass,grass],0,[2,5]);
@@ -870,5 +995,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="airu-obu-sukai";window.__PAGE_VER__="20261219-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="airu-obu-sukai";window.__PAGE_VER__="20261220-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

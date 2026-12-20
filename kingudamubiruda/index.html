@@ -80,8 +80,8 @@
   .boardInner{background:#20392a;border-radius:9px;padding:3px}
   svg#board{display:block;width:100%;height:auto}
   svg#board polygon.hex{stroke:rgba(20,35,24,.45);stroke-width:1}
-  svg#board polygon.legal{stroke:#fff6c9;stroke-width:2.6;cursor:pointer;animation:pulse 1s ease-in-out infinite alternate}
-  svg#board polygon.selFrom{stroke:#ffffff;stroke-width:3;cursor:pointer}
+  svg#board polygon.legal{stroke:#fff6c9;stroke-width:4;cursor:pointer;animation:pulse 1s ease-in-out infinite alternate}
+  svg#board polygon.selFrom{stroke:#ffffff;stroke-width:4.5;cursor:pointer}
   @keyframes pulse{from{stroke-opacity:.45}to{stroke-opacity:1}}
   .players{display:flex;gap:7px;margin:9px 0 0;flex-wrap:wrap}
   .pchip{
@@ -178,7 +178,7 @@
 /* ================================================================
    キングダムビルダー（スマホ1台版・オリジナルマップ）
    ================================================================ */
-var COLS=14, ROWS=14, SUPPLY=30;
+var COLS=20, ROWS=20, SUPPLY=40, SECTOR=10;
 var SAVE_KEY="bgc_save_kingudamubiruda";
 var NAME_KEY="bgc_names_kingudamubiruda";
 var PLAYER_COLORS=["#2f6fd0","#e07b24","#3d3d44","#d8c49a"];
@@ -212,11 +212,11 @@ var LOC_TYPES=Object.keys(LOCATIONS);
 var SCORE_CARDS={
   citizens:{name:"市民",desc:"最大のつながり2つごとに1点"},
   discoverers:{name:"探検家",desc:"開拓地のある横列1つごとに1点"},
-  farmers:{name:"農民",desc:"開拓地のある区画1つごとに3点"},
+  farmers:{name:"農民",desc:"最も少ない区画の開拓地1つごとに3点（空区画があれば0点）"},
   fishermen:{name:"漁師",desc:"水辺に隣接する開拓地1つごとに1点"},
   hermits:{name:"隠者",desc:"分かれた集落のかたまり1つごとに1点"},
   knights:{name:"騎士",desc:"最も多い横列の開拓地1つごとに2点"},
-  lords:{name:"領主",desc:"区画ごとに最多12点・2位6点"},
+  lords:{name:"領主",desc:"区画ごとに最多12点・次の順位6点（タイ・0個でも順位次第）"},
   merchants:{name:"商人",desc:"開拓地でつながった城・場所1つごとに4点"},
   miners:{name:"鉱夫",desc:"山に隣接する開拓地1つごとに1点"},
   workers:{name:"労働者",desc:"城・場所に隣接する開拓地1つごとに1点"}
@@ -246,44 +246,55 @@ function isEdge(idx){var p=rc(idx);return p.r===0||p.c===0||p.r===ROWS-1||p.c===
 
 /* ---------- 盤生成 ---------- */
 function shuffle(a,rng){for(var i=a.length-1;i>0;i--){var j=Math.floor(rng()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}return a;}
+/* 実物どおり8種の盤区画から4枚を選び、2×2に並べる（各区画10×10）。
+   神託・港の区画は場所1か所＋城2つ、その他の区画は同じ場所2か所＋城1つ。
+   地形の並び自体は区画ごとに生成するオリジナル。 */
 function generateBoard(rng){
   rng=rng||Math.random;
+  var sectors=shuffle(LOC_TYPES.slice(),rng).slice(0,4);
   var weights=[["grass",22],["forest",20],["flower",16],["desert",16],["canyon",16],["water",6],["mountain",6]];
   var bag=[];weights.forEach(function(w){for(var i=0;i<w[1];i++)bag.push(w[0]);});
   var cells=[];
   for(var i=0;i<COLS*ROWS;i++)cells.push(bag[Math.floor(rng()*bag.length)]);
-  /* 平滑化して地形のかたまりを作る */
+  /* 区画の中で平滑化して地形のかたまりを作る（区画の境はまたがない） */
   for(var pass=0;pass<3;pass++){
     var next=cells.slice();
     for(var k=0;k<cells.length;k++){
       var counts={};counts[cells[k]]=2;
-      neighbors(k).forEach(function(n){counts[cells[n]]=(counts[cells[n]]||0)+1;});
+      neighbors(k).forEach(function(n){
+        if(quadrant(n)===quadrant(k))counts[cells[n]]=(counts[cells[n]]||0)+1;
+      });
       var best=cells[k],bv=0;
       Object.keys(counts).forEach(function(t){if(counts[t]>bv){bv=counts[t];best=t;}});
       if(rng()<0.85)next[k]=best;
     }
     cells=next;
   }
-  /* 各建築可能地形が最低数あるよう補正 */
-  CARD_TERRAINS.forEach(function(t){
-    var n=cells.filter(function(x){return x===t;}).length;
-    var guard=0;
-    while(n<16&&guard++<200){
-      var j=Math.floor(rng()*cells.length);
-      if(cells[j]!==t&&TERRAINS[cells[j]].buildable){cells[j]=t;n++;}
-    }
-  });
+  /* 各区画に最低限の地形がそろうよう補正（港の区画に水辺があること等） */
+  var mins={grass:5,forest:5,flower:5,desert:5,canyon:5,water:4,mountain:2};
+  for(var q=0;q<4;q++){
+    var inSector=[];
+    cells.forEach(function(t,id){if(quadrant(id)===q)inSector.push(id);});
+    Object.keys(mins).forEach(function(t){
+      var guard=0;
+      function countOf(x){return inSector.filter(function(id){return cells[id]===x;}).length;}
+      while(countOf(t)<mins[t]&&guard++<300){
+        var j=inSector[Math.floor(rng()*inSector.length)];
+        if(cells[j]!==t&&countOf(cells[j])>mins[cells[j]]+2)cells[j]=t;
+      }
+    });
+  }
   var board=cells.map(function(t){return {t:t,owner:-1,special:null,tileLeft:0,takenBy:[]};});
-  /* 城4つ（各区画1つ）と場所8つ（各区画2つ・種類は全て別） */
-  var locPool=shuffle(LOC_TYPES.slice(),rng);
   var placed=[];
   function tryPlace(kind,quad){
-    for(var tries=0;tries<3000;tries++){
-      var minDist=tries<800?3:2;
-      var r=Math.floor(rng()*ROWS),c=Math.floor(rng()*COLS),id=idxOf(r,c);
-      if(quadrant(id)!==quad)continue;
+    var r0=quad>=2?SECTOR:0,c0=quad%2?SECTOR:0;
+    for(var tries=0;tries<4000;tries++){
+      var inset=tries<1200?2:1;
+      var minDist=tries<1200?3:2;
+      var r=r0+inset+Math.floor(rng()*(SECTOR-inset*2));
+      var c=c0+inset+Math.floor(rng()*(SECTOR-inset*2));
+      var id=idxOf(r,c);
       if(board[id].special)continue;
-      if(isEdge(id))continue;
       var ok=true;
       for(var i=0;i<placed.length;i++)if(hexDist(id,placed[i])<minDist){ok=false;break;}
       if(!ok)continue;
@@ -294,9 +305,14 @@ function generateBoard(rng){
     }
     return false;
   }
-  for(var q=0;q<4;q++)tryPlace("castle",q);
-  for(var q2=0;q2<4;q2++){tryPlace(locPool[q2*2],q2);tryPlace(locPool[q2*2+1],q2);}
-  return board;
+  sectors.forEach(function(type,quad){
+    if(type==="oracle"||type==="harbor"){
+      tryPlace(type,quad);tryPlace("castle",quad);tryPlace("castle",quad);
+    }else{
+      tryPlace(type,quad);tryPlace(type,quad);tryPlace("castle",quad);
+    }
+  });
+  return {board:board,sectors:sectors};
 }
 
 /* ---------- 配置ルール ---------- */
@@ -398,11 +414,22 @@ function gainCheck(state,p,idx,events){
     var cell=state.board[n];
     if(!cell.special||cell.special==="castle")return;
     if(cell.tileLeft<=0)return;
+    /* 同じ場所マスからは1人1枚まで。同じ種類の別の場所マスからはもう1枚取れる */
     if(cell.takenBy.indexOf(p)>=0)return;
-    if(pl.tiles.some(function(t){return t.type===cell.special;}))return;
     cell.tileLeft--;cell.takenBy.push(p);
-    pl.tiles.push({type:cell.special,used:false,just:true});
+    pl.tiles.push({type:cell.special,loc:n,used:false,just:true});
     events.push(pl.name+"が場所タイル「"+LOCATIONS[cell.special].name+"」を獲得（次の手番から使用可）");
+  });
+}
+/* 場所への隣接が途切れたタイルは失われ、同じ場所マスからは再取得できない */
+function lossCheck(state,p,events){
+  var pl=state.players[p];
+  pl.tiles=pl.tiles.filter(function(tile){
+    if(tile.loc==null)return true;
+    var stillAdjacent=neighbors(tile.loc).some(function(x){return state.board[x].owner===p;});
+    if(stillAdjacent)return true;
+    events.push(pl.name+"は場所「"+LOCATIONS[tile.type].name+"」への隣接が途切れ、場所タイルを失いました（再取得不可）");
+    return false;
   });
 }
 function placeSettlement(state,p,idx){
@@ -417,6 +444,7 @@ function moveSettlement(state,p,from,to){
   state.board[from].owner=-1;
   state.board[to].owner=p;
   gainCheck(state,p,to,events);
+  lossCheck(state,p,events);
   return events;
 }
 
@@ -451,8 +479,10 @@ function cardScore(state,p,cardId,allCounts){
       return Object.keys(rows).length;
     }
     case "farmers":{
-      var qs={};mine.forEach(function(id){qs[quadrant(id)]=true;});
-      return Object.keys(qs).length*3;
+      /* 最も少ない区画の個数×3点。空区画があれば0点、タイでも1区画分だけ */
+      var fc=allCounts?allCounts[p]:[0,0,0,0];
+      if(!allCounts)mine.forEach(function(id){fc[quadrant(id)]++;});
+      return Math.min(fc[0],fc[1],fc[2],fc[3])*3;
     }
     case "fishermen":case "miners":{
       var want=cardId==="fishermen"?"water":"mountain",cnt=0;
@@ -468,15 +498,18 @@ function cardScore(state,p,cardId,allCounts){
       return mx2*2;
     }
     case "lords":{
+      /* 区画ごとに最多12点・次の順位6点。最多タイでも次の順位に6点が入り、
+         0個でも順位次第で得点する（順位は個数の種類で決まる） */
       var total=0;
       for(var q=0;q<4;q++){
         var counts=allCounts.map(function(c){return c[q];});
-        var sorted=counts.slice().sort(function(a,b){return b-a;});
+        var distinct=[];
+        counts.slice().sort(function(a,b){return b-a;}).forEach(function(v){
+          if(distinct.indexOf(v)<0)distinct.push(v);
+        });
         var my=counts[p];
-        if(my===0)continue;
-        if(my===sorted[0])total+=12;
-        else if(my===sorted[1]&&sorted[0]>sorted[1])total+=6;
-        /* 最多タイのときは2位点なし（タイ全員12点） */
+        if(my===distinct[0])total+=12;
+        else if(distinct.length>1&&my===distinct[1])total+=6;
       }
       return total;
     }
@@ -541,24 +574,48 @@ function newGame(setup,rng){
     return {name:s.name,human:s.human,color:PLAYER_COLORS[i],supply:SUPPLY,hand:deck.pop(),tiles:[]};
   });
   var start=Math.floor(rng()*players.length);
+  var gen=generateBoard(rng);
   var state={
-    board:generateBoard(rng),players:players,cards:cards,deck:deck,discard:[],
-    turn:start,startPlayer:start,round:1,remaining:3,finalRound:false,
-    over:false,mode:null,log:[],zeroStreak:0
+    v:2,board:gen.board,sectors:gen.sectors,players:players,cards:cards,deck:deck,discard:[],
+    turn:start,startPlayer:start,round:1,remaining:3,placedThisTurn:0,finalRound:false,
+    over:false,mode:null,log:[],removedCards:0
   };
-  beginTurn(state);
+  var quadNames=["左上","右上","左下","右下"];
   state.log.push(players[start].name+"からスタート。得点カードは「"+cards.map(function(id){return SCORE_CARDS[id].name;}).join("・")+"」");
+  state.log.push("盤区画は"+gen.sectors.map(function(t,i){return quadNames[i]+"＝"+LOCATIONS[t].name;}).join("、"));
+  beginTurn(state);
   return state;
+}
+/* 置けるマスがない地形カードはゲームから除外して引き直す（置けるカードが出るまで） */
+function ensureHandPlayable(state){
+  var p=state.turn,pl=state.players[p];
+  if(state.remaining<=0||pl.supply<=0)return;
+  var guard=0;
+  while(legalPlacements(state,p,pl.hand).length===0){
+    if(state.deck.length===0&&state.discard.length===0){
+      state.remaining=0;
+      state.log.push(pl.name+"は引ける地形カードがなく配置をスキップ");
+      return;
+    }
+    var removed=pl.hand;
+    state.removedCards=(state.removedCards||0)+1;
+    if(state.deck.length===0){state.deck=shuffle(state.discard.slice(),Math.random);state.discard=[];}
+    pl.hand=state.deck.pop();
+    state.log.push(pl.name+"の地形カード「"+TERRAINS[removed].name+"」は置けるマスがないため除外し、「"+TERRAINS[pl.hand].name+"」に引き直しました");
+    if(++guard>60){state.remaining=0;return;}
+  }
+}
+/* 追加アクションは必須配置3つの前か後だけ（途中割り込み不可） */
+function extraActionAllowed(state){
+  return (state.placedThisTurn||0)===0||state.remaining===0;
 }
 function beginTurn(state){
   var pl=state.players[state.turn];
   pl.tiles.forEach(function(t){t.used=false;t.just=false;});
   state.remaining=Math.min(3,pl.supply);
+  state.placedThisTurn=0;
   state.mode=null;
-  if(state.remaining>0&&legalPlacements(state,state.turn,pl.hand).length===0){
-    state.remaining=0;
-    state.log.push(pl.name+"は置ける場所がなく配置をスキップ");
-  }
+  ensureHandPlayable(state);
 }
 function drawCard(state,p){
   if(state.deck.length===0){state.deck=shuffle(state.discard.slice(),Math.random);state.discard=[];}
@@ -595,8 +652,7 @@ function evalHex(state,p,idx){
     if(cell.special==="castle")score+=2.2;
     if(cell.special&&cell.special!=="castle"){
       score+=1.4;
-      var pl=state.players[p];
-      if(cell.tileLeft>0&&cell.takenBy.indexOf(p)<0&&!pl.tiles.some(function(t){return t.type===cell.special;}))score+=3.2;
+      if(cell.tileLeft>0&&cell.takenBy.indexOf(p)<0)score+=3.2;
     }
     if(cell.t==="water"&&!cell.special&&state.cards.indexOf("fishermen")>=0)score+=1.1;
     if(cell.t==="mountain"&&!cell.special&&state.cards.indexOf("miners")>=0)score+=1.1;
@@ -615,9 +671,27 @@ function evalHex(state,p,idx){
     score+=cnt*0.35;
   }
   if(state.cards.indexOf("farmers")>=0||state.cards.indexOf("lords")>=0){
-    var q=quadrant(idx),hasQ=false;
-    state.board.forEach(function(cell,i){if(cell.owner===p&&quadrant(i)===q)hasQ=true;});
-    if(!hasQ)score+=state.cards.indexOf("farmers")>=0?2.0:0.8;
+    var q=quadrant(idx);
+    var mineQ=[0,0,0,0],oppMaxQ=[0,0,0,0];
+    var perPlayer=state.players.map(function(){return [0,0,0,0];});
+    state.board.forEach(function(cell,i){
+      if(cell.owner>=0)perPlayer[cell.owner][quadrant(i)]++;
+    });
+    mineQ=perPlayer[p];
+    perPlayer.forEach(function(c,pi){
+      if(pi===p)return;
+      for(var qq=0;qq<4;qq++)oppMaxQ[qq]=Math.max(oppMaxQ[qq],c[qq]);
+    });
+    if(state.cards.indexOf("farmers")>=0){
+      var minQ=Math.min(mineQ[0],mineQ[1],mineQ[2],mineQ[3]);
+      if(mineQ[q]===minQ)score+=1.7;
+      if(mineQ[q]===0)score+=1.2;
+    }
+    if(state.cards.indexOf("lords")>=0){
+      if(mineQ[q]===0)score+=0.8;
+      if(mineQ[q]+1>oppMaxQ[q])score+=0.7;
+      else if(mineQ[q]+1===oppMaxQ[q])score+=0.4;
+    }
   }
   if(state.cards.indexOf("merchants")>=0){
     var nearSpecial=ns.some(function(n){return !!state.board[n].special;});
@@ -632,10 +706,13 @@ function cpuBest(state,p,targets){
 }
 
 /* テスト用に公開 */
-var KB={COLS:COLS,ROWS:ROWS,neighbors:neighbors,hexDist:hexDist,quadrant:quadrant,
+var KB={COLS:COLS,ROWS:ROWS,SUPPLY:SUPPLY,LOCATIONS:LOCATIONS,SCORE_CARDS:SCORE_CARDS,
+  neighbors:neighbors,hexDist:hexDist,quadrant:quadrant,
   generateBoard:generateBoard,legalPlacements:legalPlacements,legalTargets:legalTargets,
   tavernTargets:tavernTargets,paddockTargets:paddockTargets,actionTargets:actionTargets,
   actionUsable:actionUsable,placeSettlement:placeSettlement,moveSettlement:moveSettlement,
+  gainCheck:gainCheck,lossCheck:lossCheck,cardScore:cardScore,
+  ensureHandPlayable:ensureHandPlayable,extraActionAllowed:extraActionAllowed,
   groupsOf:groupsOf,computeScores:computeScores,newGame:newGame,endTurn:endTurn,beginTurn:beginTurn};
 if(typeof globalThis!=="undefined")globalThis.KB=KB;
 
@@ -661,7 +738,14 @@ if(typeof document!=="undefined"&&document.getElementById("setupScr")){
   }
   function clearSave(){try{localStorage.removeItem(SAVE_KEY);}catch(e){}}
   function loadSave(){
-    try{var raw=localStorage.getItem(SAVE_KEY);return raw?JSON.parse(raw):null;}catch(e){return null;}
+    try{
+      var raw=localStorage.getItem(SAVE_KEY);
+      if(!raw)return null;
+      var parsed=JSON.parse(raw);
+      /* 旧版（14×14盤）の保存は盤サイズが違うため再開できない */
+      if(!parsed||parsed.v!==2||!parsed.board||parsed.board.length!==COLS*ROWS)return null;
+      return parsed;
+    }catch(e){return null;}
   }
   function saveNames(){
     try{localStorage.setItem(NAME_KEY,JSON.stringify({names:setupNames,count:setupCount,kinds:setupKinds}));}catch(e){}
@@ -775,6 +859,20 @@ if(typeof document!=="undefined"&&document.getElementById("setupScr")){
           '<rect x="'+(c.x-2.6)+'" y="'+(c.y+3)+'" width="5.2" height="7" fill="rgba(0,0,0,.45)"/></g>';
       }
     });
+    /* 区画の境と区画名（領主・農民の区画が分かるように） */
+    var midX=SIZE*Math.sqrt(3)*SECTOR+SIZE*0.35;
+    var midY=SIZE*1.5*SECTOR+SIZE*0.25;
+    out+='<g pointer-events="none">'+
+      '<line x1="'+midX+'" y1="0" x2="'+midX+'" y2="'+h+'" stroke="rgba(255,233,163,.55)" stroke-width="3" stroke-dasharray="10 7"/>'+
+      '<line x1="0" y1="'+midY+'" x2="'+w+'" y2="'+midY+'" stroke="rgba(255,233,163,.55)" stroke-width="3" stroke-dasharray="10 7"/>';
+    if(state.sectors){
+      var labelPos=[[10,24,"start"],[w-10,24,"end"],[10,h-12,"start"],[w-10,h-12,"end"]];
+      state.sectors.forEach(function(type,qi){
+        var lp=labelPos[qi];
+        out+='<text x="'+lp[0]+'" y="'+lp[1]+'" text-anchor="'+lp[2]+'" font-size="21" font-weight="bold" fill="#ffe9a3" stroke="rgba(10,22,15,.85)" stroke-width="4" paint-order="stroke">'+LOCATIONS[type].name+'区画</text>';
+      });
+    }
+    out+='</g>';
     svg.innerHTML=out;
     svg.querySelectorAll("polygon.hex").forEach(function(poly){
       poly.addEventListener("click",function(){onHexTap(parseInt(poly.getAttribute("data-i"),10));});
@@ -814,27 +912,34 @@ if(typeof document!=="undefined"&&document.getElementById("setupScr")){
         guide="「"+loc.name+"」：移動させる自分の開拓地をタップしてください";
       else guide="「"+loc.name+"」：光っているマスをタップしてください";
     }
-    else if(state.remaining>0)
+    else if(state.remaining>0){
       guide=TERRAINS[pl.hand].name+"に開拓地をあと"+state.remaining+"つ置いてください（光っているマス）";
+      if(pl.tiles.length&&extraActionAllowed(state))guide+="。追加アクションは配置の前でも使えます";
+      else if(pl.tiles.length)guide+="。追加アクションは3つ置き終わってから使えます";
+    }
     else guide="配置完了。場所タイルを使うか、手番終了を押してください";
     $("guide").textContent=guide;
 
     /* 場所タイルボタン */
     var tb=$("tileBtns");tb.innerHTML="";
     if(pl.human&&!state.over){
+      var quadNames=["左上","右上","左下","右下"];
       pl.tiles.forEach(function(t){
         var loc2=LOCATIONS[t.type];
+        var dup=pl.tiles.filter(function(x){return x.type===t.type;}).length>1;
         var b=document.createElement("button");
-        b.className="tileBtn"+(state.mode&&state.mode.type===t.type?" on":"");
+        b.className="tileBtn"+(state.mode&&state.mode.tileLoc===t.loc?" on":"");
         var reason="";
         if(t.just)reason="次の手番から";
         else if(t.used)reason="使用済み";
+        else if(!extraActionAllowed(state))reason="3つ配置の前か後だけ";
         else if(!actionUsable(state,p,t.type))reason="使える場所なし";
         b.disabled=!!reason;
-        b.innerHTML=loc2.name+"<small>"+(reason||loc2.desc)+"</small>";
+        b.innerHTML=loc2.name+(dup&&t.loc!=null?"（"+quadNames[quadrant(t.loc)]+"）":"")+
+          "<small>"+(reason||loc2.desc)+"</small>";
         b.onclick=function(){
-          if(state.mode&&state.mode.type===t.type)state.mode=null;
-          else state.mode={kind:"action",type:t.type,from:null};
+          if(state.mode&&state.mode.tileLoc===t.loc)state.mode=null;
+          else state.mode={kind:"action",type:t.type,tileLoc:t.loc,from:null};
           renderAll();
         };
         tb.appendChild(b);
@@ -851,7 +956,7 @@ if(typeof document!=="undefined"&&document.getElementById("setupScr")){
     var items=CARD_TERRAINS.concat(["water","mountain"]).map(function(t){
       return '<span><i style="background:'+TERRAINS[t].color+'"></i>'+TERRAINS[t].name+"</span>";
     }).join("");
-    items+="<span>城：隣接で3点</span><span>丸印：場所（下の金丸＝残りタイル）</span>";
+    items+="<span>城：隣接で3点</span><span>丸印：場所（下の金丸＝残りタイル）</span><span>破線：区画の境（4区画）</span>";
     $("legend").innerHTML=items;
   }
   function renderAll(){renderBoard();renderInfo();save();}
@@ -859,13 +964,10 @@ if(typeof document!=="undefined"&&document.getElementById("setupScr")){
   /* ---------- 操作 ---------- */
   function pushLog(events){events.forEach(function(e){state.log.push(e);});if(state.log.length>60)state.log=state.log.slice(-60);}
   function afterPlacementCheck(){
-    var p=state.turn,pl=state.players[p];
+    var pl=state.players[state.turn];
     if(state.remaining>0){
       if(pl.supply<=0)state.remaining=0;
-      else if(legalPlacements(state,p,pl.hand).length===0){
-        state.remaining=0;
-        state.log.push(pl.name+"は置ける場所がなくなり配置終了");
-      }
+      else ensureHandPlayable(state);
     }
   }
   function onHexTap(idx){
@@ -873,6 +975,7 @@ if(typeof document!=="undefined"&&document.getElementById("setupScr")){
     var p=state.turn,pl=state.players[p];
     if(!pl.human)return;
     if(state.mode&&state.mode.kind==="action"){
+      if(!extraActionAllowed(state)){state.mode=null;renderAll();return;}
       var type=state.mode.type;
       if(isMoveAction(type)&&state.mode.from==null){
         if(state.board[idx].owner===p&&actionTargets(state,p,type,idx).length){
@@ -882,7 +985,8 @@ if(typeof document!=="undefined"&&document.getElementById("setupScr")){
       }
       var targets=actionTargets(state,p,type,state.mode.from);
       if(targets.indexOf(idx)<0)return;
-      var tile=pl.tiles.filter(function(t){return t.type===type;})[0];
+      var tileLoc=state.mode.tileLoc;
+      var tile=pl.tiles.filter(function(t){return t.loc===tileLoc;})[0];
       if(isMoveAction(type))pushLog(moveSettlement(state,p,state.mode.from,idx));
       else pushLog(placeSettlement(state,p,idx));
       if(tile)tile.used=true;
@@ -896,6 +1000,7 @@ if(typeof document!=="undefined"&&document.getElementById("setupScr")){
     if(legalPlacements(state,p,pl.hand).indexOf(idx)<0)return;
     pushLog(placeSettlement(state,p,idx));
     state.remaining--;
+    state.placedThisTurn=(state.placedThisTurn||0)+1;
     afterPlacementCheck();
     renderAll();
   }
@@ -955,14 +1060,17 @@ if(typeof document!=="undefined"&&document.getElementById("setupScr")){
       if(targets.length){
         pushLog(placeSettlement(state,p,cpuBest(state,p,targets)));
         state.remaining--;
+        state.placedThisTurn=(state.placedThisTurn||0)+1;
         afterPlacementCheck();
         renderAll();cpuTimer=setTimeout(cpuStep,520);return;
       }
       state.remaining=0;
     }
-    /* 2) 場所タイル */
-    for(var i=0;i<pl.tiles.length;i++){
-      var t=pl.tiles[i];
+    /* 2) 場所タイル（必須配置の後だけ使うので割り込みにはならない） */
+    var tileSnapshot=pl.tiles.slice();
+    for(var i=0;i<tileSnapshot.length;i++){
+      var t=tileSnapshot[i];
+      if(pl.tiles.indexOf(t)<0)continue; /* 移動で失ったタイル */
       if(t.used||t.just)continue;
       if(!actionUsable(state,p,t.type))continue;
       if(isPlaceAction(t.type)){
@@ -978,6 +1086,14 @@ if(typeof document!=="undefined"&&document.getElementById("setupScr")){
         own.forEach(function(from){
           actionTargets(state,p,t.type,from).forEach(function(to){
             var gain=evalHex(state,p,to)-evalHex(state,p,from);
+            /* 移動で場所タイルを失う場合はその分を差し引く */
+            pl.tiles.forEach(function(tile){
+              if(tile.loc==null)return;
+              var keep=neighbors(tile.loc).some(function(x){
+                return x===to||(x!==from&&state.board[x].owner===p);
+              });
+              if(!keep)gain-=5;
+            });
             if(gain>bestGain){bestGain=gain;bestMove={from:from,to:to};}
           });
         });
@@ -1015,25 +1131,29 @@ if(typeof document!=="undefined"&&document.getElementById("setupScr")){
     }).join("");
     return "<h2>ルール</h2>"+
     "<p>地形カードを引いて開拓地を広げ、王国を築くゲームです。2〜4人、スマホ1台を回して遊びます。CPUを混ぜれば1人でも遊べます。</p>"+
+    "<h3>盤と準備</h3><ul>"+
+    "<li>盤は8種の区画から4枚を選んで2×2に並べたもので、各区画は10×10マス（全体で20×20）です。区画の境は破線で示します。</li>"+
+    "<li>神託・港の区画は場所1か所と城2つ、その他の区画は同じ場所2か所と城1つがあります。開拓地は1人"+SUPPLY+"個です。</li></ul>"+
     "<h3>手番の流れ</h3><ul>"+
     "<li>自分の地形カード（草原・森・花畑・砂漠・峡谷のどれか）と同じ地形のマスに、開拓地を<b>3つ</b>置きます。光っているマスをタップしてください。</li>"+
     "<li><b>隣接ルール：</b>置けるマスが自分の開拓地に隣り合っている場合は、必ず隣り合うマスに置かなければなりません。隣り合う場所がなければ、好きな場所に置けます（最初の手番も自由です）。</li>"+
-    "<li>水辺と山には置けません。置ける場所がなくなったら、その手番の配置はそこで終わります。</li>"+
+    "<li>水辺と山には置けません。地形カードの地形に置けるマスが1つもない場合は、そのカードをゲームから除外して引き直します（置けるカードが出るまで繰り返します）。</li>"+
+    "<li>場所タイルの追加アクションは、必須の3つ配置の<b>前か後</b>にだけ使えます。3つ置いている途中には割り込めません。</li>"+
     "<li>配置が終わったら「手番終了」を押します。次の地形カードが自動で引かれます。</li></ul>"+
     "<h3>城と場所タイル</h3><ul>"+
     "<li><b>城</b>に隣り合う場所に開拓地があると、ゲーム終了時に城1つにつき<b>3点</b>入ります（何個隣り合っていても城ごとに3点）。</li>"+
-    "<li><b>場所</b>（丸印のマス）に隣り合う場所に開拓地を置くと、場所タイルを1枚もらえます。各場所のタイルは先着2人まで（金丸が残り枚数）。もらったタイルは<b>次の自分の手番から</b>、1手番に各1回ずつ使えます。</li></ul>"+
+    "<li><b>場所</b>（丸印のマス）に隣り合う場所に開拓地を置くと、場所タイルを1枚もらえます。各場所マスのタイルは先着2人まで（金丸が残り枚数）で、同じ場所マスからは1人1枚までです。同じ種類の場所が2か所ある区画では、両方に隣り合えば同じタイルを2枚持てます。もらったタイルは<b>次の自分の手番から</b>、1手番に各1回ずつ使えます。</li>"+
+    "<li>タイルは、その場所に自分の開拓地が隣り合っている間だけ持てます。納屋・港・牧場などの移動で隣接が途切れると、そのタイルを<b>失い、同じ場所マスからは再取得できません</b>。</li></ul>"+
     "<ul>"+locRows+"</ul>"+
-    "<p>追加配置にも隣接ルールが適用されます（酒場を除く）。移動で場所に隣り合った場合もタイルをもらえます。</p>"+
+    "<p>追加配置にも隣接ルールが適用されます（酒場・牧場を除く）。移動で場所に隣り合った場合もタイルをもらえます。</p>"+
     "<h3>ゲームの終わりと得点</h3><ul>"+
     "<li>誰かの開拓地（1人"+SUPPLY+"個）が尽きたら最終ラウンドに入り、全員の手番数がそろったところで終了します。</li>"+
     "<li>得点は、ゲームごとに選ばれる<b>3枚の得点カード</b>＋城の3点で決まります。盤の上のカードをタップすると現在の途中経過が見られます。</li></ul>"+
     "<ul>"+cardRows+"</ul>"+
-    "<p>領主で最多がタイの場合は、タイの全員が12点で2位点はありません。同点の場合は同点優勝です。</p>"+
+    "<p>農民は、自分の開拓地が最も少ない区画の個数×3点です。空の区画があれば0点で、最も少ない区画が複数あっても1区画分だけ数えます。領主は区画ごとに最多12点・次の順位6点で、最多がタイでも次の順位に6点が入ります。0個でも順位次第で得点します（途中経過の表示でも同じ数え方をするため、序盤は大きく見えることがあります）。同点の場合は同点優勝です。</p>"+
     "<h3>スマホ版の簡略化</h3><ul>"+
-    "<li>盤は14×14マスのオリジナルマップで、毎回地形・城・場所の配置が変わります。場所は8種類が1か所ずつです。</li>"+
-    "<li>開拓地は1人"+SUPPLY+"個です。地形カードは手番終了時に自動で引き直します。</li>"+
-    "<li>途中経過は自動保存され、設定画面の「つづきから」で再開できます。</li></ul>"+
+    "<li>区画の組み合わせと城・場所の数は実物どおりですが、各区画の地形の並びは毎回生成するオリジナルです。</li>"+
+    "<li>地形カードは手番終了時に自動で引き直します。途中経過は自動保存され、設定画面の「つづきから」で再開できます（旧版の保存は盤サイズが違うため再開できません）。</li></ul>"+
     '<button class="bigbtn" onclick="closeModal()">閉じる</button>';
   }
   function showRules(){openModal(rulesHtml());}
@@ -1097,5 +1217,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="kingudamubiruda";window.__PAGE_VER__="20261219-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="kingudamubiruda";window.__PAGE_VER__="20261220-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

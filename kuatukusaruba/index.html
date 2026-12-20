@@ -163,56 +163,105 @@
 "use strict";
 var SAVE_KEY = "bgc_save_kuatukusaruba";
 var NAME_KEY = "bgc_names_kuatukusaruba";
-var MAX_SPACE = 53;
+var MAX_SPACE = 52; /* 鍋の最後のマス（33・ルビー）。その次がスプーン（53） */
 var PLAYER_COLORS = ["#b3372c","#1d6fb8","#2e8a4f","#7a3fa0"];
 var DEFAULT_NAMES = ["プレイヤー1","プレイヤー2","プレイヤー3","プレイヤー4"];
 
 var COLORS = {
   white: {name:"白い花",        bg:"#f5f0e6", fg:"#7a6a45", eff:"合計が7を超えると鍋が爆発する"},
   orange:{name:"カボチャ",      bg:"#e07b24", fg:"#5c3208", eff:"効果なし。安全に進める"},
-  green: {name:"庭グモ",        bg:"#3d9e4d", fg:"#0f3d1c", eff:"最後か最後から2番目にあればルビー1個"},
-  blue:  {name:"カラスの頭蓋骨",bg:"#2b6cb0", fg:"#eaf3fb", eff:"引いたとき袋から数値の枚数を見て1枚選んで置ける"},
-  red:   {name:"ベニテングタケ",bg:"#c0392b", fg:"#fdecea", eff:"鍋のカボチャ1個につき追加で1マス進む（最大3）"},
-  yellow:{name:"マンドレイク",  bg:"#e3b505", fg:"#5c4a00", eff:"直前が白い花なら追加で数値の半分進む"},
+  green: {name:"庭グモ",        bg:"#3d9e4d", fg:"#0f3d1c", eff:"最後のマスかその1つ前のマスにあればルビー1個"},
+  blue:  {name:"カラスの頭蓋骨",bg:"#2b6cb0", fg:"#eaf3fb", eff:"引いたとき袋から数値の枚数を見て、1枚選んで置くか全部戻せる"},
+  red:   {name:"ベニテングタケ",bg:"#c0392b", fg:"#fdecea", eff:"鍋のカボチャ1〜2個で追加1マス、3個以上で追加2マス"},
+  yellow:{name:"マンドレイク",  bg:"#e3b505", fg:"#5c4a00", eff:"直前に引いたチップが白い花なら、それを袋に戻せる"},
   purple:{name:"幽霊の息",      bg:"#7a3fa0", fg:"#f3eafd", eff:"1個で1点、2個で1点+ルビー、3個以上で2点+雫前進"},
   black: {name:"ガ",            bg:"#2b2b30", fg:"#e8e8ee", eff:"両隣より多ければ雫前進+ルビー、片隣より多ければ雫前進"}
 };
+/* 材料セット1。4つ目は買えるようになるラウンド（黄は2、紫は3、黒は最初から） */
 var SHOP = [
   ["orange",1,3,1],
   ["green",1,4,1],["green",2,8,1],["green",4,14,1],
   ["blue",1,5,1],["blue",2,10,1],["blue",4,19,1],
   ["red",1,6,1],["red",2,10,1],["red",4,16,1],
-  ["yellow",2,8,2],["yellow",4,18,2],
+  ["yellow",1,8,2],["yellow",2,12,2],["yellow",4,18,2],
   ["purple",1,9,3],
-  ["black",1,10,4]
+  ["black",1,10,1]
 ];
+function shopUnlocked(s, round){ return s[3] <= round; }
 var FORTUNES = [
-  {id:"ruby",   text:"占い：全員ルビーを1個もらう"},
-  {id:"drop",   text:"占い：全員の雫マーカーが1マス進む"},
-  {id:"flask",  text:"占い：全員のフラスコが満タンになる"},
-  {id:"limit8", text:"占い：このラウンドは白い花の合計8まで爆発しない"},
-  {id:"vp",     text:"占い：全員1点もらう"},
-  {id:"pumpkin",text:"占い：全員の袋にカボチャ1が1個入る"}
+  {id:"chooseWisely", text:"占い：雫を2マス進めるか、幽霊の息1を袋に入れるか選んでください（幽霊の息は3ラウンド目から）"},
+  {id:"potFilling",   text:"占い：全員の雫マーカーが1マス進みます"},
+  {id:"alms",         text:"占い：ルビーが一番少ない人はルビーを1個もらいます"},
+  {id:"lessIsMore",   text:"占い：全員袋から5枚引きます。合計が一番小さい人はカラスの頭蓋骨2を袋へ、他の人はルビー1個。引いたチップは袋に戻します"},
+  {id:"onlyOne",      text:"占い：ガ1、好きな2チップ1個、ルビー3個のうち、どれか1つを選んでください"},
+  {id:"wheelDeal",    text:"占い：ルビー1個を、幽霊の息とガ以外の好きな1チップと交換できます"},
+  {id:"goodStart",    text:"占い：ネズミ尾を通常どおり使うか、1〜3個分をルビーに替えるか選んでください"},
+  {id:"donations",    text:"占い：全員ボーナスダイスを1回振って、出たものをもらいます"},
+  {id:"opportunistic",text:"占い：袋から4枚引き、そのうち1枚を同じ色の次の数字のチップに交換できます。交換できなければ庭グモ1をもらいます。引いたチップは袋に戻します"},
+  {id:"beginnerBonus",text:"占い：得点が一番少ない人は庭グモ1を袋に入れます"},
+  {id:"livingLuxury", text:"占い：このラウンドは白い花の合計9まで爆発しません"},
+  {id:"ratInfestation",text:"占い：このラウンドのネズミ尾は2倍になります"},
+  {id:"justInTime",   text:"占い：4点もらうか、袋の中の白い花1を1枚取り除くか選んでください"},
+  {id:"ratsFriends",  text:"占い：好きな4チップ1個か、ネズミ尾の数だけ得点か、どちらか選んでください"},
+  {id:"seasoned",     text:"占い：ラウンド終了時に白い花の合計がちょうど7なら、雫が1マス進みます"},
+  {id:"luckyDevil",   text:"占い：得点マスがルビーマスなら、爆発していても追加で2点もらえます"},
+  {id:"shining",      text:"占い：得点マスがルビーマスなら、ルビーをもう1個もらえます"},
+  {id:"schadenfreude",text:"占い：鍋が爆発したら、左隣の人が好きな2チップを1個袋に入れます"},
+  {id:"wellStirred",  text:"占い：このラウンドで最初に引いた白い花を、袋に戻すことができます"},
+  {id:"potFull",      text:"占い：このラウンドでボーナスダイスを振る人は、2回振れます"},
+  {id:"secondChance", text:"占い：最初の5枚を鍋に置いたあと、続けるか最初からやり直すか選べます（1回だけ）"},
+  {id:"strongIngredient",text:"占い：爆発せずに止めた人は、袋から最大5枚引いて1枚を鍋に置けます"},
+  {id:"pumpkinParty", text:"占い：このラウンド、カボチャは追加で1マス進みます"},
+  {id:"magicPotion",  text:"占い：ラウンド終了時に全員のフラスコが無料で満タンになります"}
 ];
+var CHOICE_FORTUNES = {chooseWisely:1, onlyOne:1, wheelDeal:1, goodStart:1, opportunistic:1, justInTime:1, ratsFriends:1};
 var DIE = ["vp1","vp1","vp2","ruby","drop","pumpkin"];
 var DIE_TEXT = {vp1:"1点",vp2:"2点",ruby:"ルビー1個",drop:"雫が1マス進む",pumpkin:"カボチャ1を袋へ"};
 
+/* 鍋のマス（渦の順）。[買い物のお金, 得点, ルビーマスか]。数字が重なるマスがある。
+   最後の33（ルビー）の次がスプーンで、お金35・15点。 */
+var POT = [
+  [0,0,0],[1,0,0],[2,0,0],[3,0,0],[4,0,0],[5,0,1],[6,1,0],[7,1,0],[8,1,0],[9,1,1],
+  [10,2,0],[11,2,0],[12,2,0],[13,2,1],[14,3,0],[15,3,0],[15,3,1],[16,3,0],[16,4,0],[17,4,0],
+  [17,4,1],[18,4,0],[18,5,0],[19,5,0],[19,5,1],[20,5,0],[20,6,0],[21,6,0],[21,6,1],[22,7,0],
+  [22,7,1],[23,7,0],[23,8,0],[24,8,0],[24,8,1],[25,9,0],[25,9,1],[26,9,0],[26,10,0],[27,10,0],
+  [27,10,1],[28,11,0],[28,11,1],[29,11,0],[29,12,0],[30,12,0],[30,12,1],[31,12,0],[31,13,0],[32,13,0],
+  [32,13,1],[33,14,0],[33,14,1],[35,15,0]
+];
 function spaceInfo(i){
-  i = Math.max(0, Math.min(MAX_SPACE, i));
-  return { coins:i, vp:Math.floor(i/5), ruby:(i >= 9 && i % 5 === 4) };
+  i = Math.max(0, Math.min(POT.length - 1, i));
+  var s = POT[i];
+  return { coins:s[0], vp:s[1], ruby:!!s[2], spoon:i === POT.length - 1 };
 }
 function isExploded(whiteSum, limit){ return whiteSum > (limit || 7); }
+function flaskUsable(p, limit){
+  /* 爆発したあとはフラスコを使えない */
+  return !!(p.flask && p.pot.length && p.pot[p.pot.length-1].c === "white" &&
+    !isExploded(p.whiteSum, limit));
+}
+/* 得点トラック上で、この得点のマスの直後にあるネズミ印 */
+var RAT_TAIL_AFTER = [1,4,7,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48];
 function ratOffset(vp, leaderVp){
   if (leaderVp <= vp) return 0;
-  return Math.min(10, leaderVp - vp);
+  var n = 0;
+  for (var base = 0; base <= leaderVp; base += 50){
+    for (var i=0;i<RAT_TAIL_AFTER.length;i++){
+      var t = base + RAT_TAIL_AFTER[i];
+      if (t >= vp && t < leaderVp) n++;
+    }
+  }
+  return n;
 }
 function scoringSpace(player){
   var last = player.pot.length ? player.pot[player.pot.length-1].pos : player.startPos;
-  return Math.min(MAX_SPACE, last + 1);
+  return Math.min(POT.length - 1, last + 1);
 }
 function greenRubies(pot){
-  var n = 0, tail = pot.slice(-2);
-  for (var i=0;i<tail.length;i++) if (tail[i].c === "green") n++;
+  if (!pot.length) return 0;
+  var maxPos = pot[pot.length-1].pos, n = 0;
+  for (var i=0;i<pot.length;i++){
+    if (pot[i].c === "green" && pot[i].pos >= maxPos - 1) n++;
+  }
   return n;
 }
 function purpleReward(count){
@@ -235,11 +284,9 @@ function blackReward(counts, idx){
 function redExtra(potBefore){
   var oranges = 0;
   for (var i=0;i<potBefore.length;i++) if (potBefore[i].c === "orange") oranges++;
-  return Math.min(3, oranges);
-}
-function yellowExtra(potBefore, value){
-  if (!potBefore.length) return 0;
-  return potBefore[potBefore.length-1].c === "white" ? Math.floor(value/2) : 0;
+  if (oranges >= 3) return 2;
+  if (oranges >= 1) return 1;
+  return 0;
 }
 function canBuy(selection, money){
   if (selection.length > 2) return false;
@@ -251,7 +298,7 @@ function canBuy(selection, money){
   }
   return total <= money;
 }
-function finalConversion(coins, rubies){ return Math.floor(coins/5) + rubies; }
+function finalConversion(coins, rubies){ return Math.floor(coins/5) + Math.floor(rubies/2); }
 function startingBag(){
   return [
     {c:"white",v:1},{c:"white",v:1},{c:"white",v:1},{c:"white",v:1},
@@ -300,7 +347,8 @@ function newPlayer(i){
     name:name, cpu:!!setup.cpu[i], color:PLAYER_COLORS[i],
     vp:0, rubies:1, droplet:0, flask:true,
     bag:startingBag(), pot:[], whiteSum:0, exploded:false, finished:false,
-    startPos:0, rat:0, currentPos:0, lastDrawn:null,
+    startPos:0, rat:0, ratTails:0, ratOverride:null, currentPos:0, lastDrawn:null,
+    wellUsed:false, secondUsed:false, finalPot:0,
     money:0, pendingVp:0, scoreSpace:0, buyMode:null, bought:[], dieText:""
   };
 }
@@ -309,44 +357,241 @@ function startGame(){
   var players = [];
   for (var i=0;i<setup.count;i++) players.push(newPlayer(i));
   S = { phase:"brew", round:1, turn:0, players:players,
-    fortune:null, whiteLimit:7, log:[], evalLines:[], pendingBlue:null,
-    awaitingRescue:false, handoff:true, buySel:[] };
+    fortune:null, fortuneDeck:shuffle(FORTUNES.map(function(f){ return f.id; })),
+    whiteLimit:7, log:[], evalLines:[], pendingBlue:null,
+    pendingYellow:false, pendingWell:false, pendingSecond:false,
+    fortuneDraw:null, strongQueue:[], strongDraw:null, schadenQueue:[],
+    handoff:true, buySel:[] };
   beginRound(true);
+}
+function shuffle(a){
+  for (var i=a.length-1;i>0;i--){
+    var j = Math.floor(Math.random()*(i+1)), t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+function applyDie(p){
+  var face = DIE[Math.floor(Math.random()*DIE.length)];
+  if (face === "vp1") p.vp += 1;
+  if (face === "vp2") p.vp += 2;
+  if (face === "ruby") p.rubies += 1;
+  if (face === "drop") p.droplet = Math.min(MAX_SPACE, p.droplet + 1);
+  if (face === "pumpkin") p.bag.push({c:"orange",v:1});
+  return DIE_TEXT[face];
 }
 function log(msg){
   S.log.unshift(msg);
   if (S.log.length > 40) S.log.length = 40;
 }
+function leaderVp(){
+  var m = 0;
+  for (var i=0;i<S.players.length;i++) m = Math.max(m, S.players[i].vp);
+  return m;
+}
 function beginRound(first){
   var i, p;
-  S.fortune = FORTUNES[Math.floor(Math.random()*FORTUNES.length)];
-  S.whiteLimit = (S.fortune.id === "limit8") ? 8 : 7;
-  var leader = 0;
-  for (i=0;i<S.players.length;i++) leader = Math.max(leader, S.players[i].vp);
+  if (!S.fortuneDeck || !S.fortuneDeck.length){
+    S.fortuneDeck = shuffle(FORTUNES.map(function(f){ return f.id; }));
+  }
+  var fid = S.fortuneDeck.pop();
+  S.fortune = FORTUNES.filter(function(f){ return f.id === fid; })[0] || FORTUNES[0];
+  S.whiteLimit = (S.fortune.id === "livingLuxury") ? 9 : 7;
+  S.pendingBlue = null; S.pendingYellow = false; S.pendingWell = false; S.pendingSecond = false;
+  S.fortuneDraw = null; S.strongQueue = []; S.strongDraw = null; S.schadenQueue = [];
   for (i=0;i<S.players.length;i++){
     p = S.players[i];
-    p.bag = p.bag.concat(p.pot);
+    p.bag = p.bag.concat(p.pot.map(function(ch){ return {c:ch.c, v:ch.v}; }));
     p.pot = []; p.whiteSum = 0; p.exploded = false; p.finished = false;
     p.lastDrawn = null; p.money = 0; p.pendingVp = 0; p.buyMode = null; p.bought = []; p.dieText = "";
-    if (S.fortune.id === "ruby") p.rubies += 1;
-    if (S.fortune.id === "drop") p.droplet = Math.min(MAX_SPACE-1, p.droplet + 1);
-    if (S.fortune.id === "flask") p.flask = true;
-    if (S.fortune.id === "vp") p.vp += 1;
-    if (S.fortune.id === "pumpkin") p.bag.push({c:"orange",v:1});
-    p.rat = ratOffset(p.vp, leader);
-    p.startPos = Math.min(MAX_SPACE-1, p.droplet + p.rat);
-    p.currentPos = p.startPos;
+    p.wellUsed = false; p.secondUsed = false; p.rat = 0; p.ratOverride = null;
+    if (S.round === 6) p.bag.push({c:"white", v:1});
+    p.startPos = p.droplet; p.currentPos = p.droplet;
   }
-  S.phase = "brew"; S.turn = 0; S.pendingBlue = null; S.awaitingRescue = false;
-  S.handoff = !S.players[0].cpu;
   log("ラウンド" + S.round + "開始。" + S.fortune.text + "。");
+  if (S.round === 6) log("第6ラウンド：全員の袋に白い花1が1枚入りました。");
+  if (S.round === 2) log("マンドレイク（黄）が買えるようになりました。");
+  if (S.round === 3) log("幽霊の息（紫）が買えるようになりました。");
+  applyImmediateFortune();
+  if (CHOICE_FORTUNES[S.fortune.id] && fortuneHasChoice()){
+    S.phase = "fortune"; S.turn = 0;
+    S.handoff = !S.players[0].cpu;
+    saveGame(); render(); maybeCpu();
+  }else{
+    finishFortune();
+  }
+}
+function applyImmediateFortune(){
+  var id = S.fortune.id, i, p;
+  if (id === "potFilling"){
+    S.players.forEach(function(pl){ pl.droplet = Math.min(MAX_SPACE, pl.droplet + 1); });
+  }else if (id === "alms"){
+    var minR = Math.min.apply(null, S.players.map(function(pl){ return pl.rubies; }));
+    S.players.forEach(function(pl){ if (pl.rubies === minR){ pl.rubies += 1; log(pl.name + "：ルビーを1個もらいました。"); } });
+  }else if (id === "beginnerBonus"){
+    var minV = Math.min.apply(null, S.players.map(function(pl){ return pl.vp; }));
+    S.players.forEach(function(pl){ if (pl.vp === minV){ pl.bag.push({c:"green",v:1}); log(pl.name + "：庭グモ1を袋に入れました。"); } });
+  }else if (id === "donations"){
+    S.players.forEach(function(pl){ log(pl.name + "：ボーナスダイスで「" + applyDie(pl) + "」。"); });
+  }else if (id === "lessIsMore"){
+    var sums = S.players.map(function(pl){
+      var drawn = [], sum = 0;
+      for (var k=0;k<5 && pl.bag.length;k++){
+        var ch = pl.bag.splice(Math.floor(Math.random()*pl.bag.length),1)[0];
+        drawn.push(ch); sum += ch.v;
+      }
+      pl.bag = pl.bag.concat(drawn);
+      log(pl.name + "：5枚の合計は" + sum + "。");
+      return sum;
+    });
+    var minS = Math.min.apply(null, sums);
+    S.players.forEach(function(pl, idx){
+      if (sums[idx] === minS){ pl.bag.push({c:"blue",v:2}); log(pl.name + "：カラスの頭蓋骨2を袋に入れました。"); }
+      else { pl.rubies += 1; log(pl.name + "：ルビーを1個もらいました。"); }
+    });
+  }
+}
+function fortuneHasChoice(){
+  var id = S.fortune.id;
+  if (id === "chooseWisely" && S.round < 3){
+    S.players.forEach(function(pl){ pl.droplet = Math.min(MAX_SPACE, pl.droplet + 2); });
+    log("幽霊の息はまだ登場していないので、全員の雫が2マス進みました。");
+    return false;
+  }
+  if (id === "goodStart"){
+    var leader = leaderVp(), any = false;
+    S.players.forEach(function(pl){
+      pl.ratTails = S.round > 1 ? ratOffset(pl.vp, leader) : 0;
+      if (pl.ratTails > 0) any = true;
+    });
+    return any;
+  }
+  return true;
+}
+function finishFortune(){
+  var leader = leaderVp();
+  S.players.forEach(function(p){
+    p.ratTails = S.round > 1 ? ratOffset(p.vp, leader) : 0;
+    if (p.ratOverride !== null && p.ratOverride !== undefined) p.rat = p.ratOverride;
+    else p.rat = p.ratTails * (S.fortune.id === "ratInfestation" ? 2 : 1);
+    p.startPos = Math.min(MAX_SPACE, p.droplet + p.rat);
+    p.currentPos = p.startPos;
+    if (p.rat > 0) log(p.name + "：ネズミ尾で" + p.rat + "マス先から開始します。");
+  });
+  S.phase = "brew"; S.turn = 0; S.fortuneDraw = null;
+  S.handoff = !S.players[0].cpu;
+  saveGame(); render(); maybeCpu();
+}
+/* 占いの選択肢。id は applyFortuneChoice で解釈する */
+function fortuneOptions(p){
+  var id = S.fortune.id, opts = [], i;
+  var colors2 = ["green","blue","red"]; if (S.round >= 2) colors2.push("yellow");
+  if (id === "chooseWisely"){
+    opts.push({id:"drop2", label:"雫を2マス進める"});
+    opts.push({id:"purple", label:"幽霊の息1を袋へ"});
+  }else if (id === "onlyOne"){
+    opts.push({id:"chip:black:1", label:"ガ1を袋へ"});
+    colors2.forEach(function(c){ opts.push({id:"chip:" + c + ":2", label:COLORS[c].name + "2を袋へ"}); });
+    opts.push({id:"rubies3", label:"ルビー3個"});
+  }else if (id === "wheelDeal"){
+    opts.push({id:"skip", label:"交換しない"});
+    if (p.rubies >= 1){
+      ["orange","green","blue","red"].concat(S.round >= 2 ? ["yellow"] : []).forEach(function(c){
+        opts.push({id:"trade:" + c, label:"ルビー1個 → " + COLORS[c].name + "1"});
+      });
+    }
+  }else if (id === "goodStart"){
+    var tails = S.round > 1 ? ratOffset(p.vp, leaderVp()) : 0;
+    opts.push({id:"rat:0", label:"ネズミ尾を通常どおり使う（" + tails + "マス）"});
+    for (i=1;i<=Math.min(3,tails);i++){
+      opts.push({id:"rat:" + i, label:"ネズミ尾" + i + "個分をルビー" + i + "個に替える"});
+    }
+  }else if (id === "justInTime"){
+    opts.push({id:"vp4", label:"4点もらう"});
+    if (p.bag.some(function(ch){ return ch.c === "white" && ch.v === 1; })){
+      opts.push({id:"removeWhite", label:"袋の白い花1を1枚取り除く"});
+    }
+  }else if (id === "ratsFriends"){
+    var tails2 = S.round > 1 ? ratOffset(p.vp, leaderVp()) : 0;
+    colors2.forEach(function(c){ opts.push({id:"chip:" + c + ":4", label:COLORS[c].name + "4を袋へ"}); });
+    opts.push({id:"ratVp", label:"ネズミ尾の数だけ得点（" + tails2 + "点）"});
+  }else if (id === "opportunistic"){
+    if (!S.fortuneDraw){
+      S.fortuneDraw = [];
+      for (i=0;i<4 && p.bag.length;i++){
+        S.fortuneDraw.push(p.bag.splice(Math.floor(Math.random()*p.bag.length),1)[0]);
+      }
+    }
+    var seen = {};
+    S.fortuneDraw.forEach(function(ch, idx){
+      var next = ch.c === "white" ? (ch.v === 1 ? 2 : ch.v === 2 ? 3 : 0) :
+        (ch.v === 1 ? 2 : ch.v === 2 ? 4 : 0);
+      if (next && ["white","green","blue","red","yellow"].indexOf(ch.c) >= 0 && !seen[ch.c + ch.v]){
+        seen[ch.c + ch.v] = true;
+        opts.push({id:"upgrade:" + idx, label:COLORS[ch.c].name + ch.v + " → " + COLORS[ch.c].name + next + " に交換"});
+      }
+    });
+    if (!opts.length) opts.push({id:"green1", label:"交換できないので庭グモ1をもらう"});
+    else opts.push({id:"skip", label:"交換しない"});
+  }
+  return opts;
+}
+function applyFortuneChoice(optId){
+  var p = cur(), parts = optId.split(":");
+  if (optId === "drop2"){ p.droplet = Math.min(MAX_SPACE, p.droplet + 2); log(p.name + "：雫を2マス進めました。"); }
+  else if (optId === "purple"){ p.bag.push({c:"purple",v:1}); log(p.name + "：幽霊の息1を袋に入れました。"); }
+  else if (parts[0] === "chip"){
+    p.bag.push({c:parts[1], v:Number(parts[2])});
+    log(p.name + "：" + COLORS[parts[1]].name + parts[2] + "を袋に入れました。");
+  }
+  else if (optId === "rubies3"){ p.rubies += 3; log(p.name + "：ルビーを3個もらいました。"); }
+  else if (parts[0] === "trade"){
+    if (p.rubies >= 1){ p.rubies -= 1; p.bag.push({c:parts[1],v:1}); log(p.name + "：ルビー1個を" + COLORS[parts[1]].name + "1と交換しました。"); }
+  }
+  else if (parts[0] === "rat"){
+    var k = Number(parts[1]);
+    var tails = S.round > 1 ? ratOffset(p.vp, leaderVp()) : 0;
+    p.ratOverride = Math.max(0, tails - k);
+    p.rubies += k;
+    log(p.name + "：ネズミ尾" + k + "個分をルビーに替えました（開始位置は" + p.ratOverride + "マス先）。");
+  }
+  else if (optId === "vp4"){ p.vp += 4; log(p.name + "：4点もらいました。"); }
+  else if (optId === "removeWhite"){
+    var at = p.bag.findIndex(function(ch){ return ch.c === "white" && ch.v === 1; });
+    if (at >= 0){ p.bag.splice(at,1); log(p.name + "：袋の白い花1を1枚取り除きました。"); }
+  }
+  else if (optId === "ratVp"){
+    var t = S.round > 1 ? ratOffset(p.vp, leaderVp()) : 0;
+    p.vp += t; log(p.name + "：ネズミ尾の数だけ" + t + "点もらいました。");
+  }
+  else if (parts[0] === "upgrade" || optId === "green1" || (optId === "skip" && S.fortune.id === "opportunistic")){
+    var drawn = S.fortuneDraw || [];
+    if (parts[0] === "upgrade"){
+      var ch = drawn[Number(parts[1])];
+      if (ch){
+        var next = ch.c === "white" ? (ch.v === 1 ? 2 : 3) : (ch.v === 1 ? 2 : 4);
+        drawn[Number(parts[1])] = {c:ch.c, v:next};
+        log(p.name + "：" + COLORS[ch.c].name + ch.v + "を" + COLORS[ch.c].name + next + "に交換しました。");
+      }
+    }else if (optId === "green1"){
+      p.bag.push({c:"green",v:1}); log(p.name + "：庭グモ1を袋に入れました。");
+    }else log(p.name + "：交換しませんでした。");
+    p.bag = p.bag.concat(drawn);
+    S.fortuneDraw = null;
+  }
+  else log(p.name + "：交換しませんでした。");
+  if (S.turn + 1 >= S.players.length){ finishFortune(); return; }
+  S.turn += 1;
+  S.handoff = !S.players[S.turn].cpu;
   saveGame(); render(); maybeCpu();
 }
 function cur(){ return S.players[S.turn]; }
 
+function pendingPrompt(){
+  return !!(S.pendingBlue || S.pendingYellow || S.pendingWell || S.pendingSecond);
+}
 function drawChip(){
   var p = cur();
-  if (p.finished || S.pendingBlue || S.awaitingRescue) return;
+  if (p.finished || pendingPrompt()) return;
   if (!p.bag.length){ finishBrew(p.name + "の袋が空になりました。"); return; }
   var idx = Math.floor(Math.random() * p.bag.length);
   var chip = p.bag.splice(idx, 1)[0];
@@ -355,18 +600,29 @@ function drawChip(){
 }
 function placeChip(chip){
   var p = cur();
+  var prev = p.pot.length ? p.pot[p.pot.length-1] : null;
   var extra = 0;
   if (chip.c === "red") extra = redExtra(p.pot);
-  if (chip.c === "yellow") extra = yellowExtra(p.pot, chip.v);
+  if (chip.c === "orange" && S.fortune && S.fortune.id === "pumpkinParty") extra = 1;
   var pos = Math.min(MAX_SPACE, p.currentPos + chip.v + extra);
   p.pot.push({c:chip.c, v:chip.v, pos:pos});
   p.currentPos = pos;
   p.lastDrawn = {c:chip.c, v:chip.v};
   if (chip.c === "white") p.whiteSum += chip.v;
-  var msg = p.name + "：" + COLORS[chip.c].name + chip.v + "を置いた（" + pos + "マス目）";
+  var info = spaceInfo(pos);
+  var msg = p.name + "：" + COLORS[chip.c].name + chip.v + "を置いた（お金" + info.coins + "のマス）";
   if (extra > 0) msg += "、効果で追加" + extra + "マス";
   log(msg + "。");
-  if (chip.c === "blue" && p.bag.length && !isExploded(p.whiteSum, S.whiteLimit)){
+  if (chip.c === "yellow" && prev && prev.c === "white"){
+    S.pendingYellow = true;
+    log(p.name + "：マンドレイクの効果で、直前の白い花" + prev.v + "を袋に戻せます。");
+  }
+  if (chip.c === "white" && S.fortune && S.fortune.id === "wellStirred" && !p.wellUsed){
+    p.wellUsed = true;
+    S.pendingWell = true;
+    log(p.name + "：占いの効果で、最初に引いた白い花" + chip.v + "を袋に戻せます。");
+  }
+  if (chip.c === "blue" && p.bag.length){
     var peek = [];
     var n = Math.min(chip.v, p.bag.length);
     for (var i=0;i<n;i++){
@@ -374,23 +630,30 @@ function placeChip(chip){
       peek.push(p.bag.splice(j,1)[0]);
     }
     S.pendingBlue = peek;
-    log(p.name + "：カラスの頭蓋骨の効果で" + n + "枚を見て1枚選べます。");
+    log(p.name + "：カラスの頭蓋骨の効果で" + n + "枚を見て、1枚置くか全部戻せます。");
   }
 }
 function afterPlace(){
   var p = cur();
   if (isExploded(p.whiteSum, S.whiteLimit)){
-    if (p.flask){
-      S.awaitingRescue = true;
-      log(p.name + "：白い花の合計が" + p.whiteSum + "で爆発寸前。フラスコで戻せます。");
-    }else{
-      p.exploded = true;
-      log(p.name + "：白い花の合計" + p.whiteSum + "で鍋が爆発しました。");
-      finishBrew();
+    /* 爆発したあとはフラスコで戻せない。ただし「もう一度」の占いで5枚目なら選び直せる */
+    if (S.fortune && S.fortune.id === "secondChance" && !p.secondUsed && p.pot.length === 5 && !S.pendingBlue){
+      S.pendingSecond = true;
+      log(p.name + "：白い花の合計" + p.whiteSum + "で爆発しましたが、占いで最初からやり直せます。");
+      saveGame(); render(); maybeCpu();
       return;
     }
+    p.exploded = true;
+    log(p.name + "：白い花の合計" + p.whiteSum + "で鍋が爆発しました（フラスコは使えません）。");
+    finishBrew();
+    return;
   }
-  if (!p.bag.length && !S.pendingBlue && !S.awaitingRescue){
+  if (!pendingPrompt() && S.fortune && S.fortune.id === "secondChance" &&
+      !p.secondUsed && p.pot.length === 5){
+    S.pendingSecond = true;
+    log(p.name + "：5枚置きました。続けるか、最初からやり直すか選べます。");
+  }
+  if (!p.bag.length && !pendingPrompt()){
     finishBrew(p.name + "の袋が空になりました。");
     return;
   }
@@ -398,7 +661,16 @@ function afterPlace(){
 }
 function chooseBlue(i){
   var p = cur();
-  if (!S.pendingBlue || !S.pendingBlue[i]) return;
+  if (!S.pendingBlue) return;
+  if (i < 0){
+    S.pendingBlue.forEach(function(ch){ p.bag.push(ch); });
+    S.pendingBlue = null;
+    hideModal();
+    log(p.name + "：見たチップを全部袋に戻しました。");
+    afterPlace();
+    return;
+  }
+  if (!S.pendingBlue[i]) return;
   var chosen = S.pendingBlue[i];
   for (var j=0;j<S.pendingBlue.length;j++){
     if (j !== i) p.bag.push(S.pendingBlue[j]);
@@ -409,32 +681,76 @@ function chooseBlue(i){
   placeChip(chosen);
   afterPlace();
 }
+function answerYellow(returnIt){
+  var p = cur();
+  if (!S.pendingYellow) return;
+  S.pendingYellow = false;
+  if (returnIt){
+    for (var i=p.pot.length-2;i>=0;i--){
+      if (p.pot[i].c === "white"){
+        var w = p.pot.splice(i,1)[0];
+        p.whiteSum -= w.v;
+        p.bag.push({c:"white", v:w.v});
+        log(p.name + "：マンドレイクの効果で白い花" + w.v + "を袋に戻しました。");
+        break;
+      }
+    }
+  }else log(p.name + "：白い花はそのままにしました。");
+  afterPlace();
+}
+function answerWell(returnIt){
+  var p = cur();
+  if (!S.pendingWell) return;
+  S.pendingWell = false;
+  if (returnIt && p.pot.length && p.pot[p.pot.length-1].c === "white"){
+    var w = p.pot.pop();
+    p.whiteSum -= w.v;
+    p.bag.push({c:"white", v:w.v});
+    p.currentPos = p.pot.length ? p.pot[p.pot.length-1].pos : p.startPos;
+    p.lastDrawn = null;
+    log(p.name + "：占いの効果で白い花" + w.v + "を袋に戻しました。");
+  }else log(p.name + "：白い花はそのままにしました。");
+  afterPlace();
+}
+function answerSecond(restart){
+  var p = cur();
+  if (!S.pendingSecond) return;
+  S.pendingSecond = false;
+  p.secondUsed = true;
+  if (restart){
+    p.bag = p.bag.concat(p.pot.map(function(ch){ return {c:ch.c, v:ch.v}; }));
+    p.pot = []; p.whiteSum = 0; p.exploded = false; p.lastDrawn = null;
+    p.currentPos = p.startPos;
+    log(p.name + "：占いの効果で調合を最初からやり直します。");
+    saveGame(); render(); maybeCpu();
+  }else{
+    log(p.name + "：このまま続けます。");
+    if (isExploded(p.whiteSum, S.whiteLimit)){
+      p.exploded = true;
+      log(p.name + "：鍋が爆発しました。");
+      finishBrew();
+      return;
+    }
+    afterPlace();
+  }
+}
 function useFlask(){
   var p = cur();
-  if (!p.flask || !p.pot.length) return;
-  var last = p.pot[p.pot.length-1];
-  if (last.c !== "white") return;
-  p.pot.pop();
+  if (!flaskUsable(p, S.whiteLimit) || pendingPrompt()) return;
+  var last = p.pot.pop();
   p.whiteSum -= last.v;
   p.bag.push({c:"white", v:last.v});
   p.flask = false;
   p.currentPos = p.pot.length ? p.pot[p.pot.length-1].pos : p.startPos;
   p.lastDrawn = null;
-  S.awaitingRescue = false;
   log(p.name + "：フラスコを使い、白い花" + last.v + "を袋に戻しました。");
   saveGame(); render(); maybeCpu();
 }
-function acceptBoom(){
-  var p = cur();
-  S.awaitingRescue = false;
-  p.exploded = true;
-  log(p.name + "：鍋が爆発しました。");
-  finishBrew();
-}
 function stopBrew(){
   var p = cur();
-  if (S.pendingBlue || S.awaitingRescue) return;
-  log(p.name + "：調合を止めました（" + scoringSpace(p) + "マス目が得点マス）。");
+  if (pendingPrompt()) return;
+  var info = spaceInfo(scoringSpace(p));
+  log(p.name + "：調合を止めました（得点マスはお金" + info.coins + "・" + info.vp + "点）。");
   finishBrew();
 }
 function finishBrew(note){
@@ -442,16 +758,74 @@ function finishBrew(note){
   if (note) log(note);
   p.finished = true;
   p.scoreSpace = scoringSpace(p);
-  S.pendingBlue = null; S.awaitingRescue = false;
+  if (S.pendingBlue){ S.pendingBlue.forEach(function(ch){ p.bag.push(ch); }); }
+  S.pendingBlue = null; S.pendingYellow = false; S.pendingWell = false; S.pendingSecond = false;
   var next = -1;
   for (var i=0;i<S.players.length;i++){
     var idx = (S.turn + 1 + i) % S.players.length;
     if (!S.players[idx].finished){ next = idx; break; }
   }
-  if (next === -1){ doEval(); return; }
+  if (next === -1){
+    if (S.fortune && S.fortune.id === "strongIngredient"){
+      S.strongQueue = S.players.map(function(pl, idx){ return pl.exploded ? -1 : idx; })
+        .filter(function(idx){ return idx >= 0; });
+      if (S.strongQueue.length){ startStrong(); return; }
+    }
+    doEval(); return;
+  }
   S.turn = next;
   S.handoff = !S.players[next].cpu;
   saveGame(); render(); maybeCpu();
+}
+function startStrong(){
+  S.phase = "strong";
+  S.turn = S.strongQueue[0];
+  var p = cur();
+  S.strongDraw = [];
+  for (var i=0;i<5 && p.bag.length;i++){
+    S.strongDraw.push(p.bag.splice(Math.floor(Math.random()*p.bag.length),1)[0]);
+  }
+  S.handoff = !p.cpu;
+  saveGame(); render(); maybeCpu();
+}
+function chooseStrong(i){
+  var p = cur();
+  var drawn = S.strongDraw || [];
+  if (i >= 0 && drawn[i]){
+    var chip = drawn.splice(i,1)[0];
+    var extra = chip.c === "red" ? redExtra(p.pot) :
+      (chip.c === "orange" && S.fortune.id === "pumpkinParty" ? 1 : 0);
+    var pos = Math.min(MAX_SPACE, p.currentPos + chip.v + extra);
+    p.pot.push({c:chip.c, v:chip.v, pos:pos});
+    p.currentPos = pos;
+    if (chip.c === "white") p.whiteSum += chip.v;
+    log(p.name + "：占いの効果で" + COLORS[chip.c].name + chip.v + "を鍋に置きました。");
+    if (isExploded(p.whiteSum, S.whiteLimit)){
+      p.exploded = true;
+      log(p.name + "：白い花の合計" + p.whiteSum + "で鍋が爆発しました。");
+    }
+    p.scoreSpace = scoringSpace(p);
+  }else{
+    log(p.name + "：占いの効果では置きませんでした。");
+  }
+  p.bag = p.bag.concat(drawn);
+  S.strongDraw = null;
+  S.strongQueue.shift();
+  if (S.strongQueue.length){ startStrong(); return; }
+  doEval();
+}
+function chooseSchaden(c){
+  var p = cur();
+  p.bag.push({c:c, v:2});
+  log(p.name + "：占いの効果で" + COLORS[c].name + "2を袋に入れました。");
+  S.schadenQueue.shift();
+  if (S.schadenQueue.length){
+    S.turn = S.schadenQueue[0];
+    S.handoff = !cur().cpu;
+    saveGame(); render(); maybeCpu();
+    return;
+  }
+  enterBuyPhase();
 }
 
 function doEval(){
@@ -469,16 +843,14 @@ function doEval(){
     p = S.players[i];
     var info = spaceInfo(p.scoreSpace);
     var parts = [];
-    parts.push("得点マス" + p.scoreSpace + "（" + info.vp + "点・お金" + info.coins + (info.ruby ? "・ルビーマス" : "") + "）");
+    parts.push((info.spoon ? "スプーンに到達" : "得点マス") + "（" + info.vp + "点・お金" + info.coins + (info.ruby ? "・ルビーマス" : "") + "）");
     if (p.exploded) parts.push("爆発");
-    if (!p.exploded && p.scoreSpace === best && best > 0){
-      var face = DIE[Math.floor(Math.random()*DIE.length)];
-      p.dieText = DIE_TEXT[face];
-      if (face === "vp1") p.vp += 1;
-      if (face === "vp2") p.vp += 2;
-      if (face === "ruby") p.rubies += 1;
-      if (face === "drop") p.droplet = Math.min(MAX_SPACE-1, p.droplet + 1);
-      if (face === "pumpkin") p.bag.push({c:"orange",v:1});
+    if (S.round === 9) p.finalPot = p.scoreSpace;
+    if (!p.exploded && p.scoreSpace === best && best >= 0){
+      var rolls = (S.fortune && S.fortune.id === "potFull") ? 2 : 1;
+      var texts = [];
+      for (var r=0;r<rolls;r++) texts.push(applyDie(p));
+      p.dieText = texts.join("」「");
       parts.push("ボーナスダイス「" + p.dieText + "」");
     }
     var gr = greenRubies(p.pot);
@@ -487,16 +859,21 @@ function doEval(){
     var pr = purpleReward(purpleCount);
     if (purpleCount > 0){
       p.vp += pr.vp; p.rubies += pr.ruby;
-      if (pr.drop) p.droplet = Math.min(MAX_SPACE-1, p.droplet + pr.drop);
+      if (pr.drop) p.droplet = Math.min(MAX_SPACE, p.droplet + pr.drop);
       parts.push("幽霊の息" + purpleCount + "個で" + pr.vp + "点" + (pr.ruby ? "・ルビー+" + pr.ruby : "") + (pr.drop ? "・雫前進" : ""));
     }
     var br = blackReward(blackCounts, i);
     if (blackCounts[i] > 0 && (br.drop || br.ruby)){
-      if (br.drop) p.droplet = Math.min(MAX_SPACE-1, p.droplet + br.drop);
+      if (br.drop) p.droplet = Math.min(MAX_SPACE, p.droplet + br.drop);
       p.rubies += br.ruby;
       parts.push("ガ" + blackCounts[i] + "個で" + (br.drop ? "雫前進" : "") + (br.ruby ? "・ルビー+1" : ""));
     }
     if (info.ruby){ p.rubies += 1; parts.push("ルビー+1"); }
+    if (S.fortune && S.fortune.id === "shining" && info.ruby){ p.rubies += 1; parts.push("占いでルビー+1"); }
+    if (S.fortune && S.fortune.id === "luckyDevil" && info.ruby){ p.vp += 2; parts.push("占いで追加2点"); }
+    if (S.fortune && S.fortune.id === "seasoned" && p.whiteSum === 7){
+      p.droplet = Math.min(MAX_SPACE, p.droplet + 1); parts.push("占いで雫前進");
+    }
     p.money = info.coins;
     p.pendingVp = info.vp;
     if (!p.exploded){
@@ -508,9 +885,28 @@ function doEval(){
     S.evalLines.push({name:p.name, color:p.color, text:parts.join("／")});
     log(p.name + "：" + parts.join("／") + "。");
   }
+  S.schadenQueue = [];
+  if (S.fortune && S.fortune.id === "schadenfreude"){
+    S.players.forEach(function(pl, idx){
+      if (pl.exploded) S.schadenQueue.push((idx + 1) % S.players.length);
+    });
+  }
   saveGame(); render();
 }
 function toBuyPhase(){
+  if (S.schadenQueue && S.schadenQueue.length){
+    S.phase = "schaden"; S.turn = S.schadenQueue[0];
+    S.handoff = !cur().cpu;
+    saveGame(); render(); maybeCpu();
+    return;
+  }
+  enterBuyPhase();
+}
+function enterBuyPhase(){
+  if (S.fortune && S.fortune.id === "magicPotion"){
+    S.players.forEach(function(pl){ pl.flask = true; });
+    log("占いの効果で全員のフラスコが満タンになりました。");
+  }
   S.phase = "buy"; S.turn = 0; S.buySel = [];
   S.handoff = !S.players[0].cpu;
   saveGame(); render(); maybeCpu();
@@ -520,8 +916,9 @@ function confirmBuy(){
   if (S.round === 9){
     var conv = finalConversion(p.money, p.rubies);
     if (p.exploded && p.buyMode === "vp"){
-      p.vp += p.pendingVp;
-      log(p.name + "：爆発のため得点" + p.pendingVp + "点を選びました。");
+      var rubyVp = Math.floor(p.rubies/2);
+      p.vp += p.pendingVp + rubyVp;
+      log(p.name + "：爆発のため得点" + p.pendingVp + "点を選び、ルビーを" + rubyVp + "点に換算しました。");
     }else if (p.exploded && p.buyMode === "buy"){
       p.vp += conv;
       log(p.name + "：爆発のため換算" + conv + "点を選びました。");
@@ -566,7 +963,7 @@ function spendRubies(kind){
   if (p.rubies < 2) return;
   if (kind === "drop"){
     p.rubies -= 2;
-    p.droplet = Math.min(MAX_SPACE-1, p.droplet + 1);
+    p.droplet = Math.min(MAX_SPACE, p.droplet + 1);
     log(p.name + "：ルビー2個で雫マーカーを1マス進めました。");
   }else if (kind === "flask" && !p.flask){
     p.rubies -= 2;
@@ -579,24 +976,68 @@ function spendRubies(kind){
 function maybeCpu(){
   clearTimeout(cpuTimer);
   if (!S || S.handoff) return;
-  if (S.phase !== "brew" && S.phase !== "buy") return;
+  if (["brew","buy","fortune","strong","schaden"].indexOf(S.phase) < 0) return;
   if (!cur().cpu) return;
   cpuTimer = setTimeout(cpuStep, 750);
 }
 function cpuStep(){
   if (!S || S.handoff || !cur().cpu) return;
   var p = cur();
+  if (S.phase === "fortune"){
+    var opts = fortuneOptions(p);
+    var pick = opts[0];
+    var byId = {};
+    opts.forEach(function(o){ byId[o.id] = o; });
+    if (S.fortune.id === "chooseWisely") pick = byId["purple"] || pick;
+    else if (S.fortune.id === "onlyOne") pick = byId["chip:blue:2"] || pick;
+    else if (S.fortune.id === "wheelDeal") pick = byId["trade:yellow"] || byId["trade:red"] || byId["skip"] || pick;
+    else if (S.fortune.id === "goodStart") pick = byId["rat:0"] || pick;
+    else if (S.fortune.id === "justInTime") pick = byId["vp4"] || pick;
+    else if (S.fortune.id === "ratsFriends"){
+      var tails = S.round > 1 ? ratOffset(p.vp, leaderVp()) : 0;
+      pick = tails >= 5 ? (byId["ratVp"] || pick) : (byId["chip:blue:4"] || byId["chip:red:4"] || pick);
+    }
+    else if (S.fortune.id === "opportunistic"){
+      var up = opts.filter(function(o){
+        return o.id.indexOf("upgrade:") === 0 && o.label.indexOf("白い花") !== 0;
+      });
+      pick = up.length ? up[up.length-1] : (byId["skip"] || pick);
+    }
+    applyFortuneChoice(pick.id); return;
+  }
+  if (S.phase === "strong"){
+    var bestI = -1, bestV = 0;
+    (S.strongDraw || []).forEach(function(ch, i){
+      if (ch.c !== "white" && ch.v > bestV){ bestV = ch.v; bestI = i; }
+    });
+    if (bestI < 0){
+      (S.strongDraw || []).forEach(function(ch, i){
+        if (ch.c === "white" && !isExploded(p.whiteSum + ch.v, S.whiteLimit) && ch.v > bestV){
+          bestV = ch.v; bestI = i;
+        }
+      });
+    }
+    chooseStrong(bestI); return;
+  }
+  if (S.phase === "schaden"){ chooseSchaden(S.round >= 2 ? "yellow" : "blue"); return; }
   if (S.phase === "brew"){
     if (S.pendingBlue){
-      var bestI = 0, bestScore = -1e9;
+      var bestI2 = -1, bestScore = 0;
       S.pendingBlue.forEach(function(ch, i){
         var sc = ch.c === "white" ? (isExploded(p.whiteSum + ch.v, S.whiteLimit) ? -100 : -ch.v*3) : ch.v*10;
-        if (sc > bestScore){ bestScore = sc; bestI = i; }
+        if (sc > bestScore){ bestScore = sc; bestI2 = i; }
       });
-      chooseBlue(bestI); return;
+      chooseBlue(bestI2); return;
     }
-    if (S.awaitingRescue){ useFlask(); return; }
-    if (p.flask && p.lastDrawn && p.lastDrawn.c === "white" && p.whiteSum >= S.whiteLimit && p.lastDrawn.v >= 2){
+    if (S.pendingYellow){ answerYellow(true); return; }
+    if (S.pendingWell){
+      var lastW = p.pot[p.pot.length-1];
+      answerWell(!!(lastW && lastW.v >= 2)); return;
+    }
+    if (S.pendingSecond){
+      answerSecond(isExploded(p.whiteSum, S.whiteLimit) || p.whiteSum >= S.whiteLimit); return;
+    }
+    if (flaskUsable(p, S.whiteLimit) && p.whiteSum >= S.whiteLimit && p.lastDrawn && p.lastDrawn.v >= 2){
       useFlask(); return;
     }
     if (!p.bag.length){ finishBrew(); return; }
@@ -605,12 +1046,12 @@ function cpuStep(){
       if (ch.c === "white" && isExploded(p.whiteSum + ch.v, S.whiteLimit)) bad++;
     });
     var risk = bad / p.bag.length;
-    var pos = scoringSpace(p);
+    var coins = spaceInfo(scoringSpace(p)).coins;
     var stop = false;
     if (p.whiteSum >= S.whiteLimit) stop = true;
-    else if (pos >= 34) stop = true;
-    else if (p.whiteSum >= 6 && risk > 0.18) stop = true;
-    else if (p.whiteSum >= 5 && risk > 0.38) stop = true;
+    else if (coins >= 28) stop = true;
+    else if (p.whiteSum >= S.whiteLimit - 1 && risk > 0.18) stop = true;
+    else if (p.whiteSum >= S.whiteLimit - 2 && risk > 0.38) stop = true;
     else if (risk > 0.6) stop = true;
     if (stop && p.pot.length){ stopBrew(); return; }
     drawChip(); return;
@@ -618,7 +1059,8 @@ function cpuStep(){
   if (S.phase === "buy"){
     if (S.round === 9){
       if (p.exploded && !p.buyMode){
-        p.buyMode = p.pendingVp >= finalConversion(p.money, p.rubies) ? "vp" : "buy";
+        var vpChoice = p.pendingVp + Math.floor(p.rubies/2);
+        p.buyMode = vpChoice >= finalConversion(p.money, p.rubies) ? "vp" : "buy";
       }
       confirmBuy(); return;
     }
@@ -628,14 +1070,14 @@ function cpuStep(){
     }
     while (p.rubies >= 6){
       p.rubies -= 2;
-      p.droplet = Math.min(MAX_SPACE-1, p.droplet + 1);
+      p.droplet = Math.min(MAX_SPACE, p.droplet + 1);
     }
     if (!p.flask && p.rubies >= 4){ p.rubies -= 2; p.flask = true; }
-    var items = SHOP.filter(function(s){ return s[3] <= S.round; })
+    var items = SHOP.filter(function(s){ return shopUnlocked(s, S.round); })
       .map(function(s){ return {c:s[0], v:s[1], cost:s[2]}; })
       .sort(function(a,b){
-        return (b.v*6 + (b.c==="purple"||b.c==="black"?5:0))/b.cost -
-               (a.v*6 + (a.c==="purple"||a.c==="black"?5:0))/a.cost;
+        return (b.v*6 + (b.c==="purple"||b.c==="black"||b.c==="yellow"?5:0))/b.cost -
+               (a.v*6 + (a.c==="purple"||a.c==="black"||a.c==="yellow"?5:0))/a.cost;
       });
     S.buySel = [];
     items.forEach(function(it){
@@ -670,8 +1112,8 @@ function miniChip(c, v){
     '<span>' + COLORS[c].name + (v ? v : "") + '</span>';
 }
 function spiralPos(i){
-  var ang = -Math.PI/2 + i * 0.56;
-  var r = 45.5 - i * 0.70;
+  var ang = -Math.PI/2 + i * 0.54;
+  var r = 11 + i * 0.67;
   return {x: 50 + r * Math.cos(ang), y: 50 + r * Math.sin(ang)};
 }
 function potHTML(p){
@@ -680,9 +1122,9 @@ function potHTML(p){
   for (i=0;i<=MAX_SPACE;i++){
     pos = spiralPos(i); info = spaceInfo(i);
     var cls = "space" + (info.ruby ? " ruby" : "") +
-      (info.vp >= 9 ? " vp9" : info.vp >= 6 ? " vp6" : info.vp >= 3 ? " vp3" : "") +
+      (info.vp >= 10 ? " vp9" : info.vp >= 6 ? " vp6" : info.vp >= 3 ? " vp3" : "") +
       (i === scoringSpace(p) && p.pot.length ? " scoring" : "");
-    h += '<div class="' + cls + '" style="left:' + pos.x + '%;top:' + pos.y + '%" title="' + i + 'マス目 ' + info.vp + '点 お金' + info.coins + '">' + i + '</div>';
+    h += '<div class="' + cls + '" style="left:' + pos.x + '%;top:' + pos.y + '%" title="お金' + info.coins + '・' + info.vp + '点' + (info.ruby ? '・ルビー' : '') + '">' + info.coins + '</div>';
   }
   pos = spiralPos(Math.min(MAX_SPACE, p.droplet));
   h += '<div class="marker" style="left:' + pos.x + '%;top:' + pos.y + '%">雫</div>';
@@ -696,23 +1138,23 @@ function potHTML(p){
       glyph(ch.c) + '<span class="v">' + ch.v + '</span></div>';
   });
   var sc = scoringSpace(p), si = spaceInfo(sc);
-  h += '<div class="potcenter"><b>' + sc + 'マス目</b>得点マス<br>' + si.vp + '点・お金' + si.coins + (si.ruby ? '<br>ルビーあり' : '') + '</div>';
+  h += '<div class="potcenter"><b>' + (si.spoon ? 'スプーン' : 'お金' + si.coins) + '</b>得点マス<br>' + si.vp + '点・お金' + si.coins + (si.ruby ? '<br>ルビーあり' : '') + '</div>';
   return h + '</div>';
 }
 function scoreboardHTML(){
   var h = '<div class="scores">';
   S.players.forEach(function(p, i){
-    h += '<div class="score' + (i === S.turn && (S.phase==="brew"||S.phase==="buy") ? " active" : "") + '">' +
+    h += '<div class="score' + (i === S.turn && ["brew","buy","fortune","strong","schaden"].indexOf(S.phase) >= 0 ? " active" : "") + '">' +
       '<div class="nm"><span class="dot" style="background:' + p.color + '"></span>' + esc(p.name) + (p.cpu ? "（CPU）" : "") + '</div>' +
-      '<div class="st">' + p.vp + '点／ルビー' + p.rubies + '／雫' + p.droplet +
+      '<div class="st">' + p.vp + '点／ルビー' + p.rubies + '／雫マスお金' + spaceInfo(p.droplet).coins +
       '<br>フラスコ' + (p.flask ? "満" : "空") +
-      (S.phase === "brew" ? '／' + (p.finished ? (p.exploded ? "爆発" : "調合終了 " + p.scoreSpace + "マス") : "調合中") : "") +
+      (S.phase === "brew" ? '／' + (p.finished ? (p.exploded ? "爆発" : "調合終了 お金" + spaceInfo(p.scoreSpace).coins) : "調合中") : "") +
       '</div></div>';
   });
   return h + '</div>';
 }
 function topbarHTML(){
-  var phaseName = {brew:"調合", eval:"評価", buy: S.round===9 ? "最終換算" : "買い物", final:"結果"}[S.phase] || "";
+  var phaseName = {fortune:"占い", brew:"調合", strong:"占いの追加", schaden:"占いの追加", eval:"評価", buy: S.round===9 ? "最終換算" : "買い物", final:"結果"}[S.phase] || "";
   return '<div class="topbar"><span class="round">ラウンド ' + S.round + ' / 9　' + phaseName + '</span>' +
     '<span class="grow"></span>' +
     '<button type="button" onclick="showRules()">ルール</button>' +
@@ -723,7 +1165,10 @@ function logHTML(){
   return '<div class="card"><h3 style="margin-bottom:8px">記録</h3><div class="log">' +
     S.log.map(function(m){ return '<div>' + esc(m) + '</div>'; }).join("") + '</div></div>';
 }
-function bagHTML(p){
+function bagHTML(p, hide){
+  if (hide){
+    return '<div class="sub" style="margin-top:14px">袋の中は見られません（残り' + p.bag.length + '枚）</div>';
+  }
   var counts = {};
   p.bag.forEach(function(ch){
     var k = ch.c + ch.v;
@@ -745,17 +1190,22 @@ function render(){
   var app = document.getElementById("app");
   if (!S){ app.innerHTML = setupHTML(); return; }
   var h = topbarHTML();
-  if (S.handoff && (S.phase === "brew" || S.phase === "buy")){
+  if (S.handoff && ["brew","buy","fortune","strong","schaden"].indexOf(S.phase) >= 0){
     var p = cur();
+    var what = {brew:"調合の番です", fortune:"占いの選択の番です", strong:"占いで置くチップを選ぶ番です",
+      schaden:"占いでチップをもらう番です", buy:(S.round===9 ? "最終換算の番です" : "買い物の番です")}[S.phase];
     h += '<div class="card center" style="padding:38px 18px">' +
-      '<div class="sub">' + (S.phase === "brew" ? "調合の番です" : (S.round===9 ? "最終換算の番です" : "買い物の番です")) + '</div>' +
+      '<div class="sub">' + what + '</div>' +
       '<h2 style="font-size:1.7rem;margin:12px 0"><span class="dot" style="background:' + p.color + ';width:16px;height:16px"></span>' + esc(p.name) + 'さん</h2>' +
       '<p class="sub">端末を渡してからボタンを押してください。</p>' +
       '<button type="button" class="primary bigbtn" onclick="endHandoff()">はじめる</button></div>';
     app.innerHTML = h + logHTML();
     return;
   }
-  if (S.phase === "brew") h += brewHTML();
+  if (S.phase === "fortune") h += fortuneHTML();
+  else if (S.phase === "brew") h += brewHTML();
+  else if (S.phase === "strong") h += strongHTML();
+  else if (S.phase === "schaden") h += schadenHTML();
   else if (S.phase === "eval") h += evalHTML();
   else if (S.phase === "buy") h += buyHTML();
   else if (S.phase === "final") h += finalHTML();
@@ -795,12 +1245,72 @@ function setupHTML(){
     '4. 9ラウンド終わったとき一番点数が高い人の勝ちです。</p></div>';
   return h;
 }
+function fortuneHTML(){
+  var p = cur();
+  var h = '<div class="banner fortune">' + esc(S.fortune.text) + '</div>';
+  h += '<div class="card"><h2><span class="dot" style="background:' + p.color + '"></span>' + esc(p.name) + 'の選択' + (p.cpu ? "（CPU）" : "") + '</h2>';
+  if (p.cpu){
+    h += '<p class="sub center">CPUが選んでいます…</p>';
+  }else{
+    var opts = fortuneOptions(p);
+    if (S.fortune.id === "opportunistic" && S.fortuneDraw && S.fortuneDraw.length){
+      h += '<p class="sub">袋から引いたチップ：</p><div class="baglist">' +
+        S.fortuneDraw.map(function(ch){
+          return '<span class="bagchip">' + miniChip(ch.c, ch.v) + '</span>';
+        }).join("") + '</div>';
+    }
+    h += '<div class="actions" style="margin-top:16px">';
+    opts.forEach(function(o){
+      h += '<button type="button" class="full" onclick="applyFortuneChoice(\'' + o.id + '\')">' + esc(o.label) + '</button>';
+    });
+    h += '</div>';
+  }
+  return h + '</div>';
+}
+function strongHTML(){
+  var p = cur();
+  var h = '<div class="banner fortune">' + esc(S.fortune.text) + '</div>';
+  h += '<div class="card"><h2><span class="dot" style="background:' + p.color + '"></span>' + esc(p.name) + 'の鍋' + (p.cpu ? "（CPU）" : "") + '</h2>' +
+    potHTML(p) +
+    '<p class="sub">白い花の合計：<b>' + p.whiteSum + ' / ' + S.whiteLimit + '</b>。袋から引いたチップのうち1枚を鍋に置けます（置かなくてもかまいません）。白い花を置いて合計が上限を超えると爆発します。</p>';
+  if (p.cpu){
+    h += '<p class="sub center">CPUが選んでいます…</p>';
+  }else{
+    h += '<div class="choicechips">';
+    (S.strongDraw || []).forEach(function(ch, i){
+      h += '<button type="button" onclick="chooseStrong(' + i + ')">' +
+        '<span class="bigchip" style="background:' + COLORS[ch.c].bg + '">' + glyph(ch.c) + '<span class="v">' + ch.v + '</span></span>' +
+        '<span>' + COLORS[ch.c].name + ch.v + 'を置く</span></button>';
+    });
+    h += '</div><button type="button" class="bigbtn" onclick="chooseStrong(-1)">置かない</button>';
+  }
+  return h + '</div>';
+}
+function schadenHTML(){
+  var p = cur();
+  var h = '<div class="banner fortune">' + esc(S.fortune.text) + '</div>';
+  h += '<div class="card"><h2><span class="dot" style="background:' + p.color + '"></span>' + esc(p.name) + 'がもらうチップ' + (p.cpu ? "（CPU）" : "") + '</h2>' +
+    '<p class="sub">好きな2チップを1個選んで袋に入れてください。</p>';
+  if (p.cpu){
+    h += '<p class="sub center">CPUが選んでいます…</p>';
+  }else{
+    var colors = ["green","blue","red"]; if (S.round >= 2) colors.push("yellow");
+    h += '<div class="choicechips">';
+    colors.forEach(function(c){
+      h += '<button type="button" onclick="chooseSchaden(\'' + c + '\')">' +
+        '<span class="bigchip" style="background:' + COLORS[c].bg + '">' + glyph(c) + '<span class="v">2</span></span>' +
+        '<span>' + COLORS[c].name + '2</span></button>';
+    });
+    h += '</div>';
+  }
+  return h + '</div>';
+}
 function brewHTML(){
   var p = cur();
   var h = "";
   if (S.fortune) h += '<div class="banner fortune">' + esc(S.fortune.text) + '</div>';
   h += '<div class="card"><h2><span class="dot" style="background:' + p.color + '"></span>' + esc(p.name) + 'の鍋' + (p.cpu ? "（CPU）" : "") + '</h2>';
-  if (p.rat > 0) h += '<p class="sub">ネズミ尾ボーナス：首位との差で' + p.rat + 'マス先から開始しています。</p>';
+  if (p.rat > 0) h += '<p class="sub">ネズミ尾：得点トラックで首位との間にあるネズミ印の数だけ、' + p.rat + 'マス先から開始しています。</p>';
   h += potHTML(p);
   h += '<div class="sub">白い花の合計：<b>' + p.whiteSum + ' / ' + S.whiteLimit + '</b>' +
     (p.whiteSum >= S.whiteLimit - 1 ? '　次に白を引くと爆発の危険があります' : '') + '</div><div class="meter">';
@@ -811,28 +1321,34 @@ function brewHTML(){
   if (p.lastDrawn){
     h += '<p class="sub">最後に引いたチップ：<b>' + COLORS[p.lastDrawn.c].name + p.lastDrawn.v + '</b>（' + COLORS[p.lastDrawn.c].eff + '）</p>';
   }
-  if (S.awaitingRescue){
-    h += '<div class="banner boom">白い花の合計が' + p.whiteSum + 'になりました。フラスコで最後の白い花を袋に戻せます。</div>';
-  }
+  if (S.pendingYellow) h += '<div class="banner good">マンドレイクの効果：直前の白い花を袋に戻せます。</div>';
+  if (S.pendingWell) h += '<div class="banner good">占いの効果：最初に引いた白い花を袋に戻せます。</div>';
+  if (S.pendingSecond) h += '<div class="banner fortune">占いの効果：続けるか、最初からやり直すか選べます。</div>';
   if (!p.cpu){
     h += '<div class="actions">';
-    if (S.awaitingRescue){
-      h += '<button type="button" class="copper" onclick="useFlask()">フラスコで戻す</button>' +
-           '<button type="button" class="danger" onclick="acceptBoom()">爆発を受け入れる</button>';
+    if (S.pendingYellow){
+      h += '<button type="button" class="primary" onclick="answerYellow(true)">直前の白い花を袋に戻す</button>' +
+           '<button type="button" onclick="answerYellow(false)">そのままにする</button>';
+    }else if (S.pendingWell){
+      h += '<button type="button" class="primary" onclick="answerWell(true)">白い花を袋に戻す</button>' +
+           '<button type="button" onclick="answerWell(false)">そのままにする</button>';
+    }else if (S.pendingSecond){
+      h += '<button type="button" class="primary" onclick="answerSecond(false)">このまま続ける</button>' +
+           '<button type="button" class="copper" onclick="answerSecond(true)">最初からやり直す</button>';
     }else if (S.pendingBlue){
       h += '<button type="button" class="primary full" onclick="showBlueChoice()">置くチップを選ぶ</button>';
     }else{
-      var canFlask = p.flask && p.pot.length && p.pot[p.pot.length-1].c === "white";
+      var canFlask = flaskUsable(p, S.whiteLimit);
       h += '<button type="button" class="primary" onclick="drawChip()" ' + (p.bag.length ? "" : "disabled") + '>チップを引く（残り' + p.bag.length + '枚）</button>' +
            '<button type="button" class="copper" onclick="stopBrew()" ' + (p.pot.length ? "" : "disabled") + '>ここで止める</button>';
       if (canFlask) h += '<button type="button" class="full" onclick="useFlask()">フラスコ：最後の白い花を袋に戻す（1回だけ）</button>';
-      else h += '<div class="sub center" style="grid-column:1/-1">フラスコ：' + (p.flask ? "満タン（白い花を引いた直後に使えます）" : "空（ルビー2個で補充）") + '</div>';
+      else h += '<div class="sub center" style="grid-column:1/-1">フラスコ：' + (p.flask ? "満タン（白い花を引いた直後に使えます。爆発したあとは使えません）" : "空（ルビー2個で補充）") + '</div>';
     }
     h += '</div>';
   }else{
     h += '<p class="sub center">CPUが調合しています…</p>';
   }
-  h += bagHTML(p);
+  h += bagHTML(p, true);
   return h + '</div>';
 }
 function evalHTML(){
@@ -841,7 +1357,8 @@ function evalHTML(){
     h += '<div class="evalrow"><b><span class="dot" style="background:' + l.color + '"></span>' + esc(l.name) + '</b><br>' + esc(l.text) + '</div>';
   });
   h += '<button type="button" class="primary bigbtn" onclick="toBuyPhase()">' +
-    (S.round === 9 ? "最終換算へ" : "買い物へ") + '</button></div>';
+    (S.schadenQueue && S.schadenQueue.length ? "占いの追加へ" :
+     S.round === 9 ? "最終換算へ" : "買い物へ") + '</button></div>';
   return h;
 }
 function buyHTML(){
@@ -849,10 +1366,11 @@ function buyHTML(){
   var h = '<div class="card"><h2><span class="dot" style="background:' + p.color + '"></span>' + esc(p.name) + (S.round===9 ? "の最終換算" : "の買い物") + (p.cpu ? "（CPU）" : "") + '</h2>';
   if (S.round === 9){
     var conv = finalConversion(p.money, p.rubies);
-    h += '<p class="sub">お金' + p.money + '（5金で1点）とルビー' + p.rubies + '個（1個で1点）で、換算すると<b>' + conv + '点</b>です。</p>';
+    h += '<p class="sub">お金' + p.money + '（5金で1点）とルビー' + p.rubies + '個（2個で1点）で、換算すると<b>' + conv + '点</b>です。</p>';
     if (p.exploded && !p.cpu){
-      h += '<p class="sub">爆発したので、得点マスの<b>' + p.pendingVp + '点</b>か、換算の<b>' + conv + '点</b>のどちらか一方を選んでください。</p><div class="actions">' +
-        '<button type="button" class="' + (p.buyMode==="vp" ? "primary" : "") + '" onclick="setBuyMode(\'vp\')">得点 ' + p.pendingVp + '点</button>' +
+      var vpChoice = p.pendingVp + Math.floor(p.rubies/2);
+      h += '<p class="sub">爆発したので、得点マスの<b>' + p.pendingVp + '点</b>（ルビーの換算と合わせて' + vpChoice + '点）か、お金とルビーの換算<b>' + conv + '点</b>のどちらか一方を選んでください。</p><div class="actions">' +
+        '<button type="button" class="' + (p.buyMode==="vp" ? "primary" : "") + '" onclick="setBuyMode(\'vp\')">得点 ' + vpChoice + '点</button>' +
         '<button type="button" class="' + (p.buyMode==="buy" ? "primary" : "") + '" onclick="setBuyMode(\'buy\')">換算 ' + conv + '点</button></div>';
     }
     if (!p.cpu){
@@ -897,16 +1415,24 @@ function buyHTML(){
   return h + '</div>';
 }
 function finalHTML(){
-  var sorted = S.players.slice().sort(function(a,b){ return b.vp - a.vp; });
+  var sorted = S.players.slice().sort(function(a,b){
+    return (b.vp - a.vp) || ((b.finalPot||0) - (a.finalPot||0));
+  });
+  var winners = sorted.filter(function(pl){
+    return pl.vp === sorted[0].vp && (pl.finalPot||0) === (sorted[0].finalPot||0);
+  });
   var h = '<div class="card"><h2 class="center">最終結果</h2>' +
     '<p class="sub center">9ラウンドの調合が終わりました。</p>';
   sorted.forEach(function(p, i){
     h += '<div class="rank"><span class="no">' + (i+1) + '位</span>' +
       '<span class="grow"><b><span class="dot" style="background:' + p.color + '"></span>' + esc(p.name) + (p.cpu ? "（CPU）" : "") + '</b>' +
-      '<br><span class="sub">雫' + p.droplet + '／袋のチップ' + (p.bag.length + p.pot.length) + '枚</span></span>' +
+      '<br><span class="sub">雫マスお金' + spaceInfo(p.droplet).coins + '／最終ラウンドの得点マス お金' + spaceInfo(p.finalPot||0).coins + '／袋のチップ' + (p.bag.length + p.pot.length) + '枚</span></span>' +
       '<b style="font-size:1.3rem">' + p.vp + '点</b></div>';
   });
-  h += '<p class="banner good">' + esc(sorted[0].name) + 'さんの勝ちです。おめでとうございます。</p>' +
+  h += '<p class="banner good">' + winners.map(function(pl){ return esc(pl.name); }).join("さんと") +
+    'さんの勝ちです。おめでとうございます。' +
+    (sorted.length > 1 && sorted[1].vp === sorted[0].vp && winners.length === 1 ?
+      '（同点のため、最終ラウンドで鍋が進んでいた方が勝ちです）' : '') + '</p>' +
     '<button type="button" class="primary bigbtn" onclick="startGame()">もう一度遊ぶ</button>' +
     '<button type="button" class="bigbtn" onclick="quitToSetup()">設定に戻る</button></div>';
   return h;
@@ -917,14 +1443,15 @@ function showBlueChoice(){
   if (!S || !S.pendingBlue) return;
   var p = cur();
   var h = '<div class="overlay"><div class="sheet"><h2>カラスの頭蓋骨の効果</h2>' +
-    '<p>' + esc(p.name) + 'さん、袋から見た' + S.pendingBlue.length + '枚のうち1枚を選んで鍋に置いてください。残りは袋に戻ります。</p>' +
+    '<p>' + esc(p.name) + 'さん、袋から見た' + S.pendingBlue.length + '枚のうち1枚を選んで鍋に置くか、全部袋に戻してください。</p>' +
     '<div class="choicechips">';
   S.pendingBlue.forEach(function(ch, i){
     h += '<button type="button" onclick="chooseBlue(' + i + ')">' +
       '<span class="bigchip" style="background:' + COLORS[ch.c].bg + '">' + glyph(ch.c) + '<span class="v">' + ch.v + '</span></span>' +
       '<span>' + COLORS[ch.c].name + ch.v + '</span></button>';
   });
-  h += '</div><p class="sub">白い花の合計は現在' + p.whiteSum + ' / ' + S.whiteLimit + 'です。</p></div></div>';
+  h += '</div><button type="button" class="bigbtn" onclick="chooseBlue(-1)">全部袋に戻す</button>' +
+    '<p class="sub">白い花の合計は現在' + p.whiteSum + ' / ' + S.whiteLimit + 'です。</p></div></div>';
   document.getElementById("modal").innerHTML = h;
 }
 function showRules(){
@@ -937,16 +1464,18 @@ function showRules(){
   '<div class="overlay" onclick="if(event.target===this)hideModal()"><div class="sheet">' +
   '<h2>ルール</h2>' +
   '<p>薬売りになって鍋で薬を調合するゲームです。袋から材料チップを引いて鍋に入れ、進んだマスに応じて得点とお金をもらい、強い材料を買って袋を育てます。全9ラウンドで、最後に一番点数が高い人の勝ちです。</p>' +
-  '<h3>1. 占いカード</h3><p>ラウンドの最初に占いが1枚めくれ、全員に小さなボーナス（ルビー、雫前進、白い花の上限8など）が付きます。</p>' +
+  '<h3>1. 占いカード</h3><p>占いカードは24枚で、ラウンドの最初に1枚めくれて全員に効きます。すぐに効くものと、そのラウンド中や終了時に効くものがあります。選ぶものは順番に選びます。</p>' +
   '<h3>2. 調合</h3><ul>' +
   '<li>順番に1人ずつ調合します（端末を受け渡してください）。</li>' +
   '<li>「チップを引く」で袋から1枚引き、数字の分だけ鍋の渦を進んで置きます。</li>' +
   '<li><b>白い花の合計が7を超えると鍋が爆発</b>して、そのラウンドは強制終了です。</li>' +
   '<li>爆発する前に「ここで止める」を押せば安全に終わります。</li>' +
-  '<li>フラスコが満タンなら、白い花を引いた直後に1回だけそのチップを袋に戻せます（爆発しそうなときも可）。</li>' +
-  '<li>最後に置いたチップの<b>次のマス</b>が得点マスで、書かれた点数とお金がもらえます。赤い輪のマスはルビーももらえます。</li></ul>' +
+  '<li>フラスコが満タンなら、白い花を引いた直後に1回だけそのチップを袋に戻せます。<b>爆発してしまったあとは使えません。</b></li>' +
+  '<li>袋の中は見られません。残りの枚数だけ表示されます。</li>' +
+  '<li>最後に置いたチップの<b>次のマス</b>が得点マスです。マスの数字が買い物のお金で、小さい数字が得点です。同じ数字のマスが2つある場所もあります。赤い輪のマスはルビーももらえます。</li>' +
+  '<li>鍋の最後の33のマスまで進むとスプーンに届き、15点とお金35がもらえます。</li></ul>' +
   '<h3>3. 材料の効果</h3><table><tr><th>材料</th><th>効果</th><th>値段</th></tr>' + rows + '</table>' +
-  '<p class="sub">マンドレイクはラウンド2、幽霊の息はラウンド3、ガはラウンド4から買えます。</p>' +
+  '<p class="sub">材料は第1セットです。マンドレイク（黄）はラウンド2、幽霊の息（紫）はラウンド3から買えます。ガ（黒）は最初から買えます。第6ラウンドの最初に、全員の袋へ白い花1が1枚入ります。</p>' +
   '<h3>4. 評価</h3><ul>' +
   '<li>爆発していない中で一番進んだ人はボーナスダイスを振れます（1点、2点、ルビー、雫前進、カボチャのどれか）。</li>' +
   '<li>庭グモ・幽霊の息・ガの効果を処理し、得点マスの点数とルビーを受け取ります。</li>' +
@@ -954,14 +1483,14 @@ function showRules(){
   '<h3>5. 買い物とルビー</h3><ul>' +
   '<li>得点マスのお金で、<b>色違いの材料を最大2個</b>まで買って袋に入れます。お金は持ち越せません。</li>' +
   '<li>ルビー2個で、雫マーカーを1マス進めるか、フラスコを満タンにできます。雫が進むほど次のラウンドの開始位置が先になります。</li></ul>' +
-  '<h3>6. ネズミ尾ボーナス（キャッチアップ）</h3>' +
-  '<p>首位より点数が低い人は、その差の分だけ（最大10マス）開始位置が先になります。遅れていても巻き返せます。</p>' +
+  '<h3>6. ネズミ尾（キャッチアップ）</h3>' +
+  '<p>ラウンド2から、首位でない人は、得点トラック上で自分の得点と首位の得点の間にあるネズミ印の数だけ、開始位置が先になります。</p>' +
   '<h3>7. 最終ラウンド</h3>' +
-  '<p>ラウンド9では買い物はなく、お金5金ごとに1点、ルビー1個ごとに1点に換算します。爆発した人は得点マスの点数か換算のどちらか一方を選びます。</p>' +
+  '<p>ラウンド9では買い物はなく、お金5金ごとに1点、ルビー2個ごとに1点に換算します。爆発した人は、得点マスの点数かお金の換算のどちらか一方を選びます（ルビーの換算はどちらでもできます）。同点のときは、最終ラウンドで鍋が進んでいた人の勝ちです。</p>' +
   '<h3>この版の簡略化</h3><ul>' +
   '<li>本来は全員同時に調合しますが、この版は1台で遊べるよう順番に調合します。</li>' +
-  '<li>材料の効果は代表的な組み合わせを再現し、占いカードは6種類に絞っています。</li>' +
-  '<li>鍋のマスの点数は5マスごとに1点増える形に整理しています。絵と文章はすべてオリジナルです。</li></ul>' +
+  '<li>材料の効果は第1セットに固定しています（他のセットは入れていません）。</li>' +
+  '<li>チップの在庫数には上限を付けていません。占いの効果で追加で置いたチップの即時効果（青・黄）は処理しません。絵と文章はすべてオリジナルです。</li></ul>' +
   '<button type="button" class="primary bigbtn" onclick="hideModal()">閉じる</button>' +
   '</div></div>';
 }
@@ -1009,17 +1538,29 @@ function runTests(){
   function eq(name, got, want){ t.push({name:name, pass: got === want, got:got, want:want}); }
   eq("白合計7は爆発しない", isExploded(7,7), false);
   eq("白合計8は爆発", isExploded(8,7), true);
-  eq("上限8なら8は安全", isExploded(8,8), false);
+  eq("上限9なら9は安全", isExploded(9,9), false);
   eq("初期袋は9枚", startingBag().length, 9);
   eq("初期袋の白は7枚", startingBag().filter(function(c){return c.c==="white";}).length, 7);
-  eq("マス9はルビー", spaceInfo(9).ruby, true);
-  eq("マス10は2点", spaceInfo(10).vp, 2);
-  eq("マス23のお金", spaceInfo(23).coins, 23);
-  eq("ネズミ尾:差5", ratOffset(10,15), 5);
-  eq("ネズミ尾:首位は0", ratOffset(15,15), 0);
-  eq("ネズミ尾:上限10", ratOffset(0,30), 10);
-  eq("緑:最後2枚に1個", greenRubies([{c:"orange"},{c:"green"},{c:"red"}]), 1);
-  eq("緑:奥にあると0", greenRubies([{c:"green"},{c:"red"},{c:"blue"}]), 0);
+  eq("鍋:お金5のマスはルビー", spaceInfo(5).ruby, true);
+  eq("鍋:お金9は1点ルビー", spaceInfo(9).vp + (spaceInfo(9).ruby?1:0), 2);
+  eq("鍋:お金15は3点", spaceInfo(15).vp, 3);
+  eq("鍋:2つ目のお金15はルビー", spaceInfo(16).coins + (spaceInfo(16).ruby?100:0), 115);
+  eq("鍋:お金19は5点", spaceInfo(23).vp, 5);
+  eq("鍋:お金23は7点", spaceInfo(31).vp, 7);
+  eq("鍋:最後はお金33・14点ルビー", spaceInfo(52).coins + spaceInfo(52).vp + (spaceInfo(52).ruby?100:0), 147);
+  eq("鍋:スプーンはお金35・15点", spaceInfo(53).coins + spaceInfo(53).vp, 50);
+  eq("鍋のマス数", POT.length, 54);
+  eq("ネズミ尾:例17点vs首位20点", ratOffset(17,20), 1);
+  eq("ネズミ尾:例16点vs首位20点", ratOffset(16,20), 2);
+  eq("ネズミ尾:例19点vs首位20点", ratOffset(19,20), 0);
+  eq("ネズミ尾:首位は0", ratOffset(20,20), 0);
+  eq("ネズミ尾:同点は0", ratOffset(15,15), 0);
+  eq("フラスコ:爆発後は使えない", flaskUsable({flask:true,pot:[{c:"white",v:3}],whiteSum:8},7), false);
+  eq("フラスコ:爆発前は使える", flaskUsable({flask:true,pot:[{c:"white",v:3}],whiteSum:7},7), true);
+  eq("フラスコ:最後が白でないと不可", flaskUsable({flask:true,pot:[{c:"red",v:1}],whiteSum:3},7), false);
+  eq("緑:最後のマス", greenRubies([{c:"orange",pos:8},{c:"green",pos:10}]), 1);
+  eq("緑:1つ前のマス", greenRubies([{c:"green",pos:9},{c:"red",pos:10}]), 1);
+  eq("緑:2つ以上前は0", greenRubies([{c:"green",pos:7},{c:"red",pos:10}]), 0);
   eq("紫1個は1点", purpleReward(1).vp, 1);
   eq("紫2個はルビー付き", purpleReward(2).ruby, 1);
   eq("紫3個は2点+雫", purpleReward(3).vp + purpleReward(3).drop, 3);
@@ -1027,17 +1568,29 @@ function runTests(){
   eq("黒:片隣より多い", blackReward([1,2,0],0).drop, 1);
   eq("黒:同数以下はなし", blackReward([1,1,1],0).drop, 0);
   eq("黒:2人で勝ち", blackReward([2,1],0).ruby, 1);
-  eq("赤:カボチャ2個で+2", redExtra([{c:"orange"},{c:"white"},{c:"orange"}]), 2);
-  eq("赤:上限3", redExtra([{c:"orange"},{c:"orange"},{c:"orange"},{c:"orange"}]), 3);
-  eq("黄:直前が白で+1", yellowExtra([{c:"white"}],2), 1);
-  eq("黄4:直前が白で+2", yellowExtra([{c:"white"}],4), 2);
-  eq("黄:直前が白以外は0", yellowExtra([{c:"red"}],4), 0);
+  eq("赤:カボチャなしは0", redExtra([{c:"white"}]), 0);
+  eq("赤:カボチャ1個で+1", redExtra([{c:"orange"}]), 1);
+  eq("赤:カボチャ2個で+1", redExtra([{c:"orange"},{c:"white"},{c:"orange"}]), 1);
+  eq("赤:カボチャ3個で+2", redExtra([{c:"orange"},{c:"orange"},{c:"orange"},{c:"orange"}]), 2);
+  eq("黄1は8金", SHOP.filter(function(x){return x[0]==="yellow"&&x[1]===1;})[0][2], 8);
+  eq("黄2は12金", SHOP.filter(function(x){return x[0]==="yellow"&&x[1]===2;})[0][2], 12);
+  eq("黄4は18金", SHOP.filter(function(x){return x[0]==="yellow"&&x[1]===4;})[0][2], 18);
+  eq("黒は最初から買える", shopUnlocked(SHOP.filter(function(x){return x[0]==="black";})[0],1), true);
+  eq("黄は1ラウンド目不可", shopUnlocked(SHOP.filter(function(x){return x[0]==="yellow";})[0],1), false);
+  eq("黄は2ラウンド目から", shopUnlocked(SHOP.filter(function(x){return x[0]==="yellow";})[0],2), true);
+  eq("紫は2ラウンド目不可", shopUnlocked(SHOP.filter(function(x){return x[0]==="purple";})[0],2), false);
+  eq("紫は3ラウンド目から", shopUnlocked(SHOP.filter(function(x){return x[0]==="purple";})[0],3), true);
+  eq("占いは24枚", FORTUNES.length, 24);
+  eq("占いのidは重複なし", new Set(FORTUNES.map(function(f){return f.id;})).size, 24);
   eq("買い物:色違い2個OK", canBuy([{c:"green",cost:4},{c:"blue",cost:5}],9), true);
   eq("買い物:同色2個NG", canBuy([{c:"green",cost:4},{c:"green",cost:8}],20), false);
   eq("買い物:3個NG", canBuy([{c:"green",cost:4},{c:"blue",cost:5},{c:"red",cost:6}],30), false);
   eq("買い物:予算超過NG", canBuy([{c:"blue",cost:19}],10), false);
-  eq("最終換算:12金+2ルビー", finalConversion(12,2), 4);
+  eq("最終換算:12金+2ルビー", finalConversion(12,2), 3);
+  eq("最終換算:4金+1ルビーは0", finalConversion(4,1), 0);
+  eq("最終換算:35金+0ルビー", finalConversion(35,0), 7);
   eq("得点マスは次のマス", scoringSpace({pot:[{pos:14}],startPos:0}), 15);
+  eq("最後のマスの次はスプーン", scoringSpace({pot:[{pos:52}],startPos:0}), 53);
   var keep = null;
   try{ keep = localStorage.getItem(SAVE_KEY); }catch(e){}
   var dummy = {phase:"brew", round:3, players:[{name:"テスト", vp:7}]};
@@ -1072,5 +1625,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="kuatukusaruba";window.__PAGE_VER__="20261219-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="kuatukusaruba";window.__PAGE_VER__="20261220-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

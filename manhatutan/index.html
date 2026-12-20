@@ -41,7 +41,12 @@
   .seg button.on{background:#f5b942;color:#241a02;border-color:#f5b942}
   .seat{display:flex;gap:8px;align-items:center;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.09)}
   .seat:last-child{border-bottom:0}
-  .dot{width:18px;height:18px;border-radius:5px;flex:none;border:2px solid rgba(255,255,255,.5)}
+  .dot{display:inline-block;vertical-align:-3px;width:18px;height:18px;border-radius:5px;flex:none;border:2px solid rgba(255,255,255,.5)}
+  .dot.small{width:13px;height:13px;border-radius:4px}
+  .seatTag{font-size:10.5px;background:rgba(255,255,255,.14);border-radius:5px;padding:1px 5px;color:#dbe2ff;flex:none;font-weight:700}
+  .colorHead{display:flex;align-items:center;gap:7px;font-weight:700;margin:14px 0 2px}
+  .partsGroup{margin-bottom:8px}
+  .partsGroup:last-child{margin-bottom:0}
   .seat input[type=text]{flex:1;min-width:0;background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.25);
     border-radius:9px;color:#fff;padding:9px 10px;min-height:40px}
   .seat .typeBtn{flex:none;border-radius:9px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);
@@ -52,7 +57,7 @@
   .score{flex:1;min-width:118px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);
     border-radius:11px;padding:7px 9px;font-size:13px}
   .score.turn{outline:2px solid #f5b942}
-  .score .nm{font-weight:700;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden}
+  .score .nm{font-weight:700;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
   .score .pts{font-size:19px;font-weight:800}
   .score .own{color:#aeb8e8;font-size:11.5px}
   .statusbar{display:flex;gap:8px;align-items:center;margin-bottom:8px;font-size:13.5px}
@@ -150,6 +155,44 @@ var COLORS=[
 var CITY_NAMES=["アッパー","ミッドタウン","ダウンタウン","ブルックリン","クイーンズ","ブロンクス"];
 var SUPPLY=[0,11,6,4,3];           /* index = floors */
 var POS_NAMES=["左上","上","右上","左","中央","右","左下","下","右下"];
+/* seats around the board, in turn order starting from the near side.
+   "up" = which board direction the top of a card points to from that seat. */
+var SEATS=[
+  {key:"south",name:"手前",up:"上"},
+  {key:"west", name:"左",  up:"右"},
+  {key:"north",name:"奥",  up:"下"},
+  {key:"east", name:"右",  up:"左"}
+];
+function seatIndexFor(count,idx){return count===2?(idx===0?0:2):idx;}
+function colorsFor(count,idx){
+  if(count===2)return idx===0?[0,2]:[1,3];   /* 2 players: two colours each */
+  return [idx];
+}
+/* card position as seen by the seated player -> position on the board */
+function rotatePos(pos,seat){
+  var r=Math.floor(pos/3),c=pos%3;
+  if(seat===1)return c*3+(2-r);        /* left seat: card top = board right */
+  if(seat===2)return (2-r)*3+(2-c);    /* far seat: 180 degrees */
+  if(seat===3)return (2-c)*3+r;        /* right seat: card top = board left */
+  return pos;                          /* near seat */
+}
+/* final standings: points, then highest building owned, then most buildings */
+function computeStandings(board,persons){
+  var rows=persons.map(function(person,idx){
+    var tallest=0,owned=0;
+    for(var c=0;c<6;c++)for(var pp=0;pp<9;pp++){
+      var st=board[c][pp];if(!st.length)continue;
+      if(person.colors.indexOf(stackOwner(st))>=0){
+        owned++;var h=stackHeight(st);if(h>tallest)tallest=h;
+      }
+    }
+    return {idx:idx,score:person.score,tallest:tallest,owned:owned};
+  });
+  rows.sort(function(a,b){
+    return b.score-a.score||b.tallest-a.tallest||b.owned-a.owned||a.idx-b.idx;
+  });
+  return rows;
+}
 
 function emptyBoard(){
   var b=[];
@@ -171,12 +214,14 @@ function legalCities(board,player,height,pos){
   for(var c=0;c<6;c++)if(canPlace(board[c][pos],player,height))out.push(c);
   return out;
 }
-function hasAnyLegalMove(board,player,hand,pool){
-  for(var hi=0;hi<hand.length;hi++)
-    for(var h=1;h<=4;h++)
-      if(pool[h]>0&&legalCities(board,player,h,hand[hi]).length)return true;
+function hasAnyLegalMove(board,colorPools,hand){
+  for(var i=0;i<colorPools.length;i++)
+    for(var hi=0;hi<hand.length;hi++)
+      for(var h=1;h<=4;h++)
+        if(colorPools[i].pool[h]>0&&legalCities(board,colorPools[i].color,h,hand[hi]).length)return true;
   return false;
 }
+
 /* scoring: 1pt/owned building, 2pt/city strict plurality, 3pt sole tallest overall */
 function scoreRound(board,nPlayers){
   var owned=[],cityBonus=[],detail=[],i,c,p;
@@ -216,8 +261,8 @@ function shuffle(a,rng){
   for(var i=a.length-1;i>0;i--){var j=Math.floor(rng()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}
   return a;
 }
-function roundsFor(n){return n===3?6:4;}
-function partsPerRoundFor(n){return n===3?4:6;}
+function roundsFor(n){return n===4?4:6;}        /* 2p and 3p: 6 rounds */
+function partsPerRoundFor(n){return n===4?6:4;} /* per colour (2p: 4+4) */
 /* CPU part selection templates summing exactly to SUPPLY over the game */
 function cpuSelectParts(supply,round,roundsTotal,partsPerRound,rng){
   var t6=[[3,2,1,0],[3,2,1,0],[2,1,1,1],[2,1,1,2]];
@@ -240,38 +285,47 @@ function cpuSelectParts(supply,round,roundsTotal,partsPerRound,rng){
   return pool;
 }
 /* CPU move: greedy on round-score delta + small heuristics */
-function cpuChooseMove(board,player,hand,pool,nPlayers,rng){
+function cpuChooseMove(board,ownColors,hand,nColors,rng){
   rng=rng||Math.random;
-  var base=scoreRound(board,nPlayers).totals;
+  var ownIds=ownColors.map(function(x){return x.color;});
+  var base=scoreRound(board,nColors).totals;
   var best=null,bestVal=-Infinity;
-  for(var hi=0;hi<hand.length;hi++){
-    var pos=hand[hi];
-    for(var h=1;h<=4;h++){
-      if(pool[h]<=0)continue;
-      var cities=legalCities(board,player,h,pos);
-      for(var ci=0;ci<cities.length;ci++){
-        var city=cities[ci];
-        var stack=board[city][pos];
-        var wasEmpty=!stack.length, prevOwner=stackOwner(stack);
-        stack.push({p:player,h:h});
-        var now=scoreRound(board,nPlayers).totals;
-        stack.pop();
-        var val=(now[player]-base[player])*2;
-        for(var q=0;q<nPlayers;q++)if(q!==player)val-=(now[q]-base[q])*1.1;
-        if(!wasEmpty&&prevOwner!==player)val+=0.7;          /* capture */
-        if(wasEmpty)val+=0.35;                              /* new building */
-        if(!wasEmpty&&prevOwner===player)val+=0.12*h;       /* defend own */
-        val-=0.16*h;                                        /* preserve big parts */
-        val+=rng()*0.45;
-        if(val>bestVal){bestVal=val;best={handIdx:hi,pos:pos,height:h,city:city};}
+  ownColors.forEach(function(cp){
+    for(var hi=0;hi<hand.length;hi++){
+      var pos=hand[hi];
+      for(var h=1;h<=4;h++){
+        if(cp.pool[h]<=0)continue;
+        var cities=legalCities(board,cp.color,h,pos);
+        for(var ci=0;ci<cities.length;ci++){
+          var city=cities[ci];
+          var stack=board[city][pos];
+          var wasEmpty=!stack.length,prevOwner=stackOwner(stack);
+          stack.push({p:cp.color,h:h});
+          var now=scoreRound(board,nColors).totals;
+          stack.pop();
+          var val=0;
+          for(var q=0;q<nColors;q++){
+            var d=now[q]-base[q];
+            val+=ownIds.indexOf(q)>=0?d*2:-d*1.1;
+          }
+          if(!wasEmpty&&ownIds.indexOf(prevOwner)<0)val+=0.7;   /* capture */
+          if(wasEmpty)val+=0.35;                                /* new building */
+          if(!wasEmpty&&prevOwner===cp.color)val+=0.12*h;       /* defend own */
+          if(!wasEmpty&&prevOwner!==cp.color&&ownIds.indexOf(prevOwner)>=0)val-=0.25;
+          val-=0.16*h;                                          /* preserve big parts */
+          val+=rng()*0.45;
+          if(val>bestVal){bestVal=val;best={handIdx:hi,pos:pos,height:h,city:city,color:cp.color};}
+        }
       }
     }
-  }
+  });
   return best;
 }
 
 if(typeof module!=="undefined"&&module.exports){
-  module.exports={COLORS:COLORS,SUPPLY:SUPPLY,emptyBoard:emptyBoard,stackHeight:stackHeight,
+  module.exports={COLORS:COLORS,SUPPLY:SUPPLY,SEATS:SEATS,seatIndexFor:seatIndexFor,
+    colorsFor:colorsFor,rotatePos:rotatePos,computeStandings:computeStandings,
+    emptyBoard:emptyBoard,stackHeight:stackHeight,
     stackOwner:stackOwner,floorsOf:floorsOf,canPlace:canPlace,legalCities:legalCities,
     hasAnyLegalMove:hasAnyLegalMove,scoreRound:scoreRound,makeDeck:makeDeck,
     roundsFor:roundsFor,partsPerRoundFor:partsPerRoundFor,
@@ -294,7 +348,7 @@ try{
 
 var state=null;          /* game state (serializable) */
 var draft=null;          /* selection-phase draft pool */
-var selCard=-1,selPart=0;
+var selCard=-1,selPart=0,selColor=-1;
 var cpuTimer=null;
 var confirmReset=false;
 
@@ -306,11 +360,23 @@ function saveGame(){
   if(!state||state.phase==="end"){try{localStorage.removeItem(SAVE_KEY);}catch(e){}return;}
   try{localStorage.setItem(SAVE_KEY,JSON.stringify(state));}catch(e){}
 }
-function loadSave(){
-  try{var s=JSON.parse(localStorage.getItem(SAVE_KEY)||"null");
-    if(s&&s.players&&s.board&&s.phase!=="end")return s;}catch(e){}
-  return null;
+function migrateSave(s){
+  if(!s||!s.players||!s.board||s.phase==="end")return null;
+  if(s.v===2)return (s.players[0]&&s.players[0].colors)?s:null;
+  if(s.players.length<3)return null;  /* old simplified 2-player save cannot convert */
+  var n=s.players.length;
+  s.players=s.players.map(function(pl,i){
+    return {name:pl.name,type:pl.type,seat:seatIndexFor(n,i),hand:pl.hand,
+      colors:[{color:pl.color,supply:pl.supply,pool:pl.pool,score:pl.score}]};
+  });
+  s.v=2;
+  return s;
 }
+function loadSave(){
+  try{return migrateSave(JSON.parse(localStorage.getItem(SAVE_KEY)||"null"));}
+  catch(e){return null;}
+}
+
 function orderOf(st){
   var o=[];for(var i=0;i<st.players.length;i++)o.push((st.startPlayer+i)%st.players.length);
   return o;
@@ -322,6 +388,36 @@ function currentActor(st){
   return -1;
 }
 function humanCount(st){return st.players.filter(function(p){return p.type==="human";}).length;}
+function allColorEntities(st){
+  var out=[];
+  st.players.forEach(function(pl,pi){
+    pl.colors.forEach(function(ent){out.push({person:pi,ent:ent});});
+  });
+  return out;
+}
+function totalScore(pl){
+  return pl.colors.reduce(function(sum,e){return sum+e.score;},0);
+}
+function colorPoolsOf(pl){
+  return pl.colors.map(function(e){return {color:e.color,pool:e.pool};});
+}
+function mappedHand(pl){
+  return pl.hand.map(function(pos){return rotatePos(pos,pl.seat);});
+}
+function totalTurnsOf(st){return allColorEntities(st).length*st.partsPerRound;}
+function ownerLabel(colorId){
+  var found=null;
+  state.players.forEach(function(pl){
+    pl.colors.forEach(function(e){if(e.color===colorId)found=pl;});
+  });
+  if(!found)return COLORS[colorId].name;
+  return found.colors.length>1?found.name+"（"+COLORS[colorId].name+"）":found.name;
+}
+function dotsHTML(pl,small){
+  return pl.colors.map(function(e){
+    return '<span class="dot'+(small?" small":"")+'" style="background:'+COLORS[e.color].css+'"></span>';
+  }).join("");
+}
 function logMsg(msg){
   state.log.unshift(msg);if(state.log.length>6)state.log.length=6;
 }
@@ -337,25 +433,29 @@ function newGame(){
     var nm=(seat.name||"").trim();
     players.push({
       name:seat.type==="cpu"?"CPU"+(i+1):(nm||defaultName(i)),
-      type:seat.type,color:i,score:0,
-      supply:SUPPLY.slice(),pool:[0,0,0,0,0],hand:[]
+      type:seat.type,seat:seatIndexFor(n,i),hand:[],
+      colors:colorsFor(n,i).map(function(colorId){
+        return {color:colorId,supply:SUPPLY.slice(),pool:[0,0,0,0,0],score:0};
+      })
     });
   }
   state={
-    v:1,phase:"select",players:players,board:emptyBoard(),
+    v:2,phase:"select",players:players,board:emptyBoard(),
     deck:makeDeck(),discard:[],round:1,
     roundsTotal:roundsFor(n),partsPerRound:partsPerRoundFor(n),
     startPlayer:0,selectPos:0,turnCount:0,
     log:[],lastMove:null,roundResult:null,handoff:false
   };
   for(i=0;i<n;i++)for(var k=0;k<4;k++)players[i].hand.push(drawCard(state));
-  logMsg("ゲーム開始。ラウンド1のパーツ選びです。");
+  logMsg(n===2?"ゲーム開始。2人戦は1人2色担当、色ごとに4個×6ラウンドです。"
+              :"ゲーム開始。ラウンド1のパーツ選びです。");
   beginActorPhase();
   saveGame();render();
 }
+
 /* set handoff flag / schedule CPU for whoever acts next */
 function beginActorPhase(){
-  selCard=-1;selPart=0;draft=null;
+  selCard=-1;selPart=0;selColor=-1;draft=null;
   var actor=currentActor(state);
   if(actor<0){state.handoff=false;return;}
   if(state.players[actor].type==="human"&&humanCount(state)>1)state.handoff=true;
@@ -373,22 +473,33 @@ function cpuAct(){
   if(!state)return;
   var actor=currentActor(state);
   if(actor<0||state.players[actor].type!=="cpu")return;
+  var pl=state.players[actor];
   if(state.phase==="select"){
-    var pool=cpuSelectParts(state.players[actor].supply,state.round,
-      state.roundsTotal,state.partsPerRound,Math.random);
-    confirmSelection(actor,pool);
+    var pools=pl.colors.map(function(ent){
+      return cpuSelectParts(ent.supply,state.round,
+        state.roundsTotal,state.partsPerRound,Math.random);
+    });
+    confirmSelection(actor,pools);
   }else if(state.phase==="play"){
-    var mv=cpuChooseMove(state.board,actor,state.players[actor].hand,
-      state.players[actor].pool,state.players.length,Math.random);
-    if(mv)applyMove(actor,mv.handIdx,mv.height,mv.city);
+    var mv=cpuChooseMove(state.board,colorPoolsOf(pl),mappedHand(pl),
+      allColorEntities(state).length,Math.random);
+    if(mv)applyMove(actor,mv.handIdx,mv.color,mv.height,mv.city);
     else applyPass(actor);
   }
 }
-function confirmSelection(actor,pool){
-  var pl=state.players[actor];
-  for(var h=1;h<=4;h++){pl.supply[h]-=pool[h];pl.pool[h]=pool[h];}
-  var desc=[];for(var h2=1;h2<=4;h2++)if(pool[h2])desc.push(h2+"階×"+pool[h2]);
-  logMsg(pl.name+"がパーツを選んだ（"+desc.join("・")+"）。");
+
+function confirmSelection(actor,pools){
+  var pl=state.players[actor],descs=[];
+  pl.colors.forEach(function(ent,ei){
+    var pool=pools[ei],desc=[];
+    for(var h=1;h<=4;h++){
+      ent.supply[h]-=pool[h];ent.pool[h]=pool[h];
+      if(pool[h])desc.push(h+"階×"+pool[h]);
+    }
+    descs.push(pl.colors.length>1?COLORS[ent.color].name+"："+desc.join("・")
+                                 :desc.join("・"));
+  });
+  logMsg(pl.name+"がパーツを選んだ（"+descs.join("／")+"）。");
   state.selectPos++;
   if(state.selectPos>=state.players.length){
     state.phase="play";state.turnCount=0;
@@ -396,37 +507,50 @@ function confirmSelection(actor,pool){
   }
   beginActorPhase();saveGame();render();
 }
-function applyMove(actor,handIdx,height,city){
+
+function applyMove(actor,handIdx,colorId,height,city){
   var pl=state.players[actor];
   var pos=pl.hand[handIdx];
-  var stack=state.board[city][pos];
+  var boardPos=rotatePos(pos,pl.seat);
+  var stack=state.board[city][boardPos];
   var prevOwner=stackOwner(stack);
-  stack.push({p:actor,h:height});
-  pl.pool[height]--;
+  stack.push({p:colorId,h:height});
+  pl.colors.forEach(function(ent){if(ent.color===colorId)ent.pool[height]--;});
   state.discard.push(pos);
   pl.hand.splice(handIdx,1);
   pl.hand.push(drawCard(state));
-  state.lastMove={city:city,pos:pos};
-  var msg=pl.name+"："+CITY_NAMES[city]+"の"+POS_NAMES[pos]+"に"+height+"階建てを建設";
-  if(prevOwner>=0&&prevOwner!==actor)msg+="（"+state.players[prevOwner].name+"の建物を奪取）";
-  else if(prevOwner===actor)msg+="（自分の建物を増築）";
+  state.lastMove={city:city,pos:boardPos};
+  var msg=pl.name+(pl.colors.length>1?"（"+COLORS[colorId].name+"）":"")+"："+
+    CITY_NAMES[city]+"の"+POS_NAMES[boardPos]+"に"+height+"階建てを建設";
+  if(prevOwner===colorId)msg+="（自分の建物を増築）";
+  else if(prevOwner>=0)msg+="（"+ownerLabel(prevOwner)+"の建物を奪取）";
   logMsg(msg+"。");
   advanceTurn();
 }
+
 function applyPass(actor){
-  var pl=state.players[actor];
-  for(var h=1;h<=4;h++)if(pl.pool[h]>0){pl.pool[h]--;break;}
+  var pl=state.players[actor],best=null;
+  pl.colors.forEach(function(ent){
+    for(var h=1;h<=4;h++)if(ent.pool[h]>0){
+      if(!best||h<best.h)best={ent:ent,h:h};
+      break;
+    }
+  });
+  if(best)best.ent.pool[best.h]--;
   var pos=pl.hand.shift();state.discard.push(pos);pl.hand.push(drawCard(state));
   state.lastMove=null;
-  logMsg(pl.name+"は置ける場所がなくパスした。");
+  logMsg(pl.name+(pl.colors.length>1&&best?"（"+COLORS[best.ent.color].name+"）":"")+
+    "は置ける場所がなくパスした。");
   advanceTurn();
 }
+
 function advanceTurn(){
   state.turnCount++;
-  var totalTurns=state.players.length*state.partsPerRound;
-  if(state.turnCount>=totalTurns){
-    var res=scoreRound(state.board,state.players.length);
-    for(var i=0;i<state.players.length;i++)state.players[i].score+=res.totals[i];
+  if(state.turnCount>=totalTurnsOf(state)){
+    var res=scoreRound(state.board,allColorEntities(state).length);
+    allColorEntities(state).forEach(function(x){
+      x.ent.score+=res.totals[x.ent.color];
+    });
     state.roundResult=res;
     state.phase="score";
     state.handoff=false;
@@ -436,6 +560,7 @@ function advanceTurn(){
   }
   saveGame();render();
 }
+
 function nextRound(){
   if(state.round>=state.roundsTotal){
     state.phase="end";state.handoff=false;
@@ -465,38 +590,47 @@ function dotHTML(colorIdx){
 }
 function scoreboardHTML(){
   var actor=(state.phase==="select"||state.phase==="play")?currentActor(state):-1;
-  var res=scoreRound(state.board,state.players.length);
+  var res=scoreRound(state.board,allColorEntities(state).length);
   var s='<div class="scores">';
   state.players.forEach(function(pl,i){
+    var owned=pl.colors.reduce(function(sum,e){return sum+res.owned[e.color];},0);
     s+='<div class="score'+(i===actor?" turn":"")+'">'+
-      '<div class="nm">'+dotHTML(pl.color)+esc(pl.name)+
+      '<div class="nm">'+dotsHTML(pl,true)+esc(pl.name)+
+      '<span class="seatTag">'+SEATS[pl.seat].name+'の席</span>'+
       (pl.type==="cpu"?' <span class="own">CPU</span>':"")+'</div>'+
-      '<span class="pts">'+pl.score+'</span> 点 '+
-      '<span class="own">支配 '+res.owned[i]+'棟</span></div>';
+      '<span class="pts">'+totalScore(pl)+'</span> 点 '+
+      '<span class="own">支配 '+owned+'棟</span>'+
+      (pl.colors.length>1
+        ? '<div class="own">'+pl.colors.map(function(e){
+            return COLORS[e.color].name+" "+e.score+"点";
+          }).join("・")+"</div>"
+        : "")+
+      "</div>";
   });
   return s+"</div>";
 }
+
 function boardHTML(interactive){
   var actor=currentActor(state);
-  var res=scoreRound(state.board,state.players.length);
+  var res=scoreRound(state.board,allColorEntities(state).length);
   var s='<div class="board">';
   for(var c=0;c<6;c++){
     s+='<div class="city"><div class="cityHead">'+CITY_NAMES[c]+
       '<span class="counts">';
-    state.players.forEach(function(pl,i){
-      var cnt=res.cityDetail[c].counts[i];
-      if(cnt>0)s+='<span class="cnt" style="background:'+COLORS[pl.color].css+
-        (res.cityDetail[c].winner===i?';outline:2px solid #fff':'')+'">'+cnt+'</span>';
+    allColorEntities(state).forEach(function(x){
+      var cnt=res.cityDetail[c].counts[x.ent.color];
+      if(cnt>0)s+='<span class="cnt" style="background:'+COLORS[x.ent.color].css+
+        (res.cityDetail[c].winner===x.ent.color?';outline:2px solid #fff':'')+'">'+cnt+'</span>';
     });
     s+='</span></div><div class="grid">';
     for(var p=0;p<9;p++){
       var stack=state.board[c][p];
       var cls="cell",dis="";
       if(interactive&&selCard>=0){
-        var pos=state.players[actor].hand[selCard];
+        var pos=rotatePos(state.players[actor].hand[selCard],state.players[actor].seat);
         if(p===pos){
-          if(selPart>0){
-            cls+=canPlace(stack,actor,selPart)?" legal":" illegal";
+          if(selPart>0&&selColor>=0){
+            cls+=canPlace(stack,selColor,selPart)?" legal":" illegal";
           }else cls+=" match";
         }
       }
@@ -511,7 +645,7 @@ function boardHTML(interactive){
         s+='<span class="hBadge">'+total+'階</span><span class="stack">';
         stack.forEach(function(piece){
           s+='<span class="segPiece" style="height:'+Math.max(3,piece.h*unit)+'px;background:'+
-            COLORS[state.players[piece.p].color].css+'"></span>';
+            COLORS[piece.p].css+'"></span>';
         });
         s+="</span>";
       }
@@ -540,7 +674,7 @@ function renderSetup(){
   if(save){
     s+='<div class="panel resume"><h2>つづきがあります</h2>'+
       '<p class="muted">ラウンド'+save.round+" / "+save.roundsTotal+"・"+
-      save.players.map(function(p){return esc(p.name)+" "+p.score+"点";}).join("、")+"</p>"+
+      save.players.map(function(p){return esc(p.name)+" "+totalScore(p)+"点";}).join("、")+"</p>"+
       '<div class="row"><button class="btn grow" data-action="resume">つづきから</button>'+
       '<button class="btn ghost" data-action="discardSave">破棄</button></div></div>';
   }
@@ -549,21 +683,25 @@ function renderSetup(){
     s+='<button data-action="count" data-n="'+n+'" class="'+(config.count===n?"on":"")+'">'+n+"人</button>";
   });
   s+='</div><p class="muted">'+
-    (config.count===3?"3人戦は4個×6ラウンドです。":
-     config.count===2?"2人戦は6個×4ラウンドの簡略版です（ルール参照）。":
-     "4人戦は6個×4ラウンドです。")+"</p></div>";
+    (config.count===3?"3人戦は4個×6ラウンドです。席は手前・左・奥です。":
+     config.count===2?"2人戦は1人2色担当（赤・黄／青・紫）。色ごとに4個、計8個×6ラウンドで、得点は色ごとに計算して合計します。席は手前と奥です。":
+     "4人戦は6個×4ラウンドです。席は手前・左・奥・右です。")+"</p></div>";
   s+='<div class="panel"><h2>プレイヤー</h2>';
   for(var i=0;i<config.count;i++){
     var seat=config.seats[i];
-    s+='<div class="seat">'+dotHTML(i)+
+    var colorIds=colorsFor(config.count,i);
+    var dots=colorIds.map(function(cid){return dotHTML(cid);}).join("");
+    var colorNames=colorIds.map(function(cid){return COLORS[cid].name;}).join("・");
+    s+='<div class="seat">'+dots+
       (seat.type==="human"
         ? '<input type="text" maxlength="12" placeholder="'+defaultName(i)+
           '" value="'+esc(seat.name)+'" data-seat="'+i+'" aria-label="名前">'
-        : '<span class="grow">CPU'+(i+1)+'（'+COLORS[i].name+'）</span>')+
+        : '<span class="grow">CPU'+(i+1)+'（'+colorNames+'）</span>')+
+      '<span class="seatTag">'+SEATS[seatIndexFor(config.count,i)].name+'の席</span>'+
       '<button class="typeBtn'+(seat.type==="cpu"?" cpu":"")+'" data-action="seatType" data-i="'+i+'">'+
       (seat.type==="human"?"人間":"CPU")+"</button></div>";
   }
-  s+='<p class="muted">名前は空欄だと「プレイヤー1」などになります。人間が複数いる場合は受け渡し画面が出ます。</p></div>';
+  s+='<p class="muted">名前は空欄だと「プレイヤー1」などになります。人間が複数いる場合は受け渡し画面が出ます。席の向きで位置カードの示す場所が変わります（例：左の席ではカードの「上」は盤面の右、奥の席では上下左右が逆）。</p></div>';
   var humans=config.seats.slice(0,config.count).filter(function(x){return x.type==="human";}).length;
   s+='<button class="btn block" data-action="start"'+(humans===0?" disabled":"")+">ゲーム開始</button>";
   if(humans===0)s+='<p class="muted center">人間を1人以上にしてください。</p>';
@@ -572,64 +710,92 @@ function renderSetup(){
 }
 function renderSelect(){
   var actor=currentActor(state),pl=state.players[actor];
-  if(!draft)draft=[0,0,0,0,0];
-  var total=draft[1]+draft[2]+draft[3]+draft[4];
+  if(!draft||draft.length!==pl.colors.length)
+    draft=pl.colors.map(function(){return [0,0,0,0,0];});
+  var totals=draft.map(function(d){return d[1]+d[2]+d[3]+d[4];});
+  var allFull=totals.every(function(t){return t===state.partsPerRound;});
+  var totalPieces=state.partsPerRound*pl.colors.length;
   var s=topBarHTML()+scoreboardHTML();
-  s+='<p class="guide"><b>'+esc(pl.name)+'</b>さんのパーツ選び。このラウンドで使う建物パーツを'+
-    state.partsPerRound+"個選んでください（手札を見て決められます）。</p>";
-  s+='<div class="panel"><h2>パーツを選ぶ（'+total+" / "+state.partsPerRound+'）</h2>';
-  for(var h=1;h<=4;h++){
-    s+='<div class="pickRow"><div class="info"><b>'+h+'階建て</b> '+
-      '<span class="muted">残り '+pl.supply[h]+"個</span></div>"+
-      '<div class="stepper">'+
-      '<button data-action="pickMinus" data-h="'+h+'" aria-label="'+h+'階建てを減らす"'+(draft[h]<=0?" disabled":"")+'>−</button>'+
-      '<span class="n">'+draft[h]+"</span>"+
-      '<button data-action="pickPlus" data-h="'+h+'" aria-label="'+h+'階建てを増やす"'+
-      (draft[h]>=pl.supply[h]||total>=state.partsPerRound?" disabled":"")+'>＋</button>'+
-      "</div></div>";
-  }
+  s+='<p class="guide"><b>'+esc(pl.name)+'</b>さんのパーツ選び（'+SEATS[pl.seat].name+'の席）。'+
+    (pl.colors.length>1
+      ? "2色それぞれ"+state.partsPerRound+"個、計"+totalPieces+"個のパーツを選んでください（手札を見て決められます）。"
+      : "このラウンドで使う建物パーツを"+state.partsPerRound+"個選んでください（手札を見て決められます）。")+"</p>";
+  s+='<div class="panel"><h2>パーツを選ぶ</h2>';
+  pl.colors.forEach(function(ent,ei){
+    if(pl.colors.length>1)
+      s+='<div class="colorHead"><span class="dot small" style="background:'+
+        COLORS[ent.color].css+'"></span>'+COLORS[ent.color].name+
+        "（"+totals[ei]+" / "+state.partsPerRound+"）</div>";
+    for(var h=1;h<=4;h++){
+      s+='<div class="pickRow"><div class="info"><b>'+h+'階建て</b> '+
+        '<span class="muted">残り '+ent.supply[h]+"個</span></div>"+
+        '<div class="stepper">'+
+        '<button data-action="pickMinus" data-e="'+ei+'" data-h="'+h+'" aria-label="'+
+        COLORS[ent.color].name+h+'階建てを減らす"'+(draft[ei][h]<=0?" disabled":"")+'>−</button>'+
+        '<span class="n">'+draft[ei][h]+"</span>"+
+        '<button data-action="pickPlus" data-e="'+ei+'" data-h="'+h+'" aria-label="'+
+        COLORS[ent.color].name+h+'階建てを増やす"'+
+        (draft[ei][h]>=ent.supply[h]||totals[ei]>=state.partsPerRound?" disabled":"")+'>＋</button>'+
+        "</div></div>";
+    }
+  });
   s+='<p class="muted">大きいパーツほど相手の建物を奪いやすくなりますが、数は限られています。'+
     "全ラウンドで使い切る配分を考えましょう。</p>"+
     '<button class="btn block" data-action="pickConfirm"'+
-    (total!==state.partsPerRound?" disabled":"")+">この"+state.partsPerRound+"個で決定</button></div>";
+    (allFull?"":" disabled")+">この"+totalPieces+"個で決定</button></div>";
   s+=handHTML(actor,false);
   s+=boardHTML(false);
   s+=logHTML();
   app.innerHTML=s;
 }
+
 function handHTML(actor,interactive){
   var pl=state.players[actor];
-  var s='<div class="tray"><p class="trayLabel">'+esc(pl.name)+"の手札（建てられる位置）</p>"+
+  var s='<div class="tray"><p class="trayLabel">'+esc(pl.name)+"の手札（"+
+    SEATS[pl.seat].name+"の席・カードの上＝盤面の"+SEATS[pl.seat].up+"）</p>"+
     '<div class="hand">';
   pl.hand.forEach(function(pos,idx){
+    var boardPos=rotatePos(pos,pl.seat);
     s+='<button class="card'+(interactive&&selCard===idx?" sel":"")+'" data-action="card" data-i="'+idx+'"'+
       (interactive?"":" disabled")+"><span class=\"mini\">";
     for(var p=0;p<9;p++)s+='<i class="'+(p===pos?"on":"")+'"></i>';
-    s+='</span><span class="cap">'+POS_NAMES[pos]+"</span></button>";
+    s+='</span><span class="cap">'+POS_NAMES[pos]+
+      (boardPos!==pos?"→"+POS_NAMES[boardPos]:"")+"</span></button>";
   });
   s+="</div>";
   if(interactive){
-    s+='<p class="trayLabel">使うパーツ（残り）</p><div class="parts">';
-    for(var h=1;h<=4;h++){
-      s+='<button class="part'+(selPart===h?" sel":"")+'" data-action="part" data-h="'+h+'"'+
-        (pl.pool[h]<=0?" disabled":"")+"><span class=\"bars\">"+
-        '<i style="height:'+(6+h*5)+'px;background:'+COLORS[pl.color].css+'"></i></span>'+
-        h+"階 ×"+pl.pool[h]+"</button>";
-    }
-    s+="</div>";
+    s+='<p class="trayLabel">使うパーツ（残り）</p>';
+    pl.colors.forEach(function(ent){
+      s+='<div class="partsGroup">';
+      if(pl.colors.length>1)
+        s+='<p class="trayLabel"><span class="dot small" style="background:'+
+          COLORS[ent.color].css+'"></span> '+COLORS[ent.color].name+"</p>";
+      s+='<div class="parts">';
+      for(var h=1;h<=4;h++){
+        s+='<button class="part'+(selColor===ent.color&&selPart===h?" sel":"")+
+          '" data-action="part" data-color="'+ent.color+'" data-h="'+h+'"'+
+          (ent.pool[h]<=0?" disabled":"")+"><span class=\"bars\">"+
+          '<i style="height:'+(6+h*5)+'px;background:'+COLORS[ent.color].css+'"></i></span>'+
+          h+"階 ×"+ent.pool[h]+"</button>";
+      }
+      s+="</div></div>";
+    });
   }
   return s+"</div>";
 }
+
 function renderPlay(){
   var actor=currentActor(state),pl=state.players[actor];
   var isHuman=pl.type==="human";
-  var movesLeft=state.players.length*state.partsPerRound-state.turnCount;
+  var movesLeft=totalTurnsOf(state)-state.turnCount;
   var s=topBarHTML()+scoreboardHTML();
   if(isHuman){
-    var step=selCard<0?"①カードを選ぶ":selPart===0?"②パーツを選ぶ":"③緑のマスをタップ";
+    var step=selCard<0?"①カードを選ぶ"
+      :selPart===0?(pl.colors.length>1?"②色とパーツを選ぶ":"②パーツを選ぶ")
+      :"③緑のマスをタップ";
     s+='<p class="guide"><b>'+esc(pl.name)+'</b>さんの番（このラウンド残り'+movesLeft+"手）。"+step+"</p>";
-    if(selCard>=0&&selPart>0&&
-       legalCities(state.board,actor,selPart,pl.hand[selCard]).length===0){
+    if(selCard>=0&&selPart>0&&selColor>=0&&
+       legalCities(state.board,selColor,selPart,rotatePos(pl.hand[selCard],pl.seat)).length===0){
       s+='<p class="guide">この組み合わせでは置けません。カードかパーツを変えてください。</p>';
     }
   }else{
@@ -638,7 +804,7 @@ function renderPlay(){
   s+=boardHTML(isHuman);
   if(isHuman){
     s+=handHTML(actor,true);
-    if(!hasAnyLegalMove(state.board,actor,pl.hand,pl.pool)){
+    if(!hasAnyLegalMove(state.board,colorPoolsOf(pl),mappedHand(pl))){
       s+='<button class="btn block" data-action="pass">置ける場所がないのでパス</button>';
     }
   }
@@ -650,15 +816,22 @@ function renderScore(){
   var s=topBarHTML()+scoreboardHTML();
   s+='<div class="panel"><h2>ラウンド'+state.round+"の得点</h2><table>"+
     "<tr><th>プレイヤー</th><th>建物</th><th>地区最多</th><th>最高</th><th>合計</th></tr>";
-  state.players.forEach(function(pl,i){
-    s+="<tr><td>"+dotHTML(pl.color)+" "+esc(pl.name)+"</td>"+
-      "<td>"+res.owned[i]+"棟 "+res.owned[i]+"点</td>"+
-      "<td>"+(res.cityBonus[i]/2)+"地区 "+res.cityBonus[i]+"点</td>"+
-      "<td>"+(res.tallestWinner===i?"3点":"0点")+"</td>"+
-      "<td><b>+"+res.totals[i]+"点</b></td></tr>";
+  allColorEntities(state).forEach(function(x){
+    var cid=x.ent.color;
+    s+="<tr><td>"+'<span class="dot small" style="background:'+COLORS[cid].css+'"></span> '+
+      esc(ownerLabel(cid))+"</td>"+
+      "<td>"+res.owned[cid]+"棟 "+res.owned[cid]+"点</td>"+
+      "<td>"+(res.cityBonus[cid]/2)+"地区 "+res.cityBonus[cid]+"点</td>"+
+      "<td>"+(res.tallestWinner===cid?"3点":"0点")+"</td>"+
+      "<td><b>+"+res.totals[cid]+"点</b>（計"+x.ent.score+"）</td></tr>";
   });
-  s+="</table><p class=\"muted\">全体で最も高い建物は"+res.tallestHeight+"階"+
-    (res.tallestWinner>=0?"（"+esc(state.players[res.tallestWinner].name)+"が3点）":
+  s+="</table>";
+  if(state.players.some(function(pl){return pl.colors.length>1;}))
+    s+='<p class="muted">2色の合計：'+state.players.map(function(pl){
+      return esc(pl.name)+" "+totalScore(pl)+"点";
+    }).join("、")+"。</p>";
+  s+='<p class="muted">全体で最も高い建物は'+res.tallestHeight+"階"+
+    (res.tallestWinner>=0?"（"+esc(ownerLabel(res.tallestWinner))+"が3点）":
      "（同点のため3点は誰にも入りません）")+"。</p>"+
     '<button class="btn block" data-action="nextRound">'+
     (state.round>=state.roundsTotal?"最終結果を見る":"次のラウンドへ")+"</button></div>";
@@ -666,19 +839,48 @@ function renderScore(){
   s+=logHTML();
   app.innerHTML=s;
 }
+
 function renderEnd(){
-  var ranked=state.players.map(function(pl,i){return {pl:pl,i:i};})
-    .sort(function(a,b){return b.pl.score-a.pl.score;});
-  var top=ranked[0].pl.score;
-  var winners=ranked.filter(function(r){return r.pl.score===top;});
+  var standings=computeStandings(state.board,state.players.map(function(pl){
+    return {colors:pl.colors.map(function(e){return e.color;}),score:totalScore(pl)};
+  }));
+  var top=standings[0];
+  var winners=standings.filter(function(r){
+    return r.score===top.score&&r.tallest===top.tallest&&r.owned===top.owned;
+  });
+  var tiedTop=standings.filter(function(r){return r.score===top.score;});
+  var note="";
+  if(tiedTop.length>1){
+    if(winners.length===1){
+      note=winners[0].tallest>tiedTop[1].tallest
+        ? "同点のため、最高の建物（"+winners[0].tallest+"階）を持つ"+
+          esc(state.players[winners[0].idx].name)+"の勝ちです。"
+        : "同点で最高の建物も並んだため、支配する建物の数（"+winners[0].owned+
+          "棟）で決着しました。";
+    }else{
+      note="同点で、最高の建物も支配する建物の数も並んだため、同点優勝です。";
+    }
+  }
   var s=headerHTML();
   s+='<div class="panel"><h2 class="center">最終結果</h2>'+
-    '<p class="bigName">'+winners.map(function(r){return esc(r.pl.name);}).join("・")+" の勝ち</p>";
+    '<p class="bigName">'+winners.map(function(r){
+      return esc(state.players[r.idx].name);
+    }).join("・")+" の勝ち</p>";
+  if(note)s+='<p class="muted center">'+note+"</p>";
   var rank=0,prev=null;
-  ranked.forEach(function(r,idx){
-    if(r.pl.score!==prev){rank=idx+1;prev=r.pl.score;}
-    s+='<div class="rankRow"><span class="rk">'+rank+'位</span>'+dotHTML(r.pl.color)+
-      "<span>"+esc(r.pl.name)+'</span><span class="sc">'+r.pl.score+"点</span></div>";
+  standings.forEach(function(r,idx){
+    var key=r.score+"/"+r.tallest+"/"+r.owned;
+    if(key!==prev){rank=idx+1;prev=key;}
+    var pl=state.players[r.idx];
+    s+='<div class="rankRow"><span class="rk">'+rank+'位</span>'+dotsHTML(pl)+
+      '<div class="grow">'+esc(pl.name)+
+      '<div class="muted">最高'+r.tallest+"階・支配"+r.owned+"棟"+
+      (pl.colors.length>1
+        ? "（"+pl.colors.map(function(e){
+            return COLORS[e.color].name+" "+e.score+"点";
+          }).join("・")+"）"
+        : "")+"</div></div>"+
+      '<span class="sc">'+r.score+"点</span></div>";
   });
   s+='<div class="row" style="margin-top:14px">'+
     '<button class="btn grow" data-action="again">もう一度（設定へ）</button>'+
@@ -687,6 +889,7 @@ function renderEnd(){
   s+=logHTML();
   app.innerHTML=s;
 }
+
 function render(){
   confirmReset=false;
   if(!state){renderSetup();return;}
@@ -695,7 +898,8 @@ function render(){
     app.innerHTML=topBarHTML()+scoreboardHTML()+boardHTML(false)+
       '<div class="overlay"><div class="sheet center">'+
       "<p class=\"muted\">スマホを渡してください</p>"+
-      '<p class="bigName">'+dotHTML(pl.color)+" "+esc(pl.name)+" さんの番</p>"+
+      '<p class="bigName">'+dotsHTML(pl)+" "+esc(pl.name)+" さんの番</p>"+
+      "<p class=\"muted\">"+SEATS[pl.seat].name+"の席です</p>"+
       "<p>"+(state.phase==="select"?"パーツ選びです。":"建設の番です。")+"</p>"+
       '<button class="btn block" data-action="handoffOk">はじめる</button></div></div>';
     return;
@@ -722,23 +926,27 @@ function showRules(){
   "1994年ドイツ年間ゲーム大賞受賞作を、スマホ1台で遊べるように再現しています。</p>"+
   "<h3>準備</h3><ul>"+
   "<li>各地区は3×3の9マス。建物はマスの上に積み上がります。</li>"+
-  "<li>各プレイヤーは建物パーツ24個（1階建て11個・2階建て6個・3階建て4個・4階建て3個）と、位置カード4枚を持ちます。</li>"+
-  "<li>4人戦は6個×4ラウンド、3人戦は4個×6ラウンドです。</li></ul>"+
+  "<li>各色の建物パーツは24個（1階建て11個・2階建て6個・3階建て4個・4階建て3個）。位置カードは1人4枚です。</li>"+
+  "<li>全員が盤面の違う辺に座ります。この版では手前→左→奥→右の順に席が割り当てられます（2人戦は手前と奥）。</li>"+
+  "<li>4人戦は6個×4ラウンド、3人戦は4個×6ラウンドです。</li>"+
+  "<li>2人戦は1人2色担当です（赤・黄／青・紫）。各ラウンド色ごとに4個、計8個を選び、6ラウンド行います。</li></ul>"+
   "<h3>ラウンドの流れ</h3><ul>"+
-  "<li>まず全員が、そのラウンドで使うパーツを決められた個数だけ選びます（手札を見て選べます）。</li>"+
-  "<li>順番に1手ずつ：手札のカードを1枚出し、選んだパーツの中から1個を、カードで示された位置（左上・中央など）のマスに建てます。地区は6つの中から自由に選べます。建てたらカードを1枚補充します。</li>"+
+  "<li>まず全員が、そのラウンドで使うパーツを決められた個数だけ選びます（手札を見て選べます。2人戦は色ごとに4個ずつ）。</li>"+
+  "<li>順番に1手ずつ：手札のカードを1枚出し、選んだパーツの中から1個を、カードで示された位置のマスに建てます。地区は6つの中から自由に選べます。建てたらカードを1枚補充します。</li>"+
+  "<li>カードは自分の席の向きのまま出し、回転できません。そのため同じカードでも席によって示す位置が変わります。例えば左の席ではカードの「上」は盤面の右、奥の席では上下左右が逆になります。手札には「カードの位置→盤面の位置」と表示されます。</li>"+
+  "<li>2人戦では、自分の番にどちらの色のパーツを使っても構いません（順番に色を交代する必要はありません）。</li>"+
   "<li>空きマスと自分の建物の上には自由に建てられます。</li>"+
-  "<li>相手の建物の上に建てるには、建てたあとの「自分の色の合計階数」が「いま最上階を持つ相手の合計階数」以上必要です。同点でも奪えます。最上階の色がその建物の支配者です。</li></ul>"+
+  "<li>他の色の建物の上に建てるには、建てたあとの「その色の合計階数」が「いま最上階を持つ色の合計階数」以上必要です。同点でも奪えます。最上階の色がその建物の支配者です。2人戦で自分のもう一方の色の上に建てる場合も、別の色としてこの条件が適用されます。</li></ul>"+
   "<h3>得点（各ラウンド終了時）</h3><ul>"+
   "<li>支配している建物1棟につき1点。</li>"+
-  "<li>地区ごとに、支配する建物が単独で最も多い人に2点（同数なら誰にも入りません）。</li>"+
+  "<li>地区ごとに、支配する建物が単独で最も多い色に2点（同数なら誰にも入りません）。</li>"+
   "<li>全地区を通して最も高い建物が1棟だけなら、その支配者に3点（同じ高さが複数あれば誰にも入りません）。</li>"+
-  "<li>建物は次のラウンドも残ります。先手はラウンドごとに交代します。最終ラウンド後の合計点が最も高い人の勝ちです。</li></ul>"+
+  "<li>2人戦では得点を色ごとに別々に計算し、最後に2色分を合計します。自分の2色が地区で同数最多になった場合、その地区の2点はどちらにも入りません。</li>"+
+  "<li>建物は次のラウンドも残ります。先手はラウンドごとに交代します。最終ラウンド後の合計点が最も高い人の勝ちです。</li>"+
+  "<li>同点の場合は、同点者の中で最も高い建物を持つ人が勝ちです。それも並んだら、支配する建物の数が多い人の勝ちです。そこまで並んだら同点優勝です。</li></ul>"+
   "<h3>この版の簡略化</h3><ul>"+
-  "<li>2人戦は公式の「1人2色担当」ではなく、1人1色・6個×4ラウンドの簡略版です。CPUを足して3〜4人戦にするのもおすすめです。</li>"+
-  "<li>カードの位置は全員同じ向きで読みます（公式は座る向きで変わります）。</li>"+
-  "<li>どのカードとパーツでも置けない場合はパスし、最も小さいパーツとカード1枚を捨てます。</li>"+
-  "<li>同点の場合は同点優勝とします。</li></ul>"+
+  "<li>席と色の組み合わせは固定です（席は手前→左→奥→右、2人戦の色は赤・黄／青・紫）。</li>"+
+  "<li>どのカードとパーツでも置けない場合はパスし、最も小さいパーツとカード1枚を捨てます。</li></ul>"+
   '<button class="btn block" data-action="closeRules">閉じる</button>'+
   "</div></div>";
 }
@@ -765,7 +973,7 @@ app.addEventListener("click",function(e){
   if(a==="start"){newGame();return;}
   if(a==="resume"){
     var s=loadSave();
-    if(s){state=s;draft=null;selCard=-1;selPart=0;render();}
+    if(s){state=s;draft=null;selCard=-1;selPart=0;selColor=-1;render();}
     return;
   }
   if(a==="discardSave"){
@@ -790,31 +998,39 @@ app.addEventListener("click",function(e){
   if(a==="handoffOk"){state.handoff=false;saveGame();render();return;}
   if(a==="pickPlus"||a==="pickMinus"){
     var h=Number(el.getAttribute("data-h"));
-    if(!draft)draft=[0,0,0,0,0];
-    draft[h]+=a==="pickPlus"?1:-1;
+    var ei=Number(el.getAttribute("data-e")||0);
+    if(!draft||!draft[ei])return;
+    draft[ei][h]+=a==="pickPlus"?1:-1;
     render();return;
   }
   if(a==="pickConfirm"){
     var actor=currentActor(state);
-    var pool=draft.slice();draft=null;
-    confirmSelection(actor,pool);return;
+    var pools=draft.map(function(d){return d.slice();});draft=null;
+    confirmSelection(actor,pools);return;
   }
   if(a==="card"){selCard=Number(el.getAttribute("data-i"));render();return;}
-  if(a==="part"){selPart=Number(el.getAttribute("data-h"));render();return;}
+  if(a==="part"){
+    selPart=Number(el.getAttribute("data-h"));
+    selColor=Number(el.getAttribute("data-color"));
+    render();return;
+  }
   if(a==="cell"){
     var actor2=currentActor(state);
     if(state.phase!=="play"||state.players[actor2].type!=="human")return;
-    if(selCard<0||selPart===0)return;
+    if(selCard<0||selPart===0||selColor<0)return;
     var city=Number(el.getAttribute("data-city"));
     var pos=Number(el.getAttribute("data-pos"));
-    if(pos!==state.players[actor2].hand[selCard])return;
-    if(!canPlace(state.board[city][pos],actor2,selPart))return;
-    var hi=selCard,hh=selPart;selCard=-1;selPart=0;
-    applyMove(actor2,hi,hh,city);return;
+    var pl2=state.players[actor2];
+    if(pos!==rotatePos(pl2.hand[selCard],pl2.seat))return;
+    if(!canPlace(state.board[city][pos],selColor,selPart))return;
+    var hi=selCard,hh=selPart,cc=selColor;
+    selCard=-1;selPart=0;selColor=-1;
+    applyMove(actor2,hi,cc,hh,city);return;
   }
   if(a==="pass"){
     var actor3=currentActor(state);
-    if(!hasAnyLegalMove(state.board,actor3,state.players[actor3].hand,state.players[actor3].pool))
+    var pl3=state.players[actor3];
+    if(!hasAnyLegalMove(state.board,colorPoolsOf(pl3),mappedHand(pl3)))
       applyPass(actor3);
     return;
   }
@@ -848,5 +1064,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="manhatutan";window.__PAGE_VER__="20261219-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="manhatutan";window.__PAGE_VER__="20261220-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

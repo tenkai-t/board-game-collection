@@ -155,8 +155,16 @@ svg.map{width:100%;max-width:100%;height:auto;display:block;border-radius:12px;b
 /*PURE-START*/
 var COLS=8, ROWS=10, MAX_MOVE=24, REVEALS=[3,8,13,18,24];
 var TICKET_JA={taxi:"タクシー",bus:"バス",underground:"地下鉄",black:"ブラック",ferry:"フェリー"};
-var DET_COLORS=["#2470c9","#c93b38","#1f8a57","#d9a400","#7d4fc9"];
-var DET_DEFAULTS=["刑事アオ","刑事アカ","刑事ミドリ","刑事キイロ","刑事ムラサキ"];
+var DET_COLORS=["#7d4fc9","#c93b38","#1f8a57","#d9a400","#2470c9"];
+var DET_DEFAULTS=["ムラサキ駒","アカ駒","ミドリ駒","キイロ駒","アオ駒"];
+var PLAYER_DEFAULTS=["刑事プレイヤー1","刑事プレイヤー2","刑事プレイヤー3","刑事プレイヤー4","刑事プレイヤー5"];
+var START_CARDS=[2,6,9,13,19,23,26,33,38,43,47,50,54,57,61,68,75,80];
+var PAWN_OWNERS={1:[0,0,0,0,0],2:[0,1,1,0,0],3:[0,1,1,0,2],4:[0,1,2,0,3],5:[0,1,2,3,4]};
+function pawnOwners(detPlayers){return (PAWN_OWNERS[detPlayers]||PAWN_OWNERS[5]).slice();}
+function detOrderFor(detPlayers){
+  var owners=pawnOwners(detPlayers);
+  return [0,1,2,3,4].sort(function(a,b){return owners[a]-owners[b]||a-b;});
+}
 function nodeId(r,c){return r*COLS+c+1;}
 function nodeRC(id){var z=id-1;return{r:Math.floor(z/COLS),c:z%COLS};}
 function nodePos(id){var p=nodeRC(id);
@@ -185,8 +193,8 @@ function buildEdges(){
   // underground lines
   var lines=[[[0,0],[2,2],[4,4],[6,5],[8,7]],[[0,7],[2,5],[4,3],[6,2],[8,0]],[[1,0],[3,2],[5,4],[7,6],[9,7]],[[8,1],[6,3],[4,5],[2,7]]];
   lines.forEach(function(line){for(var j=0;j<line.length-1;j++)add(nodeId(line[j][0],line[j][1]),nodeId(line[j+1][0],line[j+1][1]),"underground");});
-  // ferry along/across the river (rows 4-5)
-  var ferry=[[4,1,4,3],[4,3,4,5],[4,5,4,7],[5,1,5,3],[5,3,5,5],[5,5,5,7],[4,1,5,2],[4,4,5,5],[4,6,5,7],[4,0,5,1]];
+  // ferry: 3 sections along the river, like the Thames route in the original
+  var ferry=[[4,1,5,3],[5,3,4,5],[4,5,5,7]];
   ferry.forEach(function(f){add(nodeId(f[0],f[1]),nodeId(f[2],f[3]),"ferry");});
   return edges;
 }
@@ -223,29 +231,25 @@ function possibleAfterMove(possible,publicTicket,detPositions){
     set[e.to]=1;});});
   return Object.keys(set).map(Number).sort(function(a,b){return a-b;});
 }
-function detStartPositions(count){
-  if(count===3)return[nodeId(0,0),nodeId(0,7),nodeId(9,3)];
-  if(count===5)return[nodeId(0,0),nodeId(0,7),nodeId(9,0),nodeId(9,7),nodeId(8,3)];
-  return[nodeId(0,0),nodeId(0,7),nodeId(9,0),nodeId(9,7)];
+function drawStartPositions(rng){
+  var cards=START_CARDS.slice();
+  for(var i=cards.length-1;i>0;i--){var j=Math.floor(rng()*(i+1));var tmp=cards[i];cards[i]=cards[j];cards[j]=tmp;}
+  return{xPos:cards[0],detPos:cards.slice(1,6)};
 }
-function newGameState(detCount,rng){
+function newGameState(detPlayers,rng){
   rng=rng||Math.random;
-  var detPos=detStartPositions(detCount);
-  var cands=[];
-  for(var id=1;id<=COLS*ROWS;id++){
-    if(detPos.indexOf(id)>=0)continue;
-    var ok=true;
-    detPos.forEach(function(d){if(DIST[id][d]<3)ok=false;});
-    if(ok)cands.push(id);
-  }
-  var xPos=cands[Math.floor(rng()*cands.length)];
-  var possible=cands.slice();
-  var dets=detPos.map(function(p){return{pos:p,tickets:{taxi:11,bus:8,underground:4}};});
+  if([1,2,3,4,5].indexOf(detPlayers)<0)detPlayers=5;
+  var drawn=drawStartPositions(rng);
+  var detPos=drawn.detPos;
+  var xPos=drawn.xPos;
+  var possible=START_CARDS.filter(function(id){return detPos.indexOf(id)<0;});
+  var dets=detPos.map(function(p){return{pos:p,tickets:{taxi:10,bus:8,underground:4}};});
   return{
-    xPos:xPos,xStart:xPos,dets:dets,
-    xTickets:{taxi:4,bus:3,underground:3,black:detCount,double:2},
+    xPos:xPos,xStart:xPos,dets:dets,detPlayers:detPlayers,
+    detOrder:detOrderFor(detPlayers),detTurnPos:0,startCards:START_CARDS.slice(),
+    xTickets:{taxi:4,bus:3,underground:3,black:5,double:2},
     history:[],xPath:[],possible:possible,lastReveal:null,
-    phase:"xMove",currentDet:0,doubleArmed:false,doubleRemaining:0,
+    phase:"xMove",currentDet:detOrderFor(detPlayers)[0],doubleArmed:false,doubleRemaining:0,
     winner:null,winReason:"",capturedBy:-1,log:[]
   };
 }
@@ -274,20 +278,22 @@ function applyXMove(st,opt){
     st.doubleRemaining=0;st.phase="xMove";
     if(xLegal(st).length===0){st.winner="det";st.winReason="trapped";st.phase="over";}
   }else{
-    st.phase="detMove";st.currentDet=0;
+    st.phase="detMove";st.detTurnPos=0;st.currentDet=st.detOrder[0];
     var anyDet=st.dets.some(function(_,i){return detLegal(st,i).length>0;});
     if(!anyDet){st.winner="x";st.winReason="tickets";st.phase="over";}
   }
   return{ok:true,n:n,reveal:reveal};
 }
 function advanceDetective(st){
-  st.currentDet++;
-  if(st.currentDet>=st.dets.length){
+  st.detTurnPos++;
+  if(st.detTurnPos>=st.dets.length){
     if(movesDone(st)>=MAX_MOVE){st.winner="x";st.winReason="escaped";st.phase="over";}
     else{
       st.phase="xMove";
       if(xLegal(st).length===0){st.winner="det";st.winReason="trapped";st.phase="over";}
     }
+  }else{
+    st.currentDet=st.detOrder[st.detTurnPos];
   }
 }
 function applyDetectiveMove(st,i,opt){
@@ -387,7 +393,7 @@ function cpuChooseDetective(st,i,rng){
 /* ---------- app ---------- */
 var SAVE_KEY="bgc_save_sukotutorandoyado";
 var NAMES_KEY="bgc_save_sukotutorandoyado_names";
-var settings={xHuman:false,detHuman:true,detCount:4,xName:"",detNames:["","","","",""]};
+var settings={xHuman:false,detHuman:true,detPlayers:1,xName:"",detNames:["","","","",""]};
 var game=null, screen="setup", showCandidates=true, selectedDest=null;
 var cpuTimer=null, cpuToken=0, modalOpen=false, confirmCb=null;
 var savedGame=null;
@@ -395,13 +401,26 @@ var savedGame=null;
 function $(s){return document.querySelector(s);}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function xName(){return settings.xName.trim()||"ミスターX";}
-function detName(i){return settings.detNames[i].trim()||DET_DEFAULTS[i];}
+function detName(i){return DET_DEFAULTS[i];}
+function detPlayerName(i){return settings.detNames[i].trim()||PLAYER_DEFAULTS[i];}
 function xLabel(){return xName()+(settings.xHuman?"":"（CPU）");}
-function detLabel(i){return detName(i)+(settings.detHuman?"":"（CPU）");}
+function detLabel(i){
+  var owner=pawnOwners(settings.detPlayers)[i];
+  return detName(i)+"（担当："+detPlayerName(owner)+(settings.detHuman?"":"・CPU")+"）";
+}
+function assignmentText(detPlayers){
+  var owners=pawnOwners(detPlayers),groups=[];
+  for(var p=0;p<detPlayers;p++){
+    var pawns=[];
+    owners.forEach(function(o,i){if(o===p)pawns.push(DET_DEFAULTS[i].replace("駒",""));});
+    groups.push(detPlayerName(p)+"＝"+pawns.join("・"));
+  }
+  return groups.join(" ／ ");
+}
 function saveNames(){try{localStorage.setItem(NAMES_KEY,JSON.stringify(settings));}catch(e){}}
 function loadNames(){try{var s=JSON.parse(localStorage.getItem(NAMES_KEY));if(s&&typeof s==="object"){
   settings.xHuman=!!s.xHuman;settings.detHuman=s.detHuman!==false;
-  settings.detCount=[3,4,5].indexOf(s.detCount)>=0?s.detCount:4;
+  settings.detPlayers=[1,2,3,4,5].indexOf(s.detPlayers)>=0?s.detPlayers:([3,4,5].indexOf(s.detCount)>=0?s.detCount:1);
   settings.xName=s.xName||"";settings.detNames=(s.detNames||[]).concat(["","","","",""]).slice(0,5);
 }}catch(e){}}
 function saveGame(){
@@ -410,7 +429,7 @@ function saveGame(){
 }
 function loadSaved(){
   try{var s=JSON.parse(localStorage.getItem(SAVE_KEY));
-    if(s&&s.game&&s.game.phase!=="over"){savedGame=s;return;}
+    if(s&&s.game&&s.game.phase!=="over"&&s.game.dets&&s.game.dets.length===5&&s.game.detOrder){savedGame=s;return;}
   }catch(e){}
   savedGame=null;
 }
@@ -549,8 +568,8 @@ function finishIfOver(){
 }
 function startGame(){
   saveNames();
-  game=newGameState(settings.detCount);
-  game.log=["追跡開始。"+xName()+"はどこかに潜んでいる。刑事は"+settings.detCount+"人。"];
+  game=newGameState(settings.detPlayers);
+  game.log=["追跡開始。刑事5駒を"+settings.detPlayers+"人で分担（"+assignmentText(settings.detPlayers)+"）。開始カード18枚（"+START_CARDS.join("・")+"）から全員ランダムに開始し、"+xName()+"は刑事の5枚を除く13枚のどこかに潜んでいる。"];
   if(settings.xHuman&&settings.detHuman)game.phase="handoffX";
   screen="game";selectedDest=null;
   saveGame();render();scheduleCpu();
@@ -625,7 +644,7 @@ function movesHTML(){
     }
   }else{
     var i=game.currentDet;
-    s+='<p class="hint">'+esc(detName(i))+"は <b>"+game.dets[i].pos+"番</b>。"+esc(xName())+"と同じマスに入れば逮捕です。候補は"+game.possible.length+"マス。</p>";
+    s+='<p class="hint">'+esc(detLabel(i))+"は <b>"+game.dets[i].pos+"番</b>。"+esc(xName())+"と同じマスに入れば逮捕です。候補は"+game.possible.length+"マス。</p>";
     s+=ticketChips(game.dets[i].tickets,false);
   }
   if(!opts.length){
@@ -751,15 +770,15 @@ function renderSetup(){
   }).join("");
   var nameInputs='<div class="nm"><label for="x-name">ミスターX'+(settings.xHuman?"":"（CPU）")+'</label>'+
     '<input type="text" id="x-name" maxlength="12" placeholder="ミスターX" value="'+esc(settings.xName)+'"></div>';
-  for(var i=0;i<settings.detCount;i++){
-    nameInputs+='<div class="nm"><label for="det-name-'+i+'"><span class="dot" style="background:'+DET_COLORS[i]+'"></span>刑事'+(i+1)+(settings.detHuman?"":"（CPU）")+'</label>'+
-      '<input type="text" id="det-name-'+i+'" maxlength="12" placeholder="'+DET_DEFAULTS[i]+'" value="'+esc(settings.detNames[i])+'"></div>';
+  for(var i=0;i<settings.detPlayers;i++){
+    nameInputs+='<div class="nm"><label for="det-name-'+i+'">刑事プレイヤー'+(i+1)+(settings.detHuman?"":"（CPU）")+'</label>'+
+      '<input type="text" id="det-name-'+i+'" maxlength="12" placeholder="'+PLAYER_DEFAULTS[i]+'" value="'+esc(settings.detNames[i])+'"></div>';
   }
   var cont="";
   if(savedGame){
     var sg=savedGame.game;
     cont='<div class="continue-box"><b>途中の追跡があります</b>'+
-      '<p class="hint" style="margin:4px 0 10px">'+movesDone(sg)+"手目まで進行 ・ 刑事"+sg.dets.length+"人</p>"+
+      '<p class="hint" style="margin:4px 0 10px">'+movesDone(sg)+"手目まで進行 ・ 刑事"+sg.dets.length+"駒</p>"+
       '<div class="row"><button class="btn gold grow" id="continue-btn">つづきから再開</button>'+
       '<button class="btn danger" id="discard-btn">破棄</button></div></div>';
   }
@@ -767,7 +786,7 @@ function renderSetup(){
   '<section class="card setup">'+
     '<div class="kicker">SCOTLAND YARD</div>'+
     "<h1>スコットランドヤード</h1>"+
-    '<p class="sub">霧の都を逃げるミスターXと、追う刑事たち。Xは姿を隠して移動し、使った交通手段だけが伝わります。3・8・13・18・24手目に一瞬だけ姿を現します。24手逃げ切ればXの勝ち、同じマスで捕まえれば刑事の勝ちです。</p>'+
+    '<p class="sub">霧の都を逃げるミスターXと、追う刑事5駒。刑事の駒は常に5個で、プレイヤーで分担します。Xは姿を隠して移動し、使った交通手段だけが伝わります。3・8・13・18・24手目に一瞬だけ姿を現します。24手逃げ切ればXの勝ち、同じマスで捕まえれば刑事の勝ちです。</p>'+
     cont+
     '<label class="flabel">遊び方</label><div class="preset">'+presetHTML+"</div>"+
     '<label class="flabel">ミスターX</label><div class="seg" id="x-role">'+
@@ -776,8 +795,9 @@ function renderSetup(){
     '<label class="flabel">刑事チーム</label><div class="seg" id="det-role">'+
       '<button data-v="human" aria-pressed="'+settings.detHuman+'">人間</button>'+
       '<button data-v="cpu" aria-pressed="'+(!settings.detHuman)+'">CPU</button></div>'+
-    '<label class="flabel">刑事の人数（多いほど刑事有利）</label><div class="seg" id="det-count">'+
-      [3,4,5].map(function(n){return '<button data-v="'+n+'" aria-pressed="'+(settings.detCount===n)+'">'+n+"人</button>";}).join("")+"</div>"+
+    '<label class="flabel">刑事プレイヤーの人数（駒は常に5個を分担）</label><div class="seg" id="det-count">'+
+      [1,2,3,4,5].map(function(n){return '<button data-v="'+n+'" aria-pressed="'+(settings.detPlayers===n)+'">'+n+"人</button>";}).join("")+"</div>"+
+    '<p class="hint">担当割り当て：'+esc(assignmentText(settings.detPlayers))+"。担当する駒をすべて動かしてから次のプレイヤーに移ります。</p>"+
     '<label class="flabel">名前（空欄ならデフォルト）</label><div class="namegrid">'+nameInputs+"</div>"+
     '<div class="row" style="margin-top:20px"><button class="btn primary grow" id="start-btn">追跡をはじめる</button>'+
     '<button class="btn" id="rules-btn">ルール</button></div>'+
@@ -790,7 +810,7 @@ function renderSetup(){
   });
   $("#x-role").addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;readNames();settings.xHuman=b.getAttribute("data-v")==="human";saveNames();render();});
   $("#det-role").addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;readNames();settings.detHuman=b.getAttribute("data-v")==="human";saveNames();render();});
-  $("#det-count").addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;readNames();settings.detCount=Number(b.getAttribute("data-v"));saveNames();render();});
+  $("#det-count").addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;readNames();settings.detPlayers=Number(b.getAttribute("data-v"));saveNames();render();});
   document.querySelectorAll(".namegrid input").forEach(function(inp){
     inp.addEventListener("input",function(){readNames();saveNames();});
   });
@@ -849,16 +869,17 @@ function showConfirm(title,body,cb){
 function showRules(){
   openOverlay(
   "<h2>ルール</h2>"+
-  "<p>ミスターX1人と刑事チームの追いかけっこです。Xは位置を隠して移動し、刑事は手がかりから居場所を推理して捕まえます。</p>"+
+  "<p>ミスターX1人と刑事チームの追いかけっこです。刑事の駒は常に5個（ムラサキ・アカ・ミドリ・キイロ・アオ）で、刑事プレイヤーが分担します。2人ならムラサキ・キイロ・アオとアカ・ミドリ、3人ならムラサキ・キイロ／アカ・ミドリ／アオ、4人ならムラサキ・キイロ／アカ／ミドリ／アオ、5人なら1人1駒です。担当する駒をすべて動かしてから次のプレイヤーに移ります。</p>"+
+  "<p>開始位置は18枚の開始カード（"+START_CARDS.join("・")+"番）から全員ランダムに引きます。刑事の5駒は公開され、"+esc(xName())+"は残り13枚のどこかから秘密に開始します。</p>"+
   "<h3>進め方</h3><ul>"+
   "<li>毎回まず"+esc(xName())+"が1歩移動し、次に刑事が1人ずつ1歩移動します。これを24手まで繰り返します。</li>"+
   "<li>移動は路線でつながった隣のマスへ。タクシー（黄）・バス（緑）・地下鉄（赤）のチケットを1枚使います。バスと地下鉄は遠くまで一気に進めます。</li>"+
   "<li>"+esc(xName())+"の移動では、使った交通手段だけが刑事に伝わり、行き先は分かりません。ただし<b>3・8・13・18・24手目</b>は移動先のマスが公開されます。</li>"+
   "<li>刑事が"+esc(xName())+"と同じマスに入れば逮捕で刑事の勝ち。24手すべて逃げ切れば"+esc(xName())+"の勝ちです。</li>"+
   "</ul><h3>チケット</h3><ul>"+
-  "<li>刑事は1人ずつタクシー11枚・バス8枚・地下鉄4枚を持ちます。刑事が使ったチケットは"+esc(xName())+"の手に渡ります。</li>"+
+  "<li>刑事は駒ごとにタクシー10枚・バス8枚・地下鉄4枚を持ちます（複数駒を担当しても駒ごとに別々に数えます）。刑事が使ったチケットは"+esc(xName())+"の手に渡ります。</li>"+
   "<li>"+esc(xName())+"は最初にタクシー4枚・バス3枚・地下鉄3枚を持ちます。</li>"+
-  "<li><b>ブラックチケット</b>（"+esc(xName())+"専用、刑事の人数ぶん）：どの路線でも使え、使った手段も隠れます。霧川の<b>フェリー</b>航路はブラックでしか乗れません。</li>"+
+  "<li><b>ブラックチケット</b>（"+esc(xName())+"専用、5枚）：どの路線でも使え、使った手段も隠れます。霧川の<b>フェリー</b>航路（3区間）はブラックでしか乗れません。</li>"+
   "<li><b>ダブルムーブ</b>（"+esc(xName())+"専用、2回まで）：宣言するとその手で2歩連続で動けます。2歩ぶん手数が進みます。</li>"+
   "<li>刑事は移動できるなら必ず移動します。チケットや行き先がなく移動できない刑事はその場で待機します。全員が移動できなくなったら"+esc(xName())+"の勝ち、"+esc(xName())+"が移動できなくなったら刑事の勝ちです。</li>"+
   "<li>刑事同士は同じマスに入れません。"+esc(xName())+"も刑事のいるマスには入れません。</li>"+
@@ -867,8 +888,7 @@ function showRules(){
   "<li>CPU刑事もこの候補だけを使って推理します。実際の居場所は見ていません。</li>"+
   "</ul><h3>この版の簡略化</h3><ul>"+
   "<li>地図は公式盤面ではなく、80マスの架空の路線図です。</li>"+
-  "<li>開始位置はランダムです（"+esc(xName())+"は刑事から3マス以上離れた場所から開始）。</li>"+
-  "<li>チケット枚数と候補マス表示はスマホ向けに調整しています。</li>"+
+  "<li>候補マス表示は実物にはない推理の助けです（表示は切り替えできます）。</li>"+
   "</ul>"+
   '<div class="row"><button class="btn primary grow" id="rules-close">閉じる</button></div>');
   $("#rules-close").addEventListener("click",closeOverlay);
@@ -951,7 +971,7 @@ function runTests(){
   t("24手逃げ切ればXの勝ち",function(){
     var st=newGameState(4,seeded(6));
     st.history=new Array(24).fill({n:1,ticket:"taxi",edgeType:"taxi",reveal:false,pos:1});
-    st.phase="detMove";st.currentDet=st.dets.length-1;
+    st.phase="detMove";st.detTurnPos=st.dets.length-1;st.currentDet=st.detOrder[st.detTurnPos];
     var i=st.currentDet;var m=detLegal(st,i)[0];
     if(m)applyDetectiveMove(st,i,m);else applyDetectivePass(st,i);
     return st.winner==="x"&&st.winReason==="escaped"||st.winner+"/"+st.winReason;});
@@ -977,6 +997,33 @@ function runTests(){
       }
     }
     return st.phase==="over"&&!!st.winner||"phase="+st.phase+" moves="+movesDone(st);});
+  t("刑事プレイヤーが何人でも駒は常に5個",function(){
+    for(var n=1;n<=5;n++){var st=newGameState(n,seeded(n));if(st.dets.length!==5)return n+"人で"+st.dets.length+"駒";}
+    return true;});
+  t("担当割り当てが旧版どおり",function(){
+    var want={1:[0,0,0,0,0],2:[0,1,1,0,0],3:[0,1,1,0,2],4:[0,1,2,0,3],5:[0,1,2,3,4]};
+    for(var n=1;n<=5;n++)if(JSON.stringify(pawnOwners(n))!==JSON.stringify(want[n]))return n+"人: "+pawnOwners(n);
+    return true;});
+  t("担当する駒をすべて動かしてから次のプレイヤーへ移る",function(){
+    var st=newGameState(2,seeded(9));
+    return JSON.stringify(st.detOrder)===JSON.stringify([0,3,4,1,2])||"order="+st.detOrder;});
+  t("開始位置は18枚の開始カードから全員ランダムで重ならない",function(){
+    for(var seed=1;seed<=30;seed++){
+      var st=newGameState(5,seeded(seed));
+      var starts=[st.xStart].concat(st.dets.map(function(d){return d.pos;}));
+      if(new Set(starts).size!==6)return "重複 seed="+seed;
+      if(!starts.every(function(id){return START_CARDS.indexOf(id)>=0;}))return "カード外 seed="+seed;
+      if(st.possible.length!==13||st.possible.indexOf(st.xPos)<0)return "候補="+st.possible.length+" seed="+seed;
+    }
+    return true;});
+  t("ブラックは5枚固定・刑事タクシーは駒ごとに10枚",function(){
+    for(var n=1;n<=5;n++){var st=newGameState(n,seeded(n+40));
+      if(st.xTickets.black!==5)return "black="+st.xTickets.black;
+      if(!st.dets.every(function(d){return d.tickets.taxi===10&&d.tickets.bus===8&&d.tickets.underground===4;}))return "det tickets";}
+    return true;});
+  t("フェリー航路は3区間だけ",function(){
+    var f=EDGES.filter(function(e){return e.type==="ferry";});
+    return f.length===3||"ferry="+f.length;});
   t("ブラック使用時は手段が候補計算で隠れる",function(){
     var poss=possibleAfterMove([nodeId(4,3)],"black",[]);
     var taxiOnly=possibleAfterMove([nodeId(4,3)],"taxi",[]);
@@ -1010,5 +1057,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="sukotutorandoyado";window.__PAGE_VER__="20261219-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="sukotutorandoyado";window.__PAGE_VER__="20261220-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
