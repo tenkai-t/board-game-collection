@@ -260,7 +260,7 @@
       <section id="screen-setup">
         <div class="setup-card">
           <h1>神経衰弱</h1>
-          <p class="setup-sub">伏せたカードを2枚めくり、同じ絵柄のペアをそろえる記憶の勝負です。</p>
+          <p class="setup-sub">伏せたカードを2枚めくり、同じ数字のペアをそろえる記憶の勝負です。マークは関係ありません。</p>
 
           <div class="field">
             <div class="label">対戦相手</div>
@@ -327,7 +327,8 @@
         <h3>遊び方</h3>
         <ul>
           <li>カードはすべて裏向きに並んでいます。自分の番では、好きなカードを2枚めくります。</li>
-          <li>2枚のカードの数字とマークが両方そろえば「ペア成立」です。その2枚を自分のものにできます。</li>
+          <li>2枚のカードの数字が同じなら「ペア成立」です。マークは関係ありません（例：♠5と♥5もペア）。その2枚を自分のものにできます。</li>
+          <li>使うカードは実物のトランプと同じく、同じマーク・同じ数字のカードは1枚だけです。26枚では各数字が2枚ずつ、40枚では一部の数字が4枚・残りが2枚、52枚では各数字が4枚ずつ入っています。同じ数字が4枚あるときは、どの2枚を組み合わせてもペアになり、残りの2枚もペアにできます。</li>
           <li>そろわなければ、2枚は裏向きに戻り、次の人の番になります。めくられたカードは全員が見ているので、場所を覚えておくのが勝負の鍵です。</li>
         </ul>
         <h3>ペアがそろったとき</h3>
@@ -407,18 +408,26 @@
         return arr;
       }
 
-      // pairs ペア分のデッキを作る。各カードは同種2枚。
+      // pairs ペア分のデッキを実物のトランプの部分集合として作る。
+      // ペア判定は数字のみ（key = 数字）。同じマーク・同じ数字のカードは重複しない。
+      // 13ペア: 各数字2枚 / 20ペア: 7つの数字が4枚・6つの数字が2枚 / 26ペア: 各数字4枚。
       function buildDeck(pairs, rnd) {
-        var all = [];
-        for (var s = 0; s < SUITS.length; s++)
-          for (var r = 0; r < RANKS.length; r++)
-            all.push({ suit: SUITS[s].id, rank: RANKS[r], key: SUITS[s].id + "-" + RANKS[r] });
-        shuffle(all, rnd);
-        var chosen = all.slice(0, pairs);
-        var deck = [];
-        chosen.forEach(function (c, i) {
-          deck.push({ uid: i * 2,     key: c.key, suit: c.suit, rank: c.rank, taken: false, up: false });
-          deck.push({ uid: i * 2 + 1, key: c.key, suit: c.suit, rank: c.rank, taken: false, up: false });
+        var order = shuffle(RANKS.slice(), rnd);
+        var pairsPerRank = {};
+        RANKS.forEach(function (r) { pairsPerRank[r] = 0; });
+        var remaining = pairs;
+        while (remaining > 0) {
+          for (var i = 0; i < order.length && remaining > 0; i++) {
+            if (pairsPerRank[order[i]] < 2) { pairsPerRank[order[i]]++; remaining--; }
+          }
+        }
+        var deck = [], uid = 0;
+        RANKS.forEach(function (rank) {
+          var suits = shuffle(SUITS.map(function (x) { return x.id; }), rnd)
+            .slice(0, pairsPerRank[rank] * 2);
+          suits.forEach(function (suit) {
+            deck.push({ uid: uid++, key: rank, suit: suit, rank: rank, taken: false, up: false });
+          });
         });
         return shuffle(deck, rnd);
       }
@@ -569,7 +578,7 @@
 
       function serializeGame(st, cfg) {
         return {
-          v: 1,
+          v: 2,
           savedAt: Date.now(),
           config: { opp: cfg.opp, pairs: cfg.pairs, diff: cfg.diff },
           deck: st.deck.map(function (c) {
@@ -595,7 +604,7 @@
       // 保存データを検証してゲーム状態に戻す。壊れている／古い形式なら null。
       function deserializeGame(data) {
         try {
-          if (!data || typeof data !== "object" || data.v !== 1) return null;
+          if (!data || typeof data !== "object" || data.v !== 2) return null;
           if (data.finished) return null;
           var cfg = data.config;
           if (!cfg || [0,1,2,3].indexOf(cfg.opp) === -1) return null;
@@ -609,11 +618,13 @@
           if (!Array.isArray(data.memory) || data.memory.length !== data.players.length) return null;
 
           var suitIds = SUITS.map(function (x) { return x.id; });
-          var keyCount = {}, takenByKey = {}, takenCount = 0, upPositions = [];
+          var keyCount = {}, takenByKey = {}, takenCount = 0, upPositions = [], seenCard = {};
           for (var i = 0; i < data.deck.length; i++) {
             var c = data.deck[i];
             if (!c || suitIds.indexOf(c.suit) === -1 || RANKS.indexOf(c.rank) === -1) return null;
-            if (c.key !== c.suit + "-" + c.rank) return null;
+            if (c.key !== c.rank) return null; // ペア判定は数字のみ
+            if (seenCard[c.suit + "-" + c.rank]) return null; // 同じカードの重複は実物にない
+            seenCard[c.suit + "-" + c.rank] = true;
             if (typeof c.taken !== "boolean" || typeof c.up !== "boolean") return null;
             if (c.taken && c.up) return null;
             keyCount[c.key] = (keyCount[c.key] || 0) + 1;
@@ -621,12 +632,15 @@
             if (c.up) upPositions.push(i);
           }
           var keys = Object.keys(keyCount);
-          if (keys.length !== cfg.pairs) return null;
+          if (keys.length !== RANKS.length) return null;
+          var fourCount = 0;
           for (var k = 0; k < keys.length; k++) {
-            if (keyCount[keys[k]] !== 2) return null;
+            if (keyCount[keys[k]] !== 2 && keyCount[keys[k]] !== 4) return null;
+            if (keyCount[keys[k]] === 4) fourCount++;
             var tk = takenByKey[keys[k]] || 0;
-            if (tk !== 0 && tk !== 2) return null;
+            if (tk % 2 !== 0 || tk > keyCount[keys[k]]) return null;
           }
+          if (fourCount !== cfg.pairs - RANKS.length) return null;
           if (takenCount % 2 !== 0) return null;
           if (data.remaining !== cfg.pairs - takenCount / 2) return null;
 
@@ -731,15 +745,27 @@
             return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
           };
         }
-        // 1) デッキ構成: 各keyがちょうど2枚
+        // 1) デッキ構成: 実物の部分集合・重複なし・数字ごとの枚数
         (function () {
-          var d = buildDeck(13, mulberry(1)), cnt = {};
-          d.forEach(function (c) { cnt[c.key] = (cnt[c.key] || 0) + 1; });
-          var ok = d.length === 26 && Object.keys(cnt).length === 13 &&
-            Object.keys(cnt).every(function (k) { return cnt[k] === 2; });
-          check("デッキ構成 13ペア=26枚・各2枚", ok);
-          var d2 = buildDeck(26, mulberry(2));
-          check("デッキ構成 26ペア=52枚", d2.length === 52);
+          [13, 20, 26].forEach(function (pairs) {
+            for (var seed = 1; seed <= 30; seed++) {
+              var d = buildDeck(pairs, mulberry(seed * 100 + pairs)), cnt = {}, seen = {}, dup = false;
+              d.forEach(function (c) {
+                cnt[c.rank] = (cnt[c.rank] || 0) + 1;
+                var id = c.suit + "-" + c.rank;
+                if (seen[id]) dup = true;
+                seen[id] = true;
+                if (c.key !== c.rank) dup = true;
+              });
+              var counts = Object.keys(cnt).map(function (k) { return cnt[k]; });
+              var fours = counts.filter(function (n) { return n === 4; }).length;
+              var ok = d.length === pairs * 2 && !dup && Object.keys(cnt).length === 13 &&
+                counts.every(function (n) { return n === 2 || n === 4; }) &&
+                fours === pairs - 13;
+              if (!ok) check("デッキ構成 " + pairs + "ペア seed=" + seed, false);
+            }
+            check("デッキ構成 " + pairs + "ペア: 重複なし・各数字2枚か4枚・4枚の数字は" + (pairs - 13) + "種", true);
+          });
         })();
         // 2) ペア判定と連続手番
         (function () {
@@ -752,6 +778,8 @@
           var r1 = flip(st, pair[0]);
           var r2 = flip(st, pair[1]);
           check("ペア成立で matched=true", r1.ok && r2.ok && r2.matched === true);
+          check("ペアの2枚はマークが違う（数字のみで判定）", st.deck[pair[0]].suit !== st.deck[pair[1]].suit &&
+            st.deck[pair[0]].rank === st.deck[pair[1]].rank);
           check("ペア成立で得点+1", st.players[0].pairs === 1);
           check("ペア成立で連続手番（current不変）", st.current === 0);
           check("取ったカードは taken", st.deck[pair[0]].taken && st.deck[pair[1]].taken);
@@ -905,6 +933,46 @@
             players: [{ name: resolveName("", DEFAULT_HUMAN_NAMES[0]), type: "human" }] });
           var loaded2 = deserializeGame(JSON.parse(JSON.stringify(serializeGame(st2, { opp: 0, pairs: 13, diff: "normal" }))));
           check("名前: 空欄時はデフォルト名で保存・復元される", !!loaded2 && loaded2.state.players[0].name === "あなた");
+        })();
+        // 10) 実物ルール: マーク違い同数字はペア／同マーク違い数字ははずれ／4枚の数字
+        (function () {
+          var st = createGame({ pairs: 26, diff: "hard", rng: mulberry(61),
+            players: [{ name: "A", type: "human" }, { name: "B", type: "cpu" }] });
+          var byRank = {};
+          st.deck.forEach(function (c, i) { (byRank[c.rank] = byRank[c.rank] || []).push(i); });
+          var four = byRank[RANKS[4]]; // 数字5の4枚
+          check("52枚では同じ数字が4枚ある", four.length === 4);
+          flip(st, four[0]);
+          var r = flip(st, four[1]);
+          check("マークが違っても同じ数字ならペア", r.matched === true &&
+            st.deck[four[0]].suit !== st.deck[four[1]].suit);
+          flip(st, four[2]);
+          var r2 = flip(st, four[3]);
+          check("残りの同じ数字2枚もペアにできる", r2.matched === true && st.players[0].pairs === 2);
+          // 同じマークでも数字が違えばはずれ
+          var a = -1, b = -1;
+          for (var i = 0; i < st.deck.length && a === -1; i++) {
+            if (st.deck[i].taken) continue;
+            for (var j = i + 1; j < st.deck.length; j++) {
+              if (!st.deck[j].taken && st.deck[j].suit === st.deck[i].suit &&
+                  st.deck[j].rank !== st.deck[i].rank) { a = i; b = j; break; }
+            }
+          }
+          flip(st, a);
+          check("同じマークでも数字が違えばはずれ", flip(st, b).matched === false);
+          flipBack(st);
+          // 旧形式（v1: 同じカード2枚重複のデッキ）の保存は再開しない
+          var cfg = { opp: 1, pairs: 26, diff: "hard" };
+          var saved = JSON.parse(JSON.stringify(serializeGame(st, cfg)));
+          check("新形式の保存は復元できる", !!deserializeGame(saved));
+          saved.v = 1;
+          check("旧形式v1の保存は無視される", deserializeGame(saved) === null);
+          // 重複カードを含む保存は弾く
+          var saved2 = JSON.parse(JSON.stringify(serializeGame(st, cfg)));
+          saved2.deck[1].suit = saved2.deck[0].suit;
+          saved2.deck[1].rank = saved2.deck[0].rank;
+          saved2.deck[1].key = saved2.deck[0].key;
+          check("同じカードが重複する保存は無視される", deserializeGame(saved2) === null);
         })();
         var failed = results.filter(function (r) { return !r.ok; });
         return { total: results.length, passed: results.length - failed.length, failed: failed, results: results };
@@ -1309,5 +1377,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="shen-jing-shuai-ruo";window.__PAGE_VER__="20261215-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="shen-jing-shuai-ruo";window.__PAGE_VER__="20261220-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

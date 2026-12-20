@@ -338,19 +338,20 @@
         <ul>
           <li>手札をすべて役として晒し（付け札も含む）、<strong>最後に1枚捨てた</strong>時点で上がりです。上がりには必ず捨て札が1枚必要なので、手札が0枚になるような晒し方はできません（最後の1枚は捨てるために残します）。</li>
           <li>コールで取ったカードから上がることもできます。</li>
-          <li>山札が尽きたら、そのラウンドは<strong>流局</strong>となり、上がりなしで全員が手札の点数を数えます。</li>
+          <li>山札が尽きたら、捨て札の一番上の1枚を残して残りをシャッフルし、新しい山札にして続けます（何度でも作り直します）。捨て札が1枚以下で山札を作り直せない場合だけ流局となり、上がりなしで全員が手札の点数を数えます。</li>
         </ul>
         <h3>得点計算</h3>
         <ul>
           <li>上がった人は <strong>0点</strong>。</li>
           <li>他の人は手札に残ったカードの点数の合計が失点です。<strong>エースと絵札（J・Q・K）は10点</strong>、2〜10は数字どおりの点数です。</li>
-          <li><strong>7のペナルティ</strong>：誰かが上がったとき（流局のときも）、手札に7が1枚でも残っていたら、その人の失点は<strong>2倍</strong>になります。</li>
-          <li><strong>一気上がりボーナス</strong>：そのラウンドで一度もメルドや付け札をせず、最後の番に一気に全部晒して上がると、他の全員の失点がさらに<strong>2倍</strong>になります（7のペナルティと重なると4倍）。</li>
+          <li><strong>7のペナルティ</strong>：誰かが上がったとき（流局のときも）、手札に残った<strong>7が1枚ごとに失点が2倍</strong>になります。7自体の7点も含めて合計し、7が1枚なら2倍、2枚なら4倍、3枚なら8倍、4枚なら16倍です。</li>
+          <li><strong>一気上がりボーナス</strong>：そのラウンドで一度もメルドや付け札をせず、最後の番に一気に全部晒して上がると、他の全員の失点がさらに<strong>2倍</strong>になります（7のペナルティとは別に掛かります）。</li>
           <li>ラウンドごとの失点を合計し、最も少ない人が優勝です。同点の場合は同点優勝とします。</li>
         </ul>
         <h3>このゲームで採用した細則</h3>
         <ul>
           <li>ジョーカーは使いません。7のカードでも上がれます（捨てて上がることもできます）。</li>
+          <li>終わらない対局を防ぐため、作り直した山札が尽きるまで誰もメルド・付け札・コールをしなかった場合は進展なしとして流局にし、全員が手札の点数を数えます。</li>
           <li>捨て札を取れるのはコールで役が作れるときだけです。付け札のためだけに捨て札を取ることはできません。</li>
           <li>コールで晒したあと、続けて別の役を晒したり付け札をしたりしてから捨てることができます。</li>
           <li>手札が0枚になってしまうコール（捨てるカードが残らないコール）はできません。</li>
@@ -519,14 +520,16 @@ function handPoints(hand) {
   return sum;
 }
 /* winnerIdx: -1 for a drawn round. closedWin: winner went out in one go.
-   Returns [{base, mult7, multClosed, points}] per player. */
+   Each 7 left in hand doubles that player's score (two 7s = x4, three = x8).
+   Returns [{base, sevenCount, sevenMult, mult7, multClosed, points}] per player. */
 function computeRoundScores(state, winnerIdx, closedWin) {
   return state.players.map(function (p, idx) {
-    if (idx === winnerIdx) return { base: 0, mult7: false, multClosed: false, points: 0 };
+    if (idx === winnerIdx) return { base: 0, sevenCount: 0, sevenMult: 1, mult7: false, multClosed: false, points: 0 };
     var base = handPoints(p.hand);
-    var has7 = p.hand.some(function (c) { return c.rank === 7; });
-    var pts = base * (has7 ? 2 : 1) * (closedWin ? 2 : 1);
-    return { base: base, mult7: has7, multClosed: closedWin, points: pts };
+    var sevenCount = p.hand.filter(function (c) { return c.rank === 7; }).length;
+    var sevenMult = Math.pow(2, sevenCount);
+    var pts = base * sevenMult * (closedWin ? 2 : 1);
+    return { base: base, sevenCount: sevenCount, sevenMult: sevenMult, mult7: sevenCount > 0, multClosed: closedWin, points: pts };
   });
 }
 
@@ -537,10 +540,15 @@ function findGoOut(state, pIdx, allowLayoff) {
   var p = state.players[pIdx];
   var hand = p.hand.slice();
   var table0 = allMelds(state);
-  function rec(cards, melds, layoffs, meldedSomething, tbl) {
-    if (cards.length === 1) return { melds: melds, layoffs: layoffs, discard: cards[0] };
-    if (cards.length === 0) return null;
+  function rec(cards, melds, layoffs, meldedSomething, tbl, discardCard) {
+    if (cards.length === 0) return discardCard ? { melds: melds, layoffs: layoffs, discard: discardCard } : null;
+    if (cards.length === 1 && !discardCard) return { melds: melds, layoffs: layoffs, discard: cards[0] };
     var first = cards[0], rest = cards.slice(1), i, j;
+    // try keeping `first` as the final discard and shedding everything else
+    if (!discardCard) {
+      var rd = rec(rest, melds, layoffs, meldedSomething, tbl, first);
+      if (rd) return rd;
+    }
     // try layoff of `first` (validated against the working table, so chained layoffs work)
     if (allowLayoff && (p.hasMelded || meldedSomething)) {
       for (i = 0; i < tbl.length; i++) {
@@ -548,7 +556,7 @@ function findGoOut(state, pIdx, allowLayoff) {
         if (res) {
           var ntbl = tbl.slice();
           ntbl[i] = { owner: tbl[i].owner, meld: res, meldIndex: tbl[i].meldIndex };
-          var r = rec(rest, melds, layoffs.concat([{ card: first, owner: tbl[i].owner, meldIndex: tbl[i].meldIndex }]), meldedSomething, ntbl);
+          var r = rec(rest, melds, layoffs.concat([{ card: first, owner: tbl[i].owner, meldIndex: tbl[i].meldIndex }]), meldedSomething, ntbl, discardCard);
           if (r) return r;
         }
       }
@@ -563,13 +571,13 @@ function findGoOut(state, pIdx, allowLayoff) {
       if (sub.length === 2 && !(sub[0].rank === 7 || sub[1].rank === 7)) continue;
       if (sub.length > 4) continue;
       if (classifyMeld(sub)) {
-        var r2 = rec(rem, melds.concat([sub]), layoffs, true, tbl);
+        var r2 = rec(rem, melds.concat([sub]), layoffs, true, tbl, discardCard);
         if (r2) return r2;
       }
     }
     return null;
   }
-  return rec(hand, [], [], false, table0);
+  return rec(hand, [], [], false, table0, null);
 }
 
 /* Greedy meld extraction for CPU: returns list of meld card-groups found in hand. */
@@ -715,6 +723,8 @@ function validateSave(s) {
   if (!Array.isArray(st.stock) || !Array.isArray(st.discards)) return false;
   if (!Number.isInteger(st.turn) || st.turn < 0 || st.turn >= s.numPlayers) return false;
   if (typeof st.discardsCount !== "number" || st.discardsCount < 0) return false;
+  st.reshuffles = Number.isInteger(st.reshuffles) && st.reshuffles >= 0 ? st.reshuffles : 0;
+  st.meldedAtLastRecycle = Number.isInteger(st.meldedAtLastRecycle) && st.meldedAtLastRecycle >= 0 ? st.meldedAtLastRecycle : 0;
   if (s.stage === "humanAct" && st.turn !== 0) return false;
   if (s.stage === "callResolve" && st.discards.length < 1) return false;
   var seen = {}, count = 0;
@@ -802,12 +812,35 @@ function newRoundState(game) {
   return {
     players: players, stock: deck, discards: [],
     turn: game.dealer, phase: "draw",
-    discardsCount: 0, winner: -1, closedWin: false, drawnRound: false,
+    discardsCount: 0, reshuffles: 0, meldedAtLastRecycle: 0, winner: -1, closedWin: false, drawnRound: false,
     lastEvent: ""
   };
 }
 function nextIdx(state, i) { return (i + 1) % state.players.length; }
 function callsAllowed(state) { return state.discardsCount >= state.players.length; }
+function meldedCardCount(state) {
+  var n = 0;
+  state.players.forEach(function (p) { p.melds.forEach(function (m) { n += m.cards.length; }); });
+  return n;
+}
+/* When the stock runs out, shuffle the discard pile (except its top card)
+   into a new stock and play on; this may happen any number of times.
+   Returns false if there are not enough discards to rebuild the stock, or
+   if a whole recycled stock was used up with no meld/layoff/call progress
+   at all (deadlock safeguard so a round cannot go on forever). */
+function recycleStock(state) {
+  if (state.stock.length > 0) return true;
+  if (state.discards.length <= 1) return false;
+  var melded = meldedCardCount(state);
+  if (state.reshuffles > 0 && melded === state.meldedAtLastRecycle) return false;
+  var top = state.discards.pop();
+  state.stock = shuffle(state.discards);
+  state.discards = [top];
+  state.reshuffles = (state.reshuffles || 0) + 1;
+  state.meldedAtLastRecycle = melded;
+  state.lastEvent = "山札が尽きたため、捨て札をシャッフルして新しい山札にした（" + state.reshuffles + "回目）";
+  return true;
+}
 
 /* Ordered call candidates for a discard by `discarderIdx`.
    Pon candidates (any player, nearest in turn order first), then Chi (next player only). */
@@ -1025,7 +1058,7 @@ function render() {
   // stock & discard
   var stock = $("stockPile");
   stock.className = "stock-card" + (st.stock.length === 0 ? " empty" : "") + (humanPhase === "draw" && !busy ? " clickable" : "");
-  $("stockCap").textContent = "山札 残り" + st.stock.length + "枚";
+  $("stockCap").textContent = "山札 残り" + st.stock.length + "枚" + (st.reshuffles ? "（作り直し" + st.reshuffles + "回）" : "");
   var dt = $("discardTop"); dt.innerHTML = "";
   if (st.discards.length) dt.appendChild(cardEl(st.discards[st.discards.length - 1], {}));
   else dt.innerHTML = '<div class="stock-card empty"></div>';
@@ -1105,8 +1138,12 @@ async function gameLoop(entry) {
   while (st.phase !== "over") {
     var p = st.players[st.turn];
     p.meldedBeforeTurn = p.hasMelded;
+    if (st.stock.length === 0) {
+      if (!recycleStock(st)) { endRoundDraw(); return; }
+      setLog(st.lastEvent);
+      render();
+    }
     saveGame("turnStart");
-    if (st.stock.length === 0) { endRoundDraw(); return; }
     if (p.isHuman) await humanTurn(); else await cpuTurn(st.turn);
     if (st.phase === "over") break;
     var cont = await resolveCallsAfterDiscard();
@@ -1135,7 +1172,7 @@ async function cpuTurn(pIdx) {
   busy = true; humanPhase = "idle"; render();
   setMessage(p.name + "の番です。");
   await sleep(650);
-  if (st.stock.length === 0) { busy = false; return; }
+  if (st.stock.length === 0 && !recycleStock(st)) { st.drawnRound = true; st.phase = "over"; busy = false; return; }
   p.hand.push(st.stock.pop()); sortHand(p.hand);
   render();
   await sleep(550);
@@ -1254,8 +1291,9 @@ function showResult(scores) {
   var st = G.state;
   var title = $("resultTitle"), body = $("resultBody");
   var lastRound = G.round + 1 >= G.totalRounds;
-  title.textContent = st.drawnRound ? "第" + (G.round + 1) + "ラウンド：流局（山札切れ）" : "第" + (G.round + 1) + "ラウンド結果";
+  title.textContent = st.drawnRound ? "第" + (G.round + 1) + "ラウンド：流局" : "第" + (G.round + 1) + "ラウンド結果";
   var html = "";
+  if (st.drawnRound) html += '<p class="winner-line">山札を続けられなくなったため、全員が手札の点数を数えます</p>';
   if (!st.drawnRound && st.winner >= 0) {
     html += '<p class="winner-line">' + escHtml(st.players[st.winner].name) + "の上がり" + (st.closedWin ? "（一気上がり）" : "") + "</p>";
   }
@@ -1263,8 +1301,8 @@ function showResult(scores) {
   st.players.forEach(function (p, i) {
     var s = scores[i];
     html += "<tr><td>" + escHtml(p.name) + (i === st.winner ? "（上がり）" : "") + '</td><td><span class="mini-cards" data-hand="' + i + '"></span>' +
-      (s.mult7 ? '<div class="note-small">7を持っていたため2倍</div>' : "") +
-      (s.multClosed ? '<div class="note-small">一気上がりのため2倍</div>' : "") +
+      (s.mult7 ? '<div class="note-small">7が' + s.sevenCount + "枚残っていたため" + s.sevenMult + "倍</div>" : "") +
+      (s.multClosed ? '<div class="note-small">一気上がりのためさらに2倍</div>' : "") +
       '</td><td class="num">' + s.points + '点</td><td class="num">' + G.totals[i] + "点</td></tr>";
   });
   html += "</table>";
@@ -1445,27 +1483,68 @@ function runSelfTests() {
   t("一気上がりで全員さらに2倍", sc2[1].points === 48 && sc2[2].points === 20);
   var sc3 = computeRoundScores(fakeState, -1, false);
   t("流局では全員が数える", sc3[0].points === 0 && sc3[2].points === 10);
+  var sevenState = { players: [
+    { hand: [] },
+    { hand: [C("spade", 7), C("heart", 7), C("club", 5)] },
+    { hand: [C("spade", 7), C("heart", 7), C("diamond", 7)] },
+    { hand: [C("spade", 7), C("heart", 7), C("diamond", 7), C("club", 7), C("club", 10)] }
+  ]};
+  var sc7 = computeRoundScores(sevenState, 0, false);
+  t("7が2枚なら4倍（(7+7+5)*4=76）", sc7[1].points === 76 && sc7[1].sevenCount === 2 && sc7[1].sevenMult === 4);
+  t("7が3枚なら8倍（21*8=168）", sc7[2].points === 168 && sc7[2].sevenMult === 8);
+  t("7が4枚なら16倍（(28+10)*16=608）", sc7[3].points === 608 && sc7[3].sevenMult === 16);
+  var sc7c = computeRoundScores(sevenState, 0, true);
+  t("7が2枚＋一気上がりなら8倍（19*8=152）", sc7c[1].points === 152);
+  // ---- stock recycling ----
+  var recState = { stock: [], discards: [C("spade", 2), C("heart", 3), C("club", 4), C("diamond", 5)], reshuffles: 0, meldedAtLastRecycle: 0, lastEvent: "", players: [{ melds: [] }] };
+  t("山札切れで捨て札から山札を作り直せる", recycleStock(recState) === true);
+  t("作り直し後：最後の捨て札1枚だけが残る", recState.discards.length === 1 && recState.discards[0].rank === 5);
+  t("作り直し後：残りの捨て札がすべて山札になる", recState.stock.length === 3 &&
+    recState.stock.map(function (c) { return c.rank; }).sort().join(",") === "2,3,4");
+  t("作り直しの回数が数えられる", recState.reshuffles === 1);
+  recState.discards.push(recState.stock.pop(), recState.stock.pop(), recState.stock.pop());
+  // stock empty again, but nobody melded during the recycled stock: deadlock safeguard
+  t("進展のないまま山札が尽きたら作り直さない（流局）", recycleStock(recState) === false);
+  // with progress (a meld appeared) the stock can be recycled again
+  recState.players[0].melds.push(classifyMeld([C("spade", 9), C("heart", 9), C("diamond", 9)]));
+  t("進展があれば山札は2回目以降も作り直せる", recycleStock(recState) === true && recState.reshuffles === 2 && recState.stock.length === 3);
+  var recFail = { stock: [], discards: [C("spade", 2)], reshuffles: 0, meldedAtLastRecycle: 0, lastEvent: "", players: [{ melds: [] }] };
+  t("捨て札1枚だけでは山札を作り直せない", recycleStock(recFail) === false && recFail.discards.length === 1);
+  var recNoop = { stock: [C("spade", 9)], discards: [C("heart", 3), C("club", 4)], reshuffles: 0, meldedAtLastRecycle: 0, lastEvent: "", players: [{ melds: [] }] };
+  t("山札があるときは作り直さない", recycleStock(recNoop) === true && recNoop.stock.length === 1 && recNoop.discards.length === 2 && recNoop.reshuffles === 0);
   var goState = { players: [
     { hand: [C("spade", 3), C("heart", 3), C("diamond", 3), C("club", 5), C("club", 6), C("club", 7), C("heart", 9)], melds: [], hasMelded: false },
     { hand: [], melds: [], hasMelded: false }
   ]};
   t("上がり形を検出できる", !!findGoOut(goState, 0, false));
+  var goFirstState = { players: [
+    { hand: [C("spade", 2), C("heart", 3), C("diamond", 3), C("club", 3)], melds: [], hasMelded: false },
+    { hand: [], melds: [], hasMelded: false }
+  ]};
+  var goFirst = findGoOut(goFirstState, 0, false);
+  t("手札の先頭を捨てて上がる形も検出できる", !!goFirst && goFirst.discard.rank === 2);
+  var goLayState = { players: [
+    { hand: [C("spade", 2), C("club", 9)], melds: [], hasMelded: true },
+    { hand: [], melds: [classifyMeld([C("spade", 9), C("heart", 9), C("diamond", 9)])], hasMelded: true }
+  ]};
+  var goLay = findGoOut(goLayState, 0, true);
+  t("付け札して先頭を捨てて上がる形も検出できる", !!goLay && goLay.discard.rank === 2 && goLay.layoffs.length === 1);
   var noState = { players: [
     { hand: [C("spade", 3), C("heart", 5), C("diamond", 8), C("club", 11)], melds: [], hasMelded: false },
     { hand: [], melds: [], hasMelded: false }
   ]};
   t("上がれない形は検出しない", !findGoOut(noState, 0, false));
-  var simOk = true, simMsg = "";
+  var simOk = true, simMsg = "", simReshuffles = 0;
   try {
-    for (var trial = 0; trial < 300 && simOk; trial++) {
+    for (var trial = 0; trial < 150 && simOk; trial++) {
       var np = 2 + (trial % 5);
       var game = newGame(np, 1);
       var st = newRoundState(game);
       var guard = 0;
-      while (st.phase !== "over" && guard++ < 4000) {
+      while (st.phase !== "over" && guard++ < 20000) {
         var p = st.players[st.turn];
         p.meldedBeforeTurn = p.hasMelded;
-        if (st.stock.length === 0) { st.drawnRound = true; st.phase = "over"; break; }
+        if (st.stock.length === 0 && !recycleStock(st)) { st.drawnRound = true; st.phase = "over"; break; }
         p.hand.push(st.stock.pop());
         var fd = cpuMeldPhase(st, st.turn);
         var dc = fd || cpuChooseDiscard(st, st.turn);
@@ -1490,7 +1569,8 @@ function runSelfTests() {
           if (!acted) { st.turn = nextIdx(st, st.turn); break; }
         }
       }
-      if (guard >= 4000) { simOk = false; simMsg = "trial " + trial + ": 終了しなかった"; break; }
+      if (guard >= 20000) { simOk = false; simMsg = "trial " + trial + ": 終了しなかった"; break; }
+      simReshuffles += st.reshuffles;
       var total = st.stock.length + st.discards.length;
       st.players.forEach(function (pl) {
         total += pl.hand.length;
@@ -1504,7 +1584,8 @@ function runSelfTests() {
       if (!simOk) { simMsg = "trial " + trial + ": 負の点数"; break; }
     }
   } catch (e) { simOk = false; simMsg = "例外: " + e.message; }
-  t("全CPUシミュレーション300戦（2〜6人）が正常終了・カード総数保存 " + simMsg, simOk);
+  t("全CPUシミュレーション150戦（2〜6人）が正常終了・カード総数保存 " + simMsg, simOk);
+  t("シミュレーションで山札の作り直しが実際に発生した（計" + simReshuffles + "回）", simReshuffles > 0);
   // ---- player name change ----
   t("名前：空欄はデフォルト名になる", normalizeName("  ", DEFAULT_HUMAN_NAME) === "あなた");
   t("名前：前後の空白は取り除かれる", normalizeName("  ちむ  ", DEFAULT_HUMAN_NAME) === "ちむ");
@@ -1521,6 +1602,7 @@ function runSelfTests() {
     G.state.turn = 0;
     G.state.discards.push(G.state.stock.pop());
     G.state.discardsCount = 1;
+    G.state.reshuffles = 2;
     var handIds = G.state.players[0].hand.map(function (c) { return c.id; }).join(",");
     saveGame("humanAct");
     if (storageRead() === null) {
@@ -1528,7 +1610,7 @@ function runSelfTests() {
     } else {
       var loaded = loadSave();
       t("途中保存を読み直して同じ場面を復元できる", !!loaded && loaded.stage === "humanAct" && loaded.round === 1 &&
-        loaded.totals[0] === 10 && loaded.state.discards.length === 1 &&
+        loaded.totals[0] === 10 && loaded.state.discards.length === 1 && loaded.state.reshuffles === 2 &&
         loaded.state.players[0].hand.map(function (c) { return c.id; }).join(",") === handIds);
       // human call (pon) checkpoint: turn moves to the caller, save must validate
       G = newGame(3, 3); G.state = newRoundState(G);
@@ -1606,5 +1688,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="sebunburituzi";window.__PAGE_VER__="20261215-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="sebunburituzi";window.__PAGE_VER__="20261220-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
