@@ -96,11 +96,20 @@
   .tool-btn svg{width:26px; height:20px;}
   .swatch{width:44px; height:44px; min-height:44px; padding:0; border-radius:12px; border:2px solid var(--line);}
   .swatch.on{outline:3px solid var(--accent); outline-offset:1px;}
-  .icon-palette{display:grid; grid-template-columns:repeat(8,1fr); gap:6px; margin:10px 0;}
-  .icon-palette button{padding:4px; min-height:44px; background:#fff;}
+  .icon-palette{display:grid; grid-template-columns:repeat(10,1fr); gap:6px; margin:10px 0;}
+  .icon-palette button{padding:4px 2px 2px; min-height:44px; background:#fff; position:relative; color:#33383f;}
   .icon-palette button.on{outline:3px solid var(--accent); outline-offset:1px;}
   .icon-palette svg{width:100%; height:auto; display:block;}
-  @media (max-width:560px){ .icon-palette{grid-template-columns:repeat(4,1fr);} }
+  .icon-palette .icon-name{display:block; font-size:.68rem; font-weight:700; line-height:1.3;}
+  .icon-palette .order-badge{position:absolute; top:2px; right:2px; background:var(--accent); color:#fff;
+    border-radius:999px; min-width:20px; height:20px; line-height:20px; font-size:.78rem; font-weight:800; padding:0 4px;}
+  @media (max-width:560px){ .icon-palette{grid-template-columns:repeat(5,1fr);} }
+  .seq-row{display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin:8px 0;}
+  .seq-chip{display:inline-flex; align-items:center; gap:2px; background:var(--chip); border:1px solid var(--line);
+    border-radius:999px; padding:3px 6px 3px 12px; font-weight:700; font-size:.9rem;}
+  .seq-chip button{min-height:36px; min-width:36px; padding:2px 8px; border-radius:999px;}
+  .tool-btn .shape-preview{width:26px; height:22px;}
+  .tool-btn:disabled{opacity:.45;}
   .count-note{font-size:.9rem; color:var(--sub);}
   .angle-row{display:flex; align-items:center; gap:10px; margin:4px 0 8px; font-weight:700;}
   .angle-row input[type=range]{flex:1; min-width:0; min-height:44px; accent-color:var(--accent);}
@@ -154,27 +163,76 @@ const SAVE_KEY = "bgc_save_pictures";
 const NAMES_KEY = "bgc_names_pictures";
 const TOTAL_ROUNDS = 5;
 const MATERIALS = [
-  { id:"sticks", name:"棒と石", desc:"棒8本と石8個を置いて形を作ります。棒は自由な角度に回せます" },
-  { id:"cubes",  name:"色キューブ", desc:"実物どおり、額縁の3×3マスに8色各3個（計24個）から9個を選んで置きます" },
-  { id:"blocks", name:"積み木", desc:"積み木を最大8個置いて形を作ります" },
-  { id:"lace",   name:"靴ひも", desc:"靴ひも2本を指でなぞって描きます" },
-  { id:"icons",  name:"アイコンカード", desc:"アイコンを最大4枚選んで置きます" }
+  { id:"sticks", name:"棒と石", desc:"同じ長さの棒4本と、大きさの違う石4個を置いて形を作ります。棒は自由な角度に回せます。0個でも完成できます" },
+  { id:"cubes",  name:"色キューブ", desc:"額縁の3×3マスに8色各3個（計24個）からちょうど9個を選んで置きます" },
+  { id:"blocks", name:"積み木", desc:"形の違う6個の積み木（各1個ずつ）を置いて形を作ります。0個でも完成できます" },
+  { id:"lace",   name:"靴ひも", desc:"長いひも1本と短いひも1本（長さ制限あり）を指でなぞって描きます。0本でも完成できます" },
+  { id:"icons",  name:"アイコンカード", desc:"決まった19枚の記号カードから2〜5枚を選んで横一列に並べます" }
 ];
 /* Real Pictures cubes: 24 cubes, 3 each of 8 colors; exactly 9 go in the 3x3 frame.
    Colors confirmed from component photos: red, yellow, green, blue, brown, black, gray, white. */
 const CUBE_COLORS = ["#d63a2f","#f2c618","#3da34a","#2e6fd8","#8a5a33","#2b2b2b","#9aa0a6","#f7f5ef"];
 const CUBE_NAMES  = ["赤","黄","緑","青","茶","黒","灰","白"];
-const ICON_COLORS = ["#e23b3b","#f07f2e","#f5c518","#3fae5a","#2e7fd9","#7a4fd0","#ef7fb0","#33383f"];
-const ICON_NAMES  = ["赤","橙","黄","緑","青","紫","桃","黒"];
 const CUBE_GRID = 3;
 const CUBE_PER_COLOR = 3;
-const CUBE_FRAME = { x:40, y:15, size:120 };
-const WOOD_COLORS = ["#d9a05b","#b97a3f","#8a5a2e","#e8c48a"];
+const CUBE_FRAME = { x:41, y:6, size:118 };
+/* Building blocks: 6 different shapes, one of each, fixed color per block. */
 const BLOCK_SHAPES = [
-  { id:"square", name:"四角" }, { id:"rect", name:"長方形" }, { id:"tri", name:"三角" },
-  { id:"arch", name:"アーチ" }, { id:"circle", name:"丸" }, { id:"semi", name:"半円" }
+  { id:"square", name:"四角",   color:"#d9a05b" },
+  { id:"rect",   name:"長方形", color:"#b97a3f" },
+  { id:"tri",    name:"三角",   color:"#c65b3f" },
+  { id:"arch",   name:"アーチ", color:"#8a5a2e" },
+  { id:"circle", name:"丸",     color:"#e8c48a" },
+  { id:"semi",   name:"半円",   color:"#a5713d" }
 ];
-const LIMITS = { sticks:8, stones:8, cubes:9, blocks:8, lace:2, icons:4 };
+const BLOCK_BY_ID = {}; BLOCK_SHAPES.forEach(b=>BLOCK_BY_ID[b.id]=b);
+const LIMITS = { sticks:4, stones:4, cubes:9, blocks:6, lace:2, icons:5 };
+const ICON_MIN = 2;
+const STICK_LEN = 44;               // all sticks are the same length
+const STONE_SIZES = [8.5, 11, 14, 10]; // the 4 stones differ in size
+/* Shoelaces: one long lace and one short lace, each with a length limit
+   (in canvas units; the canvas is 200x150). */
+const LACE_LIMITS = { long:340, short:170 };
+const LACE_NAMES = { long:"長いひも", short:"短いひも" };
+
+/* Icon cards: a fixed set of 19 symbol cards (original drawings).
+   The player picks 2-5 of them and lines them up in a row. No color choice. */
+const ICON_CARDS = [
+  { id:"shark", name:"サメ", draw:()=>`<path d="M4 26 Q16 12 32 16 L40 8 L38 20 Q42 26 38 30 L40 38 L31 31 Q16 36 4 26Z" fill="#5b8db8"/><polygon points="20,17 26,8 29,18" fill="#40709c"/><circle cx="13" cy="23" r="2.2" fill="#fff"/><path d="M6 29 Q12 32 18 30" stroke="#fff" stroke-width="2" fill="none"/>` },
+  { id:"heart", name:"ハート", draw:()=>`<path d="M22 38 C6 27 8 10 17 10 C21 10 22 14 22 16 C22 14 23 10 27 10 C36 10 38 27 22 38Z" fill="#e23b3b"/>` },
+  { id:"lightning", name:"稲妻", draw:()=>`<polygon points="26,3 12,25 20,25 16,41 33,18 24,18" fill="#f5c518" stroke="#d99a06" stroke-width="1.6" stroke-linejoin="round"/>` },
+  { id:"star", name:"星", draw:()=>`<polygon points="22,4 27,17 41,17 30,25 34,39 22,30 10,39 14,25 3,17 17,17" fill="#f5a623"/>` },
+  { id:"moon", name:"月", draw:()=>`<path d="M31 5 A17 17 0 1 0 31 39 A20 20 0 1 1 31 5Z" fill="#f5a623"/>` },
+  { id:"sun", name:"太陽", draw:()=>`<g stroke="#f07f2e" stroke-width="3.4" stroke-linecap="round">${[0,45,90,135,180,225,270,315].map(d=>{const t=d*Math.PI/180;return `<line x1="${22+Math.cos(t)*13}" y1="${22+Math.sin(t)*13}" x2="${22+Math.cos(t)*18.5}" y2="${22+Math.sin(t)*18.5}"/>`;}).join("")}</g><circle cx="22" cy="22" r="10.5" fill="#f5c518"/>` },
+  { id:"cloud", name:"雲", draw:()=>`<g fill="#9fc7e8"><circle cx="15" cy="27" r="8"/><circle cx="24" cy="21" r="10"/><circle cx="33" cy="27" r="7.5"/><rect x="8" y="25" width="32" height="9" rx="4.5"/></g>` },
+  { id:"rain", name:"雨", draw:()=>`<g fill="#9fc7e8"><circle cx="15" cy="17" r="7"/><circle cx="24" cy="12" r="9"/><circle cx="33" cy="17" r="6.5"/><rect x="9" y="15" width="30" height="8" rx="4"/></g><g stroke="#2e7fd9" stroke-width="3.2" stroke-linecap="round"><line x1="14" y1="28" x2="11" y2="37"/><line x1="23" y1="28" x2="20" y2="37"/><line x1="32" y1="28" x2="29" y2="37"/></g>` },
+  { id:"snow", name:"雪", draw:()=>`<g stroke="#5bb8d9" stroke-width="3.2" stroke-linecap="round">${[0,60,120].map(d=>{const t=d*Math.PI/180;return `<line x1="${22-Math.cos(t)*16}" y1="${22-Math.sin(t)*16}" x2="${22+Math.cos(t)*16}" y2="${22+Math.sin(t)*16}"/>`;}).join("")}</g><circle cx="22" cy="22" r="3.4" fill="#5bb8d9"/>` },
+  { id:"tree", name:"木", draw:()=>`<rect x="19.5" y="27" width="5" height="12" fill="#7a4f26"/><circle cx="22" cy="16" r="11" fill="#3fae5a"/><circle cx="13" cy="23" r="7.5" fill="#3fae5a"/><circle cx="31" cy="23" r="7.5" fill="#3fae5a"/>` },
+  { id:"flower", name:"花", draw:()=>`<path d="M22 26 L22 40" stroke="#3fae5a" stroke-width="3.4"/>${[0,72,144,216,288].map(d=>{const t=d*Math.PI/180;return `<circle cx="${22+Math.cos(t)*8}" cy="${16+Math.sin(t)*8}" r="6" fill="#ef7fb0"/>`;}).join("")}<circle cx="22" cy="16" r="5" fill="#f5c518"/>` },
+  { id:"fish", name:"魚", draw:()=>`<polygon points="14,22 4,12 7,22 4,32" fill="#f07f2e"/><ellipse cx="25" cy="22" rx="15" ry="10" fill="#2e9fd9"/><circle cx="33" cy="19" r="2.4" fill="#fff"/><circle cx="33.6" cy="19" r="1.2" fill="#222"/>` },
+  { id:"bird", name:"鳥", draw:()=>`<polygon points="12,30 4,38 15,37" fill="#7a4fd0"/><ellipse cx="22" cy="27" rx="13" ry="9.5" fill="#4a90d9"/><circle cx="33" cy="17" r="7" fill="#4a90d9"/><polygon points="39,15 44,18 39,21" fill="#f5a623"/><circle cx="35" cy="15" r="1.6" fill="#222"/><ellipse cx="21" cy="28" rx="7" ry="4.4" fill="#7a4fd0" transform="rotate(-16 21 28)"/>` },
+  { id:"wave", name:"波", draw:()=>`<path d="M3 18 Q10 9 17 18 Q24 27 31 18 Q37 11 42 16" fill="none" stroke="#2e7fd9" stroke-width="4" stroke-linecap="round"/><path d="M3 31 Q10 22 17 31 Q24 40 31 31 Q37 24 42 29" fill="none" stroke="#5bb8d9" stroke-width="4" stroke-linecap="round"/>` },
+  { id:"house", name:"家", draw:()=>`<rect x="10" y="20" width="24" height="19" fill="#e8c48a"/><polygon points="6,21 22,7 38,21" fill="#c65b3f"/><rect x="18.5" y="28" width="7" height="11" fill="#6b4a2a"/><rect x="12" y="24" width="5" height="5" fill="#fff6d8"/><rect x="27" y="24" width="5" height="5" fill="#fff6d8"/>` },
+  { id:"key", name:"鍵", draw:()=>`<circle cx="15" cy="15" r="9" fill="none" stroke="#d99a06" stroke-width="5"/><path d="M21 21 L37 37" stroke="#d99a06" stroke-width="5" stroke-linecap="round"/><path d="M30 30 L37 25 M35 35 L42 30" stroke="#d99a06" stroke-width="4.4" stroke-linecap="round"/>` },
+  { id:"crown", name:"王冠", draw:()=>`<polygon points="6,34 9,14 17,24 22,10 27,24 35,14 38,34" fill="#f5c518" stroke="#d99a06" stroke-width="1.6" stroke-linejoin="round"/><rect x="6" y="34" width="32" height="5" rx="2" fill="#d99a06"/><circle cx="22" cy="28" r="3" fill="#e23b3b"/>` },
+  { id:"arrow", name:"矢印", draw:()=>`<path d="M6 22 L30 22" stroke="#e86a17" stroke-width="6" stroke-linecap="round"/><polygon points="28,9 42,22 28,35" fill="#e86a17"/>` },
+  { id:"eye", name:"目", draw:()=>`<path d="M3 22 Q22 5 41 22 Q22 39 3 22Z" fill="#ffffff" stroke="#33383f" stroke-width="2.6"/><circle cx="22" cy="22" r="8" fill="#2e7fd9"/><circle cx="22" cy="22" r="3.6" fill="#22262b"/>` }
+];
+const ICON_BY_ID = {}; ICON_CARDS.forEach(c=>ICON_BY_ID[c.id]=c);
+/* Which symbols hint at which photo subject (used by the CPU). */
+const ICON_RELEVANCE = {
+  sun:["sun","lightning","star"], moon:["moon","star","cloud"], house:["house","key","tree"],
+  tree:["tree","flower","sun"], fish:["fish","wave","shark"], bird:["bird","cloud","sun"],
+  boat:["wave","arrow","fish"], mountain:["arrow","tree","snow"], flower:["flower","sun","tree"],
+  apple:["tree","heart","flower"], umbrella:["rain","cloud","arrow"], car:["arrow","house","eye"],
+  lighthouse:["lightning","eye","wave"], mushroom:["tree","rain","flower"], balloon:["sun","cloud","heart"],
+  star:["star","moon","lightning"], cloud:["cloud","rain","bird"], key:["key","house","crown"],
+  butterfly:["flower","bird","sun"], snowman:["snow","cloud","tree"], rocket:["star","lightning","arrow"],
+  cake:["heart","star","flower"], heart:["heart","flower","star"], leaf:["tree","flower","sun"],
+  clock:["sun","eye","arrow"], cat:["eye","heart","moon"], castle:["crown","key","house"],
+  whale:["shark","wave","fish"], penguin:["snow","bird","fish"], camera:["eye","sun","house"],
+  hat:["crown","sun","cloud"], bridge:["wave","arrow","house"]
+};
 
 /* ---------- subject illustrations (original, drawn with SVG) ---------- */
 /* draw(m,a): m=main color, a=accent color. Subject box: x50-150, y25-125. */
@@ -257,7 +315,7 @@ const MAIN_COLORS = ["#e23b3b","#f07f2e","#f5c518","#3fae5a","#2e7fd9","#7a4fd0"
 function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function shuffle(a,rng){ const r=rng||Math.random; const x=a.slice();
   for(let i=x.length-1;i>0;i--){ const j=Math.floor(r()*(i+1)); const t=x[i]; x[i]=x[j]; x[j]=t; } return x; }
-function coordLabel(idx){ return "ABCD"[idx%4] + (Math.floor(idx/4)+1); }
+function coordLabel(idx){ return "ABCD"[Math.floor(idx/4)] + (idx%4+1); }
 
 /* ---------- photo scenes ---------- */
 function makePhotos(rng){
@@ -296,17 +354,57 @@ function iconSVG(subjectId, main, accent){
 }
 
 /* ---------- creations ---------- */
-function emptyCreation(material){ return { material:material, items:[], cells:{}, strokes:[], palette:null }; }
+function emptyCreation(material){ return { material:material, items:[], cells:{}, strokes:[] }; }
+function strokePoints(st){ return Array.isArray(st) ? st : (st && st.points) || []; }
+function strokeLength(points){
+  let len=0;
+  for(let i=1;i<points.length;i++) len += Math.hypot(points[i][0]-points[i-1][0], points[i][1]-points[i-1][1]);
+  return len;
+}
+function truncateStroke(points, limit){
+  const out=[]; let len=0;
+  for(let i=0;i<points.length;i++){
+    if(i===0){ out.push(points[0].slice()); continue; }
+    const d=Math.hypot(points[i][0]-points[i-1][0], points[i][1]-points[i-1][1]);
+    if(len+d<=limit){ out.push(points[i].slice()); len+=d; }
+    else {
+      const t=d>0 ? (limit-len)/d : 0;
+      out.push([points[i-1][0]+(points[i][0]-points[i-1][0])*t,
+                points[i-1][1]+(points[i][1]-points[i-1][1])*t]);
+      break;
+    }
+  }
+  return out;
+}
+function laceStroke(c, kind){ return c.strokes.find(st=>!Array.isArray(st) && st.kind===kind) || null; }
+function laceUsed(c, kind){
+  const st=laceStroke(c,kind);
+  if(st) return strokeLength(st.points);
+  if(kind==="long" && typeof ui!=="undefined" && ui.drawing && ui.laceKind==="long") return strokeLength(ui.drawing);
+  if(kind==="short" && typeof ui!=="undefined" && ui.drawing && ui.laceKind==="short") return strokeLength(ui.drawing);
+  return 0;
+}
+function laceRemaining(c, kind){ return Math.max(0, LACE_LIMITS[kind]-laceUsed(c,kind)); }
+function layoutIcons(c){
+  const n=c.items.length;
+  c.items.forEach((it,i)=>{ it.x=100-(n-1)*19+i*38; it.y=72; it.angle=0; });
+  return c;
+}
+function nextStoneSize(c){
+  const used=c.items.filter(i=>i.type==="stone").map(i=>i.size);
+  return STONE_SIZES.find(sz=>!used.includes(sz)) || STONE_SIZES[1];
+}
 function creationCount(c){
   if(!c) return 0;
   if(c.material==="cubes") return Object.keys(c.cells).length;
-  if(c.material==="lace") return c.strokes.filter(s=>s.length>1).length;
+  if(c.material==="lace") return c.strokes.filter(st=>strokePoints(st).length>1).length;
   return c.items.length;
 }
 function creationValid(c){
   if(!c) return false;
   if(c.material==="cubes") return creationCount(c)===LIMITS.cubes;
-  return creationCount(c)>0;
+  if(c.material==="icons") return creationCount(c)>=ICON_MIN && creationCount(c)<=LIMITS.icons;
+  return true; // sticks/stones, blocks and laces may use zero pieces
 }
 function normalizeAngle(a){ return ((Math.round(a)%360)+360)%360; }
 function angleFromCenter(cx,cy,x,y){ return normalizeAngle(Math.atan2(y-cy,x-cx)*180/Math.PI); }
@@ -341,6 +439,8 @@ function itemSVG(it, idx){
       + `<g data-rotate="${idx}"><circle cx="${len/2+17}" cy="0" r="11" fill="#e86a17" stroke="#ffffff" stroke-width="2"/>`
       + `<text x="${len/2+17}" y="1" fill="#ffffff" font-size="13" font-weight="700" text-anchor="middle" dominant-baseline="central" transform="rotate(${-normalizeAngle(it.angle||0)} ${len/2+17} 0)">↻</text></g>`
       + `<text x="0" y="-16" fill="#c2530d" stroke="#f7f3ea" stroke-width="3" paint-order="stroke" font-size="12" font-weight="800" text-anchor="middle">${normalizeAngle(it.angle||0)}°</text>`;
+  } else if(sel && it.type==="icon"){
+    ring = `<rect x="-20" y="-26" width="40" height="52" rx="6" fill="none" stroke="#e86a17" stroke-width="2" stroke-dasharray="4 3"/>`;
   } else if(sel){
     ring = `<circle r="17" fill="none" stroke="#e86a17" stroke-width="2" stroke-dasharray="4 3"/>`;
   }
@@ -351,19 +451,21 @@ function itemSVG(it, idx){
       + `<line x1="${-len/2}" y1="0" x2="${len/2}" y2="0" stroke="#8a5a2e" stroke-width="7" stroke-linecap="round"/>`
       + `<line x1="${-len/2+4}" y1="-1.6" x2="${len/2-4}" y2="-1.6" stroke="#b97a3f" stroke-width="2.4" stroke-linecap="round"/>`;
   } else if(it.type==="stone"){
-    inner = `<circle r="17" fill="rgba(0,0,0,0)"/><ellipse rx="12" ry="9" fill="#9aa1a9"/><ellipse cx="-3" cy="-3" rx="6" ry="4" fill="#c3c9d1"/>`;
+    const rx = it.size||11, ry = rx*0.75;
+    inner = `<circle r="17" fill="rgba(0,0,0,0)"/><ellipse rx="${rx}" ry="${ry}" fill="#9aa1a9"/><ellipse cx="${-rx*0.25}" cy="${-ry*0.33}" rx="${rx*0.5}" ry="${ry*0.44}" fill="#c3c9d1"/>`;
   } else if(it.type==="block"){
-    const col = it.color||WOOD_COLORS[0];
+    const col = (BLOCK_BY_ID[it.shape]||{}).color || "#d9a05b";
     if(it.shape==="square") inner = `<rect x="-14" y="-14" width="28" height="28" rx="3" fill="${col}"/>`;
     else if(it.shape==="rect") inner = `<rect x="-20" y="-9" width="40" height="18" rx="3" fill="${col}"/>`;
     else if(it.shape==="tri") inner = `<polygon points="0,-16 17,13 -17,13" fill="${col}"/>`;
     else if(it.shape==="arch") inner = `<path d="M-17 14 L-17 -2 A17 15 0 0 1 17 -2 L17 14 L8 14 L8 0 A8 8 0 0 0 -8 0 L-8 14Z" fill="${col}"/>`;
     else if(it.shape==="circle") inner = `<circle r="14" fill="${col}"/>`;
     else inner = `<path d="M-17 10 A17 17 0 0 1 17 10Z" fill="${col}"/>`;
-    inner += `<rect x="-14" y="-14" width="28" height="5" fill="#ffffff" opacity=".22" transform="rotate(0)"/>`;
+    inner += `<rect x="-14" y="-14" width="28" height="5" fill="#ffffff" opacity=".18"/>`;
   } else if(it.type==="icon"){
-    const s = SUBJECT_BY_ID[it.icon];
-    inner = `<g transform="translate(-22,-22) scale(0.355) translate(-38,-12)">${s.draw(it.color||"#e86a17", it.accent||"#2e7fd9")}</g>`;
+    const card = ICON_BY_ID[it.icon] || ICON_CARDS[0];
+    inner = `<rect x="-17" y="-23" width="34" height="46" rx="4" fill="#ffffff" stroke="#c9ced6"/>`
+      + `<g transform="translate(-15,-15) scale(0.682)">${card.draw()}</g>`;
   }
   return `<g class="citem" data-item="${idx}" transform="translate(${it.x} ${it.y}) rotate(${it.angle||0})">${ring}${inner}</g>`;
 }
@@ -388,20 +490,27 @@ function creationSVG(c, interactive){
       + `<text x="100" y="${CUBE_FRAME.y+CUBE_FRAME.size+8}" font-size="6" font-weight="800" letter-spacing="1" fill="#5a4a12" text-anchor="middle" dominant-baseline="central">PICTURES</text>`;
   } else if(c.material==="lace"){
     body += c.strokes.map(st=>{
-      if(st.length<2) return "";
-      const pts = st.map(p=>p[0].toFixed(1)+","+p[1].toFixed(1)).join(" ");
-      return `<polyline points="${pts}" fill="none" stroke="#2b2f36" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>`
-        + `<circle cx="${st[0][0]}" cy="${st[0][1]}" r="4.4" fill="#c9ced6" stroke="#8a9099"/>`
-        + `<circle cx="${st[st.length-1][0]}" cy="${st[st.length-1][1]}" r="4.4" fill="#c9ced6" stroke="#8a9099"/>`;
+      const points = strokePoints(st);
+      if(points.length<2) return "";
+      const col = (!Array.isArray(st) && st.kind==="short") ? "#8a5a2e" : "#2b2f36";
+      const pts = points.map(p=>p[0].toFixed(1)+","+p[1].toFixed(1)).join(" ");
+      return `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>`
+        + `<circle cx="${points[0][0]}" cy="${points[0][1]}" r="4.4" fill="#c9ced6" stroke="#8a9099"/>`
+        + `<circle cx="${points[points.length-1][0]}" cy="${points[points.length-1][1]}" r="4.4" fill="#c9ced6" stroke="#8a9099"/>`;
     }).join("");
     if(interactive && typeof ui!=="undefined" && ui.drawing && ui.drawing.length>1){
       const pts = ui.drawing.map(p=>p[0].toFixed(1)+","+p[1].toFixed(1)).join(" ");
-      body += `<polyline points="${pts}" fill="none" stroke="#2b2f36" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity=".75"/>`;
+      const col = ui.laceKind==="short" ? "#8a5a2e" : "#2b2f36";
+      body += `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity=".75"/>`;
     }
   } else {
     body += c.items.map((it,i)=>itemSVG(it, interactive?i:-1)).join("");
   }
-  return `<svg viewBox="0 0 200 150" ${interactive?'id="canvas"':""} role="img" aria-label="作品">${body}</svg>`;
+  // Bottom-edge plate: shows which side is the bottom of the work.
+  body += `<g pointer-events="none"><rect x="0" y="141" width="200" height="9" fill="#8a6d3b"/>`
+    + `<rect x="0" y="141" width="200" height="2" fill="#a8894f"/>`
+    + `<text x="100" y="146" font-size="7" font-weight="800" letter-spacing="3" fill="#fff8e6" text-anchor="middle" dominant-baseline="central">▼ 下辺 ▼</text></g>`;
+  return `<svg viewBox="0 0 200 150" ${interactive?'id="canvas"':""} role="img" aria-label="作品（下辺は下のプレート）">${body}</svg>`;
 }
 function materialIconSVG(id){
   if(id==="sticks") return `<svg viewBox="0 0 44 34"><line x1="6" y1="26" x2="30" y2="8" stroke="#8a5a2e" stroke-width="5" stroke-linecap="round"/><line x1="10" y1="10" x2="32" y2="24" stroke="#b97a3f" stroke-width="5" stroke-linecap="round"/><ellipse cx="36" cy="26" rx="7" ry="5.4" fill="#9aa1a9"/></svg>`;
@@ -410,9 +519,9 @@ function materialIconSVG(id){
     return `<svg viewBox="0 0 44 34"><rect x="8" y="2" width="28" height="30" rx="3" fill="#f4efe4" stroke="#c9b995"/>`
       + cols.map((col,i)=>`<rect x="${11+(i%3)*8}" y="${5+Math.floor(i/3)*8}" width="7" height="7" rx="1" fill="${col}" stroke="rgba(0,0,0,.2)"/>`).join("") + `</svg>`;
   }
-  if(id==="blocks") return `<svg viewBox="0 0 44 34"><rect x="4" y="16" width="15" height="15" rx="2" fill="#d9a05b"/><polygon points="30,6 40,31 20,31" fill="#b97a3f"/></svg>`;
+  if(id==="blocks") return `<svg viewBox="0 0 44 34"><rect x="3" y="17" width="14" height="14" rx="2" fill="#d9a05b"/><polygon points="27,5 38,31 16,31" fill="#c65b3f"/><circle cx="38" cy="12" r="6" fill="#e8c48a"/></svg>`;
   if(id==="lace") return `<svg viewBox="0 0 44 34"><path d="M6 26 Q16 4 26 18 Q34 28 38 10" fill="none" stroke="#2b2f36" stroke-width="4.4" stroke-linecap="round"/><circle cx="6" cy="26" r="3" fill="#c9ced6"/><circle cx="38" cy="10" r="3" fill="#c9ced6"/></svg>`;
-  return `<svg viewBox="0 0 44 34"><rect x="5" y="4" width="15" height="26" rx="3" fill="#fff" stroke="#c9ced6"/><rect x="24" y="4" width="15" height="26" rx="3" fill="#fff" stroke="#c9ced6"/><polygon points="12.5,10 14.5,16 20,16 15.8,19.4 17.2,25 12.5,21.6 7.8,25 9.2,19.4 5,16 10.5,16" fill="#f5a623"/><circle cx="31.5" cy="15" r="5" fill="#e23b3b"/><rect x="27" y="22" width="9" height="4" fill="#2e7fd9"/></svg>`;
+  return `<svg viewBox="0 0 44 34"><rect x="4" y="3" width="16" height="28" rx="3" fill="#fff" stroke="#c9ced6"/><rect x="24" y="3" width="16" height="28" rx="3" fill="#fff" stroke="#c9ced6"/><g transform="translate(6,9) scale(0.27)">${ICON_BY_ID.star.draw()}</g><g transform="translate(26,9) scale(0.27)">${ICON_BY_ID.heart.draw()}</g></svg>`;
 }
 
 /* ---------- CPU creation ---------- */
@@ -425,26 +534,28 @@ function cpuCreation(material, scene, rng){
   const r = rng || Math.random;
   const c = emptyCreation(material);
   const pts = outlineCanvasPoints(scene);
-  const keep = p => r() > 0.14;
+  const keep = () => r() > 0.14;
   if(material==="sticks"){
+    // 4 sticks of equal length + 4 stones of different sizes.
     const segs = [];
     for(let i=0;i<pts.length;i++){
       const a = pts[i], b = pts[(i+1)%pts.length];
-      const d = Math.hypot(b[0]-a[0], b[1]-a[1]);
-      segs.push({a:a,b:b,d:d});
+      segs.push({a:a,b:b,d:Math.hypot(b[0]-a[0], b[1]-a[1])});
     }
     segs.sort((x,y)=>y.d-x.d);
-    segs.slice(0,6).forEach(sg=>{
-      if(!keep()) return;
+    segs.slice(0,LIMITS.sticks).forEach(sg=>{
+      if(!keep() && c.items.length>=2) return;
       c.items.push({ type:"stick", x:jitter((sg.a[0]+sg.b[0])/2,4,r), y:jitter((sg.a[1]+sg.b[1])/2,4,r),
-        angle:Math.atan2(sg.b[1]-sg.a[1], sg.b[0]-sg.a[0])*180/Math.PI,
-        len:Math.max(24, Math.min(64, sg.d)) });
+        angle:Math.atan2(sg.b[1]-sg.a[1], sg.b[0]-sg.a[0])*180/Math.PI, len:STICK_LEN });
     });
-    pts.filter((_,i)=>i%3===0).slice(0,4).forEach(p=>{
-      if(c.items.filter(i=>i.type==="stone").length<LIMITS.stones && keep())
-        c.items.push({ type:"stone", x:jitter(p[0],5,r), y:jitter(p[1],5,r), angle:0 });
-    });
-    if(!c.items.length) c.items.push({ type:"stone", x:100, y:75, angle:0 });
+    const sizes = shuffle(STONE_SIZES, r);
+    const step = Math.max(1, Math.floor(pts.length/LIMITS.stones));
+    let si = 0;
+    for(let i=0;i<pts.length && si<LIMITS.stones;i+=step){
+      if(!keep() && si>=2) continue;
+      c.items.push({ type:"stone", size:sizes[si++],
+        x:jitter(pts[i][0],5,r), y:jitter(pts[i][1],5,r), angle:0 });
+    }
   } else if(material==="cubes"){
     const inside = (x,y)=>{
       let inn=false;
@@ -475,33 +586,44 @@ function cpuCreation(material, scene, rng){
       counts[col]=(counts[col]||0)+1;
     });
   } else if(material==="blocks"){
-    const shapes = ["tri","square","rect","circle","semi","arch"];
-    const step = Math.max(1, Math.floor(pts.length/6));
-    for(let i=0;i<pts.length && c.items.length<6;i+=step){
-      if(!keep()) continue;
-      c.items.push({ type:"block", shape:shapes[Math.floor(r()*shapes.length)],
-        color:WOOD_COLORS[Math.floor(r()*WOOD_COLORS.length)],
+    // 6 blocks of different shapes, one of each, fixed colors.
+    const shapes = shuffle(BLOCK_SHAPES, r);
+    const step = Math.max(1, Math.floor(pts.length/shapes.length));
+    let bi = 0;
+    for(let i=0;i<pts.length && bi<shapes.length;i+=step){
+      if(!keep() && bi>=3) continue;
+      const shape = shapes[bi++];
+      c.items.push({ type:"block", shape:shape.id, color:shape.color,
         x:jitter(pts[i][0],5,r), y:jitter(pts[i][1],5,r),
         angle:[0,0,0,45,90][Math.floor(r()*5)] });
     }
-    if(!c.items.length) c.items.push({ type:"block", shape:"square", color:WOOD_COLORS[0], x:100, y:75, angle:0 });
   } else if(material==="lace"){
-    const stroke = pts.map(p=>[jitter(p[0],3.4,r), jitter(p[1],3.4,r)]);
+    // One long lace (outline, scaled to fit its length limit) + one short lace.
+    let stroke = pts.map(p=>[jitter(p[0],3.4,r), jitter(p[1],3.4,r)]);
     stroke.push(stroke[0].slice());
-    c.strokes.push(stroke);
+    const len = strokeLength(stroke), maxLen = LACE_LIMITS.long*0.96;
+    if(len>maxLen){
+      const cx = stroke.reduce((a,p)=>a+p[0],0)/stroke.length;
+      const cy = stroke.reduce((a,p)=>a+p[1],0)/stroke.length;
+      const k = maxLen/len;
+      stroke = stroke.map(p=>[cx+(p[0]-cx)*k, cy+(p[1]-cy)*k]);
+    }
+    c.strokes.push({ kind:"long", points:truncateStroke(stroke, LACE_LIMITS.long) });
     if(r()<0.75){
-      c.strokes.push([[30,132],[70,126],[110,132],[150,126],[172,132]].map(p=>[p[0], jitter(p[1],2.4,r)]));
+      const ground = [[34,130],[72,124],[110,130],[148,124],[168,130]]
+        .map(p=>[p[0], jitter(p[1],2.4,r)]);
+      c.strokes.push({ kind:"short", points:truncateStroke(ground, LACE_LIMITS.short) });
     }
   } else if(material==="icons"){
-    c.items.push({ type:"icon", icon:scene.subject, color:nearestIconColor(scene.main), accent:nearestIconColor(scene.accent), x:100, y:70, angle:0 });
-    const extras = scene.extra==="stars" ? ["star","moon"] : scene.extra==="clouds" ? ["cloud","sun"] : ["bird","cloud"];
-    extras.forEach((e,i)=>{
-      if(r()<0.8 && e!==scene.subject)
-        c.items.push({ type:"icon", icon:e, color:nearestIconColor(scene.accent), accent:nearestIconColor(scene.main),
-          x:i===0?38:164, y:36, angle:0 });
-    });
-    if(r()<0.55) c.items.push({ type:"icon", icon:"tree", color:"#3fae5a", accent:"#e23b3b", x:164, y:116, angle:0 });
-    c.items = c.items.slice(0,LIMITS.icons);
+    // 2-5 symbol cards from the fixed set of 19, lined up in a row.
+    const relevant = (ICON_RELEVANCE[scene.subject]||["star","heart"]).slice();
+    const extra = scene.extra==="stars" ? "star" : scene.extra==="clouds" ? "cloud" : "bird";
+    if(!relevant.includes(extra)) relevant.push(extra);
+    const count = Math.min(LIMITS.icons, Math.max(ICON_MIN, 2+Math.floor(r()*3))); // 2-4
+    const chosen = relevant.slice(0,count);
+    while(chosen.length<ICON_MIN) chosen.push(chosen.includes("heart")?"star":"heart");
+    c.items = chosen.map(id=>({ type:"icon", icon:id, x:100, y:72, angle:0 }));
+    layoutIcons(c);
   }
   return c;
 }
@@ -514,10 +636,6 @@ function nearestColorFrom(hex, palette){
   return best;
 }
 function nearestCubeColor(hex){ return nearestColorFrom(hex, CUBE_COLORS); }
-function nearestIconColor(hex){
-  if(hex==="#ffffff") return "#f5c518";
-  return nearestColorFrom(hex, ICON_COLORS);
-}
 function colorDist(a,b){ const x=hexRGB(a), y=hexRGB(b);
   return Math.sqrt((x[0]-y[0])**2+(x[1]-y[1])**2+(x[2]-y[2])**2); }
 
@@ -528,7 +646,7 @@ function creationPoints(c){
   if(c.material==="cubes"){
     Object.keys(c.cells).forEach(k=>{ pts.push(cubeCellCenter(+k)); });
   } else if(c.material==="lace"){
-    c.strokes.forEach(st=>st.forEach(p=>pts.push(p)));
+    c.strokes.forEach(st=>strokePoints(st).forEach(p=>pts.push(p)));
   } else {
     c.items.forEach(it=>pts.push([it.x,it.y]));
   }
@@ -544,8 +662,12 @@ function creationColors(c){
 function similarity(c, scene){
   let score = 0;
   if(c && c.material==="icons"){
+    const relevant = ICON_RELEVANCE[scene.subject]||[];
     c.items.forEach(it=>{
-      if(it.icon===scene.subject) score += 26;
+      const rank = relevant.indexOf(it.icon);
+      if(rank===0) score += 15;
+      else if(rank===1) score += 10;
+      else if(rank===2) score += 6;
       else if((scene.extra==="stars"&&(it.icon==="star"||it.icon==="moon")) ||
               (scene.extra==="clouds"&&it.icon==="cloud") ||
               (scene.extra==="birds"&&it.icon==="bird")) score += 3;
@@ -582,7 +704,6 @@ function cpuGuess(creation, photos, ownTarget, rng){
   const r = rng || Math.random;
   let best=-1, bs=-1e18;
   photos.forEach((scene,i)=>{
-    if(i===ownTarget) return;
     const s = similarity(creation, scene) + r()*7;
     if(s>bs){ bs=s; best=i; }
   });
@@ -592,7 +713,9 @@ function cpuGuess(creation, photos, ownTarget, rng){
 /* ---------- game logic (pure, testable) ---------- */
 function materialFor(playerIdx, round){ return MATERIALS[(playerIdx + round - 1) % MATERIALS.length].id; }
 function assignTargets(playerCount, rng){
-  return shuffle([0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15], rng).slice(0,playerCount);
+  const bag = [];
+  for(let coord=0;coord<16;coord++) for(let k=0;k<3;k++) bag.push(coord);
+  return shuffle(bag, rng).slice(0,playerCount);
 }
 function scoreRound(targets, guesses){
   // guesses[guesser][creator] = coord idx or null. Returns per-player points.
@@ -614,7 +737,58 @@ function resolveName(name, i, type){
   return t ? t.slice(0,12) : defaultName(i,type);
 }
 function migrateCreation(c, fillMissing){
-  if(!c || c.material!=="cubes") return c;
+  if(!c) return c;
+  delete c.palette;
+  if(c.material==="sticks"){
+    const sticks = c.items.filter(i=>i.type==="stick").slice(0,LIMITS.sticks);
+    sticks.forEach(i=>{ i.len=STICK_LEN; });
+    const stones = c.items.filter(i=>i.type==="stone").slice(0,LIMITS.stones);
+    stones.forEach((i,k)=>{ i.size=STONE_SIZES[k]; });
+    c.items = sticks.concat(stones);
+    return c;
+  }
+  if(c.material==="blocks"){
+    const seen = new Set();
+    c.items = c.items.filter(i=>{
+      if(!BLOCK_BY_ID[i.shape] || seen.has(i.shape)) return false;
+      seen.add(i.shape); i.color=BLOCK_BY_ID[i.shape].color; return true;
+    }).slice(0,LIMITS.blocks);
+    return c;
+  }
+  if(c.material==="lace"){
+    const kinds = ["long","short"];
+    c.strokes = (c.strokes||[]).slice(0,2).map((st,k)=>{
+      const kind = (!Array.isArray(st) && kinds.includes(st.kind)) ? st.kind : kinds[k];
+      return { kind:kind, points:truncateStroke(strokePoints(st), LACE_LIMITS[kind]) };
+    }).filter(st=>st.points.length>1);
+    // Avoid two strokes of the same kind after migration.
+    if(c.strokes.length===2 && c.strokes[0].kind===c.strokes[1].kind){
+      c.strokes[1].kind = c.strokes[0].kind==="long" ? "short" : "long";
+      c.strokes[1].points = truncateStroke(c.strokes[1].points, LACE_LIMITS[c.strokes[1].kind]);
+    }
+    return c;
+  }
+  if(c.material==="icons"){
+    const seen = new Set();
+    c.items = c.items.map(i=>{
+      const id = ICON_BY_ID[i.icon] ? i.icon
+        : ((ICON_RELEVANCE[i.icon]||[])[0] || "star");
+      return { type:"icon", icon:id, x:100, y:72, angle:0 };
+    }).filter(i=>{
+      if(seen.has(i.icon)) return false;
+      seen.add(i.icon); return true;
+    }).slice(0,LIMITS.icons);
+    if(fillMissing){
+      ["heart","star","sun"].forEach(id=>{
+        if(c.items.length<ICON_MIN && !seen.has(id)){
+          c.items.push({ type:"icon", icon:id, x:100, y:72, angle:0 }); seen.add(id);
+        }
+      });
+    }
+    layoutIcons(c);
+    return c;
+  }
+  if(c.material!=="cubes") return c;
   const keys = Object.keys(c.cells||{});
   const isOld = keys.some(k=>+k>8) || Object.values(c.cells||{}).some(col=>!CUBE_COLORS.includes(col));
   if(!isOld) return c;
@@ -648,21 +822,15 @@ function resumeState(state){
   if((s.phase==="build" || s.phase==="guess") && s.sub==="active") s.sub = "handoff";
   if(Array.isArray(s.creations))
     s.creations = s.creations.map(c=>migrateCreation(c, s.phase==="guess"||s.phase==="reveal"));
+  s.v = 2; // photos stay fixed for the whole game, as in the real game
   return s;
-}
-function iconPaletteFor(scene, rng){
-  const r = rng || Math.random;
-  const others = shuffle(SUBJECTS.filter(s=>s.id!==scene.subject), r).slice(0,16).map(s=>s.id);
-  const palette = others.slice();
-  if(r() < 0.72) palette[Math.floor(r()*palette.length)] = scene.subject;
-  return palette;
 }
 
 /* ---------- app state ---------- */
 let state = null;
 let setup = { count:4, players:[] };
-let ui = { tool:null, color:CUBE_COLORS[0], wood:WOOD_COLORS[0], shape:"square",
-           icon:null, angle:0, selectedItem:-1, drawing:null, msg:"", history:[] };
+let ui = { tool:null, color:CUBE_COLORS[0], shape:"square", laceKind:"long",
+           angle:0, selectedItem:-1, drawing:null, msg:"", history:[] };
 let savedGame = null;
 
 function loadJSON(key){ try{ const v=localStorage.getItem(key); return v?JSON.parse(v):null; }catch(e){ return null; } }
@@ -690,7 +858,7 @@ function newGame(){
   const players = setup.players.slice(0,setup.count).map((p,i)=>({
     name: resolveName(p.name, i, p.type), type:p.type, score:0
   }));
-  state = { v:1, phase:"roundIntro", sub:"handoff", round:1, players:players,
+  state = { v:2, phase:"roundIntro", sub:"handoff", round:1, players:players,
     photos:[], targets:[], materials:[], creations:[], guesses:[],
     buildOrder:[], buildPos:0, guessOrder:[], guessPos:0, guessTargetPos:0,
     scored:false, lastPoints:null, lastDetail:null };
@@ -698,15 +866,12 @@ function newGame(){
 }
 function startRound(){
   const n = state.players.length;
-  state.photos = makePhotos();
+  if(!state.photos || state.photos.length!==16) state.photos = makePhotos();
   state.targets = assignTargets(n);
   state.materials = state.players.map((_,i)=>materialFor(i, state.round));
-  state.creations = state.players.map((p,i)=>{
-    if(p.type==="cpu") return cpuCreation(state.materials[i], state.photos[state.targets[i]]);
-    const c = emptyCreation(state.materials[i]);
-    if(c.material==="icons") c.palette = iconPaletteFor(state.photos[state.targets[i]]);
-    return c;
-  });
+  state.creations = state.players.map((p,i)=>
+    p.type==="cpu" ? cpuCreation(state.materials[i], state.photos[state.targets[i]])
+                   : emptyCreation(state.materials[i]));
   state.guesses = state.players.map(()=>new Array(n).fill(null));
   state.buildOrder = state.players.map((p,i)=>i).filter(i=>state.players[i].type==="human");
   state.buildPos = 0;
@@ -787,7 +952,7 @@ function setupHTML(){
     <p>16枚の写真から自分の1枚を、棒と石・積み木・色キューブ・靴ひも・アイコンで再現。<br>
     みんなの作品を見て、どの写真か当て合うゲームです。</p>
     <div class="hero-strip">${heroes.map((s,i)=>
-      `<div class="photo mini">${iconSVG(s.id, heroCols[i][0], heroCols[i][1])}<span class="coord">${"ABCD"[i]}1</span></div>`).join("")}
+      `<div class="photo mini">${iconSVG(s.id, heroCols[i][0], heroCols[i][1])}<span class="coord">A${i+1}</span></div>`).join("")}
     </div></div>`;
   if(savedGame){
     h += `<div class="panel"><h2 style="font-size:1.2rem;margin-bottom:8px;">つづきから</h2>
@@ -821,9 +986,9 @@ function setupHTML(){
 function roundIntroHTML(){
   let h = topBar(true);
   h += `<div class="panel"><h2 style="font-size:1.35rem;margin-bottom:6px;">ラウンド ${state.round} の写真</h2>
-    <p class="muted">この16枚の中から、各プレイヤーに秘密のお題が1枚ずつ割り当てられています。素材はラウンドごとに回ります。</p>
+    <p class="muted">写真16枚はゲーム終了まで固定です（毎ラウンド入れ替わりません）。座標トークン48枚（16座標×3枚）を引いてお題を決めるので、同じ写真が複数人に当たることもあります。素材はラウンドごとに回ります。</p>
     ${photoGridHTML()}
-    <p class="axis-note">座標は A〜D（横）× 1〜4（縦）です。例：B3 は左から2列目・上から3行目。</p></div>`;
+    <p class="axis-note">座標は行が A〜D・列が 1〜4 です。例：B3 は上から2行目・左から3列目です。</p></div>`;
   h += `<div class="panel"><h3 style="font-size:1.1rem;margin-bottom:10px;">今回の素材</h3><div class="assign-list">`
     + state.players.map((p,i)=>`<div class="assign">
         <span class="mat-icon">${materialIconSVG(state.materials[i])}</span>
@@ -851,6 +1016,11 @@ function handoffHTML(kind){
       <button class="primary" data-act="handoff-ok">${esc(p.name)} です。はじめる</button>
     </div></div>`;
 }
+function finishLabel(c){
+  if(c.material==="cubes") return `作品を完成させる（キューブ ${creationCount(c)}/9個）`;
+  if(c.material==="icons") return `作品を完成させる（アイコン ${creationCount(c)}枚／2〜5枚）`;
+  return "作品を完成させる";
+}
 function toolbarHTML(c){
   let h = "";
   if(c.material==="sticks"){
@@ -866,7 +1036,7 @@ function toolbarHTML(c){
       <div class="angle-row"><label for="angle-slider">棒の角度</label>
         <input id="angle-slider" type="range" min="0" max="359" step="1" value="${ui.angle}" data-angle-slider aria-label="棒の角度（0から359度）">
         <span class="angle-val" id="angle-val">${ui.angle}°</span></div>
-      <p class="count-note">キャンバスをタップして置きます。置いた物はドラッグで自由に動かせます。棒は選ぶと端に回転ハンドル（↻）が出るので、それをドラッグすると自由な角度に回せます。角度スライダーでも1°単位で調整できます（置く前の棒の向きもこれで決まります）。石もドラッグで自由に置けます。</p>`;
+      <p class="count-note">実物どおり、同じ長さの棒が4本と大きさの違う石が4個です。キャンバスをタップして置き、ドラッグで自由に動かせます。棒は選ぶと端に回転ハンドル（↻）が出るので、それをドラッグすると自由な角度に回せます。角度スライダーでも1°単位で調整できます。0個のままでも完成できます。下のプレートが作品の下辺です。</p>`;
   } else if(c.material==="cubes"){
     const counts = cubeColorCounts(c);
     h += `<div class="toolbar">` + CUBE_COLORS.map((col,i)=>{
@@ -877,33 +1047,54 @@ function toolbarHTML(c){
       + `<button class="tool-btn ${ui.tool==="erase"?"on":""}" data-act="tool" data-tool="erase">消す</button>
       <button class="tool-btn" data-act="undo">ひとつ戻す</button>
       <button class="tool-btn" data-act="clear">全部消す</button></div>
-      <p class="count-note">実物どおり、額縁の3×3マスをちょうど9個で埋めます（現在 ${creationCount(c)}/9個）。キューブは赤・黄・緑・青・茶・黒・灰・白の8色が各3個（計24個）で、同じ色は3個までです。色ボタンの右下の数字が残り個数です。マスをタップ／なぞって置き、色を変えたいマスは別の色で上書きできます。</p>`;
+      <p class="count-note">実物どおり、額縁の3×3マスをちょうど9個で埋めます（現在 ${creationCount(c)}/9個）。キューブは赤・黄・緑・青・茶・黒・灰・白の8色が各3個（計24個）で、同じ色は3個までです。色ボタンの右下の数字が残り個数です。マスをタップ／なぞって置き、色を変えたいマスは別の色で上書きできます。下のプレートが作品の下辺です。</p>`;
   } else if(c.material==="blocks"){
-    h += `<div class="toolbar">` + BLOCK_SHAPES.map(s=>
-      `<button class="tool-btn ${ui.shape===s.id?"on":""}" data-act="block-shape" data-shape="${s.id}">${s.name}</button>`).join("")
-      + `</div><div class="toolbar">` + WOOD_COLORS.map(col=>
-      `<button class="swatch ${ui.wood===col?"on":""}" data-act="wood-color" data-color="${col}" style="background:${col}" aria-label="積み木の色"></button>`).join("")
-      + `<button class="tool-btn" data-act="rotate">45°回す</button>
-      <button class="tool-btn" data-act="delete-item" ${ui.selectedItem<0?"disabled":""}>選んだ物を消す</button>
-      <button class="tool-btn" data-act="undo">ひとつ戻す</button>
-      <button class="tool-btn" data-act="clear">全部消す</button></div>
-      <p class="count-note">形と色を選んでキャンバスをタップして置きます（${creationCount(c)}/${LIMITS.blocks}個）。ドラッグで移動できます。</p>`;
-  } else if(c.material==="lace"){
-    h += `<div class="toolbar">
-      <button class="tool-btn" data-act="undo">最後のひもを消す</button>
-      <button class="tool-btn" data-act="clear">全部消す</button></div>
-      <p class="count-note">指でなぞって靴ひもを描きます。ひもは${LIMITS.lace}本まで（現在 ${creationCount(c)} 本）。1本は一筆書きです。</p>`;
-  } else if(c.material==="icons"){
-    const palette = c.palette || SUBJECTS.slice(0,16).map(s=>s.id);
-    h += `<div class="icon-palette">` + palette.map(id=>
-      `<button class="${ui.icon===id?"on":""}" data-act="pick-icon" data-icon="${id}" aria-label="${esc(SUBJECT_BY_ID[id].name)}のアイコン">${iconSVG(id)}</button>`).join("")
-      + `</div><div class="toolbar">` + ICON_COLORS.map((col,i)=>
-      `<button class="swatch ${ui.color===col?"on":""}" data-act="icon-color" data-color="${col}" style="background:${col}" aria-label="アイコンの色 ${ICON_NAMES[i]}"></button>`).join("")
+    h += `<div class="toolbar">` + BLOCK_SHAPES.map(sh=>{
+      const placed = c.items.some(i=>i.shape===sh.id);
+      return `<button class="tool-btn ${ui.shape===sh.id?"on":""}" data-act="block-shape" data-shape="${sh.id}" ${placed?"disabled":""}>`
+        + `<svg class="shape-preview" viewBox="-22 -18 44 36" aria-hidden="true">${itemSVG({type:"block",shape:sh.id,x:0,y:0,angle:0},-1)}</svg>`
+        + `${sh.name}${placed?"（置き済み）":""}</button>`;
+    }).join("")
       + `</div><div class="toolbar">
+      <button class="tool-btn" data-act="rotate">45°回す</button>
       <button class="tool-btn" data-act="delete-item" ${ui.selectedItem<0?"disabled":""}>選んだ物を消す</button>
       <button class="tool-btn" data-act="undo">ひとつ戻す</button>
       <button class="tool-btn" data-act="clear">全部消す</button></div>
-      <p class="count-note">アイコンと色を選んでからキャンバスをタップして置きます（${creationCount(c)}/${LIMITS.icons}枚）。ドラッグで移動できます。手札にぴったりのアイコンが無いこともあります。</p>`;
+      <p class="count-note">実物どおり、形の違う6個が各1個ずつで、色は積み木ごとに固定です（現在 ${creationCount(c)}/6個）。形を選んでキャンバスをタップして置き、ドラッグで移動できます。同じ形は2個置けません。0個のままでも完成できます。下のプレートが作品の下辺です。</p>`;
+  } else if(c.material==="lace"){
+    h += `<div class="toolbar">` + ["long","short"].map(kind=>{
+      const used = !!laceStroke(c,kind);
+      const remain = Math.round(laceRemaining(c,kind));
+      return `<button class="tool-btn ${ui.laceKind===kind?"on":""}" data-act="lace-kind" data-kind="${kind}" ${used?"disabled":""}>`
+        + `${LACE_NAMES[kind]}${used?"（使用済み）":""}</button>`
+        + `<span class="count-note" id="lace-remaining-${kind}">${LACE_NAMES[kind]}の残り長さ ${remain}／上限 ${LACE_LIMITS[kind]}</span>`;
+    }).join("")
+      + `</div><div class="toolbar">
+      <button class="tool-btn" data-act="lace-delete" data-kind="long" ${laceStroke(c,"long")?"":"disabled"}>長いひもを消す</button>
+      <button class="tool-btn" data-act="lace-delete" data-kind="short" ${laceStroke(c,"short")?"":"disabled"}>短いひもを消す</button>
+      <button class="tool-btn" data-act="undo">ひとつ戻す</button>
+      <button class="tool-btn" data-act="clear">全部消す</button></div>
+      <p class="count-note">実物どおり、長いひも1本と短いひも1本で、それぞれ長さ制限があります。使うひもを選んで指でなぞって描きます（1本は一筆書き）。残り長さは上に表示され、上限に達するとそこで止まります。0本のままでも完成できます。下のプレートが作品の下辺です。</p>`;
+  } else if(c.material==="icons"){
+    h += `<div class="icon-palette">` + ICON_CARDS.map(card=>{
+      const order = c.items.findIndex(i=>i.icon===card.id);
+      return `<button class="${order>=0?"on":""}" data-act="toggle-icon" data-icon="${card.id}" aria-label="${card.name}のカード${order>=0?`（${order+1}番目に選択中）`:""}">`
+        + (order>=0?`<span class="order-badge">${order+1}</span>`:"")
+        + `<svg viewBox="0 0 44 44" aria-hidden="true">${card.draw()}</svg>`
+        + `<span class="icon-name">${card.name}</span></button>`;
+    }).join("") + `</div>`;
+    if(c.items.length){
+      h += `<div class="seq-row"><span class="count-note">並び順：</span>` + c.items.map((it,i)=>
+        `<span class="seq-chip">${i+1}. ${ICON_BY_ID[it.icon].name}`
+        + `<button data-act="icon-move" data-idx="${i}" data-dir="-1" ${i===0?"disabled":""} aria-label="${ICON_BY_ID[it.icon].name}を左へ">←</button>`
+        + `<button data-act="icon-move" data-idx="${i}" data-dir="1" ${i===c.items.length-1?"disabled":""} aria-label="${ICON_BY_ID[it.icon].name}を右へ">→</button>`
+        + `<button data-act="icon-remove" data-idx="${i}" aria-label="${ICON_BY_ID[it.icon].name}を外す">×</button></span>`).join("")
+        + `</div>`;
+    }
+    h += `<div class="toolbar">
+      <button class="tool-btn" data-act="undo">ひとつ戻す</button>
+      <button class="tool-btn" data-act="clear">全部消す</button></div>
+      <p class="count-note">実物どおり、決まった19枚の記号カードから2〜5枚を選んで横一列に並べます（現在 ${creationCount(c)}枚）。カードをタップで追加／解除し、並び順の ← → で順番を変えられます。色は選べません。下のプレートが作品の下辺です。</p>`;
   }
   return h;
 }
@@ -927,7 +1118,7 @@ function buildHTML(){
     <div id="toolbar">${toolbarHTML(c)}</div>
     <div class="msg" id="build-msg">${esc(ui.msg)}</div>
     <div class="row" style="margin-top:10px;">
-      <button class="primary" data-act="finish-build" id="finish-build" ${creationValid(c)?"":"disabled"}>${c.material==="cubes"?`作品を完成させる（キューブ ${creationCount(c)}/9個）`:"作品を完成させる"}</button>
+      <button class="primary" data-act="finish-build" id="finish-build" ${creationValid(c)?"":"disabled"}>${finishLabel(c)}</button>
     </div></div>`;
   return h;
 }
@@ -944,8 +1135,8 @@ function guessHTML(){
     <h2 style="font-size:1.3rem;text-align:center;">${esc(state.players[g].name)} さんの推理</h2>
     <p class="muted" style="text-align:center;">${esc(state.players[creator].name)} さん（${materialName(state.materials[creator])}）の作品は、どの写真でしょう？</p>
     <div class="creation-view" style="max-width:480px;margin:12px auto;">${creationSVG(state.creations[creator],false)}</div>
-    <p class="muted" style="text-align:center;">下の16枚から1枚選んでください。自分のお題（${coordLabel(state.targets[g])}）は選べません。</p>
-    ${photoGridHTML({clickable:true, selected:selected, disabled:state.targets[g]})}
+    <p class="muted" style="text-align:center;">下の16枚から1枚選んでください。同じ写真が複数人に当たることがあるので、自分のお題（${coordLabel(state.targets[g])}）と同じ写真も選べます。</p>
+    ${photoGridHTML({clickable:true, selected:selected})}
     <div class="row" style="margin-top:14px;justify-content:space-between;">
       <button data-act="guess-prev" ${state.guessTargetPos===0?"disabled":""}>前の作品</button>
       <span class="count-note">${answered} / ${targets.length} 投票済み</span>
@@ -1011,39 +1202,39 @@ function finalHTML(){
 function rulesHTML(){
   return `<div class="modal-back" data-act="close-rules-back"><div class="modal" role="dialog" aria-label="ルール">
     <h2>Pictures のルール</h2>
-    <p>2020年ドイツ年間ゲーム大賞を受賞した、写真を再現して当て合うゲームです。3〜5人、全5ラウンド。スマホ1台を回して遊びます（CPU参加もできます）。</p>
+    <p>2020年ドイツ年間ゲーム大賞を受賞した、写真を再現して当て合うゲームです。3〜5人、全5ラウンド。スマホ1台を回して遊びます（CPU参加もできます）。素材の個数・使い方・得点は実物どおりです。</p>
     <h3>準備</h3>
     <ul>
-      <li>写真16枚が4×4に並びます。座標は A〜D（横）× 1〜4（縦）です。</li>
-      <li>各プレイヤーに、16枚のうち1枚が秘密のお題として割り当てられます（全員違う写真です）。</li>
+      <li>写真16枚が4×4に並び、ゲーム終了まで固定です（ラウンドごとに写真は入れ替わりません）。座標は行が A〜D・列が 1〜4 です（例：B3 は上から2行目・左から3列目）。</li>
+      <li>お題は座標トークン48枚（16座標×3枚）を袋から引いて決めます。そのため、同じ写真が複数人に当たることもあります。</li>
       <li>各プレイヤーに素材セットが1つ配られます。素材はラウンドごとに回り、5ラウンドで全員が5種すべてを使います。</li>
+      <li>作品の下辺は、キャンバス下の「下辺」プレートで示します。推理する人はこの向きで作品を見ます。</li>
     </ul>
     <h3>素材セット（5種）</h3>
     <ul>
-      <li><b>棒と石</b>：棒8本・石8個を置いて形を作ります。棒は選んで端の回転ハンドル（↻）をドラッグするか、角度スライダーで自由な角度（1°単位）に回せます。石もドラッグで自由に置けます。</li>
-      <li><b>色キューブ</b>：実物どおり、赤・黄・緑・青・茶・黒・灰・白の8色が各3個（計24個）あり、そのうちちょうど9個を額縁の3×3マスに置きます。同じ色は3個までです。</li>
-      <li><b>積み木</b>：形と色を選んで最大8個置きます。</li>
-      <li><b>靴ひも</b>：靴ひも2本を指でなぞって描きます（1本は一筆書き）。</li>
-      <li><b>アイコンカード</b>：手札16枚から最大4枚選んで置きます。</li>
+      <li><b>棒と石</b>：同じ長さの棒4本と、大きさの違う石4個を置いて形を作ります。棒は選んで端の回転ハンドル（↻）をドラッグするか、角度スライダーで自由な角度（1°単位）に回せます。0個でも完成できます。</li>
+      <li><b>色キューブ</b>：赤・黄・緑・青・茶・黒・灰・白の8色が各3個（計24個）あり、そのうちちょうど9個を額縁の3×3マスに置きます。同じ色は3個までです。</li>
+      <li><b>積み木</b>：形の違う6個が各1個ずつで、色は積み木ごとに固定です。同じ形は2個置けません。0個でも完成できます。</li>
+      <li><b>靴ひも</b>：長いひも1本と短いひも1本があり、それぞれ長さ制限があります。残り長さが表示され、上限に達するとそこで止まります。0本でも完成できます。</li>
+      <li><b>アイコンカード</b>：決まった19枚の記号カード（サメ・ハート・稲妻など）から2〜5枚を選んで横一列に並べます。色は選べません。</li>
     </ul>
     <h3>流れ</h3>
     <ol>
       <li><b>作品作り</b>：人間プレイヤーが順番に、受け渡し画面をはさんで自分の作品を作ります。お題の写真は本人だけが見られます。言葉・文字・数字を書くのは禁止です。</li>
-      <li><b>推理</b>：全員の作品ができたら、各自が他の全員の作品について「どの写真か」を16枚から選んで投票します。自分のお題と同じ写真は選べません（お題は全員違うため）。</li>
+      <li><b>推理</b>：全員の作品ができたら、各自が他の全員の作品について「どの写真か」を16枚から選んで投票します。同じ写真が複数人に当たることがあるので、自分のお題と同じ写真も選べます。</li>
       <li><b>得点</b>：推理が当たると当てた人に1点。自分の作品を当ててもらえると、1人につき1点入ります。</li>
-      <li>写真を入れ替えて次のラウンドへ。5ラウンド終わって合計点が一番多い人の勝ちです（同点は同点優勝）。</li>
+      <li>写真はそのままで次のラウンドへ（お題の座標トークンは引き直します）。5ラウンド終わって合計点が一番多い人の勝ちです（同点は同点優勝）。</li>
     </ol>
     <h3>CPUについて</h3>
-    <p>CPUはお題の形や色をもとに作品を作り、作品の形・色・アイコンから推理します。完璧ではないので、人間と同じように間違えることもあります。</p>
-    <h3>スマホ版の簡略化点</h3>
+    <p>CPUはお題の形や色をもとに、実物と同じ制約の中で作品を作り、作品の形・色・記号から推理します。完璧ではないので、人間と同じように間違えることもあります。</p>
+    <h3>スマホ版の違い</h3>
     <ul>
-      <li>写真は公式の写真カードではなく、オリジナルのイラスト32種から毎ラウンド16枚を出します。</li>
-      <li>素材は画面上の描画ツールで再現しています。色キューブは実物どおり3×3マス・9個・8色各3個（計24個）です。その他の個数上限（棒8・石8・積み木8・ひも2・アイコン4）はスマホ向けに調整しています（実物は棒4本・石4個、積み木6個、アイコンは19枚から2〜5枚です）。</li>
-      <li>アイコンカードは毎回ランダムな手札16枚から選びます。ぴったりのアイコンが無いこともあります。</li>
+      <li>写真は公式の写真カードではなく、オリジナルのイラストから16枚を出します（ゲーム中は固定です）。記号カード19枚の絵柄もオリジナルです。</li>
+      <li>素材は画面上の描画ツールで再現しています。個数・長さ制限・最低使用数は実物どおりです。</li>
       <li>原作は全員同時に作りますが、スマホ1台のため順番に作り、順番に投票します。</li>
       <li>原作では素材は隣の人へ渡しますが、この版では5ラウンドで全員が全素材を使えるよう自動で回します（3〜4人でも全種使えます）。</li>
-      <li>投票で自分のお題の写真は選べないようにしています。</li>
     </ul>
+    <p class="muted">実物のルール参考：<a href="https://www.ultraboardgames.com/pictures/game-rules.php" target="_blank" rel="noopener">Ultra Board Games「Pictures」</a></p>
     <div class="row center" style="margin-top:16px;"><button class="primary" data-act="close-rules">閉じる</button></div>
   </div></div>`;
 }
@@ -1073,9 +1264,7 @@ function refreshCanvas(){
   const fin = document.getElementById("finish-build");
   if(fin){
     fin.disabled = !creationValid(currentCreation());
-    fin.textContent = currentCreation().material==="cubes"
-      ? `作品を完成させる（キューブ ${creationCount(currentCreation())}/9個）`
-      : "作品を完成させる";
+    fin.textContent = finishLabel(currentCreation());
   }
   bindCanvas();
   saveGame();
@@ -1084,14 +1273,14 @@ function setMsg(m){ ui.msg = m; const el=document.getElementById("build-msg"); i
 function resetToolState(c){
   ui.tool = c.material==="sticks" ? "stick" : c.material==="cubes" ? "paint" : null;
   ui.selectedItem = -1; ui.angle = 0; ui.drawing = null; ui.msg = ""; ui.history = [];
-  ui.icon = null; ui._angleSnapshot = null;
+  ui._angleSnapshot = null;
+  ui.laceKind = laceStroke(c,"long") && !laceStroke(c,"short") ? "short" : "long";
   if(c.material==="cubes" && !CUBE_COLORS.includes(ui.color)) ui.color = CUBE_COLORS[0];
-  if(c.material==="icons" && !ICON_COLORS.includes(ui.color)) ui.color = ICON_COLORS[0];
 }
 function canvasPos(evt, svg){
   const r = svg.getBoundingClientRect();
   return [ Math.max(4, Math.min(196, (evt.clientX-r.left)/r.width*200)),
-           Math.max(4, Math.min(146, (evt.clientY-r.top)/r.height*150)) ];
+           Math.max(4, Math.min(138, (evt.clientY-r.top)/r.height*150)) ];
 }
 function bindCanvas(){
   const svg = document.getElementById("canvas");
@@ -1104,7 +1293,10 @@ function bindCanvas(){
     const pos = canvasPos(e, svg);
     setMsg("");
     if(c.material==="lace"){
-      if(c.strokes.length>=LIMITS.lace){ setMsg("靴ひもは2本までです。消してから描き直してください。"); return; }
+      if(laceStroke(c,ui.laceKind)){
+        setMsg(LACE_NAMES[ui.laceKind]+"はもう使っています。消すか、もう一方のひもを選んでください。");
+        return;
+      }
       drag = { kind:"lace" };
       ui.drawing = [pos];
       svg.setPointerCapture(e.pointerId);
@@ -1130,6 +1322,7 @@ function bindCanvas(){
     if(itemEl){
       const idx = +itemEl.dataset.item;
       ui.selectedItem = idx;
+      if(c.material==="icons"){ refreshCanvas(); return; }
       if(c.items[idx] && c.items[idx].type==="stick") ui.angle = normalizeAngle(c.items[idx].angle||0);
       drag = { kind:"item", idx:idx, dx:c.items[idx].x-pos[0], dy:c.items[idx].y-pos[1], moved:false, historyPushed:false };
       svg.setPointerCapture(e.pointerId);
@@ -1143,19 +1336,22 @@ function bindCanvas(){
       const limit = type==="stick" ? LIMITS.sticks : LIMITS.stones;
       if(count>=limit){ setMsg((type==="stick"?"棒":"石")+"は"+limit+"個までです。"); return; }
       pushHistory();
-      c.items.push({ type:type, x:pos[0], y:pos[1], angle:type==="stick"?ui.angle:0, len:44 });
+      c.items.push(type==="stick"
+        ? { type:"stick", x:pos[0], y:pos[1], angle:ui.angle, len:STICK_LEN }
+        : { type:"stone", size:nextStoneSize(c), x:pos[0], y:pos[1], angle:0 });
       ui.selectedItem = c.items.length-1;
     } else if(c.material==="blocks"){
+      if(c.items.some(i=>i.shape===ui.shape)){
+        setMsg(BLOCK_BY_ID[ui.shape].name+"の積み木は1個だけです。別の形を選んでください。"); return;
+      }
       if(c.items.length>=LIMITS.blocks){ setMsg("積み木は"+LIMITS.blocks+"個までです。"); return; }
       pushHistory();
-      c.items.push({ type:"block", shape:ui.shape, color:ui.wood, x:pos[0], y:pos[1], angle:ui.angle });
+      c.items.push({ type:"block", shape:ui.shape, color:BLOCK_BY_ID[ui.shape].color,
+        x:pos[0], y:pos[1], angle:ui.angle });
       ui.selectedItem = c.items.length-1;
     } else if(c.material==="icons"){
-      if(!ui.icon){ setMsg("先に下のアイコンを選んでください。"); return; }
-      if(c.items.length>=LIMITS.icons){ setMsg("アイコンは"+LIMITS.icons+"枚までです。"); return; }
-      pushHistory();
-      c.items.push({ type:"icon", icon:ui.icon, color:ui.color, accent:"#2e7fd9", x:pos[0], y:pos[1], angle:0 });
-      ui.selectedItem = c.items.length-1;
+      setMsg("下の19枚の記号カードから選んでください（2〜5枚を横一列に並べます）。");
+      return;
     }
     refreshCanvas();
   });
@@ -1166,7 +1362,14 @@ function bindCanvas(){
     if(drag.kind==="lace" && ui.drawing){
       const last = ui.drawing[ui.drawing.length-1];
       if(Math.hypot(pos[0]-last[0], pos[1]-last[1])>3){
-        ui.drawing.push(pos);
+        const candidate = ui.drawing.concat([pos]);
+        const limit = LACE_LIMITS[ui.laceKind];
+        ui.drawing = strokeLength(candidate)>limit ? truncateStroke(candidate, limit) : candidate;
+        if(strokeLength(ui.drawing)>=limit-0.5)
+          setMsg(LACE_NAMES[ui.laceKind]+"の長さ上限に達しました。");
+        const remainEl = document.getElementById("lace-remaining-"+ui.laceKind);
+        if(remainEl) remainEl.textContent = LACE_NAMES[ui.laceKind]+"の残り長さ "
+          + Math.round(Math.max(0, limit-strokeLength(ui.drawing))) + "／上限 " + limit;
         refreshCanvasOnly();
       }
     } else if(drag.kind==="rotate"){
@@ -1187,7 +1390,7 @@ function bindCanvas(){
       drag.moved = true;
       const it = c.items[drag.idx];
       it.x = Math.max(6, Math.min(194, pos[0]+drag.dx));
-      it.y = Math.max(6, Math.min(144, pos[1]+drag.dy));
+      it.y = Math.max(6, Math.min(136, pos[1]+drag.dy));
       refreshCanvasOnly();
     }
   });
@@ -1197,7 +1400,11 @@ function bindCanvas(){
     if(drag.kind==="lace" && ui.drawing){
       if(ui.drawing.length>2){
         pushHistory();
-        c.strokes.push(ui.drawing.map(p=>[Math.round(p[0]*10)/10, Math.round(p[1]*10)/10]));
+        c.strokes.push({ kind:ui.laceKind,
+          points:truncateStroke(ui.drawing, LACE_LIMITS[ui.laceKind])
+            .map(p=>[Math.round(p[0]*10)/10, Math.round(p[1]*10)/10]) });
+        const other = ui.laceKind==="long" ? "short" : "long";
+        if(!laceStroke(c,other)) ui.laceKind = other;
       } else setMsg("もう少し長くなぞってください。");
       ui.drawing = null;
     }
@@ -1251,6 +1458,7 @@ function handleAction(act, el){
   if(act==="play-again"){
     state.players.forEach(p=>{ p.score=0; });
     state.round = 1;
+    state.photos = [];
     startRound(); render(); return;
   }
   if(!state) return;
@@ -1265,10 +1473,41 @@ function handleAction(act, el){
   }
   if(act==="tool"){ ui.tool = el.dataset.tool; refreshCanvas(); return; }
   if(act==="cube-color"){ ui.tool="paint"; ui.color = el.dataset.color; refreshCanvas(); return; }
-  if(act==="wood-color"){ ui.wood = el.dataset.color; refreshCanvas(); return; }
   if(act==="block-shape"){ ui.shape = el.dataset.shape; refreshCanvas(); return; }
-  if(act==="pick-icon"){ ui.icon = el.dataset.icon; refreshCanvas(); return; }
-  if(act==="icon-color"){ ui.color = el.dataset.color; refreshCanvas(); return; }
+  if(act==="lace-kind"){ ui.laceKind = el.dataset.kind; refreshCanvas(); return; }
+  if(act==="lace-delete"){
+    const c = currentCreation();
+    const idx = c.strokes.findIndex(st=>!Array.isArray(st) && st.kind===el.dataset.kind);
+    if(idx>=0){ pushHistory(); c.strokes.splice(idx,1); ui.laceKind = el.dataset.kind; refreshCanvas(); }
+    return;
+  }
+  if(act==="toggle-icon"){
+    const c = currentCreation();
+    const idx = c.items.findIndex(i=>i.icon===el.dataset.icon);
+    if(idx>=0){
+      pushHistory(); c.items.splice(idx,1); ui.selectedItem=-1;
+    } else {
+      if(c.items.length>=LIMITS.icons){ setMsg("アイコンカードは5枚までです。"); return; }
+      pushHistory();
+      c.items.push({ type:"icon", icon:el.dataset.icon, x:100, y:72, angle:0 });
+      ui.selectedItem = c.items.length-1;
+    }
+    layoutIcons(c); refreshCanvas(); return;
+  }
+  if(act==="icon-move"){
+    const c = currentCreation();
+    const idx = +el.dataset.idx, to = idx + (+el.dataset.dir);
+    if(to<0 || to>=c.items.length) return;
+    pushHistory();
+    const tmp = c.items[idx]; c.items[idx]=c.items[to]; c.items[to]=tmp;
+    ui.selectedItem = to;
+    layoutIcons(c); refreshCanvas(); return;
+  }
+  if(act==="icon-remove"){
+    const c = currentCreation();
+    pushHistory(); c.items.splice(+el.dataset.idx,1); ui.selectedItem=-1;
+    layoutIcons(c); refreshCanvas(); return;
+  }
   if(act==="rotate"){
     const c = currentCreation();
     const step = c.material==="sticks" ? 15 : 45;
@@ -1284,22 +1523,32 @@ function handleAction(act, el){
   }
   if(act==="delete-item"){
     const c = currentCreation();
-    if(ui.selectedItem>=0){ pushHistory(); c.items.splice(ui.selectedItem,1); ui.selectedItem=-1; refreshCanvas(); }
+    if(ui.selectedItem>=0){
+      pushHistory(); c.items.splice(ui.selectedItem,1); ui.selectedItem=-1;
+      if(c.material==="icons") layoutIcons(c);
+      refreshCanvas();
+    }
     return;
   }
   if(act==="undo"){
     const prev = ui.history.pop();
-    if(prev){ state.creations[currentBuilder()] = JSON.parse(prev); ui.selectedItem=-1; refreshCanvas(); }
+    if(prev){
+      state.creations[currentBuilder()] = JSON.parse(prev); ui.selectedItem=-1;
+      const c = currentCreation();
+      if(c.material==="icons") layoutIcons(c);
+      if(c.material==="lace")
+        ui.laceKind = laceStroke(c,"long") && !laceStroke(c,"short") ? "short" : "long";
+      refreshCanvas();
+    }
     return;
   }
   if(act==="clear"){
     const c = currentCreation();
     if(creationCount(c)>0){
       pushHistory();
-      const palette = c.palette;
       state.creations[currentBuilder()] = emptyCreation(c.material);
-      state.creations[currentBuilder()].palette = palette;
       ui.selectedItem = -1;
+      ui.laceKind = "long";
       refreshCanvas();
     }
     return;
@@ -1309,7 +1558,7 @@ function handleAction(act, el){
       const c = currentCreation();
       setMsg(c.material==="cubes"
         ? "キューブはちょうど9個必要です（現在"+creationCount(c)+"個）。3×3マスをすべて埋めてください。"
-        : "作品に何か置いてから完成させてください。");
+        : "アイコンカードは2〜5枚選んでください（現在"+creationCount(c)+"枚）。");
       return;
     }
     if(state.buildPos < state.buildOrder.length-1){
@@ -1405,5 +1654,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="pictures";window.__PAGE_VER__="20261220-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="pictures";window.__PAGE_VER__="20261220-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
