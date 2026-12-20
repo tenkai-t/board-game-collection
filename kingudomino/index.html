@@ -172,6 +172,17 @@
       .qchip.now{border-color:var(--accent);background:var(--gold-bg);}
       .castle-note{font-size:.85rem;color:var(--muted);}
       footer{color:var(--muted);font-size:.8rem;text-align:center;margin-top:18px;}
+      .opt-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px dashed var(--line);}
+      .opt-row:last-child{border-bottom:none;}
+      .opt-row .opt-text{flex:1;min-width:0;}
+      .opt-row .opt-name{font-weight:800;}
+      .opt-row .opt-desc{color:var(--muted);font-size:.85rem;line-height:1.5;}
+      .opt-toggle{flex:0 0 auto;min-width:76px;border-radius:999px;border:2px solid var(--line);
+        background:var(--panel2);color:var(--muted);font-family:inherit;font-weight:800;font-size:.92rem;
+        padding:.45em 1em;cursor:pointer;min-height:44px;}
+      .opt-toggle[aria-pressed="true"]{background:var(--gold-bg);border-color:var(--gold);color:var(--ink);}
+      .opt-toggle:disabled{opacity:.45;cursor:not-allowed;}
+      .setup-summary{background:var(--panel2);border:2px solid var(--line);border-radius:10px;padding:10px 12px;font-weight:700;line-height:1.6;}
     </style>
   <style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
   <body>
@@ -197,7 +208,9 @@
           </div>
           <h3>プレイヤーの名前</h3>
           <div id="name-list"></div>
-          <p class="sub" style="margin-top:10px;">各プレイヤーは 5×5 の王国を作ります。全12ラウンドです。</p>
+          <h3>追加ルール（自由に組み合わせられます）</h3>
+          <div id="option-list"></div>
+          <p class="setup-summary" id="setup-summary" style="margin-top:12px;"></p>
           <div class="btn-row">
             <button type="button" class="btn btn-ghost" id="btn-rules-setup">あそびかた（ルール）</button>
             <button type="button" class="btn" id="btn-start">ゲームスタート</button>
@@ -205,7 +218,7 @@
         </div>
         <div class="card">
           <h2>かんたんな流れ</h2>
-          <p>1. 番号の小さい順に並んだドミノから、欲しいものを1つ選びます（小さい番号を選ぶと、次のラウンドで早く動けます）。</p>
+          <p>1. 番号の小さい順に並んだドミノから、欲しいものを選びます（2人プレイでは1人2枚ずつ）。小さい番号を選ぶと、次のラウンドで早く動けます。</p>
           <p>2. 前のラウンドで選んだドミノを、自分の王国に置きます。地形がつながるように置くのがルールです。</p>
           <p>3. 同じ地形がつながった「領域」は、（マスの数 × 王冠の数）が得点になります。王冠のない領域は0点です。</p>
         </div>
@@ -214,7 +227,7 @@
       <!-- ===== ゲーム画面 ===== -->
       <section id="view-game" class="hidden">
         <div class="gamebar">
-          <span class="round" id="gb-round">ラウンド 1/12</span>
+          <span class="round" id="gb-round">ラウンド</span>
           <span class="turn-chip" id="gb-turn"></span>
           <span class="spacer"></span>
           <button type="button" class="btn btn-ghost btn-small" id="btn-kingdoms">みんなの王国</button>
@@ -263,17 +276,19 @@
           </div>
           <div class="board" id="board"></div>
           <div class="legend" id="terrain-legend"></div>
-          <p class="castle-note">赤い枠は今の王国の広さ（最大 5×5）です。お城のマスはどの地形ともつながります。</p>
+          <p class="castle-note" id="castle-note">赤い枠は今の王国の広さです。お城のマスはどの地形ともつながります。</p>
         </div>
       </section>
 
       <!-- ===== 結果 ===== -->
       <section id="view-result" class="hidden">
-        <h1>結果発表</h1>
-        <p class="sub">おつかれさまでした。王国の得点内訳です。</p>
+        <h1 id="result-title">結果発表</h1>
+        <p class="sub" id="result-sub">おつかれさまでした。王国の得点内訳です。</p>
+        <div id="dynasty-box"></div>
         <div id="result-list"></div>
         <div class="btn-row">
           <button type="button" class="btn btn-ghost" id="btn-rules-result">ルールを見る</button>
+          <button type="button" class="btn btn-gold hidden" id="btn-next-game">次のゲームへ</button>
           <button type="button" class="btn" id="btn-again">もう一度あそぶ</button>
         </div>
       </section>
@@ -286,10 +301,16 @@
       <div class="modal">
         <h2>あそびかた・ルール</h2>
         <h3>ゲームの目的</h3>
-        <p>ドミノタイルを自分の王国に並べて、12ラウンド終わったときに一番得点が高いプレイヤーの勝ちです。王国は、お城を中心に最大 5×5 マスの広さまで作れます。</p>
+        <p>ドミノタイルを自分の王国に並べて、ゲームが終わったときに一番得点が高いプレイヤーの勝ちです。王国は最大 5×5 マス（マイティデュエルでは 7×7 マス）の広さまで作れます。お城は真ん中でなくてもかまいません。</p>
+        <h3>人数による違い</h3>
+        <div class="rule-box">
+          <p>・<strong>2人</strong>：ドミノ24枚を使い、全6ラウンド。各プレイヤーは王を2つ持ち、1ラウンドに2枚ずつ選び・置きます。王国は 5×5 です。</p>
+          <p>・<strong>3人</strong>：ドミノ36枚を使い、全12ラウンド。1ラウンドに3枚並び、1人1枚ずつです。王国は 5×5 です。</p>
+          <p>・<strong>4人</strong>：ドミノ48枚を全部使い、全12ラウンド。1ラウンドに4枚並び、1人1枚ずつです。王国は 5×5 です。</p>
+        </div>
         <h3>ターンの流れ</h3>
         <ul>
-          <li>各ラウンド、番号順に並んだドミノが人数分（2人プレイでは4枚）出ます。</li>
+          <li>各ラウンド、番号順に並んだドミノが出ます（2人・4人は4枚、3人は3枚）。</li>
           <li>前のラウンドで選んだ番号が小さいプレイヤーから順に、（1）前のドミノを王国に置き、（2）新しいドミノを1つ選びます。</li>
           <li>選んだドミノの番号が小さいほど、次のラウンドで先に動けます。良いタイルと早い順番のどちらを取るかが悩みどころです。</li>
           <li>最初のラウンドは置くドミノがないので、選ぶだけです。最後のラウンドは置くだけで終わります。</li>
@@ -299,7 +320,7 @@
           <p>・ドミノは2マス分です。縦にも横にも置けます（回転ボタンで向きを変えます）。</p>
           <p>・2つのマスのうち少なくとも1つが、<strong>お城のマス</strong>か、<strong>同じ地形のマス</strong>と上下左右で接していなければ置けません。ななめだけではダメです。</p>
           <p>・すでにタイルがあるマスには重ねて置けません。</p>
-          <p>・置いたあと王国全体が 5×5 の範囲を超える置き方はできません。</p>
+          <p>・置いたあと王国全体が 5×5（マイティデュエルでは 7×7）の範囲を超える置き方はできません。お城のマスもこの広さに数えます。</p>
           <p>・どう置いてもルール通りに置けないときだけ、そのドミノは捨てます（得点にはなりません）。</p>
         </div>
         <h3>得点計算（王冠が大切）</h3>
@@ -309,17 +330,20 @@
         <div class="rule-box">
           <p>例：麦畑が5マスつながり、王冠が2つあれば 5×2＝10点。森が8マスつながっても王冠が0なら0点です。</p>
         </div>
-        <h3>ボーナス</h3>
+        <h3>追加ルール（開始前にON／OFFを選ぶ）</h3>
+        <p>追加ルールは自由に組み合わせられます。何もONにしなければ、基本ルールだけで遊びます。</p>
         <ul>
-          <li><strong>完全な王国ボーナス +5点</strong>：ドミノを1つも捨てずに、5×5 を全部うめきったとき。</li>
-          <li><strong>中央のお城ボーナス +10点</strong>：王国が 5×5 になり、お城がちょうど真ん中に来たとき。</li>
+          <li><strong>中央の王国 +10点</strong>：王国が 5×5（マイティデュエルでは 7×7）の広さになり、お城がちょうど真ん中にあるとき。空きマスがあってもかまいません。</li>
+          <li><strong>調和 +5点</strong>：ドミノを1つも捨てずに、王国を全部うめきったとき。</li>
+          <li><strong>マイティデュエル（2人専用）</strong>：ドミノ48枚を全部使い、全12ラウンドで 7×7 の大きな王国を作ります（各プレイヤー24枚）。</li>
+          <li><strong>王朝</strong>：ゲームを3回続けて行い、3回の合計点が一番高いプレイヤーの勝ちです。</li>
         </ul>
         <h3>同点のとき</h3>
-        <p>合計点が同じ場合は、一番大きな領域が大きいプレイヤー、それも同じなら王冠の総数が多いプレイヤーが勝ちです。すべて同じなら引き分け（同点優勝）です。</p>
-        <h3>このアプリでの仕様</h3>
+        <p>合計点が同じ場合は、一番大きな領域が大きいプレイヤー、それも同じなら王冠の総数が多いプレイヤーが勝ちです。すべて同じなら引き分け（同点優勝）です。王朝では3回の合計点が同じなら同点優勝です。</p>
+        <h3>補足</h3>
         <ul>
-          <li>2人プレイでも王国は 5×5 です（公式の2人専用ルールでは 7×7 ですが、このアプリでは全人数 5×5 に統一しています）。2人プレイでは各ラウンド4枚出て、1人2枚ずつ選びます。</li>
-          <li>3人プレイでは、48枚のドミノからランダムに12枚を除いて始めます（公式ルールと同じです）。</li>
+          <li>使うドミノは開始前にランダムに決まります（2人は24枚、3人は36枚）。使わないドミノはそのゲームでは出てきません。</li>
+          <li>3人プレイは、36枚を使って3枚ずつ並べる方式です（版によっては48枚使って4枚並べ、余った1枚を捨てる方式もあります）。</li>
           <li>地形は 麦畑・森・湖・草原・沼・鉱山 の6種類です。タイルの絵はすべてこのアプリのオリジナルです。</li>
         </ul>
         <div class="close-row btn-row">
@@ -366,12 +390,13 @@
       [28,"forest",1,"lake",0],[29,"forest",1,"grass",0],
       [30,"lake",1,"wheat",0],[31,"lake",1,"wheat",0],
       [32,"lake",1,"forest",0],[33,"lake",1,"forest",0],[34,"lake",1,"forest",0],[35,"lake",1,"forest",0],
-      [36,"lake",1,"grass",0],
-      [37,"grass",1,"wheat",0],[38,"grass",1,"lake",0],
-      [39,"swamp",1,"grass",0],[40,"swamp",1,"grass",0],[41,"wheat",0,"swamp",1],
-      [42,"grass",0,"mine",1],[43,"swamp",0,"mine",1],[44,"forest",0,"mine",1],
-      [45,"swamp",2,"wheat",0],[46,"mine",1,"swamp",1],
-      [47,"wheat",0,"mine",3],[48,"wheat",1,"mine",2]
+      [36,"wheat",0,"grass",1],
+      [37,"lake",0,"grass",1],[38,"wheat",0,"swamp",1],
+      [39,"grass",0,"swamp",1],[40,"mine",1,"wheat",0],
+      [41,"wheat",0,"grass",2],[42,"lake",0,"grass",2],
+      [43,"wheat",0,"swamp",2],[44,"grass",0,"swamp",2],
+      [45,"mine",2,"wheat",0],[46,"swamp",0,"mine",2],
+      [47,"swamp",0,"mine",2],[48,"wheat",0,"mine",3]
     ];
     function makeDominoes() {
       return DOMINO_DEF.map(function (d) {
@@ -396,14 +421,15 @@
     var DIRS4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     // domino を (ax,ay) に a 半分、(ax+dx, ay+dy) に b 半分で置けるか。
     // 戻り値 {ok:boolean, reason:'ok'|'overlap'|'size'|'match'}
-    function canPlace(k, domino, ax, ay, dx, dy) {
+    function canPlace(k, domino, ax, ay, dx, dy, size) {
+      size = size || 5;
       var bx = ax + dx, by = ay + dy;
       if (k[cellKey(ax, ay)] || k[cellKey(bx, by)]) return { ok: false, reason: "overlap" };
-      // 5x5 範囲チェック
+      // 王国の広さ（5x5 / 7x7）チェック
       var bb = kingdomBBox(k);
       var minX = Math.min(bb.minX, ax, bx), maxX = Math.max(bb.maxX, ax, bx);
       var minY = Math.min(bb.minY, ay, by), maxY = Math.max(bb.maxY, ay, by);
-      if (maxX - minX + 1 > 5 || maxY - minY + 1 > 5) return { ok: false, reason: "size" };
+      if (maxX - minX + 1 > size || maxY - minY + 1 > size) return { ok: false, reason: "size" };
       // 接続チェック: どちらか半分が お城 か 同じ地形 に接すること（相方マスは除く）
       function touches(x, y, halfT, ox, oy) {
         for (var i = 0; i < 4; i++) {
@@ -421,14 +447,14 @@
       }
       return { ok: false, reason: "match" };
     }
-    function legalPlacements(k, domino) {
+    function legalPlacements(k, domino, size) {
       var out = [];
       var bb = kingdomBBox(k);
       // 接する半分から最大2マス以内だけ探索すれば十分
       for (var ax = bb.minX - 2; ax <= bb.maxX + 2; ax++) for (var ay = bb.minY - 2; ay <= bb.maxY + 2; ay++) {
         for (var d = 0; d < 4; d++) {
           var dx = DIRS4[d][0], dy = DIRS4[d][1];
-          if (canPlace(k, domino, ax, ay, dx, dy).ok) out.push({ ax: ax, ay: ay, dx: dx, dy: dy });
+          if (canPlace(k, domino, ax, ay, dx, dy, size).ok) out.push({ ax: ax, ay: ay, dx: dx, dy: dy });
         }
       }
       return out;
@@ -437,8 +463,11 @@
       k[cellKey(ax, ay)] = { t: domino.a.t, c: domino.a.c };
       k[cellKey(ax + dx, ay + dy)] = { t: domino.b.t, c: domino.b.c };
     }
-    // 得点計算。discarded = 捨てたドミノ数。complete kingdom 判定に使う。
-    function computeScore(k, discarded) {
+    // 得点計算。discarded = 捨てたドミノ数。
+    // opts: {size:5|7, harmony:bool, middle:bool} 追加ルールがONのときだけボーナスが付く。
+    function computeScore(k, discarded, opts) {
+      opts = opts || {};
+      var ksize = opts.size || 5;
       var visited = {}, regions = [];
       var totalCrowns = 0, largest = 0, regionPoints = 0;
       for (var key in k) {
@@ -466,11 +495,11 @@
       regions.sort(function (r1, r2) { return r2.points - r1.points || r2.size - r1.size; });
       var cellCount = Object.keys(k).length;
       var bb = kingdomBBox(k);
-      var harmony = (discarded === 0 && cellCount === 25) ? 5 : 0;
+      var harmony = (opts.harmony && discarded === 0 && cellCount === ksize * ksize) ? 5 : 0;
       var middle = 0;
-      if (bb.w === 5 && bb.h === 5) {
-        var cxk = bb.minX + 2, cyk = bb.minY + 2;
-        if (cxk === 0 && cyk === 0) middle = 10;
+      if (opts.middle && bb.w === ksize && bb.h === ksize) {
+        var half = (ksize - 1) / 2;
+        if (bb.minX + half === 0 && bb.minY + half === 0) middle = 10;
       }
       return {
         regions: regions, regionPoints: regionPoints,
@@ -488,13 +517,44 @@
       }
       return a;
     }
-    // デッキ: 3人では12枚除く。残りをシャッフルして返す。
-    function makeDeck(playerCount, rand) {
-      var all = shuffle(makeDominoes(), rand);
-      if (playerCount === 3) all = all.slice(0, 36);
-      return all;
+    // 人数・追加ルールごとの構成。
+    // 2人: 24枚・6ラウンド・5x5（マイティデュエル: 48枚・12ラウンド・7x7）
+    // 3人: 36枚・12ラウンド・5x5 / 4人: 48枚・12ラウンド・5x5
+    function gameConfig(playerCount, mighty) {
+      if (playerCount === 2 && mighty) {
+        return { deckCount: 48, line: 4, totalRounds: 12, kingdomSize: 7, kingsPerPlayer: 2 };
+      }
+      if (playerCount === 2) {
+        return { deckCount: 24, line: 4, totalRounds: 6, kingdomSize: 5, kingsPerPlayer: 2 };
+      }
+      if (playerCount === 3) {
+        return { deckCount: 36, line: 3, totalRounds: 12, kingdomSize: 5, kingsPerPlayer: 1 };
+      }
+      return { deckCount: 48, line: 4, totalRounds: 12, kingdomSize: 5, kingsPerPlayer: 1 };
+    }
+    // デッキ: 使う枚数だけランダムに選んでシャッフルして返す。
+    function makeDeck(playerCount, mighty, rand) {
+      var cfg = gameConfig(playerCount, mighty);
+      return shuffle(makeDominoes(), rand).slice(0, cfg.deckCount);
     }
     function lineSize(playerCount) { return playerCount === 2 ? 4 : playerCount; }
+    // 王朝: 合計点が一番高いプレイヤーの番号一覧（同点は全員）
+    function dynastyWinners(totals) {
+      var best = Math.max.apply(null, totals), out = [];
+      totals.forEach(function (t, i) { if (t === best) out.push(i); });
+      return out;
+    }
+    // 配置画面で表示する範囲。王国の外側2マスまで（置ける場所は必ずこの中）で、
+    // 最低でも kingdomSize 四方、最大でも王国が収まる範囲の外側まで。
+    function boardWindow(bb, size) {
+      var lim = size - 1; // お城(0,0)から見て届きうる最大の座標
+      var loX = Math.max(-lim, bb.minX - 2), hiX = Math.min(lim, bb.maxX + 2);
+      var loY = Math.max(-lim, bb.minY - 2), hiY = Math.min(lim, bb.maxY + 2);
+      var span = Math.max(hiX - loX + 1, hiY - loY + 1, size);
+      while (hiX - loX + 1 < span) { if (loX > -lim) loX--; if (hiX - loX + 1 < span && hiX < lim) hiX++; if (loX <= -lim && hiX >= lim) break; }
+      while (hiY - loY + 1 < span) { if (loY > -lim) loY--; if (hiY - loY + 1 < span && hiY < lim) hiY++; if (loY <= -lim && hiY >= lim) break; }
+      return { loX: loX, hiX: hiX, loY: loY, hiY: hiY, span: hiX - loX + 1 };
+    }
     // === LOGIC END ===
 
     // ===== アイコン（すべてオリジナルSVG） =====
@@ -537,6 +597,13 @@
     var PLAYER_COLOR_NAMES = ["あか", "あお", "きいろ", "むらさき"];
     var $ = function (id) { return document.getElementById(id); };
     var setupCount = 4;
+    var setupOptions = { middle: false, harmony: false, mighty: false, dynasty: false };
+    var OPTION_DEFS = [
+      { key: "middle", name: "中央の王国（+10点）", desc: "王国が最大の広さになり、お城がちょうど真ん中にあると+10点。空きマスがあってもよい。" },
+      { key: "harmony", name: "調和（+5点）", desc: "ドミノを1つも捨てずに王国を全部うめきると+5点。" },
+      { key: "mighty", name: "マイティデュエル（2人専用）", desc: "ドミノ48枚を全部使い、全12ラウンドで 7×7 の王国を作る。" },
+      { key: "dynasty", name: "王朝（3ゲーム合計）", desc: "ゲームを3回続けて行い、合計点で勝敗を決める。" }
+    ];
     var G = null; // ゲーム状態
     var pendingHandover = null;
 
@@ -547,7 +614,7 @@
 
     // --- 自動保存・つづきから再開 ---
     var SAVE_KEY = "bgc_save_kingudomino";
-    var SAVE_VERSION = 1;
+    var SAVE_VERSION = 2;
     function saveGame(phase) {
       if (!G) return;
       try {
@@ -560,7 +627,9 @@
             placeQueue: G.placeQueue, placeIdx: G.placeIdx,
             nextLine: G.nextLine, nextClaims: G.nextClaims,
             claimQueue: G.claimQueue || [], claimIdx: G.claimIdx || 0,
-            claimingNext: !!G.claimingNext
+            claimingNext: !!G.claimingNext,
+            options: G.options, kingdomSize: G.kingdomSize,
+            dynasty: G.dynasty || null
           }
         };
         localStorage.setItem(SAVE_KEY, JSON.stringify(data));
@@ -596,7 +665,7 @@
       try { data = JSON.parse(raw); } catch (e) { return null; }
       try {
         if (!data || data.v !== SAVE_VERSION) return null;
-        if (data.phase !== "claim" && data.phase !== "placement") return null;
+        if (data.phase !== "claim" && data.phase !== "placement" && data.phase !== "result") return null;
         var g = data.G;
         if (!g || !Array.isArray(g.players) || g.players.length < 2 || g.players.length > 4) return null;
         var pc = g.players.length;
@@ -612,8 +681,21 @@
                 typeof cell.c !== "number") return null;
           }
         }
-        if (!isDominoList(g.deck) || !(g.deckPos >= 0 && g.deckPos <= g.deck.length)) return null;
-        if (!(g.round >= 1 && g.round <= 12) || g.totalRounds !== 12) return null;
+        if (!g.options || typeof g.options.middle !== "boolean" ||
+            typeof g.options.harmony !== "boolean" || typeof g.options.mighty !== "boolean" ||
+            typeof g.options.dynasty !== "boolean") return null;
+        if (g.options.mighty && pc !== 2) return null;
+        var cfg = gameConfig(pc, g.options.mighty);
+        if (g.kingdomSize !== cfg.kingdomSize || g.totalRounds !== cfg.totalRounds) return null;
+        if (!isDominoList(g.deck) || g.deck.length !== cfg.deckCount ||
+            !(g.deckPos >= 0 && g.deckPos <= g.deck.length)) return null;
+        if (!(g.round >= 1 && g.round <= g.totalRounds)) return null;
+        if (g.options.dynasty) {
+          var dy = g.dynasty;
+          if (!dy || !(dy.game >= 1 && dy.game <= 3) || !Array.isArray(dy.totals) ||
+              dy.totals.length !== pc || !dy.totals.every(function (t) { return typeof t === "number"; }) ||
+              !Array.isArray(dy.history) || dy.history.length > 3) return null;
+        } else if (g.dynasty !== null && g.dynasty !== undefined) return null;
         if (!isDominoList(g.line) || !isClaimsLike(g.claims, pc)) return null;
         if (!(g.nextLine === null || isDominoList(g.nextLine)) || !isClaimsLike(g.nextClaims, pc)) return null;
         if (!Array.isArray(g.placeQueue) || !(g.placeIdx >= 0 && g.placeIdx <= g.placeQueue.length)) return null;
@@ -628,8 +710,11 @@
         if (data.phase === "claim") {
           if (g.claimIdx >= g.claimQueue.length) return null;
           if (g.claimingNext && !g.nextLine) return null;
-        } else {
+        } else if (data.phase === "placement") {
           if (g.placeIdx >= g.placeQueue.length) return null;
+        } else {
+          // 王朝のゲーム間（結果画面）からの再開
+          if (!g.options.dynasty || !g.dynasty || g.dynasty.game >= 3) return null;
         }
         return data;
       } catch (e) { return null; }
@@ -641,8 +726,11 @@
       box.classList.toggle("hidden", !s);
       if (s) {
         var names = s.G.players.map(function (pl) { return pl.name; }).join("・");
-        $("continue-info").textContent =
-          "ラウンド " + Math.min(s.G.round, 12) + "/12　" + names;
+        var where = s.phase === "result"
+          ? "王朝 第" + s.G.dynasty.game + "ゲーム終了（次のゲームへ）"
+          : (s.G.dynasty ? "王朝 第" + s.G.dynasty.game + "ゲーム・" : "") +
+            "ラウンド " + Math.min(s.G.round, s.G.totalRounds) + "/" + s.G.totalRounds;
+        $("continue-info").textContent = where + "　" + names;
       }
     }
     $("btn-continue").addEventListener("click", function () {
@@ -654,20 +742,55 @@
       G.claimDone = G.claimingNext
         ? function () { G.claimingNext = false; nextPlacement(); }
         : beginPlacements;
+      if (s.phase === "result") { showResults(); return; }
       showView("view-game");
       // どちらの局面も受け渡し画面から再開する
       if (s.phase === "claim") nextClaim(); else nextPlacement();
     });
 
     // --- セットアップ ---
+    var setupNames = ["プレイヤー1", "プレイヤー2", "プレイヤー3", "プレイヤー4"];
     function renderNameList() {
+      for (var j = 0; j < 4; j++) {
+        var old = $("name-" + j);
+        if (old) setupNames[j] = old.value;
+      }
       var html = "";
       for (var i = 0; i < setupCount; i++) {
         html += '<div class="name-row">' + kingDotHTML(i) +
-          '<input type="text" id="name-' + i + '" maxlength="8" value="プレイヤー' + (i + 1) + '" aria-label="プレイヤー' + (i + 1) + 'の名前" /></div>';
+          '<input type="text" id="name-' + i + '" maxlength="8" value="' + escapeHTML(setupNames[i]) + '" aria-label="プレイヤー' + (i + 1) + 'の名前" /></div>';
       }
       $("name-list").innerHTML = html;
     }
+    function renderOptions() {
+      if (setupCount !== 2) setupOptions.mighty = false;
+      var html = "";
+      OPTION_DEFS.forEach(function (def) {
+        var disabled = def.key === "mighty" && setupCount !== 2;
+        var on = !!setupOptions[def.key] && !disabled;
+        html += '<div class="opt-row"><div class="opt-text"><div class="opt-name">' + def.name + "</div>" +
+          '<div class="opt-desc">' + def.desc + (disabled ? "（2人のときだけ選べます）" : "") + "</div></div>" +
+          '<button type="button" class="opt-toggle" data-opt="' + def.key + '" aria-pressed="' + on + '"' +
+          (disabled ? " disabled" : "") + ">" + (on ? "ON" : "OFF") + "</button></div>";
+      });
+      $("option-list").innerHTML = html;
+      var cfg = gameConfig(setupCount, setupOptions.mighty);
+      var txt = setupCount + "人・ドミノ" + cfg.deckCount + "枚・全" + cfg.totalRounds + "ラウンド・王国 " +
+        cfg.kingdomSize + "×" + cfg.kingdomSize;
+      if (setupCount === 2) txt += "（1人2枚ずつ）";
+      var onNames = OPTION_DEFS.filter(function (d) { return setupOptions[d.key]; })
+        .map(function (d) { return d.name; });
+      txt += onNames.length ? "／追加ルール：" + onNames.join("・") : "／追加ルールなし（基本ルール）";
+      if (setupOptions.dynasty) txt += "。3ゲームの合計点で勝敗を決めます。";
+      $("setup-summary").textContent = txt;
+    }
+    $("option-list").addEventListener("click", function (e) {
+      var b = e.target.closest("button[data-opt]");
+      if (!b || b.disabled) return;
+      var key = b.getAttribute("data-opt");
+      setupOptions[key] = !setupOptions[key];
+      renderOptions();
+    });
     $("seg-count").addEventListener("click", function (e) {
       var b = e.target.closest("button[data-n]");
       if (!b) return;
@@ -675,8 +798,10 @@
       var btns = $("seg-count").querySelectorAll("button");
       for (var i = 0; i < btns.length; i++) btns[i].classList.toggle("on", btns[i] === b);
       renderNameList();
+      renderOptions();
     });
     renderNameList();
+    renderOptions();
 
     function showView(id) {
       var views = ["view-setup", "view-game", "view-result"];
@@ -690,34 +815,48 @@
     }
 
     // --- ゲーム開始 ---
-    $("btn-start").addEventListener("click", function () {
-      var players = [];
-      for (var i = 0; i < setupCount; i++) {
-        var nm = ($("name-" + i).value || "").trim() || ("プレイヤー" + (i + 1));
-        players.push({ name: nm, kingdom: newKingdom(), discarded: 0, placed: 0 });
-      }
-      var deck = makeDeck(setupCount);
+    function scoreOpts() {
+      return { size: G.kingdomSize, harmony: G.options.harmony, middle: G.options.middle };
+    }
+    function startGame(names, options, dynasty) {
+      var cfg = gameConfig(names.length, options.mighty);
+      var players = names.map(function (nm) {
+        return { name: nm, kingdom: newKingdom(), discarded: 0, placed: 0 };
+      });
       G = {
-        players: players, deck: deck, deckPos: 0,
-        round: 1, totalRounds: 12,
+        players: players, deck: makeDeck(names.length, options.mighty), deckPos: 0,
+        round: 1, totalRounds: cfg.totalRounds, kingdomSize: cfg.kingdomSize,
+        options: { middle: !!options.middle, harmony: !!options.harmony,
+                   mighty: !!options.mighty, dynasty: !!options.dynasty },
+        dynasty: dynasty || null,
         line: null, claims: {}, // 今のライン: domino.n -> playerIdx
         placeQueue: [], placeIdx: 0,
         nextLine: null, nextClaims: {},
+        claimingNext: false,
         cur: null // {player, domino, rot, anchor}
       };
       drawLine();
-      // 最初の選択順: プレイヤー枠をシャッフル（2人は各2回）
+      // 最初の選択順: 王をランダムな順に引く（2人は各2回）
       var slots = [];
-      for (var p = 0; p < setupCount; p++) {
-        slots.push(p);
-        if (setupCount === 2) slots.push(p);
+      for (var p = 0; p < names.length; p++) {
+        for (var q = 0; q < cfg.kingsPerPlayer; q++) slots.push(p);
       }
       G.claimQueue = shuffle(slots);
       G.claimIdx = 0;
       G.claimDone = beginPlacements;
-      clearSave();
       showView("view-game");
       nextClaim();
+    }
+    $("btn-start").addEventListener("click", function () {
+      var names = [];
+      for (var i = 0; i < setupCount; i++) {
+        names.push(($("name-" + i).value || "").trim() || ("プレイヤー" + (i + 1)));
+      }
+      var dynasty = setupOptions.dynasty
+        ? { game: 1, totals: names.map(function () { return 0; }), history: [] }
+        : null;
+      clearSave();
+      startGame(names, setupOptions, dynasty);
     });
 
     function drawLine() {
@@ -754,7 +893,10 @@
     });
 
     function updateGamebar(pi) {
-      $("gb-round").textContent = "ラウンド " + Math.min(G.round, 12) + "/12";
+      $("gb-round").textContent =
+        (G.dynasty ? "王朝 第" + G.dynasty.game + "/3ゲーム・" : "") +
+        (G.options.mighty ? "マイティデュエル・" : "") +
+        "ラウンド " + Math.min(G.round, G.totalRounds) + "/" + G.totalRounds;
       if (pi != null) {
         $("gb-turn").innerHTML = kingDotHTML(pi, 22) + "<span>" + escapeHTML(G.players[pi].name) + "</span>";
       }
@@ -856,8 +998,10 @@
       updateGamebar(pi);
       G.cur = { player: pi, domino: domino, rot: 0, anchor: null };
       $("place-title").textContent = G.players[pi].name + " さんの王国";
+      $("castle-note").textContent = "赤い枠は今の王国の広さ（最大 " + G.kingdomSize + "×" + G.kingdomSize +
+        "）です。お城のマスはどの地形ともつながります。";
       $("place-domino").innerHTML = dominoHTML(domino, "");
-      var legal = legalPlacements(G.players[pi].kingdom, domino);
+      var legal = legalPlacements(G.players[pi].kingdom, domino, G.kingdomSize);
       var msg = $("place-msg");
       var disc = $("btn-discard");
       if (legal.length === 0) {
@@ -873,7 +1017,7 @@
       // スコア表示
       var html = "";
       G.players.forEach(function (pl, i) {
-        var s = computeScore(pl.kingdom, pl.discarded);
+        var s = computeScore(pl.kingdom, pl.discarded, scoreOpts());
         html += '<span class="score-pill">' + kingDotHTML(i, 18) + " " + escapeHTML(pl.name) + "：" + s.regionPoints + "点</span>";
       });
       $("place-scores").innerHTML = html;
@@ -897,9 +1041,13 @@
     function renderBoard() {
       var pi = G.cur.player, k = G.players[pi].kingdom;
       var bb = kingdomBBox(k);
+      var win = G.kingdomSize === 7
+        ? boardWindow(bb, G.kingdomSize)
+        : { loX: -4, hiX: 4, loY: -4, hiY: 4, span: 9 };
+      $("board").style.gridTemplateColumns = "repeat(" + win.span + ",1fr)";
       var html = "";
-      for (var y = -4; y <= 4; y++) {
-        for (var x = -4; x <= 4; x++) {
+      for (var y = win.loY; y <= win.hiY; y++) {
+        for (var x = win.loX; x <= win.hiX; x++) {
           var cell = k[cellKey(x, y)];
           var inB = x >= bb.minX && x <= bb.maxX && y >= bb.minY && y <= bb.maxY;
           var cls = "cell" + (inB ? " in-bbox" : "");
@@ -926,7 +1074,7 @@
       if (!G.cur || !G.cur.anchor) return null;
       var a = G.cur.anchor, d = ROT_DIRS[G.cur.rot], dom = G.cur.domino;
       var bx = a.x + d[0], by = a.y + d[1];
-      var res = canPlace(G.players[G.cur.player].kingdom, dom, a.x, a.y, d[0], d[1]);
+      var res = canPlace(G.players[G.cur.player].kingdom, dom, a.x, a.y, d[0], d[1], G.kingdomSize);
       var cls = res.ok ? " preview-ok" : " preview-ng";
       if (x === a.x && y === a.y) return { cls: "preview-half" + cls, inner: '<span class="terr-icon">' + terrainIcon(dom.a.t) + "</span>" + (dom.a.c ? crownRow(dom.a.c) : "") };
       if (x === bx && y === by) return { cls: "preview-half" + cls, inner: '<span class="terr-icon">' + terrainIcon(dom.b.t) + "</span>" + (dom.b.c ? crownRow(dom.b.c) : "") };
@@ -940,7 +1088,7 @@
       if (k[cellKey(x, y)]) return; // 埋まっているマスは無視
       G.cur.anchor = { x: x, y: y };
       var d = ROT_DIRS[G.cur.rot];
-      var res = canPlace(k, G.cur.domino, x, y, d[0], d[1]);
+      var res = canPlace(k, G.cur.domino, x, y, d[0], d[1], G.kingdomSize);
       var msg = $("place-msg");
       if (res.ok) {
         msg.textContent = "そこに置けます。「ここに決定」を押してください（回転もできます）。";
@@ -950,7 +1098,7 @@
         $("btn-confirm").disabled = true;
         msg.className = "msg ng";
         if (res.reason === "overlap") msg.textContent = "タイルが重なってしまいます。別の場所を選んでください。";
-        else if (res.reason === "size") msg.textContent = "王国が 5×5 を超えてしまいます。別の場所を選んでください。";
+        else if (res.reason === "size") msg.textContent = "王国が " + G.kingdomSize + "×" + G.kingdomSize + " を超えてしまいます。別の場所を選んでください。";
         else msg.textContent = "お城か、同じ地形のマスに接する場所でないと置けません。";
       }
       renderBoard();
@@ -961,13 +1109,13 @@
       if (G.cur.anchor) {
         var k = G.players[G.cur.player].kingdom;
         var d = ROT_DIRS[G.cur.rot];
-        var res = canPlace(k, G.cur.domino, G.cur.anchor.x, G.cur.anchor.y, d[0], d[1]);
+        var res = canPlace(k, G.cur.domino, G.cur.anchor.x, G.cur.anchor.y, d[0], d[1], G.kingdomSize);
         var msg = $("place-msg");
         $("btn-confirm").disabled = !res.ok;
         msg.className = "msg" + (res.ok ? " ok" : " ng");
         msg.textContent = res.ok ? "そこに置けます。「ここに決定」を押してください。" :
           (res.reason === "overlap" ? "タイルが重なってしまいます。" :
-           res.reason === "size" ? "王国が 5×5 を超えてしまいます。" : "お城か、同じ地形のマスに接する場所でないと置けません。");
+           res.reason === "size" ? "王国が " + G.kingdomSize + "×" + G.kingdomSize + " を超えてしまいます。" : "お城か、同じ地形のマスに接する場所でないと置けません。");
       }
       // 大きいドミノ表示の向きも回転させる
       var dom = G.cur.domino;
@@ -987,7 +1135,7 @@
       if (!G.cur || !G.cur.anchor) return;
       var pi = G.cur.player, k = G.players[pi].kingdom;
       var d = ROT_DIRS[G.cur.rot];
-      var res = canPlace(k, G.cur.domino, G.cur.anchor.x, G.cur.anchor.y, d[0], d[1]);
+      var res = canPlace(k, G.cur.domino, G.cur.anchor.x, G.cur.anchor.y, d[0], d[1], G.kingdomSize);
       if (!res.ok) return;
       placeDomino(k, G.cur.domino, G.cur.anchor.x, G.cur.anchor.y, d[0], d[1]);
       G.players[pi].placed++;
@@ -997,7 +1145,7 @@
       if (!G.cur) return;
       var pi = G.cur.player;
       // 本当に置けない場合のみ許可
-      if (legalPlacements(G.players[pi].kingdom, G.cur.domino).length > 0) return;
+      if (legalPlacements(G.players[pi].kingdom, G.cur.domino, G.kingdomSize).length > 0) return;
       G.players[pi].discarded++;
       afterPlacement();
     });
@@ -1022,31 +1170,81 @@
 
     // --- 終了・結果 ---
     function finishGame() {
-      clearSave();
       var results = G.players.map(function (pl, i) {
-        var s = computeScore(pl.kingdom, pl.discarded);
-        return { idx: i, name: pl.name, score: s, discarded: pl.discarded };
+        var sc = computeScore(pl.kingdom, pl.discarded, scoreOpts());
+        return { idx: i, name: pl.name, score: sc, discarded: pl.discarded };
       });
+      G.lastResults = results.map(function (r) { return r.score.total; });
+      if (G.dynasty) {
+        G.dynasty.history.push(G.lastResults.slice());
+        results.forEach(function (r) { G.dynasty.totals[r.idx] += r.score.total; });
+        if (G.dynasty.game < 3) saveGame("result"); else clearSave();
+      } else {
+        clearSave();
+      }
+      showResults();
+    }
+    function showResults() {
+      var results = G.players.map(function (pl, i) {
+        var sc = computeScore(pl.kingdom, pl.discarded, scoreOpts());
+        return { idx: i, name: pl.name, score: sc, discarded: pl.discarded };
+      });
+      var dy = G.dynasty;
+      var isFinal = !dy || dy.game >= 3;
+      $("result-title").textContent = dy
+        ? (isFinal ? "王朝・最終結果（3ゲーム合計）" : "王朝・第" + dy.game + "ゲーム結果")
+        : "結果発表";
+      $("result-sub").textContent = dy && !isFinal
+        ? "このゲームの得点内訳と、ここまでの合計です。あと" + (3 - dy.game) + "ゲームあります。"
+        : "おつかれさまでした。王国の得点内訳です。";
+      $("btn-next-game").classList.toggle("hidden", !(dy && !isFinal));
+      if (dy) {
+        var winners = dynastyWinners(dy.totals);
+        var dh = '<div class="card"><h2>王朝の合計点（' + dy.history.length + "/3ゲーム）</h2>";
+        dy.totals.forEach(function (t, i) {
+          var per = dy.history.map(function (h) { return h[i] + "点"; }).join(" ＋ ");
+          dh += '<p style="margin:.35em 0;">' + kingDotHTML(i, 22) + " <strong>" + escapeHTML(G.players[i].name) +
+            "</strong>　" + per + " ＝ <strong>" + t + "点</strong>" +
+            (isFinal && winners.indexOf(i) >= 0 ? "　優勝" : "") + "</p>";
+        });
+        dh += "</div>";
+        $("dynasty-box").innerHTML = dh;
+      } else {
+        $("dynasty-box").innerHTML = "";
+      }
+      function better(a, b) { // a が b より上位か（このゲームの順位付け）
+        if (a.score.total !== b.score.total) return a.score.total > b.score.total;
+        if (a.score.largest !== b.score.largest) return a.score.largest > b.score.largest;
+        return a.score.totalCrowns > b.score.totalCrowns;
+      }
       var sorted = results.slice().sort(function (a, b) {
-        return b.score.total - a.score.total ||
-               b.score.largest - a.score.largest ||
-               b.score.totalCrowns - a.score.totalCrowns;
+        if (dy && isFinal && dy.totals[a.idx] !== dy.totals[b.idx]) {
+          return dy.totals[b.idx] - dy.totals[a.idx];
+        }
+        return better(a, b) ? -1 : better(b, a) ? 1 : a.idx - b.idx;
       });
-      var top = sorted[0];
       var html = "";
-      sorted.forEach(function (r, rank) {
-        var isWin = r.score.total === top.score.total && r.score.largest === top.score.largest && r.score.totalCrowns === top.score.totalCrowns;
+      sorted.forEach(function (r) {
+        var rank, isWin;
+        if (dy && isFinal) {
+          rank = dy.totals.filter(function (t) { return t > dy.totals[r.idx]; }).length + 1;
+          isWin = rank === 1;
+        } else {
+          rank = results.filter(function (o) { return better(o, r); }).length + 1;
+          isWin = !dy && rank === 1;
+        }
         html += '<div class="rank-card' + (isWin ? " winner" : "") + '">' +
           '<div class="rank-head">' + kingDotHTML(r.idx, 30) +
-          "<span>" + (rank + 1) + "位　" + escapeHTML(r.name) + (isWin ? "　優勝" : "") + "</span>" +
-          '<span class="total">' + r.score.total + "点</span></div>";
+          "<span>" + rank + "位　" + escapeHTML(r.name) + (isWin ? "　優勝" : "") + "</span>" +
+          '<span class="total">' + (dy && isFinal ? dy.totals[r.idx] : r.score.total) + "点</span></div>";
         html += '<table class="region-table">';
+        if (dy) html += "<tr><td>このゲームの得点</td><td>" + r.score.total + "点</td></tr>";
         r.score.regions.forEach(function (rg) {
           html += "<tr><td><span class=\"swatch t-" + rg.t + "\"></span>" + TERRAIN_INFO[rg.t].name +
             "　" + rg.size + "マス × 王冠" + rg.crowns + "</td><td>" + rg.points + "点</td></tr>";
         });
-        if (r.score.harmony) html += "<tr><td>完全な王国ボーナス</td><td>+5点</td></tr>";
-        if (r.score.middle) html += "<tr><td>中央のお城ボーナス</td><td>+10点</td></tr>";
+        if (r.score.harmony) html += "<tr><td>調和ボーナス</td><td>+5点</td></tr>";
+        if (r.score.middle) html += "<tr><td>中央の王国ボーナス</td><td>+10点</td></tr>";
         html += "<tr><td>一番大きな領域</td><td>" + r.score.largest + "マス</td></tr>";
         html += "<tr><td>王冠の総数</td><td>" + r.score.totalCrowns + "個</td></tr>";
         if (r.discarded) html += "<tr><td>捨てたドミノ</td><td>" + r.discarded + "枚</td></tr>";
@@ -1057,6 +1255,14 @@
       $("result-list").innerHTML = html;
       showView("view-result");
     }
+    $("btn-next-game").addEventListener("click", function () {
+      if (!G || !G.dynasty || G.dynasty.game >= 3) return;
+      var names = G.players.map(function (pl) { return pl.name; });
+      var options = G.options;
+      var dynasty = { game: G.dynasty.game + 1, totals: G.dynasty.totals.slice(),
+                      history: G.dynasty.history.slice() };
+      startGame(names, options, dynasty);
+    });
     function miniBoardHTML(k) {
       var bb = kingdomBBox(k);
       var cols = bb.maxX - bb.minX + 1;
@@ -1073,7 +1279,7 @@
       }
       return html + "</div>";
     }
-    $("btn-again").addEventListener("click", function () { refreshContinue(); showView("view-setup"); });
+    $("btn-again").addEventListener("click", function () { clearSave(); refreshContinue(); showView("view-setup"); });
 
     // --- モーダル ---
     function openModal(id) { $(id).classList.add("open"); }
@@ -1087,7 +1293,7 @@
       if (!G) return;
       var html = "";
       G.players.forEach(function (pl, i) {
-        var s = computeScore(pl.kingdom, pl.discarded);
+        var s = computeScore(pl.kingdom, pl.discarded, scoreOpts());
         html += '<div style="margin-bottom:16px;"><p style="font-weight:800;">' + kingDotHTML(i, 22) + " " +
           escapeHTML(pl.name) + "　領域の得点 " + s.regionPoints + "点</p>" + miniBoardHTML(pl.kingdom) + "</div>";
       });
@@ -1115,5 +1321,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="kingudomino";window.__PAGE_VER__="20261210-11";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="kingudomino";window.__PAGE_VER__="20261220-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

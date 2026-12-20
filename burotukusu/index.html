@@ -126,6 +126,13 @@
       .turn-banner.t3{ background:linear-gradient(145deg,var(--c3l),var(--c3) 60%,var(--c3d)); }
       .turn-banner.t4{ background:linear-gradient(145deg,var(--c4l),var(--c4) 60%,var(--c4d)); }
       .scoreboard{ display:grid; grid-template-columns:repeat(4,1fr); gap:7px; margin-bottom:10px; }
+      .scoreboard.cols-2{ grid-template-columns:repeat(2,1fr); }
+      .scoreboard.cols-3{ grid-template-columns:repeat(3,1fr); }
+      .scoreboard.cols-4{ grid-template-columns:repeat(4,1fr); }
+      .setup-label{ font-weight:800; font-size:.92rem; margin:4px 0 8px; }
+      .mode-seg{ display:inline-flex; margin-bottom:6px; }
+      .chip-colors{ display:flex; gap:4px; flex:none; }
+      .chip-colors .chip-color{ width:24px; height:24px; }
       .score-chip{
         background:var(--panel); border:2px solid var(--line); border-radius:12px; padding:7px 8px;
         font-size:.78rem; line-height:1.45; box-shadow:var(--shadow);
@@ -233,7 +240,7 @@
       .toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
       .hidden{ display:none !important; }
       @media (max-width:420px){
-        .scoreboard{ grid-template-columns:repeat(2,1fr); }
+        .scoreboard, .scoreboard.cols-3, .scoreboard.cols-4{ grid-template-columns:repeat(2,1fr); }
         h1.game-title{ font-size:1.7rem; }
       }
     </style>
@@ -246,12 +253,18 @@
           <span class="p1"></span><span class="p2"></span><span class="p3"></span><span class="p4"></span>
         </div>
         <h1 class="game-title">ブロックス</h1>
-        <p class="subtitle">4色のピースを角と角でつなげて、盤面いっぱいに広げるパズルゲーム。<br />自分の色同士は「角」でのみ接することができ、「辺」で接することはできません。</p>
+        <p class="subtitle">2〜4人用。4色のピースを角と角でつなげて、盤面いっぱいに広げるパズルゲーム。<br />自分の色同士は「角」でのみ接することができ、「辺」で接することはできません。</p>
 
         <div class="card">
           <h2>プレイヤー設定</h2>
+          <div class="setup-label">人数</div>
+          <div class="seg mode-seg" id="mode-seg"></div>
+          <div id="neutral-row" class="hidden">
+            <div class="setup-label">中立色（3人が交代で置く色）</div>
+            <div class="seg mode-seg" id="neutral-seg"></div>
+          </div>
           <div id="slot-list"></div>
-          <p class="note">4色すべてを使って対戦します。「人間」にした色はこの端末で順番に操作し、名前を変更できます（空欄の場合は色の名前になります）。「CPU」はコンピュータが自動で置きます。最低1色は人間にしてください。</p>
+          <p class="note" id="setup-note"></p>
         </div>
 
         <div class="btn-row hidden" id="continue-row" style="margin-bottom:12px;">
@@ -315,7 +328,7 @@
 
         <h3>遊び方</h3>
         <ul>
-          <li>青 → 黄 → 赤 → 緑の順に、1ターンに1つずつピースを置きます。</li>
+          <li>青 → 黄 → 赤 → 緑の色順に、1ターンに1つずつピースを置きます（人数別の担当は下の「人数別の遊び方」を参照）。</li>
           <li>ピースは回転させたり、裏返して反転させたりできます。</li>
           <li>置ける場所が1つもないプレイヤーはパスになり、他のプレイヤーだけでゲームが続きます。</li>
           <li>全員が置けなくなったらゲーム終了です。</li>
@@ -353,6 +366,14 @@
           <li>最も点数が高いプレイヤーの勝ちです。同点の場合は、置いたマス数が多い方が上位になります。</li>
         </ul>
 
+        <h3>人数別の遊び方（2〜4人）</h3>
+        <p>何人で遊んでも4色すべてを使い、手番の色順は常に<strong>青 → 黄 → 赤 → 緑</strong>です。</p>
+        <ul>
+          <li><strong>4人：</strong>各プレイヤーが1色ずつ担当します。</li>
+          <li><strong>2人：</strong>1人が対角の2色を担当します（一方は青＋赤、もう一方は黄＋緑）。2色はそれぞれ別の色として角つなぎのルールに従い、最後に担当する2色の得点を合計して勝敗を決めます。</li>
+          <li><strong>3人：</strong>各プレイヤーが1色ずつ担当し、残りの1色は<strong>中立色</strong>です。中立色の手番が来るたびに、3人が順番に担当して中立色のピースを置きます。中立色も通常どおり角つなぎのルールに従いますが、<strong>中立色の得点は数えません</strong>。</li>
+        </ul>
+
         <h3>操作のしかた</h3>
         <ul>
           <li>トレイからピースをタップして選びます。</li>
@@ -375,11 +396,12 @@
         <div class="winner-banner" id="winner-banner"></div>
         <table class="result">
           <thead>
-            <tr><th>プレイヤー</th><th>残りマス</th><th>ボーナス</th><th>得点</th></tr>
+            <tr><th>プレイヤー</th><th>色別内訳</th><th>残りマス</th><th>ボーナス</th><th>得点</th></tr>
           </thead>
           <tbody id="result-body"></tbody>
         </table>
-        <p class="note">得点 ＝ −（残りマス）＋ ボーナス。全ピースを置き切ると +15点、最後のピースが1マスなら合計 +20点です。同点時は置いたマス数で順位を決めています。</p>
+        <p class="note">得点 ＝ −（残りマス）＋ ボーナス。全ピースを置き切ると +15点、最後のピースが1マスなら合計 +20点です。2人戦では担当する2色の得点を合計します。同点時は置いたマス数で順位を決めています。</p>
+        <p class="note hidden" id="neutral-note"></p>
         <div class="btn-row" style="margin-top:14px;">
           <button class="btn primary" id="btn-again">もう一度遊ぶ</button>
           <button class="btn" id="btn-tosetup">設定へ戻る</button>
@@ -583,6 +605,32 @@
       return { remain: remain, bonus: bonus, score: bonus - remain, placedSquares: 89 - remain };
     }
 
+    /* 人数別の担当色: 2人=青+赤 / 黄+緑、3人=各1色+中立色、4人=各1色 */
+    function setupForMode(mode, neutralIdx){
+      if (mode===2) return { participants:[[0,2],[1,3]], neutral:null };
+      if (mode===3){
+        var parts = [];
+        for (var i=0;i<4;i++) if (i!==neutralIdx) parts.push([i]);
+        return { participants:parts, neutral:neutralIdx };
+      }
+      return { participants:[[0],[1],[2],[3]], neutral:null };
+    }
+    /* 中立色の担当者は手番のたびに交代する */
+    function neutralControllerFor(neutralTurnCount, participantCount){
+      return neutralTurnCount % participantCount;
+    }
+    /* 担当色すべての得点を合計する（2人戦の2色合計。中立色は含めない） */
+    function computeParticipantScore(colorIdxList, colorsState){
+      var remain=0, bonus=0, score=0, placed=0, perColor=[];
+      colorIdxList.forEach(function(ci){
+        var cs = colorsState[ci];
+        var sc = computeScore(cs.remaining, cs.lastPieceId);
+        remain += sc.remain; bonus += sc.bonus; score += sc.score; placed += sc.placedSquares;
+        perColor.push({ colorIdx:ci, remain:sc.remain, bonus:sc.bonus, score:sc.score });
+      });
+      return { remain:remain, bonus:bonus, score:score, placedSquares:placed, perColor:perColor };
+    }
+
     /* ================= 自己テスト ================= */
     function runSelfTests(){
       var passed = 0, failures = [];
@@ -674,6 +722,38 @@
       assert(s4.score===-1 && s4.bonus===0, "1マス残しは -1点・ボーナスなし");
       var s5 = computeScore(["X5","I2"], "T5");
       assert(s5.remain===7 && s5.score===-7, "残りマスの合算が正しい");
+      /* 人数別の担当色 */
+      var st2 = setupForMode(2, null);
+      assert(JSON.stringify(st2.participants)==="[[0,2],[1,3]]" && st2.neutral===null, "2人戦は青+赤 / 黄+緑");
+      var st3 = setupForMode(3, 3);
+      assert(JSON.stringify(st3.participants)==="[[0],[1],[2]]" && st3.neutral===3, "3人戦(中立=緑)は青/黄/赤が担当");
+      var st3b = setupForMode(3, 0);
+      assert(JSON.stringify(st3b.participants)==="[[1],[2],[3]]" && st3b.neutral===0, "3人戦(中立=青)は黄/赤/緑が担当");
+      [0,1,2,3].forEach(function(n){
+        var st = setupForMode(3, n);
+        var covered = st.participants.map(function(c){return c[0];}).concat([st.neutral]).sort();
+        assert(JSON.stringify(covered)==="[0,1,2,3]", "3人戦は担当3色+中立1色で全色をカバー(中立="+n+")");
+      });
+      var st4 = setupForMode(4, null);
+      assert(JSON.stringify(st4.participants)==="[[0],[1],[2],[3]]" && st4.neutral===null, "4人戦は各1色");
+      /* 中立色の担当交代 */
+      assert(neutralControllerFor(0,3)===0 && neutralControllerFor(1,3)===1 &&
+             neutralControllerFor(2,3)===2 && neutralControllerFor(3,3)===0 &&
+             neutralControllerFor(4,3)===1, "中立色の担当は順番に交代して一周する");
+      /* 2色合計の得点 */
+      var fakeColors = [
+        { remaining:[], lastPieceId:"I1" },        /* 青: +20 */
+        { remaining:["I1"], lastPieceId:"T5" },    /* 黄: -1 */
+        { remaining:["X5","I2"], lastPieceId:"T5" },/* 赤: -7 */
+        { remaining:[], lastPieceId:"T5" }         /* 緑: +15 */
+      ];
+      var agg1 = computeParticipantScore([0,2], fakeColors);
+      assert(agg1.score===13 && agg1.remain===7 && agg1.bonus===20, "2人戦: 青+赤の得点合計");
+      var agg2 = computeParticipantScore([1,3], fakeColors);
+      assert(agg2.score===14 && agg2.remain===1 && agg2.bonus===15, "2人戦: 黄+緑の得点合計");
+      assert(agg1.placedSquares===171, "2人戦: 置いたマス数も2色合計");
+      var agg3 = computeParticipantScore([0], fakeColors);
+      assert(agg3.score===20 && agg3.perColor.length===1, "1色担当の得点はその色のみ（中立色は含めない）");
       /* 全CPUシミュレーション完走 */
       (function(){
         var board = emptyBoard();
@@ -715,692 +795,933 @@
     }
     </script>
     <script>
-    "use strict";
-    /* ================= ゲーム状態とUI ================= */
-    var slotTypes = ["human","cpu","cpu","cpu"]; /* 0=青 1=黄 2=赤 3=緑 */
-    var slotNames = PLAYER_NAMES.slice(); /* 人間プレイヤーの入力名（空欄なら色の名前） */
-    function effectiveName(i){
-      if (slotTypes[i] !== "human") return PLAYER_NAMES[i]; /* CPUの名前は色の名前で固定 */
-      var n = (slotNames[i] || "").trim().slice(0, 12);
-      return n || PLAYER_NAMES[i];
-    }
-    var G = null; /* ゲーム状態 */
-    var cpuTimer = null;
+"use strict";
+/* ================= ゲーム状態とUI ================= */
+/* 人数モード: 2人=各2色(青+赤 / 黄+緑)、3人=各1色+中立色、4人=各1色。
+   手番の色順は常に 青→黄→赤→緑。 */
+var setupMode = 4;
+var setupNeutral = 3; /* 3人戦の中立色（既定は緑） */
+function defaultSetupParts(){
+  return {
+    2: [{type:"human",name:""},{type:"cpu",name:""}],
+    3: [{type:"human",name:""},{type:"cpu",name:""},{type:"cpu",name:""}],
+    4: [{type:"human",name:""},{type:"cpu",name:""},{type:"cpu",name:""},{type:"cpu",name:""}]
+  };
+}
+var setupParts = defaultSetupParts();
+function defaultPartName(mode, partIdx, colors){
+  if (mode===4) return PLAYER_NAMES[colors[0]];
+  return "プレイヤー" + (partIdx+1);
+}
+function effectivePartName(mode, partIdx, part, colors){
+  if (part.type !== "human") return defaultPartName(mode, partIdx, colors);
+  var n = (part.name || "").trim().slice(0, 12);
+  return n || defaultPartName(mode, partIdx, colors);
+}
+var G = null; /* ゲーム状態 */
+var cpuTimer = null;
 
-    function $(id){ return document.getElementById(id); }
-    var toastTimer = null;
-    function toast(msg){
-      var t = $("toast"); t.textContent = msg; t.classList.add("show");
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 2600);
-    }
+function $(id){ return document.getElementById(id); }
+var toastTimer = null;
+function toast(msg){
+  var t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 2600);
+}
 
-    /* ---------- 自動保存（localStorage） ---------- */
-    var SAVE_KEY = "bgc_save_burotukusu";
-    var SAVE_VERSION = 1;
-    function serializeGame(g){
-      return {
-        v: SAVE_VERSION,
-        board: g.board.map(function(r){ return r.slice(); }),
-        players: g.players.map(function(p){
-          return { idx:p.idx, name:p.name, type:p.type, remaining:p.remaining.slice(),
-                   placedCount:p.placedCount, lastPieceId:p.lastPieceId, finished:!!p.finished };
-        }),
-        current: g.current,
-        sel: g.sel ? { pieceId:g.sel.pieceId, rot:g.sel.rot, flip:!!g.sel.flip } : null,
-        ghost: g.ghost ? { ox:g.ghost.ox, oy:g.ghost.oy } : null,
-        over: !!g.over
-      };
+/* ---------- 現在の手番（色と操作者） ---------- */
+function curColorState(){ return G.colors[G.current]; }
+function ownerOfColor(colorIdx){
+  for (var i=0;i<G.participants.length;i++){
+    if (G.participants[i].colors.indexOf(colorIdx) !== -1) return i;
+  }
+  return -1; /* 中立色 */
+}
+function isNeutralTurn(){ return G.neutralIdx !== null && G.current === G.neutralIdx; }
+function operatorIdx(){
+  if (isNeutralTurn()) return G.neutralController;
+  return ownerOfColor(G.current);
+}
+function curOperator(){ return G.participants[operatorIdx()]; }
+function curType(){ return curOperator().type; }
+function isFirstMoveColor(colorState){ return colorState.placedCount===0; }
+function colorLabel(colorIdx){ return PLAYER_NAMES[colorIdx]; }
+function turnLabel(){
+  if (isNeutralTurn()){
+    return "中立（" + colorLabel(G.current) + "）の番：" + curOperator().name + "が置きます";
+  }
+  var op = curOperator();
+  if (G.mode===4) return op.name + "の番です";
+  return op.name + "（" + colorLabel(G.current) + "）の番です";
+}
+function colorOwnerLabel(colorIdx){
+  if (G.neutralIdx !== null && colorIdx === G.neutralIdx) return "中立（" + colorLabel(colorIdx) + "）";
+  var op = G.participants[ownerOfColor(colorIdx)];
+  if (G.mode===4) return op.name;
+  return op.name + "（" + colorLabel(colorIdx) + "）";
+}
+
+/* ---------- 自動保存（localStorage） ---------- */
+var SAVE_KEY = "bgc_save_burotukusu";
+var SAVE_VERSION = 2;
+function serializeGame(g){
+  return {
+    v: SAVE_VERSION,
+    mode: g.mode,
+    neutralIdx: g.neutralIdx,
+    neutralTurnCount: g.neutralTurnCount,
+    neutralController: g.neutralController,
+    board: g.board.map(function(r){ return r.slice(); }),
+    colors: g.colors.map(function(c){
+      return { remaining:c.remaining.slice(), placedCount:c.placedCount,
+               lastPieceId:c.lastPieceId, finished:!!c.finished };
+    }),
+    participants: g.participants.map(function(p){
+      return { name:p.name, nameInput:p.nameInput, type:p.type, colors:p.colors.slice() };
+    }),
+    current: g.current,
+    sel: g.sel ? { pieceId:g.sel.pieceId, rot:g.sel.rot, flip:!!g.sel.flip } : null,
+    ghost: g.ghost ? { ox:g.ghost.ox, oy:g.ghost.oy } : null,
+    over: !!g.over
+  };
+}
+function validateBoardAndColors(board, colorsData){
+  if (!Array.isArray(board) || board.length !== BOARD_N) return null;
+  var counts = [0,0,0,0];
+  for (var y=0;y<BOARD_N;y++){
+    if (!Array.isArray(board[y]) || board[y].length !== BOARD_N) return null;
+    for (var x=0;x<BOARD_N;x++){
+      var v = board[y][x];
+      if (!Number.isInteger(v) || v<0 || v>4) return null;
+      if (v>0) counts[v-1]++;
     }
-    function deserializeGame(data){
-      try{
-        if (!data || data.v !== SAVE_VERSION || data.over) return null;
-        if (!Array.isArray(data.board) || data.board.length !== BOARD_N) return null;
-        var counts = [0,0,0,0];
-        for (var y=0;y<BOARD_N;y++){
-          if (!Array.isArray(data.board[y]) || data.board[y].length !== BOARD_N) return null;
-          for (var x=0;x<BOARD_N;x++){
-            var v = data.board[y][x];
-            if (!Number.isInteger(v) || v<0 || v>4) return null;
-            if (v>0) counts[v-1]++;
-          }
-        }
-        if (!Array.isArray(data.players) || data.players.length !== 4) return null;
-        var humans = 0;
-        var players = [];
-        for (var i=0;i<4;i++){
-          var p = data.players[i];
-          if (!p || p.idx !== i || (p.type!=="human" && p.type!=="cpu")) return null;
-          if (p.type==="human") humans++;
-          if (!Array.isArray(p.remaining)) return null;
-          var seen = {}, remainSquares = 0;
-          for (var j=0;j<p.remaining.length;j++){
-            if (!PIECE_MAP[p.remaining[j]] || seen[p.remaining[j]]) return null;
-            seen[p.remaining[j]] = 1;
-            remainSquares += PIECE_MAP[p.remaining[j]].cells.length;
-          }
-          if (!Number.isInteger(p.placedCount) || p.placedCount !== 21 - p.remaining.length) return null;
-          if (p.lastPieceId !== null && !PIECE_MAP[p.lastPieceId]) return null;
-          if (p.placedCount===0 && p.lastPieceId !== null) return null;
-          if (counts[i] !== 89 - remainSquares) return null;
-          var savedName = (typeof p.name === "string") ? p.name.trim().slice(0, 12) : "";
-          players.push({ idx:i, name:(p.type==="human" && savedName) ? savedName : PLAYER_NAMES[i], type:p.type, remaining:p.remaining.slice(),
-                         placedCount:p.placedCount, lastPieceId:p.lastPieceId, finished:!!p.finished });
-        }
-        if (!humans) return null;
-        if (!Number.isInteger(data.current) || data.current<0 || data.current>3) return null;
-        var sel = null;
-        if (data.sel !== null && data.sel !== undefined){
-          if (!data.sel || players[data.current].remaining.indexOf(data.sel.pieceId)===-1) return null;
-          if (!Number.isInteger(data.sel.rot) || data.sel.rot<0 || data.sel.rot>3) return null;
-          sel = { pieceId:data.sel.pieceId, rot:data.sel.rot, flip:!!data.sel.flip };
-        }
-        var ghost = null;
-        if (data.ghost !== null && data.ghost !== undefined){
-          if (!data.ghost || !Number.isInteger(data.ghost.ox) || !Number.isInteger(data.ghost.oy)) return null;
-          if (data.ghost.ox<-5 || data.ghost.ox>BOARD_N || data.ghost.oy<-5 || data.ghost.oy>BOARD_N) return null;
-          ghost = { ox:data.ghost.ox, oy:data.ghost.oy };
-        }
-        return { board:data.board.map(function(r){ return r.slice(); }), players:players,
-                 current:data.current, sel:sel, ghost:ghost, over:false };
-      }catch(e){ return null; }
+  }
+  if (!Array.isArray(colorsData) || colorsData.length !== 4) return null;
+  var colors = [];
+  for (var i=0;i<4;i++){
+    var c = colorsData[i];
+    if (!c || !Array.isArray(c.remaining)) return null;
+    var seen = {}, remainSquares = 0;
+    for (var j=0;j<c.remaining.length;j++){
+      if (!PIECE_MAP[c.remaining[j]] || seen[c.remaining[j]]) return null;
+      seen[c.remaining[j]] = 1;
+      remainSquares += PIECE_MAP[c.remaining[j]].cells.length;
     }
-    function saveGame(){
-      if (!G || G.over) return;
-      try{ localStorage.setItem(SAVE_KEY, JSON.stringify(serializeGame(G))); }catch(e){}
-    }
-    function clearSave(){
-      try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
-    }
-    function loadSavedGame(){
-      try{
-        var raw = localStorage.getItem(SAVE_KEY);
-        if (!raw) return null;
-        return deserializeGame(JSON.parse(raw));
-      }catch(e){ return null; }
-    }
-    function updateContinueBtn(){
-      var saved = loadSavedGame();
-      var row = $("continue-row");
-      if (!saved){ row.classList.add("hidden"); return; }
-      var pl = saved.players[saved.current];
-      var placed = saved.players.reduce(function(s,p){ return s + p.placedCount; }, 0);
-      $("btn-continue").textContent = "つづきから再開（" + pl.name + "の番・" + placed + "手まで進行中）";
-      row.classList.remove("hidden");
-    }
-    function resumeGame(){
-      var saved = loadSavedGame();
-      if (!saved){ updateContinueBtn(); toast("保存データが見つかりませんでした"); return; }
-      clearTimeout(cpuTimer);
-      G = saved;
-      slotTypes = G.players.map(function(p){ return p.type; });
-      G.players.forEach(function(p){ if (p.type==="human") slotNames[p.idx] = p.name; });
-      renderSlots();
-      $("screen-setup").classList.add("hidden");
-      $("screen-game").classList.remove("hidden");
-      buildBoardDom();
-      render();
-      var pl = curPlayer();
-      if (pl.type==="cpu" && !G.over){
-        cpuTimer = setTimeout(runCpuTurn, 750);
+    if (!Number.isInteger(c.placedCount) || c.placedCount !== 21 - c.remaining.length) return null;
+    if (c.lastPieceId !== null && !PIECE_MAP[c.lastPieceId]) return null;
+    if (c.placedCount===0 && c.lastPieceId !== null) return null;
+    if (counts[i] !== 89 - remainSquares) return null;
+    colors.push({ idx:i, remaining:c.remaining.slice(), placedCount:c.placedCount,
+                  lastPieceId:c.lastPieceId, finished:!!c.finished });
+  }
+  return colors;
+}
+function deserializeGame(data){
+  try{
+    if (!data || data.over) return null;
+    /* 旧形式(v1: 常に4色・色ごとのプレイヤー)を4人戦として読み替える */
+    if (data.v === 1){
+      if (!Array.isArray(data.players) || data.players.length !== 4) return null;
+      var v1colors = validateBoardAndColors(data.board, data.players);
+      if (!v1colors) return null;
+      var v1parts = [], v1humans = 0;
+      for (var i=0;i<4;i++){
+        var p = data.players[i];
+        if (!p || p.idx !== i || (p.type!=="human" && p.type!=="cpu")) return null;
+        if (p.type==="human") v1humans++;
+        var savedName = (typeof p.name === "string") ? p.name.trim().slice(0, 12) : "";
+        var nameInput = (p.type==="human" && savedName && savedName !== PLAYER_NAMES[i]) ? savedName : "";
+        v1parts.push({ name: effectivePartName(4, i, {type:p.type, name:nameInput}, [i]),
+                       nameInput:nameInput, type:p.type, colors:[i] });
       }
+      if (!v1humans) return null;
+      return finishDeserialize(data, 4, null, 0, null, v1colors, v1parts);
     }
+    if (data.v !== SAVE_VERSION) return null;
+    var mode = data.mode;
+    if (mode!==2 && mode!==3 && mode!==4) return null;
+    var neutralIdx = (mode===3) ? data.neutralIdx : null;
+    if (mode===3 && (!Number.isInteger(neutralIdx) || neutralIdx<0 || neutralIdx>3)) return null;
+    if (mode!==3 && data.neutralIdx !== null && data.neutralIdx !== undefined) return null;
+    var setup = setupForMode(mode, neutralIdx);
+    if (!Array.isArray(data.participants) || data.participants.length !== setup.participants.length) return null;
+    var colors = validateBoardAndColors(data.board, data.colors);
+    if (!colors) return null;
+    var participants = [], humans = 0;
+    for (var k=0;k<setup.participants.length;k++){
+      var pp = data.participants[k];
+      if (!pp || (pp.type!=="human" && pp.type!=="cpu")) return null;
+      if (JSON.stringify(pp.colors) !== JSON.stringify(setup.participants[k])) return null;
+      if (pp.type==="human") humans++;
+      var ni = (typeof pp.nameInput === "string") ? pp.nameInput.trim().slice(0, 12) : "";
+      participants.push({ name: effectivePartName(mode, k, {type:pp.type, name:ni}, setup.participants[k]),
+                          nameInput: ni, type: pp.type, colors: setup.participants[k].slice() });
+    }
+    if (!humans) return null;
+    var ntc = (mode===3) ? data.neutralTurnCount : 0;
+    if (!Number.isInteger(ntc) || ntc<0) return null;
+    var nc = null;
+    if (mode===3 && data.current === neutralIdx){
+      nc = data.neutralController;
+      if (!Number.isInteger(nc) || nc<0 || nc>2) return null;
+    }
+    return finishDeserialize(data, mode, neutralIdx, ntc, nc, colors, participants);
+  }catch(e){ return null; }
+}
+function finishDeserialize(data, mode, neutralIdx, neutralTurnCount, neutralController, colors, participants){
+  if (!Number.isInteger(data.current) || data.current<0 || data.current>3) return null;
+  var sel = null;
+  if (data.sel !== null && data.sel !== undefined){
+    if (!data.sel || colors[data.current].remaining.indexOf(data.sel.pieceId)===-1) return null;
+    if (!Number.isInteger(data.sel.rot) || data.sel.rot<0 || data.sel.rot>3) return null;
+    sel = { pieceId:data.sel.pieceId, rot:data.sel.rot, flip:!!data.sel.flip };
+  }
+  var ghost = null;
+  if (data.ghost !== null && data.ghost !== undefined){
+    if (!data.ghost || !Number.isInteger(data.ghost.ox) || !Number.isInteger(data.ghost.oy)) return null;
+    if (data.ghost.ox<-5 || data.ghost.ox>BOARD_N || data.ghost.oy<-5 || data.ghost.oy>BOARD_N) return null;
+    ghost = { ox:data.ghost.ox, oy:data.ghost.oy };
+  }
+  return { mode:mode, neutralIdx:neutralIdx, neutralTurnCount:neutralTurnCount,
+           neutralController:neutralController,
+           board:data.board.map(function(r){ return r.slice(); }),
+           colors:colors, participants:participants,
+           current:data.current, sel:sel, ghost:ghost, over:false };
+}
+function saveGame(){
+  if (!G || G.over) return;
+  try{ localStorage.setItem(SAVE_KEY, JSON.stringify(serializeGame(G))); }catch(e){}
+}
+function clearSave(){
+  try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
+}
+function loadSavedGame(){
+  try{
+    var raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    return deserializeGame(JSON.parse(raw));
+  }catch(e){ return null; }
+}
+function savedTurnText(saved){
+  var keep = G; G = saved;
+  var txt = turnLabel();
+  G = keep;
+  return txt;
+}
+function updateContinueBtn(){
+  var saved = loadSavedGame();
+  var row = $("continue-row");
+  if (!saved){ row.classList.add("hidden"); return; }
+  var placed = saved.colors.reduce(function(s,c){ return s + c.placedCount; }, 0);
+  $("btn-continue").textContent = "つづきから再開（" + saved.mode + "人戦・" + savedTurnText(saved) + "・" + placed + "手まで進行中）";
+  row.classList.remove("hidden");
+}
+function syncSetupFromGame(){
+  setupMode = G.mode;
+  if (G.mode===3) setupNeutral = G.neutralIdx;
+  setupParts[G.mode] = G.participants.map(function(p){
+    return { type:p.type, name:p.nameInput || "" };
+  });
+  renderSetup();
+}
+function resumeGame(){
+  var saved = loadSavedGame();
+  if (!saved){ updateContinueBtn(); toast("保存データが見つかりませんでした"); return; }
+  clearTimeout(cpuTimer);
+  G = saved;
+  syncSetupFromGame();
+  $("screen-setup").classList.add("hidden");
+  $("screen-game").classList.remove("hidden");
+  buildBoardDom();
+  render();
+  if (curType()==="cpu" && !G.over){
+    cpuTimer = setTimeout(runCpuTurn, 750);
+  }
+}
 
-    /* ---------- 設定画面 ---------- */
-    function renderSlots(){
-      var list = $("slot-list"); list.innerHTML = "";
-      PLAYER_NAMES.forEach(function(nm, i){
-        var row = document.createElement("div"); row.className = "slot-row";
-        var chip = document.createElement("span"); chip.className = "chip-color p"+(i+1);
-        var name = document.createElement("span"); name.className = "slot-name"; name.textContent = nm;
-        var corner = document.createElement("span"); corner.className = "slot-corner";
-        corner.textContent = "スタート: " + (["左上の角","右上の角","右下の角","左下の角"])[i];
-        var seg = document.createElement("div"); seg.className = "seg";
-        [["human","人間"],["cpu","CPU"]].forEach(function(opt){
-          var b = document.createElement("button");
-          b.textContent = opt[1];
-          if (slotTypes[i]===opt[0]) b.className = "on";
-          b.addEventListener("click", function(){ slotTypes[i]=opt[0]; renderSlots(); });
-          seg.appendChild(b);
-        });
-        row.appendChild(chip); row.appendChild(name); row.appendChild(corner); row.appendChild(seg);
-        if (slotTypes[i] === "human"){
-          var inputRow = document.createElement("div"); inputRow.className = "slot-name-input-row";
-          var label = document.createElement("label");
-          label.textContent = "名前";
-          label.htmlFor = "slot-name-" + i;
-          var input = document.createElement("input");
-          input.className = "slot-name-input";
-          input.id = "slot-name-" + i;
-          input.type = "text";
-          input.maxLength = 12;
-          input.value = slotNames[i];
-          input.placeholder = nm;
-          input.setAttribute("aria-label", nm + "のプレイヤーの名前");
-          (function(idx, el){
-            el.addEventListener("input", function(){ slotNames[idx] = el.value; });
-          })(i, input);
-          inputRow.appendChild(label); inputRow.appendChild(input);
-          row.appendChild(inputRow);
-        }
-        list.appendChild(row);
+/* ---------- 設定画面 ---------- */
+function renderSetup(){
+  /* 人数選択 */
+  var modeSeg = $("mode-seg"); modeSeg.innerHTML = "";
+  [2,3,4].forEach(function(m){
+    var b = document.createElement("button");
+    b.textContent = m + "人";
+    if (setupMode===m) b.className = "on";
+    b.addEventListener("click", function(){ setupMode=m; renderSetup(); });
+    modeSeg.appendChild(b);
+  });
+  /* 中立色選択（3人戦のみ） */
+  var neutralRow = $("neutral-row");
+  if (setupMode===3){
+    neutralRow.classList.remove("hidden");
+    var nSeg = $("neutral-seg"); nSeg.innerHTML = "";
+    PLAYER_NAMES.forEach(function(nm, i){
+      var b = document.createElement("button");
+      b.textContent = nm;
+      if (setupNeutral===i) b.className = "on";
+      b.addEventListener("click", function(){ setupNeutral=i; renderSetup(); });
+      nSeg.appendChild(b);
+    });
+  } else {
+    neutralRow.classList.add("hidden");
+  }
+  var setup = setupForMode(setupMode, setupNeutral);
+  var note = $("setup-note");
+  if (setupMode===2){
+    note.textContent = "2人戦では1人が対角の2色を担当します（プレイヤー1：青＋赤、プレイヤー2：黄＋緑）。手番は青→黄→赤→緑の順で、得点は担当する2色の合計です。最低1人は人間にしてください。";
+  } else if (setupMode===3){
+    note.textContent = "3人戦では各プレイヤーが1色ずつ担当し、残りの「" + PLAYER_NAMES[setupNeutral] + "」は中立色です。中立色の手番は3人が順番に担当して置き、中立色の得点は数えません。手番は青→黄→赤→緑の順です。最低1人は人間にしてください。";
+  } else {
+    note.textContent = "4人戦では各プレイヤーが1色ずつ担当します。手番は青→黄→赤→緑の順です。「人間」にしたプレイヤーはこの端末で順番に操作し、名前を変更できます（空欄の場合は色の名前になります）。最低1人は人間にしてください。";
+  }
+  var cornerNames = ["左上の角","右上の角","右下の角","左下の角"];
+  var list = $("slot-list"); list.innerHTML = "";
+  setup.participants.forEach(function(colors, i){
+    var part = setupParts[setupMode][i];
+    var row = document.createElement("div"); row.className = "slot-row";
+    var chips = document.createElement("span"); chips.className = "chip-colors";
+    colors.forEach(function(ci){
+      var chip = document.createElement("span"); chip.className = "chip-color p"+(ci+1);
+      chips.appendChild(chip);
+    });
+    var name = document.createElement("span"); name.className = "slot-name";
+    name.textContent = colors.map(function(ci){ return PLAYER_NAMES[ci]; }).join("＋");
+    var corner = document.createElement("span"); corner.className = "slot-corner";
+    corner.textContent = "スタート: " + colors.map(function(ci){ return cornerNames[ci]; }).join("・");
+    var seg = document.createElement("div"); seg.className = "seg";
+    [["human","人間"],["cpu","CPU"]].forEach(function(opt){
+      var b = document.createElement("button");
+      b.textContent = opt[1];
+      if (part.type===opt[0]) b.className = "on";
+      (function(idx, val){
+        b.addEventListener("click", function(){ setupParts[setupMode][idx].type=val; renderSetup(); });
+      })(i, opt[0]);
+      seg.appendChild(b);
+    });
+    row.appendChild(chips); row.appendChild(name); row.appendChild(corner); row.appendChild(seg);
+    if (part.type === "human"){
+      var inputRow = document.createElement("div"); inputRow.className = "slot-name-input-row";
+      var label = document.createElement("label");
+      label.textContent = "名前";
+      label.htmlFor = "slot-name-" + i;
+      var input = document.createElement("input");
+      input.className = "slot-name-input";
+      input.id = "slot-name-" + i;
+      input.type = "text";
+      input.maxLength = 12;
+      input.value = part.name;
+      input.placeholder = defaultPartName(setupMode, i, colors);
+      input.setAttribute("aria-label", defaultPartName(setupMode, i, colors) + "の名前");
+      (function(idx, el){
+        el.addEventListener("input", function(){ setupParts[setupMode][idx].name = el.value; });
+      })(i, input);
+      inputRow.appendChild(label); inputRow.appendChild(input);
+      row.appendChild(inputRow);
+    }
+    list.appendChild(row);
+  });
+}
+
+/* ---------- ミニ図形描画 ---------- */
+function miniGrid(cells, pIdx, cellPx){
+  var maxX = Math.max.apply(null, cells.map(function(c){return c[0];}));
+  var maxY = Math.max.apply(null, cells.map(function(c){return c[1];}));
+  var set = {}; cells.forEach(function(c){ set[c[0]+","+c[1]]=1; });
+  var div = document.createElement("div"); div.className = "mini-grid";
+  div.style.gridTemplateColumns = "repeat("+(maxX+1)+", "+cellPx+"px)";
+  div.style.gridTemplateRows = "repeat("+(maxY+1)+", "+cellPx+"px)";
+  for (var y=0;y<=maxY;y++) for (var x=0;x<=maxX;x++){
+    var d = document.createElement("div"); d.className = "mini-cell";
+    if (set[x+","+y]) d.classList.add("on"+(pIdx+1));
+    div.appendChild(d);
+  }
+  return div;
+}
+
+/* ---------- ゲーム開始 ---------- */
+function newGame(){
+  var setup = setupForMode(setupMode, setupNeutral);
+  G = {
+    mode: setupMode,
+    neutralIdx: setup.neutral,
+    neutralTurnCount: 0,
+    neutralController: null,
+    board: emptyBoard(),
+    colors: PLAYER_NAMES.map(function(nm, i){
+      return { idx:i, remaining: PIECES.map(function(p){ return p.id; }),
+               placedCount:0, lastPieceId:null, finished:false };
+    }),
+    participants: setup.participants.map(function(colors, i){
+      var part = setupParts[setupMode][i];
+      return { name: effectivePartName(setupMode, i, part, colors),
+               nameInput: part.type==="human" ? (part.name||"").trim().slice(0,12) : "",
+               type: part.type, colors: colors.slice() };
+    }),
+    current: 0,
+    sel: null,
+    ghost: null,
+    over: false
+  };
+  clearTimeout(cpuTimer);
+  saveGame();
+  $("screen-setup").classList.add("hidden");
+  $("screen-game").classList.remove("hidden");
+  buildBoardDom();
+  startTurn();
+}
+function buildBoardDom(){
+  var board = $("board"); board.innerHTML = "";
+  for (var y=0;y<BOARD_N;y++) for (var x=0;x<BOARD_N;x++){
+    var d = document.createElement("div"); d.className = "cell";
+    d.dataset.x = x; d.dataset.y = y;
+    for (var ci=0; ci<4; ci++){
+      if (CORNERS[ci][0]===x && CORNERS[ci][1]===y) d.classList.add("corner"+(ci+1));
+    }
+    board.appendChild(d);
+  }
+  board.onclick = function(ev){
+    var t = ev.target;
+    if (!t.dataset || t.dataset.x===undefined) return;
+    onBoardTap(parseInt(t.dataset.x,10), parseInt(t.dataset.y,10));
+  };
+}
+function cellEl(x,y){ return $("board").children[y*BOARD_N+x]; }
+
+/* ---------- 描画 ---------- */
+function currentCells(){
+  if (!G.sel) return null;
+  return transformCells(PIECE_MAP[G.sel.pieceId].cells, G.sel.rot, G.sel.flip);
+}
+function ghostAbsCells(){
+  var cs = currentCells();
+  if (!cs || !G.ghost) return null;
+  return cs.map(function(c){ return [c[0]+G.ghost.ox, c[1]+G.ghost.oy]; });
+}
+function ghostValid(){
+  var abs = ghostAbsCells();
+  if (!abs) return false;
+  return canPlace(G.board, abs, G.current, isFirstMoveColor(curColorState()));
+}
+function participantScore(part){
+  return computeParticipantScore(part.colors, G.colors);
+}
+function render(){
+  if (!G) return;
+  var humanTurn = !G.over && curType()==="human";
+  /* 盤面 */
+  var hints = {};
+  if (humanTurn){
+    var DG = [[1,1],[1,-1],[-1,1],[-1,-1]];
+    for (var y=0;y<BOARD_N;y++) for (var x=0;x<BOARD_N;x++){
+      if (G.board[y][x]!==G.current+1) continue;
+      DG.forEach(function(d){
+        var ax=x+d[0], ay=y+d[1];
+        if (inBounds(ax,ay) && G.board[ay][ax]===0) hints[ax+","+ay]=1;
       });
     }
-
-    /* ---------- ミニ図形描画 ---------- */
-    function miniGrid(cells, pIdx, cellPx){
-      var maxX = Math.max.apply(null, cells.map(function(c){return c[0];}));
-      var maxY = Math.max.apply(null, cells.map(function(c){return c[1];}));
-      var set = {}; cells.forEach(function(c){ set[c[0]+","+c[1]]=1; });
-      var div = document.createElement("div"); div.className = "mini-grid";
-      div.style.gridTemplateColumns = "repeat("+(maxX+1)+", "+cellPx+"px)";
-      div.style.gridTemplateRows = "repeat("+(maxY+1)+", "+cellPx+"px)";
-      for (var y=0;y<=maxY;y++) for (var x=0;x<=maxX;x++){
-        var d = document.createElement("div"); d.className = "mini-cell";
-        if (set[x+","+y]) d.classList.add("on"+(pIdx+1));
-        div.appendChild(d);
-      }
-      return div;
+  }
+  var ghostSet = {}, gv = ghostValid();
+  var abs = ghostAbsCells();
+  if (abs && humanTurn) abs.forEach(function(c){ ghostSet[c[0]+","+c[1]]=1; });
+  for (var yy=0; yy<BOARD_N; yy++) for (var xx=0; xx<BOARD_N; xx++){
+    var el = cellEl(xx,yy), v = G.board[yy][xx];
+    var cls = "cell";
+    for (var ci=0; ci<4; ci++) if (CORNERS[ci][0]===xx && CORNERS[ci][1]===yy) cls += " corner"+(ci+1);
+    if (v) cls += " f"+v;
+    else if (ghostSet[xx+","+yy]) cls += gv ? " ghost-ok" : " ghost-ng";
+    else if (hints[xx+","+yy]) cls += " hint";
+    el.className = cls;
+    if (ghostSet[xx+","+yy] && gv) el.style.setProperty("--gc", getComputedStyle(document.documentElement).getPropertyValue("--c"+(G.current+1)));
+    else el.style.removeProperty("--gc");
+  }
+  /* バナー */
+  var banner = $("turn-banner");
+  if (G.over){ banner.textContent = "ゲーム終了"; banner.className = "turn-banner t1"; }
+  else {
+    banner.textContent = turnLabel() + (curType()==="cpu" ? "（CPUが考え中…）" : "");
+    banner.className = "turn-banner t"+(G.current+1);
+  }
+  renderScoreboard();
+  renderSelPanel();
+  renderTray();
+}
+function scoreChipEl(opts){
+  var chip = document.createElement("div");
+  chip.className = "score-chip" + (opts.active ? " active" : "") + (opts.done ? " done" : "");
+  var head = document.createElement("div"); head.className = "sc-head";
+  opts.colors.forEach(function(ci){
+    var dot = document.createElement("span"); dot.className = "dot p"+(ci+1);
+    head.appendChild(dot);
+  });
+  var nm = document.createElement("span"); nm.textContent = opts.title;
+  head.appendChild(nm);
+  chip.appendChild(head);
+  var line = document.createElement("div");
+  line.innerHTML = "残り <span class='sc-num'>" + opts.remain + "</span> マス";
+  chip.appendChild(line);
+  if (opts.breakdown){
+    var bd = document.createElement("div"); bd.textContent = opts.breakdown;
+    chip.appendChild(bd);
+  }
+  var line2 = document.createElement("div");
+  line2.textContent = opts.status;
+  chip.appendChild(line2);
+  return chip;
+}
+function renderScoreboard(){
+  var sb = $("scoreboard"); sb.innerHTML = "";
+  var chipCount = G.participants.length + (G.mode===3 ? 1 : 0);
+  sb.className = "scoreboard cols-" + chipCount;
+  G.participants.forEach(function(part, pi){
+    var sc = participantScore(part);
+    var done = part.colors.every(function(ci){ return G.colors[ci].finished; });
+    var active = !G.over && !isNeutralTurn() && ownerOfColor(G.current)===pi;
+    var breakdown = null;
+    if (part.colors.length > 1){
+      breakdown = sc.perColor.map(function(pc){
+        return colorLabel(pc.colorIdx) + " " + pc.score + "点";
+      }).join(" / ");
     }
+    sb.appendChild(scoreChipEl({
+      colors: part.colors,
+      title: part.name + (part.type==="cpu" ? "・CPU" : "") +
+             (G.mode!==4 ? "（" + part.colors.map(colorLabel).join("＋") + "）" : ""),
+      remain: sc.remain,
+      breakdown: breakdown,
+      status: done ? "置ける場所なし" : ("現在 " + sc.score + " 点"),
+      active: active, done: done
+    }));
+  });
+  if (G.mode===3){
+    var nc = G.colors[G.neutralIdx];
+    var nsc = computeScore(nc.remaining, nc.lastPieceId);
+    sb.appendChild(scoreChipEl({
+      colors: [G.neutralIdx],
+      title: "中立（" + colorLabel(G.neutralIdx) + "）",
+      remain: nsc.remain,
+      breakdown: null,
+      status: nc.finished ? "置ける場所なし" : "得点対象外",
+      active: !G.over && isNeutralTurn(), done: nc.finished
+    }));
+  }
+}
+function renderSelPanel(){
+  var prev = $("sel-preview"); prev.innerHTML = "";
+  var placeBtn = $("btn-place");
+  if (!G.sel){
+    $("sel-name").textContent = "ピースを選んでください";
+    $("sel-desc").textContent = "下のトレイからピースをタップし、盤面をタップして置きたい位置を決めます。";
+    $("valid-msg").textContent = "";
+    placeBtn.disabled = true;
+    return;
+  }
+  var cs = currentCells();
+  var cellPx = Math.max(10, Math.min(16, Math.floor(72 / Math.max(cs.length ? (Math.max.apply(null, cs.map(function(c){return c[0];}))+1) : 1, (Math.max.apply(null, cs.map(function(c){return c[1];}))+1)))));
+  prev.appendChild(miniGrid(cs, G.current, cellPx));
+  var piece = PIECE_MAP[G.sel.pieceId];
+  $("sel-name").textContent = piece.name + "（" + piece.cells.length + "マス）";
+  $("sel-desc").textContent = "盤面をタップすると位置を動かせます。「回転」「反転」で向きを変えられます。";
+  var vm = $("valid-msg");
+  if (ghostValid()){ vm.textContent = "この位置に置けます"; vm.className = "valid-msg ok"; placeBtn.disabled = false; }
+  else { vm.textContent = "この位置には置けません"; vm.className = "valid-msg ng"; placeBtn.disabled = true; }
+}
+function renderTray(){
+  var cs = curColorState();
+  var grid = $("tray-grid"); grid.innerHTML = "";
+  $("tray-title").textContent = colorOwnerLabel(G.current) + "の残りのピース（" + cs.remaining.length + "個）";
+  var sorted = PIECES.slice().sort(function(a,b){ return b.cells.length - a.cells.length; });
+  sorted.forEach(function(p){
+    var used = cs.remaining.indexOf(p.id)===-1;
+    var btn = document.createElement("button");
+    btn.className = "tray-item" + (used ? " used" : "") + (G.sel && G.sel.pieceId===p.id ? " selected" : "");
+    btn.setAttribute("aria-label", p.name);
+    var w = Math.max.apply(null, p.cells.map(function(c){return c[0];}))+1;
+    var h = Math.max.apply(null, p.cells.map(function(c){return c[1];}))+1;
+    var px = Math.max(6, Math.min(11, Math.floor(44/Math.max(w,h))));
+    btn.appendChild(miniGrid(normalizeCells(p.cells), G.current, px));
+    if (!used) btn.addEventListener("click", function(){ selectPiece(p.id); });
+    grid.appendChild(btn);
+  });
+}
 
-    /* ---------- ゲーム開始 ---------- */
-    function newGame(){
-      G = {
-        board: emptyBoard(),
-        players: PLAYER_NAMES.map(function(nm, i){
-          return {
-            idx: i, name: effectiveName(i), type: slotTypes[i],
-            remaining: PIECES.map(function(p){ return p.id; }),
-            placedCount: 0, lastPieceId: null, finished: false
-          };
-        }),
-        current: 0,
-        sel: null,       /* {pieceId, rot, flip} */
-        ghost: null,     /* {ox, oy} 盤面上の原点 */
-        over: false
-      };
-      /* 新しい対局を始めた時点で旧保存を初期状態で上書きする。
-         最初の操作前に閉じても、古い対局が「つづきから」に残らない。 */
-      clearTimeout(cpuTimer);
-      saveGame();
-      $("screen-setup").classList.add("hidden");
-      $("screen-game").classList.remove("hidden");
-      buildBoardDom();
+/* ---------- 操作 ---------- */
+function selectPiece(pieceId){
+  if (curType()!=="human" || G.over) return;
+  G.sel = { pieceId: pieceId, rot: 0, flip: false };
+  var pls = findPlacements(G.board, G.current, pieceId, isFirstMoveColor(curColorState()));
+  if (pls.length){
+    G.ghost = { ox: pls[0].ox, oy: pls[0].oy };
+    syncSelToPlacement(pls[0]);
+  } else {
+    var c = CORNERS[G.current];
+    G.ghost = { ox: Math.min(Math.max(c[0]-1,0), 16), oy: Math.min(Math.max(c[1]-1,0), 16) };
+    toast("そのピースを置ける場所はありません");
+  }
+  render();
+  saveGame();
+}
+function syncSelToPlacement(pl0){
+  var base = PIECE_MAP[pl0.pieceId].cells;
+  for (var f=0; f<2; f++) for (var r=0; r<4; r++){
+    var cs = transformCells(base, r, f===1);
+    if (cellsKey(cs)===cellsKey(pl0.orient)){ G.sel.rot=r; G.sel.flip=(f===1); return; }
+  }
+}
+function onBoardTap(x, y){
+  if (!G || G.over || curType()!=="human" || !G.sel) return;
+  var cs = currentCells();
+  var anchor = cs[0];
+  G.ghost = { ox: x - anchor[0], oy: y - anchor[1] };
+  render();
+  saveGame();
+}
+function doRotate(){
+  if (!G.sel || curType()!=="human") return;
+  G.sel.rot = (G.sel.rot+1)%4;
+  render();
+  saveGame();
+}
+function doFlip(){
+  if (!G.sel || curType()!=="human") return;
+  G.sel.flip = !G.sel.flip;
+  render();
+  saveGame();
+}
+function doPlace(){
+  if (!G.sel || !ghostValid()) return;
+  applyMove(G.current, G.sel.pieceId, ghostAbsCells());
+}
+function doPass(){
+  if (curType()!=="human" || G.over) return;
+  var cs = curColorState();
+  if (hasAnyMove(G.board, G.current, cs.remaining, isFirstMoveColor(cs))){
+    toast("まだ置ける場所があります。パスはできません");
+    return;
+  }
+  cs.finished = true;
+  toast(colorOwnerLabel(G.current) + "は置ける場所がないためパスしました");
+  if (isNeutralTurn()) G.neutralTurnCount++;
+  advanceTurn();
+}
+function applyMove(colorIdx, pieceId, absCells){
+  absCells.forEach(function(c){ G.board[c[1]][c[0]] = colorIdx+1; });
+  var cs = G.colors[colorIdx];
+  cs.remaining = cs.remaining.filter(function(id){ return id !== pieceId; });
+  cs.placedCount++;
+  cs.lastPieceId = pieceId;
+  if (G.neutralIdx !== null && colorIdx === G.neutralIdx) G.neutralTurnCount++;
+  G.sel = null; G.ghost = null;
+  advanceTurn();
+}
+function advanceTurn(){
+  var skipped = [];
+  for (var step=1; step<=4; step++){
+    var idx = (G.current + step) % 4;
+    var cs = G.colors[idx];
+    if (hasAnyMove(G.board, idx, cs.remaining, isFirstMoveColor(cs))){
+      G.current = idx;
+      if (skipped.length) toast(skipped.map(function(si){ return colorOwnerLabel(si); }).join("、") + "は置ける場所がないためパス");
+      skipped.forEach(function(si){ G.colors[si].finished = true; });
       startTurn();
+      return;
     }
-    function curPlayer(){ return G.players[G.current]; }
-    function isFirstMove(pl){ return pl.placedCount===0; }
+    if (!cs.finished) skipped.push(idx);
+  }
+  G.colors.forEach(function(c){ c.finished = true; });
+  endGame();
+}
+function startTurn(){
+  G.sel = null; G.ghost = null;
+  curColorState().finished = false;
+  G.neutralController = isNeutralTurn()
+    ? neutralControllerFor(G.neutralTurnCount, G.participants.length)
+    : null;
+  render();
+  saveGame();
+  if (curType()==="cpu" && !G.over){
+    clearTimeout(cpuTimer);
+    cpuTimer = setTimeout(runCpuTurn, 750);
+  }
+}
+function runCpuTurn(){
+  if (!G || G.over) return;
+  if (curType()!=="cpu") return;
+  var cs = curColorState();
+  var mv = chooseCpuMove(G.board, G.current, cs.remaining, isFirstMoveColor(cs));
+  if (!mv){
+    cs.finished = true;
+    if (isNeutralTurn()) G.neutralTurnCount++;
+    advanceTurn();
+    return;
+  }
+  applyMove(G.current, mv.pieceId, mv.cells);
+}
+function endGame(){
+  G.over = true;
+  clearSave();
+  render();
+  var rows = G.participants.map(function(part){
+    return { part: part, sc: participantScore(part) };
+  });
+  rows.sort(function(a,b){
+    if (b.sc.score !== a.sc.score) return b.sc.score - a.sc.score;
+    return b.sc.placedSquares - a.sc.placedSquares;
+  });
+  var top = rows[0];
+  var winners = rows.filter(function(r){ return r.sc.score===top.sc.score && r.sc.placedSquares===top.sc.placedSquares; });
+  $("winner-banner").textContent = winners.length>1
+    ? winners.map(function(r){ return r.part.name; }).join("・") + " の引き分けです"
+    : top.part.name + " の勝ちです";
+  var body = $("result-body"); body.innerHTML = "";
+  rows.forEach(function(r, i){
+    var tr = document.createElement("tr");
+    if (i===0) tr.className = "winner";
+    var td0 = document.createElement("td");
+    td0.textContent = (i+1) + "位 " + r.part.name
+      + (G.mode!==4 ? "（" + r.part.colors.map(colorLabel).join("＋") + "）" : "")
+      + (r.part.type==="cpu" ? "（CPU）" : "");
+    var tdB = document.createElement("td");
+    tdB.textContent = r.sc.perColor.map(function(pc){
+      return colorLabel(pc.colorIdx) + " " + pc.score + "点";
+    }).join(" / ");
+    var td1 = document.createElement("td"); td1.textContent = r.sc.remain + "マス";
+    var td2 = document.createElement("td"); td2.textContent = r.sc.bonus ? "+" + r.sc.bonus : "0";
+    var td3 = document.createElement("td"); td3.textContent = r.sc.score + "点";
+    tr.appendChild(td0); tr.appendChild(tdB); tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3);
+    body.appendChild(tr);
+  });
+  var neutralNote = $("neutral-note");
+  if (G.mode===3){
+    var nc = G.colors[G.neutralIdx];
+    var nsc = computeScore(nc.remaining, nc.lastPieceId);
+    neutralNote.textContent = "中立（" + colorLabel(G.neutralIdx) + "）は得点に含めません（残り" + nsc.remain + "マス）。";
+    neutralNote.classList.remove("hidden");
+  } else {
+    neutralNote.classList.add("hidden");
+  }
+  $("result-back").classList.add("open");
+}
 
-    function buildBoardDom(){
-      var board = $("board"); board.innerHTML = "";
-      for (var y=0;y<BOARD_N;y++) for (var x=0;x<BOARD_N;x++){
-        var d = document.createElement("div"); d.className = "cell";
-        d.dataset.x = x; d.dataset.y = y;
-        for (var ci=0; ci<4; ci++){
-          if (CORNERS[ci][0]===x && CORNERS[ci][1]===y) d.classList.add("corner"+(ci+1));
-        }
-        board.appendChild(d);
-      }
-      board.onclick = function(ev){
-        var t = ev.target;
-        if (!t.dataset || t.dataset.x===undefined) return;
-        onBoardTap(parseInt(t.dataset.x,10), parseInt(t.dataset.y,10));
-      };
-    }
-    function cellEl(x,y){ return $("board").children[y*BOARD_N+x]; }
+/* ---------- ルール図解 ---------- */
+function buildFig(elId, ownCells, newCells, isNg){
+  var el = $(elId); el.innerHTML = "";
+  el.style.gridTemplateColumns = "repeat(4, 1fr)";
+  el.style.gridTemplateRows = "repeat(4, 1fr)";
+  var own = {}; ownCells.forEach(function(c){ own[c[0]+","+c[1]]=1; });
+  var nw = {}; newCells.forEach(function(c){ nw[c[0]+","+c[1]]=1; });
+  for (var y=0;y<4;y++) for (var x=0;x<4;x++){
+    var d = document.createElement("div"); d.className = "cell";
+    if (own[x+","+y]) d.classList.add("f1");
+    else if (nw[x+","+y]){ d.classList.add("f1"); d.style.opacity = ".45"; if (isNg) d.style.background = "var(--ng)"; }
+    el.appendChild(d);
+  }
+}
 
-    /* ---------- 描画 ---------- */
-    function currentCells(){
-      if (!G.sel) return null;
-      return transformCells(PIECE_MAP[G.sel.pieceId].cells, G.sel.rot, G.sel.flip);
-    }
-    function ghostAbsCells(){
-      var cs = currentCells();
-      if (!cs || !G.ghost) return null;
-      return cs.map(function(c){ return [c[0]+G.ghost.ox, c[1]+G.ghost.oy]; });
-    }
-    function ghostValid(){
-      var abs = ghostAbsCells();
-      if (!abs) return false;
-      var pl = curPlayer();
-      return canPlace(G.board, abs, pl.idx, isFirstMove(pl));
-    }
-    function render(){
-      if (!G) return;
-      var pl = curPlayer();
-      /* 盤面 */
-      var hints = {};
-      if (!G.over && pl.type==="human"){
-        var DG = [[1,1],[1,-1],[-1,1],[-1,-1]];
-        for (var y=0;y<BOARD_N;y++) for (var x=0;x<BOARD_N;x++){
-          if (G.board[y][x]!==pl.idx+1) continue;
-          DG.forEach(function(d){
-            var ax=x+d[0], ay=y+d[1];
-            if (inBounds(ax,ay) && G.board[ay][ax]===0) hints[ax+","+ay]=1;
-          });
-        }
-      }
-      var ghostSet = {}, gv = ghostValid();
-      var abs = ghostAbsCells();
-      if (abs && !G.over && pl.type==="human") abs.forEach(function(c){ ghostSet[c[0]+","+c[1]]=1; });
-      for (var yy=0; yy<BOARD_N; yy++) for (var xx=0; xx<BOARD_N; xx++){
-        var el = cellEl(xx,yy), v = G.board[yy][xx];
-        var cls = "cell";
-        for (var ci=0; ci<4; ci++) if (CORNERS[ci][0]===xx && CORNERS[ci][1]===yy) cls += " corner"+(ci+1);
-        if (v) cls += " f"+v;
-        else if (ghostSet[xx+","+yy]) cls += gv ? " ghost-ok" : " ghost-ng";
-        else if (hints[xx+","+yy]) cls += " hint";
-        el.className = cls;
-        if (ghostSet[xx+","+yy] && gv) el.style.setProperty("--gc", getComputedStyle(document.documentElement).getPropertyValue("--c"+(pl.idx+1)));
-        else el.style.removeProperty("--gc");
-      }
-      /* バナー */
-      var banner = $("turn-banner");
-      if (G.over){ banner.textContent = "ゲーム終了"; banner.className = "turn-banner t1"; }
-      else {
-        banner.textContent = pl.name + "の番です" + (pl.type==="cpu" ? "（CPUが考え中…）" : "");
-        banner.className = "turn-banner t"+(pl.idx+1);
-      }
-      /* スコアボード */
-      var sb = $("scoreboard"); sb.innerHTML = "";
-      G.players.forEach(function(p){
-        var sc = computeScore(p.remaining, p.lastPieceId);
-        var chip = document.createElement("div");
-        chip.className = "score-chip" + (p.idx===G.current && !G.over ? " active" : "") + (p.finished ? " done" : "");
-        chip.innerHTML = "";
-        var head = document.createElement("div"); head.className = "sc-head";
-        var dot = document.createElement("span"); dot.className = "dot p"+(p.idx+1);
-        var nm = document.createElement("span"); nm.textContent = p.name + (p.type==="cpu" ? "・CPU" : "");
-        head.appendChild(dot); head.appendChild(nm);
-        var line = document.createElement("div");
-        line.innerHTML = "残り <span class='sc-num'>" + sc.remain + "</span> マス / ピース " + p.remaining.length + "個";
-        var line2 = document.createElement("div");
-        line2.textContent = p.finished ? "置ける場所なし" : ("現在 " + sc.score + " 点");
-        chip.appendChild(head); chip.appendChild(line); chip.appendChild(line2);
-        sb.appendChild(chip);
-      });
-      renderSelPanel();
-      renderTray();
-    }
-    function renderSelPanel(){
-      var pl = curPlayer();
-      var prev = $("sel-preview"); prev.innerHTML = "";
-      var placeBtn = $("btn-place");
-      if (!G.sel){
-        $("sel-name").textContent = "ピースを選んでください";
-        $("sel-desc").textContent = "下のトレイからピースをタップし、盤面をタップして置きたい位置を決めます。";
-        $("valid-msg").textContent = "";
-        placeBtn.disabled = true;
-        return;
-      }
-      var cs = currentCells();
-      var cellPx = Math.max(10, Math.min(16, Math.floor(72 / Math.max(cs.length ? (Math.max.apply(null, cs.map(function(c){return c[0];}))+1) : 1, (Math.max.apply(null, cs.map(function(c){return c[1];}))+1)))));
-      prev.appendChild(miniGrid(cs, pl.idx, cellPx));
-      var piece = PIECE_MAP[G.sel.pieceId];
-      $("sel-name").textContent = piece.name + "（" + piece.cells.length + "マス）";
-      $("sel-desc").textContent = "盤面をタップすると位置を動かせます。「回転」「反転」で向きを変えられます。";
-      var vm = $("valid-msg");
-      if (ghostValid()){ vm.textContent = "この位置に置けます"; vm.className = "valid-msg ok"; placeBtn.disabled = false; }
-      else { vm.textContent = "この位置には置けません"; vm.className = "valid-msg ng"; placeBtn.disabled = true; }
-    }
-    function renderTray(){
-      var pl = curPlayer();
-      var grid = $("tray-grid"); grid.innerHTML = "";
-      $("tray-title").textContent = pl.name + "の残りのピース（" + pl.remaining.length + "個）";
-      var sorted = PIECES.slice().sort(function(a,b){ return b.cells.length - a.cells.length; });
-      sorted.forEach(function(p){
-        var used = pl.remaining.indexOf(p.id)===-1;
-        var btn = document.createElement("button");
-        btn.className = "tray-item" + (used ? " used" : "") + (G.sel && G.sel.pieceId===p.id ? " selected" : "");
-        btn.setAttribute("aria-label", p.name);
-        var w = Math.max.apply(null, p.cells.map(function(c){return c[0];}))+1;
-        var h = Math.max.apply(null, p.cells.map(function(c){return c[1];}))+1;
-        var px = Math.max(6, Math.min(11, Math.floor(44/Math.max(w,h))));
-        btn.appendChild(miniGrid(normalizeCells(p.cells), pl.idx, px));
-        if (!used) btn.addEventListener("click", function(){ selectPiece(p.id); });
-        grid.appendChild(btn);
-      });
-    }
+/* ---------- 保存・人数モードの自己テスト ---------- */
+function runSaveSelfTests(){
+  var passed = 0, failures = [];
+  function assert(cond, label){ if (cond) passed++; else failures.push(label); }
+  var storageOk = true;
+  var origMode = setupMode, origNeutral = setupNeutral;
+  var origParts = JSON.parse(JSON.stringify(setupParts));
+  var realSaveKey = SAVE_KEY;
+  SAVE_KEY = realSaveKey + "__test_" + Date.now() + "_" + Math.floor(Math.random()*1e9);
+  try{
+    localStorage.setItem(SAVE_KEY + "__probe", "1");
+    storageOk = localStorage.getItem(SAVE_KEY + "__probe") === "1";
+    localStorage.removeItem(SAVE_KEY + "__probe");
+  }catch(e){ storageOk = false; }
+  try{
+    /* 設定画面: 人数切替と名前入力 */
+    setupMode = 4; setupParts = defaultSetupParts();
+    setupParts[4][0].name = "たろう";
+    renderSetup();
+    assert($("slot-list").querySelectorAll(".slot-row").length===4, "4人戦は4枠表示");
+    assert($("neutral-row").classList.contains("hidden"), "4人戦では中立色選択を隠す");
+    var nameInputs = $("slot-list").querySelectorAll(".slot-name-input");
+    assert(nameInputs.length===1 && nameInputs[0].value==="たろう", "名前入力欄は人間の枠だけに表示");
+    setupMode = 2; renderSetup();
+    assert($("slot-list").querySelectorAll(".slot-row").length===2, "2人戦は2枠表示");
+    assert($("slot-list").textContent.indexOf("青＋赤")!==-1 &&
+           $("slot-list").textContent.indexOf("黄＋緑")!==-1, "2人戦は青+赤 / 黄+緑の組み合わせ");
+    setupMode = 3; setupNeutral = 3; renderSetup();
+    assert($("slot-list").querySelectorAll(".slot-row").length===3, "3人戦は3枠表示");
+    assert(!$("neutral-row").classList.contains("hidden"), "3人戦では中立色選択を表示");
+    assert($("setup-note").textContent.indexOf("中立")!==-1, "3人戦の説明に中立色の記載");
+    setupNeutral = 0; renderSetup();
+    assert($("slot-list").textContent.indexOf("黄")!==-1 &&
+           $("setup-note").textContent.indexOf("「青」")!==-1, "中立色を青に変えると担当色が繰り上がる");
 
-    /* ---------- 操作 ---------- */
-    function selectPiece(pieceId){
-      var pl = curPlayer();
-      if (pl.type!=="human" || G.over) return;
-      G.sel = { pieceId: pieceId, rot: 0, flip: false };
-      /* 置ける場所があれば自動でそこへゴーストを出す */
-      var pls = findPlacements(G.board, pl.idx, pieceId, isFirstMove(pl));
-      if (pls.length){
-        G.ghost = { ox: pls[0].ox, oy: pls[0].oy };
-        G.sel.rot = 0; G.sel.flip = false;
-        syncSelToPlacement(pls[0]);
-      } else {
-        var c = CORNERS[pl.idx];
-        G.ghost = { ox: Math.min(Math.max(c[0]-1,0), 16), oy: Math.min(Math.max(c[1]-1,0), 16) };
-        toast("そのピースを置ける場所はありません");
-      }
-      render();
+    /* 2人戦: 開始・手番順・得点合計 */
+    setupMode = 2; setupParts = defaultSetupParts();
+    setupParts[2][0].name = "たろう";
+    setupParts[2][1].type = "human"; setupParts[2][1].name = "はな";
+    newGame();
+    assert(G.mode===2 && G.participants.length===2, "2人戦で開始できる");
+    assert(JSON.stringify(G.participants[0].colors)==="[0,2]" &&
+           JSON.stringify(G.participants[1].colors)==="[1,3]", "2人戦の担当色が対角ペア");
+    assert(G.current===0 && curOperator().name==="たろう", "2人戦は青（たろう）から");
+    assert($("turn-banner").textContent.indexOf("たろう（青）")!==-1, "2人戦の手番表示に名前と色");
+    applyMove(0, "I1", [[0,0]]);
+    assert(G.current===1 && curOperator().name==="はな", "青の次は黄（はな）");
+    applyMove(1, "I1", [[19,0]]);
+    assert(G.current===2 && curOperator().name==="たろう", "黄の次は赤（たろう）");
+    applyMove(2, "I1", [[19,19]]);
+    assert(G.current===3 && curOperator().name==="はな", "赤の次は緑（はな）");
+    if (storageOk){
+      var loaded2 = loadSavedGame();
+      assert(!!loaded2 && loaded2.mode===2 && loaded2.current===3, "2人戦の保存→読み直し");
+      assert(!!loaded2 && loaded2.participants[0].name==="たろう" &&
+             loaded2.participants[1].name==="はな", "2人戦の名前が保存される");
+    }
+    /* 2人戦の結果は2色合計で順位付け */
+    endGame();
+    assert($("result-body").querySelectorAll("tr").length===2, "2人戦の結果は2人分");
+    assert($("result-body").textContent.indexOf("青 -88点 / 赤 -88点")!==-1, "2人戦の結果に色別内訳");
+    assert($("result-body").textContent.indexOf("-176点")!==-1, "2人戦の得点は2色合計");
+    $("result-back").classList.remove("open");
+    if (storageOk) assert(loadSavedGame()===null, "対局終了後に保存が消える");
+
+    /* 3人戦: 中立色の交代担当と得点除外 */
+    setupMode = 3; setupNeutral = 3; setupParts = defaultSetupParts();
+    setupParts[3][0].name = "たろう";
+    setupParts[3][1].type = "human"; setupParts[3][1].name = "はな";
+    setupParts[3][2].type = "human"; setupParts[3][2].name = "じろう";
+    newGame();
+    assert(G.mode===3 && G.neutralIdx===3 && G.participants.length===3, "3人戦で開始できる");
+    assert(ownerOfColor(3)===-1, "緑は中立色で担当者なし");
+    G.current = 3; startTurn();
+    assert(isNeutralTurn() && curOperator().name==="たろう", "中立1回目は1人目が担当");
+    assert($("turn-banner").textContent.indexOf("中立（緑）")!==-1, "中立の手番表示");
+    applyMove(3, "I1", [[0,19]]);
+    assert(G.neutralTurnCount===1, "中立を置くと担当が次へ進む");
+    G.current = 3; startTurn();
+    assert(curOperator().name==="はな", "中立2回目は2人目が担当");
+    G.neutralTurnCount = 2; startTurn();
+    assert(curOperator().name==="じろう", "中立3回目は3人目が担当");
+    G.neutralTurnCount = 3; startTurn();
+    assert(curOperator().name==="たろう", "中立4回目は1人目に戻る");
+    if (storageOk){
       saveGame();
+      var loaded3 = loadSavedGame();
+      assert(!!loaded3 && loaded3.mode===3 && loaded3.neutralIdx===3, "3人戦の保存→読み直し");
+      assert(!!loaded3 && loaded3.neutralTurnCount===3 && loaded3.neutralController===0,
+             "中立の担当順が保存される");
     }
-    /* findPlacementsの結果に合わせて sel の回転・反転を同期する */
-    function syncSelToPlacement(pl0){
-      var base = PIECE_MAP[pl0.pieceId].cells;
-      for (var f=0; f<2; f++) for (var r=0; r<4; r++){
-        var cs = transformCells(base, r, f===1);
-        if (cellsKey(cs)===cellsKey(pl0.orient)){ G.sel.rot=r; G.sel.flip=(f===1); return; }
-      }
-    }
-    function onBoardTap(x, y){
-      var pl = curPlayer();
-      if (!G || G.over || pl.type!=="human" || !G.sel) return;
-      var cs = currentCells();
-      var anchor = cs[0];
-      G.ghost = { ox: x - anchor[0], oy: y - anchor[1] };
-      render();
-      saveGame();
-    }
-    function doRotate(){
-      var pl = curPlayer();
-      if (!G.sel || pl.type!=="human") return;
-      G.sel.rot = (G.sel.rot+1)%4;
-      render();
-      saveGame();
-    }
-    function doFlip(){
-      var pl = curPlayer();
-      if (!G.sel || pl.type!=="human") return;
-      G.sel.flip = !G.sel.flip;
-      render();
-      saveGame();
-    }
-    function doPlace(){
-      var pl = curPlayer();
-      if (!G.sel || !ghostValid()) return;
-      applyMove(pl, G.sel.pieceId, ghostAbsCells());
-    }
-    function doPass(){
-      var pl = curPlayer();
-      if (pl.type!=="human" || G.over) return;
-      if (hasAnyMove(G.board, pl.idx, pl.remaining, isFirstMove(pl))){
-        toast("まだ置ける場所があります。パスはできません");
-        return;
-      }
-      pl.finished = true;
-      toast(pl.name + "は置ける場所がないためパスしました");
-      advanceTurn();
-    }
-    function applyMove(pl, pieceId, absCells){
-      absCells.forEach(function(c){ G.board[c[1]][c[0]] = pl.idx+1; });
-      pl.remaining = pl.remaining.filter(function(id){ return id !== pieceId; });
-      pl.placedCount++;
-      pl.lastPieceId = pieceId;
-      G.sel = null; G.ghost = null;
-      advanceTurn();
-    }
-    function advanceTurn(){
-      /* 次に置けるプレイヤーを探す。全員置けなければ終了 */
-      var skipped = [];
-      for (var step=1; step<=4; step++){
-        var idx = (G.current + step) % 4;
-        var p = G.players[idx];
-        if (hasAnyMove(G.board, p.idx, p.remaining, isFirstMove(p))){
-          G.current = idx;
-          if (skipped.length) toast(skipped.map(function(si){ return G.players[si].name; }).join("、") + "は置ける場所がないためパス");
-          skipped.forEach(function(si){ G.players[si].finished = true; });
-          startTurn();
-          return;
-        }
-        if (!p.finished) skipped.push(idx);
-      }
-      G.players.forEach(function(p){ p.finished = true; });
-      endGame();
-    }
-    function startTurn(){
-      G.sel = null; G.ghost = null;
-      var pl = curPlayer();
-      pl.finished = false;
-      render();
-      saveGame();
-      if (pl.type==="cpu" && !G.over){
-        clearTimeout(cpuTimer);
-        cpuTimer = setTimeout(runCpuTurn, 750);
-      }
-    }
-    function runCpuTurn(){
-      if (!G || G.over) return;
-      var pl = curPlayer();
-      if (pl.type!=="cpu") return;
-      var mv = chooseCpuMove(G.board, pl.idx, pl.remaining, isFirstMove(pl));
-      if (!mv){ pl.finished = true; advanceTurn(); return; }
-      applyMove(pl, mv.pieceId, mv.cells);
-    }
-    function endGame(){
-      G.over = true;
-      clearSave();
-      render();
-      var rows = G.players.map(function(p){
-        var sc = computeScore(p.remaining, p.lastPieceId);
-        return { p: p, sc: sc };
-      });
-      rows.sort(function(a,b){
-        if (b.sc.score !== a.sc.score) return b.sc.score - a.sc.score;
-        return b.sc.placedSquares - a.sc.placedSquares;
-      });
-      var top = rows[0];
-      var winners = rows.filter(function(r){ return r.sc.score===top.sc.score && r.sc.placedSquares===top.sc.placedSquares; });
-      $("winner-banner").textContent = winners.length>1
-        ? winners.map(function(r){ return r.p.name; }).join("・") + " の引き分けです"
-        : top.p.name + " の勝ちです";
-      var body = $("result-body"); body.innerHTML = "";
-      rows.forEach(function(r, i){
-        var tr = document.createElement("tr");
-        if (i===0) tr.className = "winner";
-        var td0 = document.createElement("td");
-        td0.textContent = (i+1) + "位 " + r.p.name
-          + (r.p.name !== PLAYER_NAMES[r.p.idx] ? "（" + PLAYER_NAMES[r.p.idx] + "）" : "")
-          + (r.p.type==="cpu" ? "（CPU）" : "");
-        var td1 = document.createElement("td"); td1.textContent = r.sc.remain + "マス";
-        var td2 = document.createElement("td"); td2.textContent = r.sc.bonus ? "+" + r.sc.bonus : "0";
-        var td3 = document.createElement("td"); td3.textContent = r.sc.score + "点";
-        tr.appendChild(td0); tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3);
-        body.appendChild(tr);
-      });
-      $("result-back").classList.add("open");
+    endGame();
+    assert($("result-body").querySelectorAll("tr").length===3, "3人戦の結果は3人分（中立を除く）");
+    assert(!$("neutral-note").classList.contains("hidden") &&
+           $("neutral-note").textContent.indexOf("得点に含めません")!==-1, "中立色は得点対象外と表示");
+    $("result-back").classList.remove("open");
+
+    /* 中立色がCPU担当のときはCPUが置く */
+    setupParts[3][0].type = "cpu"; setupParts[3][0].name = "";
+    newGame();
+    G.current = 3; startTurn();
+    assert(curType()==="cpu", "中立の担当がCPUならCPU手番になる");
+    clearTimeout(cpuTimer);
+    runCpuTurn();
+    assert(G.colors[3].placedCount===1 && G.neutralTurnCount===1, "CPUが中立色を置ける");
+
+    /* 4人戦: 従来どおり */
+    setupMode = 4; setupParts = defaultSetupParts();
+    setupParts[4][0].name = "たろう";
+    newGame();
+    assert(G.mode===4 && G.neutralIdx===null && G.participants.length===4, "4人戦で開始できる");
+    assert($("turn-banner").textContent.indexOf("たろうの番")!==-1, "4人戦の手番表示");
+    assert($("scoreboard").querySelectorAll(".score-chip").length===4, "4人戦のスコアボードは4枠");
+    if (storageOk){
+      var loaded4 = loadSavedGame();
+      assert(!!loaded4 && loaded4.mode===4 && loaded4.participants[0].name==="たろう",
+             "4人戦の保存→読み直し");
     }
 
-    /* ---------- ルール図解 ---------- */
-    function buildFig(elId, ownCells, newCells, isNg){
-      var el = $(elId); el.innerHTML = "";
-      el.style.gridTemplateColumns = "repeat(4, 1fr)";
-      el.style.gridTemplateRows = "repeat(4, 1fr)";
-      var own = {}; ownCells.forEach(function(c){ own[c[0]+","+c[1]]=1; });
-      var nw = {}; newCells.forEach(function(c){ nw[c[0]+","+c[1]]=1; });
-      for (var y=0;y<4;y++) for (var x=0;x<4;x++){
-        var d = document.createElement("div"); d.className = "cell";
-        if (own[x+","+y]) d.classList.add("f1");
-        else if (nw[x+","+y]){ d.classList.add("f1"); d.style.opacity = ".45"; if (isNg) d.style.background = "var(--ng)"; }
-        el.appendChild(d);
-      }
-    }
+    /* 旧形式(v1)保存データの読み替え */
+    var v1 = {
+      v:1, board: emptyBoard(),
+      players: PLAYER_NAMES.map(function(nm, i){
+        return { idx:i, name:(i===0?"たろう":nm), type:(i===0?"human":"cpu"),
+                 remaining: PIECES.map(function(p){ return p.id; }),
+                 placedCount:0, lastPieceId:null, finished:false };
+      }),
+      current:0, sel:null, ghost:null, over:false
+    };
+    var migrated = deserializeGame(JSON.parse(JSON.stringify(v1)));
+    assert(!!migrated && migrated.mode===4 && migrated.participants[0].name==="たろう",
+           "旧形式の保存データを4人戦として復元できる");
+    /* 壊れたデータは無視 */
+    assert(deserializeGame(null)===null, "壊れたデータ(null)を無視");
+    assert(deserializeGame({v:999})===null, "未知の形式を無視");
+    var broken = serializeGame(G); broken.participants[0].colors = [0,1];
+    assert(deserializeGame(broken)===null, "担当色が不正な保存データを無視");
+    var broken2 = serializeGame(G); broken2.mode = 3;
+    assert(deserializeGame(broken2)===null, "人数と中立色が矛盾する保存データを無視");
+  }catch(e){
+    failures.push("保存・人数モードテストで例外: " + e.message);
+  }finally{
+    G = null;
+    clearTimeout(cpuTimer);
+    $("result-back").classList.remove("open");
+    $("screen-game").classList.add("hidden");
+    $("screen-setup").classList.remove("hidden");
+    setupMode = origMode; setupNeutral = origNeutral; setupParts = origParts;
+    renderSetup();
+    try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
+    SAVE_KEY = realSaveKey;
+  }
+  return { passed:passed, failed:failures.length, failures:failures, storageOk:storageOk };
+}
 
-    /* ---------- 保存・再開の自己テスト ---------- */
-    function runSaveSelfTests(){
-      var passed = 0, failures = [];
-      function assert(cond, label){ if (cond) passed++; else failures.push(label); }
-      var storageOk = true, slotBackup = null;
-      var origSlotTypes = slotTypes.slice(), origSlotNames = slotNames.slice();
-      /* 本物の保存データを壊さず、同時実行中の別画面とも競合しないよう、テスト専用キーを使う */
-      var realSaveKey = SAVE_KEY;
-      SAVE_KEY = realSaveKey + "__test_" + Date.now() + "_" + Math.floor(Math.random()*1e9);
-      try{
-        localStorage.setItem(SAVE_KEY + "__probe", "1");
-        storageOk = localStorage.getItem(SAVE_KEY + "__probe") === "1";
-        localStorage.removeItem(SAVE_KEY + "__probe");
-      }catch(e){ storageOk = false; }
-      try{
-        /* 名前入力欄: 人間の色にだけ出て、入力が slotNames に反映される */
-        slotTypes = ["human","human","cpu","cpu"];
-        slotNames = ["たろう","","赤","緑"];
-        renderSlots();
-        var nameInputs = $("slot-list").querySelectorAll(".slot-name-input");
-        assert(nameInputs.length===2, "名前入力欄は人間の色の数だけ表示される");
-        assert(nameInputs[0].value==="たろう" && nameInputs[1].value==="", "名前入力欄に現在の名前が入っている");
-        nameInputs[1].value = "はな";
-        nameInputs[1].dispatchEvent(new Event("input", { bubbles:true }));
-        assert(slotNames[1]==="はな", "名前の入力が設定に反映される");
-        assert(effectiveName(0)==="たろう" && effectiveName(1)==="はな", "入力した名前が使われる");
-        slotNames[1] = "  ";
-        assert(effectiveName(1)==="黄", "空欄の場合は色の名前が使われる");
-        slotNames[2] = "じろう";
-        assert(effectiveName(2)==="赤", "CPUの名前は色の名前で固定");
-        slotTypes = origSlotTypes.slice(); slotNames = origSlotNames.slice(); renderSlots();
-        /* 途中まで進んだ対局を作る: 青がV3を置き、黄の番 */
-        var board = emptyBoard();
-        board[0][0]=1; board[1][0]=1; board[1][1]=1;
-        var allIds = PIECES.map(function(p){ return p.id; });
-        var testG = {
-          board: board,
-          players: PLAYER_NAMES.map(function(nm, i){
-            return { idx:i, name:(i===0?"たろう":nm), type:(i===0?"human":"cpu"),
-                     remaining: i===0 ? allIds.filter(function(id){ return id!=="V3"; }) : allIds.slice(),
-                     placedCount: i===0?1:0, lastPieceId: i===0?"V3":null, finished:false };
-          }),
-          current: 1, sel: null, ghost: null, over: false
-        };
-        /* 直列化→復元の一致 */
-        var restored = deserializeGame(JSON.parse(JSON.stringify(serializeGame(testG))));
-        assert(!!restored, "保存データを復元できる");
-        if (restored){
-          assert(restored.current===1, "復元: 手番が一致");
-          assert(restored.board[0][0]===1 && restored.board[1][1]===1 && restored.board[5][5]===0, "復元: 盤面が一致");
-          assert(restored.players[0].remaining.length===20 && restored.players[0].lastPieceId==="V3", "復元: 残りピースが一致");
-          assert(restored.players[1].type==="cpu", "復元: プレイヤー種別が一致");
-          assert(restored.players[0].name==="たろう", "復元: 変更した名前が一致");
-          assert(restored.players[1].name==="黄", "復元: CPUの名前は色の名前");
-        }
-        /* 名前の保存データの扱い */
-        var blankName = serializeGame(testG); blankName.players[0].name = "  ";
-        var blankRestored = deserializeGame(blankName);
-        assert(!!blankRestored && blankRestored.players[0].name==="青", "保存された空欄の名前は色の名前に戻る");
-        var cpuName = serializeGame(testG); cpuName.players[1].name = "じろう";
-        var cpuRestored = deserializeGame(cpuName);
-        assert(!!cpuRestored && cpuRestored.players[1].name==="黄", "保存されたCPUの名前は色の名前に固定される");
-        var noName = serializeGame(testG); delete noName.players[0].name;
-        var noNameRestored = deserializeGame(noName);
-        assert(!!noNameRestored && noNameRestored.players[0].name==="青", "名前のない旧保存データも復元できる");
-        /* 壊れたデータは無視 */
-        assert(deserializeGame(null)===null, "壊れたデータ(null)を無視");
-        assert(deserializeGame({v:999})===null, "古い形式を無視");
-        var broken = serializeGame(testG); broken.board[0][0]=9;
-        assert(deserializeGame(broken)===null, "不正な盤面を無視");
-        var broken2 = serializeGame(testG); broken2.players[0].remaining = ["ZZZ"];
-        assert(deserializeGame(broken2)===null, "不正なピースを無視");
-        if (storageOk){
-          /* localStorage へ保存→読み直し */
-          G = testG; saveGame();
-          var loaded = loadSavedGame();
-          assert(!!loaded && loaded.current===1 && loaded.board[1][0]===1 && loaded.players[0].name==="たろう",
-                 "localStorage保存→読み直しで同じ場面と名前");
-        }
-        /* 対局終了で保存が消える／結果画面の名前表示 */
-        G = testG;
-        buildBoardDom();
-        endGame();
-        assert($("result-body").textContent.indexOf("たろう（青）")!==-1, "結果画面に変更した名前と色が表示される");
-        if (storageOk) assert(loadSavedGame()===null, "対局終了後に保存が消える");
-        $("result-back").classList.remove("open");
-        if (storageOk){
-          /* 新しい対局を始めた直後（最初の操作前）に旧保存が初期状態で上書きされる */
-          testG.over = false; /* endGameで立った終了フラグを戻す */
-          G = testG; saveGame();
-          var beforeFresh = loadSavedGame();
-          assert(!!beforeFresh && beforeFresh.current===1, "上書き前は旧対局が保存されている");
-        }
-        slotBackup = slotTypes.slice();
-        slotTypes = ["human","human","cpu","cpu"];
-        slotNames = ["たろう","","じろう","緑"];
-        newGame();
-        assert(G.players[0].name==="たろう" && G.players[1].name==="黄" && G.players[2].name==="赤",
-               "新規開始: 入力名・空欄時の色名・CPU固定名が使われる");
-        assert($("turn-banner").textContent.indexOf("たろうの番")!==-1, "手番表示に変更した名前が表示される");
-        assert($("scoreboard").textContent.indexOf("たろう")!==-1, "スコアボードに変更した名前が表示される");
-        assert($("tray-title").textContent.indexOf("たろう")!==-1, "ピース一覧に変更した名前が表示される");
-        if (storageOk){
-          var fresh = loadSavedGame();
-          assert(!!fresh && fresh.players[0].name==="たろう" && fresh.players[1].name==="黄",
-                 "新規開始直後の保存に名前が含まれ復元される");
-          assert(!!fresh && fresh.current===0, "新規開始直後に保存が新しい対局へ上書きされる");
-          assert(!!fresh && fresh.players.every(function(p){ return p.placedCount===0 && p.remaining.length===21; }),
-                 "新規開始直後の保存は全員未配置");
-          assert(!!fresh && fresh.board.every(function(row){ return row.every(function(v){ return v===0; }); }),
-                 "新規開始直後の保存は空の盤面");
-        }
-        clearTimeout(cpuTimer);
-        slotTypes = slotBackup;
-        renderSlots();
-        $("screen-game").classList.add("hidden");
-        $("screen-setup").classList.remove("hidden");
-      }catch(e){
-        failures.push("保存テストで例外: " + e.message);
-      }finally{
-        G = null;
-        clearTimeout(cpuTimer);
-        $("result-back").classList.remove("open");
-        $("screen-game").classList.add("hidden");
-        $("screen-setup").classList.remove("hidden");
-        slotTypes = origSlotTypes; slotNames = origSlotNames; renderSlots();
-        try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
-        SAVE_KEY = realSaveKey;
-      }
-      return { passed:passed, failed:failures.length, failures:failures, storageOk:storageOk };
-    }
+/* ---------- イベント ---------- */
+function openRules(){ $("rules-back").classList.add("open"); }
+function closeRules(){ $("rules-back").classList.remove("open"); }
+$("btn-rules-setup").addEventListener("click", openRules);
+$("btn-rules-game").addEventListener("click", openRules);
+$("btn-rules-close").addEventListener("click", closeRules);
+$("rules-back").addEventListener("click", function(ev){ if (ev.target===this) closeRules(); });
+$("btn-continue").addEventListener("click", resumeGame);
+$("btn-start").addEventListener("click", function(){
+  var parts = setupParts[setupMode];
+  if (!parts.some(function(p){ return p.type==="human"; })){
+    toast("最低1人は「人間」にしてください"); return;
+  }
+  newGame();
+});
+$("btn-quit").addEventListener("click", function(){
+  clearTimeout(cpuTimer);
+  G = null;
+  $("screen-game").classList.add("hidden");
+  $("screen-setup").classList.remove("hidden");
+  updateContinueBtn();
+});
+$("btn-rotate").addEventListener("click", doRotate);
+$("btn-flip").addEventListener("click", doFlip);
+$("btn-place").addEventListener("click", doPlace);
+$("btn-pass").addEventListener("click", doPass);
+$("btn-again").addEventListener("click", function(){
+  $("result-back").classList.remove("open");
+  newGame();
+});
+$("btn-tosetup").addEventListener("click", function(){
+  $("result-back").classList.remove("open");
+  clearTimeout(cpuTimer);
+  G = null;
+  $("screen-game").classList.add("hidden");
+  $("screen-setup").classList.remove("hidden");
+  updateContinueBtn();
+});
 
-    /* ---------- イベント ---------- */
-    function openRules(){ $("rules-back").classList.add("open"); }
-    function closeRules(){ $("rules-back").classList.remove("open"); }
-    $("btn-rules-setup").addEventListener("click", openRules);
-    $("btn-rules-game").addEventListener("click", openRules);
-    $("btn-rules-close").addEventListener("click", closeRules);
-    $("rules-back").addEventListener("click", function(ev){ if (ev.target===this) closeRules(); });
-    $("btn-continue").addEventListener("click", resumeGame);
-    $("btn-start").addEventListener("click", function(){
-      if (slotTypes.indexOf("human")===-1){ toast("最低1色は「人間」にしてください"); return; }
-      newGame();
-    });
-    $("btn-quit").addEventListener("click", function(){
-      clearTimeout(cpuTimer);
-      G = null;
-      $("screen-game").classList.add("hidden");
-      $("screen-setup").classList.remove("hidden");
-      updateContinueBtn();
-    });
-    $("btn-rotate").addEventListener("click", doRotate);
-    $("btn-flip").addEventListener("click", doFlip);
-    $("btn-place").addEventListener("click", doPlace);
-    $("btn-pass").addEventListener("click", doPass);
-    $("btn-again").addEventListener("click", function(){
-      $("result-back").classList.remove("open");
-      newGame();
-    });
-    $("btn-tosetup").addEventListener("click", function(){
-      $("result-back").classList.remove("open");
-      clearTimeout(cpuTimer);
-      G = null;
-      $("screen-game").classList.add("hidden");
-      $("screen-setup").classList.remove("hidden");
-      updateContinueBtn();
-    });
-
-    renderSlots();
-    window.__blokusSaveTestResults = runSaveSelfTests();
-    if (window.__blokusSaveTestResults.failed>0){
-      console.error("ブロックス保存テスト失敗:", window.__blokusSaveTestResults.failures);
-    } else {
-      console.log("ブロックス保存テスト全合格: " + window.__blokusSaveTestResults.passed + "項目");
-    }
-    updateContinueBtn();
-    buildFig("fig-ok",  [[1,1]], [[2,2],[3,2]], false);           /* 角接触のみ: OK */
-    buildFig("fig-ng",  [[1,1]], [[2,1],[3,1]], true);            /* 辺接触: NG */
-    buildFig("fig-ng2", [[0,0]], [[2,2],[3,2]], true);            /* 無接触: NG */
+renderSetup();
+window.__blokusSaveTestResults = runSaveSelfTests();
+if (window.__blokusSaveTestResults.failed>0){
+  console.error("ブロックス保存テスト失敗:", window.__blokusSaveTestResults.failures);
+} else {
+  console.log("ブロックス保存テスト全合格: " + window.__blokusSaveTestResults.passed + "項目");
+}
+updateContinueBtn();
+buildFig("fig-ok",  [[1,1]], [[2,2],[3,2]], false);
+buildFig("fig-ng",  [[1,1]], [[2,1],[3,1]], true);
+buildFig("fig-ng2", [[0,0]], [[2,2],[3,2]], true);
     </script>
   <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
@@ -1419,5 +1740,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="burotukusu";window.__PAGE_VER__="20261215-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="burotukusu";window.__PAGE_VER__="20261220-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
