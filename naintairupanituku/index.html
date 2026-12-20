@@ -129,6 +129,19 @@
       .tile .pos-num{
         position:absolute; right:4px; bottom:2px; font-size:.62rem; font-weight:800; color:rgba(38,50,56,.45);
       }
+      .status-banner{ border-radius:14px; padding:10px 12px; font-weight:800; text-align:center; margin-bottom:12px; border:3px solid var(--line); background:var(--card); line-height:1.55; }
+      .status-banner.ok{ background:#dff5d8; border-color:var(--grass); color:#20551a; }
+      .status-banner.bad{ background:#ffe3d9; border-color:var(--coral); color:#7a2410; }
+      @media (prefers-color-scheme: dark){
+        .status-banner.ok{ background:#1e4023; color:#b8efb0; }
+        .status-banner.bad{ background:#4d2418; color:#ffc9b8; }
+      }
+      .tile.trapped{ box-shadow:inset 0 0 0 5px #8e44ad; }
+      .edge-bad{ position:absolute; background:var(--danger); border-radius:999px; z-index:3; pointer-events:none; box-shadow:0 0 0 2px #fff; }
+      .edge-bad.eN{ top:1px; left:50%; width:26%; height:7px; transform:translateX(-50%); }
+      .edge-bad.eS{ bottom:1px; left:50%; width:26%; height:7px; transform:translateX(-50%); }
+      .edge-bad.eW{ left:1px; top:50%; width:7px; height:26%; transform:translateY(-50%); }
+      .edge-bad.eE{ right:1px; top:50%; width:7px; height:26%; transform:translateY(-50%); }
       .controls{ display:grid; gap:10px; }
       .sel-info{ text-align:center; font-weight:800; min-height:1.4em; }
       .done-btn{ margin-top:2px; }
@@ -209,7 +222,7 @@
           <polygon points="356,28 383,13 410,28" fill="#e04e2e"/>
         </svg>
         <h1>ナインタイルパニック</h1>
-        <p class="tagline">9まいのタイルをならべかえて、テーマに合う街を一番速く作ろう</p>
+        <p class="tagline">9まいのタイルで道がつながった街を作り、テーマで一番を目指そう</p>
 
         <div class="card continue-box hidden" id="continue-box">
           <h2>途中のゲームがあります</h2>
@@ -231,14 +244,14 @@
           </div>
           <label class="f-label">プレイヤーの名前</label>
           <div class="name-inputs" id="name-inputs"></div>
-          <label class="f-label">制限時間（1人の番ごと）</label>
+          <label class="f-label">砂時計（最初の完成から、残りの人の制限時間）</label>
           <div class="seg" id="seg-time">
             <button type="button" data-t="60">60秒</button>
             <button type="button" data-t="90" class="on">90秒</button>
             <button type="button" data-t="120">120秒</button>
             <button type="button" data-t="0">無制限</button>
           </div>
-          <p class="hint">全3ラウンド。各ラウンドでテーマカードが3まい出ます。1台のスマホを順番に回して、全員が同じテーマに挑戦します。</p>
+          <p class="hint">各ラウンドでテーマカードが3まい出ます。1台のスマホを順番に回して、全員が同じテーマに挑戦します。誰かが目標点（2人10点・3人15点・4人20点・5人25点）に届いたラウンドで終了です。</p>
         </div>
 
         <div class="btn-row" style="margin-bottom:12px;">
@@ -268,7 +281,7 @@
           <p class="hint" id="pass-round">ラウンド1</p>
           <p class="p-sub">つぎのプレイヤーにスマホを渡してください</p>
           <p class="p-name" id="pass-name">プレイヤー1</p>
-          <p class="p-sub">タイルはシャッフルされた状態から始まります。<br />制限時間内にテーマに合う街を作って「完成」ボタンを押してください。</p>
+          <p class="p-sub">タイルはシャッフルされた状態から始まります。<br />道がすべてつながって街の外へ出る街を作り、「完成」ボタンを押してください。速い順に順番マーカーが付き、同点のとき有利になります。</p>
         </div>
         <div class="card">
           <h2>このラウンドのテーマ</h2>
@@ -284,7 +297,7 @@
       <section id="scr-play" class="hidden">
         <div class="play-head">
           <span class="player-chip" id="play-player">プレイヤー1</span>
-          <span class="round-chip" id="play-round">ラウンド 1 / 3</span>
+          <span class="round-chip" id="play-round">ラウンド 1</span>
           <span class="spacer"></span>
           <button type="button" class="btn ghost small" id="btn-rules-play">ルール</button>
         </div>
@@ -293,6 +306,7 @@
           <div class="timer-bar"><div class="timer-fill" id="timer-fill" style="width:100%"></div></div>
         </div>
         <div class="live-themes" id="live-themes"></div>
+        <div class="status-banner bad" id="town-status">完成条件をチェック中…</div>
         <div class="board" id="board"></div>
         <div class="controls">
           <div class="sel-info" id="sel-info">タイルをタップして選んでください</div>
@@ -301,7 +315,7 @@
             <button type="button" class="btn sun" id="btn-flip" disabled>裏返す</button>
           </div>
           <button type="button" class="btn primary done-btn" id="btn-done">完成！</button>
-          <p class="hint" style="text-align:center; margin:0;">タイルを2つ選ぶと場所が入れ替わります。選んだタイルは「回転」「裏返し」ができます。</p>
+          <p class="hint" style="text-align:center; margin:0;">タイルを2つ選ぶと場所が入れ替わります。赤い印は「つながっていない道」、紫の枠は「外へ出ていない道」です。未完成のまま終了すると、そのラウンドは0点です。</p>
         </div>
       </section>
 
@@ -346,15 +360,24 @@
         </div>
 
         <h3>ゲームの目的</h3>
-        <p>9まいの両面タイルを3×3にならべて、お題（テーマカード）に合う街を作るゲームです。全3ラウンド、各ラウンドにテーマが3つ出ます。テーマごとに一番よい街を作った人が得点をもらえます。3ラウンド終わった時点で合計点が一番高い人の勝ちです。</p>
+        <p>9まいの両面タイルを3×3にならべて、お題（テーマカード）に合う街を作るゲームです。各ラウンドにテーマが3つ出ます。テーマごとに一番よい街を作った人が一番多く得点をもらえます。誰かが目標点（2人10点・3人15点・4人20点・5人25点）に届いたラウンドの集計が終わった時点でゲーム終了し、合計点が一番高い人の勝ちです。</p>
 
         <h3>進み方</h3>
         <ul>
           <li>ラウンドのテーマ3つを全員で確認します。</li>
-          <li>スマホを順番に回し、1人ずつ制限時間内に自分の街を作ります。他の人の街は見えません。</li>
-          <li>できたら「完成！」ボタンを押します。時間切れになると、その時点の街で自動的に完成になります。</li>
+            <li>本家は全員同時に街を作りますが、本作は1台のスマホを順番に回し、1人ずつ自分の街を作ります。他の人の街は見えません。各人の完成までの時間を計り、速い順に「順番マーカー」（1番、2番…）が付きます。</li>
+          <li>最初に完成した人のタイムから砂時計（初期設定90秒）が始まります。最速タイム＋砂時計の時間を超えてしまった人は、街ができていても未完成として0点です。2人目以降は締切までの残り時間が表示され、締切になるとその時点の街で自動的に終了します。</li>
+          <li>できたら「完成！」ボタンを押します。押した後はタイルを触れません。未完成の街で終了することもできますが、そのラウンドは0点です（ただし最速で終了すれば、他の人の締切はそのタイムから始まります）。</li>
           <li>全員の番が終わると、テーマごとに集計して得点を配ります。</li>
           <li>対局は自動で保存されます。途中で閉じても、次に開いたときに設定画面の「つづきから再開する」ボタンで続きから遊べます（再開時は受け渡し画面から始まります）。</li>
+        </ul>
+
+        <h3>街の完成条件（3つ全部）</h3>
+        <ul>
+          <li><b>3×3：</b>9まい全部を3×3にならべます。</li>
+          <li><b>道がつながっている：</b>となり合うタイル同士は、向かい合う辺の両方に道があるか、両方に道がないかのどちらかでなければなりません。片方だけに道がある場所（画面では赤い印）が1か所でもあると未完成です。</li>
+          <li><b>道が街の外へ出ている：</b>道のかたまりは、どれも街の外へ出る出口を持たなければなりません。輪っかや8の字のように外へ出ない道（画面では紫の枠）は未完成です。</li>
+          <li>プレイ中、画面のバナーに完成条件を満たしているかどうかが表示されます。条件を満たさない街は、テーマの数値がどれだけ良くてもそのラウンド0点です。</li>
         </ul>
 
         <h3>タイルの動かし方</h3>
@@ -370,23 +393,23 @@
           <li>タイルには「道」と、左上の丸いバッジに「アイコン」が描かれています。</li>
           <li>アイコンの種類：おうち、ハンバーガー、宇宙人、男の子、女の子、犬、なし（バッジが出ません）。</li>
           <li>表面はクリーム色、裏面は水色のタイルです。右下の小さい数字はタイル番号です。</li>
-          <li>道が「つながる」のは、となり合うタイル同士が、向かい合う辺の両方に道を持っているときだけです。片方だけに道があってもつながりません。</li>
+          <li>道が「つながる」のは、となり合うタイル同士が、向かい合う辺の両方に道を持っているときだけです。片方だけに道があると、その道は行き止まりになって未完成になります。</li>
         </ul>
 
         <h3>テーマと得点計算</h3>
-        <p>各テーマは街の状態を数えて比べます。テーマは全部で13種類あり、1ゲームで9種類（1ラウンド3種類×3ラウンド）が登場します。</p>
+        <p>各テーマは街の状態を数えて比べます。テーマは全部で13種類あり、山札から1ラウンドに3種類ずつ引かれます（山札が尽きたら使用済みを混ぜ直します）。</p>
         <div id="rules-theme-list"></div>
         <table class="score-table" style="margin-top:10px;">
-          <tr><th>順位</th><th>テーマ得点</th></tr>
-          <tr><td>1位</td><td>3点</td></tr>
-          <tr><td>2位</td><td>2点</td></tr>
-          <tr><td>3位</td><td>1点</td></tr>
-          <tr><td>4位以下</td><td>0点</td></tr>
+          <tr><th>順位（完成した人の中）</th><th>テーマ得点</th></tr>
+          <tr><td>1位</td><td>プレイヤー人数と同じ点（例：4人なら4点）</td></tr>
+          <tr><td>2位以下</td><td>順位が1つ下がるごとに1点ずつ減る</td></tr>
+          <tr><td>未完成・時間切れ</td><td>0点</td></tr>
         </table>
         <ul>
-          <li>同点の人がいたら同じ順位・同じ得点です（例：1位が2人なら2人とも3点、次は3位で1点）。</li>
+          <li>テーマの数値が同点のときは、順番マーカーの小さい人（速く完成した人）が上位になります。同順位にはなりません。</li>
+          <li>全員完成すれば、最下位の人もテーマごとに1点もらえます。未完成の人がいる場合、完成した人だけで順位を付けます（例：5人中2人だけ完成なら、その2人は5点と4点）。</li>
           <li>「街の外へ出る道」だけは、数が少ない方が勝ちです。</li>
-          <li><b>スピードボーナス：</b>そのラウンドで一番速く「完成！」を押した人に2点、2番目に1点が入ります。時間切れで終わった人も、その時点までの時間で比べます。</li>
+          <li>最終順位が同点のときは、最後のラウンドの順番マーカーが小さい人の勝ちです。</li>
           <li>プレイ中、画面上のテーマチップに今の街の数値がリアルタイムで表示されます。</li>
         </ul>
 
@@ -395,7 +418,7 @@
           <li><b>つながった道：</b>道でつながっているタイルの集まりのうち、一番大きい集まりのタイル数（最大9）。</li>
           <li><b>道でつながったおうち：</b>上の「一番大きい道の集まり」の中にあるおうちアイコンの数。同じ大きさの集まりが複数あれば、おうちが多い方で数えます。</li>
           <li><b>交差点：</b>道の出口が3つ以上あるタイルの数。</li>
-          <li><b>行き止まり：</b>道の出口が1つだけのタイルの数。</li>
+          <li><b>行き止まり：</b>道の出口が1つだけのタイルの数（その出口が隣のタイルや外とつながっていれば完成条件は満たせます）。</li>
           <li><b>まっすぐな道：</b>向かい合う2辺にだけ出口があるタイルの数（カーブは含みません）。</li>
           <li><b>街の外へ出る道：</b>3×3の外側を向いた道の出口の合計。少ない方が勝ちです。</li>
           <li><b>住人：</b>男の子＋女の子＋犬のアイコンの合計。</li>
@@ -404,11 +427,11 @@
         <h3>スマホ用に簡略化した点</h3>
         <div class="note-box">
           <ul style="margin:0;">
-            <li>本家は全員が同時に自分のタイルを触って競う形式ですが、本作は1台のスマホを順番に回すタイムアタック形式に変えています。その代わり、速く完成させた人にスピードボーナスが入ります。</li>
-            <li>本家のテーマカードの種類・枚数・得点配分は、本作用に13テーマ・3ラウンド制・順位点（3/2/1点）に簡略化しています。</li>
+            <li>本家は全員が同時に自分のタイルを触って競う形式ですが、本作は1台のスマホを順番に回し、各人の完成タイムの速さで順番マーカーと砂時計の締切を決める形式に変えています。先に遊んだ人が後から出た最速タイム＋砂時計を超えていた場合は未完成になります。</li>
+            <li>本家のテーマカードは26枚（裏表あり）で、エージェントが宇宙人を捕まえるテーマやUFOもありますが、本作はオリジナルの13テーマに簡略化し、エージェント・UFO・捕獲の仕組みはありません。</li>
             <li>タイルを裏返したとき、本家では絵柄が鏡に映したように反転しますが、本作では向き（回転）はそのまま保持されます。</li>
             <li>タイルの絵柄、アイコン、テーマの文章はすべて本作用のオリジナルです。実在の製品の絵や文章は使っていません。</li>
-            <li>2人プレイ時も本家と同じく5×5ではなく3×3の街です（タイル9まいの仕様はそのまま）。</li>
+            <li>完成条件のチェック（赤い印・紫の枠・バナー）は本作の補助表示です。本家では自分で確認し、間違えて順番マーカーを取ると未完成になります。</li>
           </ul>
         </div>
         <div class="btn-row" style="margin-top:16px;">
@@ -554,44 +577,109 @@ function computeMetrics(grid) {
   };
 }
 
-var RANK_PTS = [3, 2, 1, 0, 0];
-var SPEED_PTS = [2, 1, 0, 0, 0];
+/* Points needed to end the game, by player count (official table). */
+var WIN_POINTS = { 2: 10, 3: 15, 4: 20, 5: 25 };
 
-/* Competition ranking: rank = number of strictly-better players. */
-function rankOf(values, idx, low) {
-  var rank = 0;
-  for (var i = 0; i < values.length; i++) {
-    if (i === idx) continue;
-    if (low ? values[i] < values[idx] : values[i] > values[idx]) rank++;
+/* Town completion check (official 3 conditions; 3x3 is structural here):
+   1. every interior edge matches: both neighbours have a road exit
+      toward each other, or neither does;
+   2. every connected road component leads out of the town
+      (no rings / figure-eights trapped inside). */
+function townStatus(grid) {
+  var exitsList = [], i, r, c;
+  for (i = 0; i < 9; i++) exitsList.push(tileExits(grid[i]));
+  function has(idx, dir) { return exitsList[idx].indexOf(dir) >= 0; }
+  var mismatches = [];
+  for (r = 0; r < 3; r++) for (c = 0; c < 3; c++) {
+    i = r * 3 + c;
+    if (c < 2 && has(i, "E") !== has(i + 1, "W")) mismatches.push({ a: i, b: i + 1, dir: "E" });
+    if (r < 2 && has(i, "S") !== has(i + 3, "N")) mismatches.push({ a: i, b: i + 3, dir: "S" });
   }
-  return rank;
+  var visited = [false,false,false,false,false,false,false,false,false];
+  var trappedTiles = [], trappedCount = 0;
+  for (i = 0; i < 9; i++) {
+    if (visited[i] || exitsList[i].length === 0) continue;
+    var comp = [], stack = [i];
+    visited[i] = true;
+    while (stack.length) {
+      var cur = stack.pop();
+      comp.push(cur);
+      r = Math.floor(cur / 3); c = cur % 3;
+      var nb = [];
+      if (c < 2) nb.push([cur + 1, "E"]);
+      if (c > 0) nb.push([cur - 1, "W"]);
+      if (r < 2) nb.push([cur + 3, "S"]);
+      if (r > 0) nb.push([cur - 3, "N"]);
+      for (var k = 0; k < nb.length; k++) {
+        var nIdx = nb[k][0], dir = nb[k][1];
+        if (!visited[nIdx] && has(cur, dir) && has(nIdx, OPP[dir])) {
+          visited[nIdx] = true;
+          stack.push(nIdx);
+        }
+      }
+    }
+    var leadsOut = false;
+    for (var j = 0; j < comp.length; j++) {
+      var cr = Math.floor(comp[j] / 3), cc = comp[j] % 3;
+      if ((cr === 0 && has(comp[j], "N")) || (cr === 2 && has(comp[j], "S")) ||
+          (cc === 0 && has(comp[j], "W")) || (cc === 2 && has(comp[j], "E"))) leadsOut = true;
+    }
+    if (!leadsOut) { trappedCount++; trappedTiles = trappedTiles.concat(comp); }
+  }
+  return {
+    legal: mismatches.length === 0 && trappedCount === 0,
+    mismatches: mismatches,
+    trappedCount: trappedCount,
+    trappedTiles: trappedTiles
+  };
 }
 
-/* results: [{metrics:{...}, elapsedMs:number}] in player order.
-   themes: array of theme objects. Returns awards per player. */
-function scoreRound(results, themes) {
+/* results: [{metrics, elapsedMs, legal}] in player order.
+   Official scoring: the first finisher flips the hourglass; anyone who
+   finishes later than firstElapsed + hourglassMs is incomplete, as is
+   anyone whose town breaks the completion conditions. Order markers go
+   to everyone who declared in time, fastest first. Per theme, completed
+   towns are ranked (ties broken by the smaller order marker) and score
+   playerCount, playerCount-1, ... points. Incomplete towns score 0. */
+function scoreRound(results, themes, playerCount, hourglassMs) {
   var n = results.length, i, t;
-  var themePts = [], speedPts = [], totals = [];
+  var firstElapsed = Infinity;
+  for (i = 0; i < n; i++) firstElapsed = Math.min(firstElapsed, results[i].elapsedMs);
+  var deadlineMs = hourglassMs > 0 ? firstElapsed + hourglassMs : Infinity;
+  var inTime = [], completed = [], markers = [];
+  for (i = 0; i < n; i++) {
+    inTime.push(results[i].elapsedMs <= deadlineMs + 1);
+    completed.push(!!results[i].legal && inTime[i]);
+    markers.push(null);
+  }
+  var order = [];
+  for (i = 0; i < n; i++) if (inTime[i]) order.push(i);
+  order.sort(function (a, b) {
+    return results[a].elapsedMs - results[b].elapsedMs || a - b;
+  });
+  for (i = 0; i < order.length; i++) markers[order[i]] = i + 1;
+  var themePts = [], totals = [];
   for (i = 0; i < n; i++) { themePts.push([]); totals.push(0); }
   for (t = 0; t < themes.length; t++) {
-    var vals = [];
-    for (i = 0; i < n; i++) vals.push(results[i].metrics[themes[t].id]);
-    for (i = 0; i < n; i++) {
-      var rk = rankOf(vals, i, themes[t].low);
-      var pts = rk < RANK_PTS.length ? RANK_PTS[rk] : 0;
-      themePts[i].push(pts);
-      totals[i] += pts;
-    }
+    var ranked = [];
+    for (i = 0; i < n; i++) if (completed[i]) ranked.push(i);
+    (function (theme) {
+      ranked.sort(function (a, b) {
+        var va = results[a].metrics[theme.id], vb = results[b].metrics[theme.id];
+        if (va !== vb) return theme.low ? va - vb : vb - va;
+        return markers[a] - markers[b];
+      });
+    })(themes[t]);
+    var pts = [];
+    for (i = 0; i < n; i++) pts.push(0);
+    for (i = 0; i < ranked.length; i++) pts[ranked[i]] = playerCount - i;
+    for (i = 0; i < n; i++) { themePts[i].push(pts[i]); totals[i] += pts[i]; }
   }
-  var times = [];
-  for (i = 0; i < n; i++) times.push(results[i].elapsedMs);
-  for (i = 0; i < n; i++) {
-    var srk = rankOf(times, i, true);
-    var sp = srk < SPEED_PTS.length ? SPEED_PTS[srk] : 0;
-    speedPts.push(sp);
-    totals[i] += sp;
-  }
-  return { themePts: themePts, speedPts: speedPts, totals: totals };
+  return {
+    themePts: themePts, totals: totals, completed: completed,
+    markers: markers, inTime: inTime,
+    firstElapsedMs: firstElapsed, deadlineMs: deadlineMs
+  };
 }
 
 function shuffleArray(arr, rng) {
@@ -602,15 +690,19 @@ function shuffleArray(arr, rng) {
   }
   return a;
 }
-function sampleGameThemes(rng) {
-  var shuffled = shuffleArray(THEMES, rng);
-  return [shuffled.slice(0, 3), shuffled.slice(3, 6), shuffled.slice(6, 9)];
+function themeById(id) {
+  for (var i = 0; i < THEMES.length; i++) if (THEMES[i].id === id) return THEMES[i];
+  return null;
 }
 function makeShuffledGrid(rng) {
-  var ids = shuffleArray([0,1,2,3,4,5,6,7,8], rng);
-  var grid = [];
-  for (var i = 0; i < 9; i++) {
-    grid.push({ id: ids[i], side: Math.floor(rng() * 2), rot: Math.floor(rng() * 4) });
+  var grid = null;
+  for (var attempt = 0; attempt < 200; attempt++) {
+    var ids = shuffleArray([0,1,2,3,4,5,6,7,8], rng);
+    grid = [];
+    for (var i = 0; i < 9; i++) {
+      grid.push({ id: ids[i], side: Math.floor(rng() * 2), rot: Math.floor(rng() * 4) });
+    }
+    if (!townStatus(grid).legal) break; /* never start already complete */
   }
   return grid;
 }
@@ -741,8 +833,9 @@ var G = {
   playerCount: 3,
   names: [],
   timeLimit: 90,
-  round: 0,               /* 0..2 */
-  gameThemes: [],          /* [ [t,t,t], x3 ] */
+  round: 0,
+  themes: [],              /* current round's 3 themes */
+  themeDeck: [],           /* remaining theme ids in the deck */
   totals: [],              /* cumulative points per player */
   turnIdx: 0,              /* whose turn within round */
   roundResults: [],        /* per player: {metrics, elapsedMs, grid} */
@@ -754,6 +847,9 @@ var G = {
   finished: false,
   phase: "setup",          /* setup | themes | pass | play | round | final */
   pendingResume: false,    /* restored mid-turn: pass screen first, then same grid */
+  armIncomplete: false,    /* done button armed for an incomplete town */
+  gameOver: false,
+  lastMarkers: [],
   savedElapsed: 0,
   lastSaveSec: -1
 };
@@ -772,7 +868,7 @@ function saveGame() {
     if (phase === "play") elapsed = elapsedNow();
     else if (phase === "pass" && G.pendingResume) phase = "play"; /* keep the interrupted turn */
     var data = {
-      v: 1,
+      v: 2,
       phase: phase,
       playerCount: G.playerCount,
       names: G.names.slice(),
@@ -780,7 +876,8 @@ function saveGame() {
       round: G.round,
       turnIdx: G.turnIdx,
       totals: G.totals.slice(),
-      gameThemes: G.gameThemes.map(function (r) { return r.map(function (t) { return t.id; }); }),
+      themes: G.themes.map(function (t) { return t.id; }),
+      themeDeck: G.themeDeck.slice(),
       roundResults: G.roundResults.map(function (r) {
         return { elapsedMs: r.elapsedMs, grid: r.grid.map(function (t) { return { id: t.id, side: t.side, rot: t.rot }; }) };
       }),
@@ -809,29 +906,46 @@ function validGrid(g) {
   return true;
 }
 function normalizeSave(d) {
-  if (!d || d.v !== 1) return null;
+  if (!d || (d.v !== 1 && d.v !== 2)) return null;
   if (["themes", "pass", "play", "round"].indexOf(d.phase) < 0) return null;
   if (!Number.isInteger(d.playerCount) || d.playerCount < 2 || d.playerCount > 5) return null;
   if (!Array.isArray(d.names) || d.names.length !== d.playerCount) return null;
   for (var i = 0; i < d.names.length; i++) if (typeof d.names[i] !== "string" || !d.names[i]) return null;
   if ([0, 60, 90, 120].indexOf(d.timeLimit) < 0) return null;
-  if (!Number.isInteger(d.round) || d.round < 0 || d.round > 2) return null;
+  if (!Number.isInteger(d.round) || d.round < 0 || d.round > 99) return null;
   if (!Number.isInteger(d.turnIdx) || d.turnIdx < 0 || d.turnIdx > d.playerCount) return null;
   if (!Array.isArray(d.totals) || d.totals.length !== d.playerCount) return null;
   for (i = 0; i < d.totals.length; i++) if (!Number.isFinite(d.totals[i])) return null;
-  if (!Array.isArray(d.gameThemes) || d.gameThemes.length !== 3) return null;
-  var themeById = {}, seenTheme = {}, gameThemes = [];
-  THEMES.forEach(function (t) { themeById[t.id] = t; });
-  for (var r = 0; r < 3; r++) {
-    if (!Array.isArray(d.gameThemes[r]) || d.gameThemes[r].length !== 3) return null;
-    var row = [];
-    for (var c = 0; c < 3; c++) {
-      var th = themeById[d.gameThemes[r][c]];
-      if (!th || seenTheme[th.id]) return null;
-      seenTheme[th.id] = true;
-      row.push(th);
+  var themes = [], themeDeck = [], seenTheme = {}, ti;
+  if (d.v === 1) {
+    /* migrate a pre-completion-rules save: current round themes stay,
+       later rounds' themes become the front of the deck */
+    if (!Array.isArray(d.gameThemes) || d.gameThemes.length !== 3 || d.round > 2) return null;
+    var flat = [];
+    for (var r = 0; r < 3; r++) {
+      if (!Array.isArray(d.gameThemes[r]) || d.gameThemes[r].length !== 3) return null;
+      for (var c = 0; c < 3; c++) {
+        if (!themeById(d.gameThemes[r][c]) || seenTheme[d.gameThemes[r][c]]) return null;
+        seenTheme[d.gameThemes[r][c]] = true;
+        flat.push(d.gameThemes[r][c]);
+      }
     }
-    gameThemes.push(row);
+    themes = d.gameThemes[d.round].map(themeById);
+    themeDeck = flat.slice((d.round + 1) * 3);
+    THEMES.forEach(function (t) { if (!seenTheme[t.id]) themeDeck.push(t.id); });
+  } else {
+    if (!Array.isArray(d.themes) || d.themes.length !== 3) return null;
+    if (!Array.isArray(d.themeDeck) || d.themeDeck.length > THEMES.length) return null;
+    for (ti = 0; ti < 3; ti++) {
+      if (!themeById(d.themes[ti]) || seenTheme[d.themes[ti]]) return null;
+      seenTheme[d.themes[ti]] = true;
+      themes.push(themeById(d.themes[ti]));
+    }
+    for (ti = 0; ti < d.themeDeck.length; ti++) {
+      if (!themeById(d.themeDeck[ti]) || seenTheme[d.themeDeck[ti]]) return null;
+      seenTheme[d.themeDeck[ti]] = true;
+      themeDeck.push(d.themeDeck[ti]);
+    }
   }
   if (!Array.isArray(d.roundResults) || d.roundResults.length > d.playerCount) return null;
   var roundResults = [];
@@ -841,7 +955,8 @@ function normalizeSave(d) {
     roundResults.push({
       grid: rr.grid.map(function (t) { return { id: t.id, side: t.side, rot: t.rot }; }),
       elapsedMs: rr.elapsedMs,
-      metrics: computeMetrics(rr.grid)
+      metrics: computeMetrics(rr.grid),
+      legal: townStatus(rr.grid).legal
     });
   }
   if (d.phase === "play" && !validGrid(d.grid)) return null;
@@ -849,7 +964,8 @@ function normalizeSave(d) {
   if ((d.phase === "pass" || d.phase === "play") && d.turnIdx >= d.playerCount) return null;
   if (!Number.isInteger(d.selected) || d.selected < -1 || d.selected > 8) return null;
   if (!Number.isFinite(d.elapsedMs) || d.elapsedMs < 0) return null;
-  d.gameThemes = gameThemes;
+  d.themes = themes;
+  d.themeDeck = themeDeck;
   d.roundResults = roundResults;
   return d;
 }
@@ -876,7 +992,8 @@ function restoreSave(d) {
   G.round = d.round;
   G.turnIdx = d.turnIdx;
   G.totals = d.totals.slice();
-  G.gameThemes = d.gameThemes;
+  G.themes = d.themes;
+  G.themeDeck = d.themeDeck;
   G.roundResults = d.roundResults;
   G.grid = validGrid(d.grid) ? d.grid.map(function (t) { return { id: t.id, side: t.side, rot: t.rot }; }) : [];
   G.selected = d.selected;
@@ -895,7 +1012,7 @@ function restoreSave(d) {
     G.pendingResume = false;
     G.phase = "themes";
     $("themes-title").textContent = "ラウンド" + (G.round + 1) + "のテーマ";
-    renderThemeList($("theme-list"), G.gameThemes[G.round]);
+    renderThemeList($("theme-list"), G.themes);
     show("scr-themes");
   } else if (d.phase === "round") {
     G.pendingResume = false;
@@ -916,7 +1033,7 @@ window.addEventListener("pagehide", function () { saveGame(); });
 function themeCardHTML(theme) {
   return '<div class="theme-card"><div class="theme-badge">' + themeBadgeSVG(theme.id) + "</div>"
     + "<div><h3>" + theme.title + "</h3><p>" + theme.desc + "</p></div>"
-    + '<span class="theme-pts">1位 3点</span></div>';
+    + '<span class="theme-pts">1位 ' + G.playerCount + '点</span></div>';
 }
 function renderThemeList(el, themes) {
   var h = "";
@@ -956,18 +1073,32 @@ $("btn-start").addEventListener("click", function () {
   }
   G.totals = [];
   for (var j = 0; j < G.playerCount; j++) G.totals.push(0);
-  G.gameThemes = sampleGameThemes(Math.random);
+  G.themeDeck = shuffleArray(THEMES.map(function (t) { return t.id; }), Math.random);
+  G.themes = [];
   G.round = 0;
   G.pendingResume = false;
   startRound(); /* overwrites any previous save */
 });
 
+function drawRoundThemes() {
+  if (G.themeDeck.length < 3) {
+    /* reshuffle the used themes (not the ones just played) into the deck */
+    var keep = {};
+    G.themeDeck.forEach(function (id) { keep[id] = true; });
+    G.themes.forEach(function (t) { keep[t.id] = true; });
+    var pool = THEMES.map(function (t) { return t.id; }).filter(function (id) { return !keep[id]; });
+    G.themeDeck = G.themeDeck.concat(shuffleArray(pool, Math.random));
+  }
+  G.themes = G.themeDeck.splice(0, 3).map(themeById);
+}
 function startRound() {
   G.turnIdx = 0;
   G.roundResults = [];
+  G.gameOver = false;
+  drawRoundThemes();
   G.phase = "themes";
   $("themes-title").textContent = "ラウンド" + (G.round + 1) + "のテーマ";
-  renderThemeList($("theme-list"), G.gameThemes[G.round]);
+  renderThemeList($("theme-list"), G.themes);
   show("scr-themes");
   saveGame();
 }
@@ -981,9 +1112,9 @@ $("btn-quit-themes").addEventListener("click", function () {
 
 function showPass() {
   G.phase = "pass";
-  $("pass-round").textContent = "ラウンド " + (G.round + 1) + " / 3　・　" + (G.turnIdx + 1) + "人目";
+  $("pass-round").textContent = "ラウンド " + (G.round + 1) + "　・　" + (G.turnIdx + 1) + "人目";
   $("pass-name").textContent = G.names[G.turnIdx] + " さん";
-  renderThemeList($("pass-themes"), G.gameThemes[G.round]);
+  renderThemeList($("pass-themes"), G.themes);
   show("scr-pass");
   saveGame();
 }
@@ -1000,12 +1131,13 @@ function startTurn() {
     G.elapsedBase = 0;
   }
   G.pendingResume = false;
+  G.armIncomplete = false;
   G.phase = "play";
   G.finished = false;
   G.startAt = Date.now();
   G.lastSaveSec = -1;
   $("play-player").textContent = G.names[G.turnIdx];
-  $("play-round").textContent = "ラウンド " + (G.round + 1) + " / 3";
+  $("play-round").textContent = "ラウンド " + (G.round + 1);
   renderBoard();
   updateSelInfo();
   show("scr-play");
@@ -1019,22 +1151,33 @@ function startTimer() {
 }
 function stopTimer() { if (G.timerId) { clearInterval(G.timerId); G.timerId = null; } }
 function elapsedNow() { return G.elapsedBase + (Date.now() - G.startAt); }
+/* Hourglass deadline for this turn: fastest finisher so far + hourglass.
+   Null while nobody has finished yet (or the hourglass is unlimited). */
+function turnDeadlineMs() {
+  if (G.timeLimit <= 0 || G.roundResults.length === 0) return null;
+  var best = Infinity;
+  for (var i = 0; i < G.roundResults.length; i++) best = Math.min(best, G.roundResults[i].elapsedMs);
+  return best + G.timeLimit * 1000;
+}
 function tickTimer() {
   if (G.finished) return;
   var el = $("timer-num"), fill = $("timer-fill");
-  if (G.timeLimit > 0) {
-    var remainMs = G.timeLimit * 1000 - elapsedNow();
+  var deadline = turnDeadlineMs();
+  if (deadline !== null) {
+    var remainMs = deadline - elapsedNow();
     var remain = Math.max(0, Math.ceil(remainMs / 1000));
-    $("timer-label").textContent = "のこり時間";
+    $("timer-label").textContent = "砂時計のこり（締切 " + Math.round(deadline / 1000) + "秒）";
     el.textContent = remain + "秒";
-    var pct = Math.max(0, remainMs / (G.timeLimit * 1000) * 100);
+    var pct = Math.max(0, Math.min(100, remainMs / (G.timeLimit * 1000) * 100));
     fill.style.width = pct + "%";
     var low = remain <= 10;
     el.classList.toggle("low", low);
     fill.classList.toggle("low", low);
-    if (remainMs <= 0) { finishTurn(); return; }
+    if (remainMs <= 0) { finishTurn(true); return; }
   } else {
-    $("timer-label").textContent = "経過時間";
+    $("timer-label").textContent = G.timeLimit > 0
+      ? "経過時間（最速＋" + G.timeLimit + "秒が締切）"
+      : "経過時間";
     el.textContent = Math.floor(elapsedNow() / 1000) + "秒";
     el.classList.remove("low");
     fill.style.width = "100%";
@@ -1046,17 +1189,44 @@ function tickTimer() {
 }
 
 function renderBoard() {
+  var status = townStatus(G.grid);
+  var badEdges = {};
+  status.mismatches.forEach(function (m) {
+    (badEdges[m.a] = badEdges[m.a] || []).push(m.dir);
+    (badEdges[m.b] = badEdges[m.b] || []).push(OPP[m.dir]);
+  });
   var h = "";
   for (var i = 0; i < 9; i++) {
-    h += '<button type="button" class="tile' + (G.selected === i ? " sel" : "") + '" data-i="' + i + '" aria-label="タイル' + (i + 1) + '">'
-      + tileSVG(G.grid[i], true) + '<span class="pos-num">' + (i + 1) + "</span></button>";
+    h += '<button type="button" class="tile' + (G.selected === i ? " sel" : "")
+      + (status.trappedTiles.indexOf(i) >= 0 ? " trapped" : "") + '" data-i="' + i + '" aria-label="タイル' + (i + 1) + '">'
+      + tileSVG(G.grid[i], true) + '<span class="pos-num">' + (i + 1) + "</span>";
+    (badEdges[i] || []).forEach(function (d) { h += '<span class="edge-bad e' + d + '"></span>'; });
+    h += "</button>";
   }
   $("board").innerHTML = h;
+  var banner = $("town-status");
+  if (status.legal) {
+    banner.className = "status-banner ok";
+    banner.textContent = "完成条件クリア！道はすべてつながって、街の外へ出ています。";
+  } else {
+    var parts = [];
+    if (status.mismatches.length) parts.push("つながっていない道が" + status.mismatches.length + "か所（赤い印）");
+    if (status.trappedCount) parts.push("外へ出ていない道のかたまりが" + status.trappedCount + "つ（紫の枠）");
+    banner.className = "status-banner bad";
+    banner.textContent = "まだ未完成：" + parts.join("、") + "。このまま終了すると0点です。";
+  }
+  updateDoneButton(status.legal);
   updateLiveThemes();
+}
+function updateDoneButton(legal) {
+  var btn = $("btn-done");
+  if (legal) btn.textContent = "完成！順番マーカーを取る";
+  else if (G.armIncomplete) btn.textContent = "本当に未完成のまま終了する（0点）";
+  else btn.textContent = "未完成のまま終了する";
 }
 function updateLiveThemes() {
   var m = computeMetrics(G.grid);
-  var themes = G.gameThemes[G.round];
+  var themes = G.themes;
   var h = "";
   for (var i = 0; i < themes.length; i++) {
     h += '<span class="live-chip">' + themes[i].title + "： <b>" + m[themes[i].id] + "</b></span>";
@@ -1087,6 +1257,7 @@ $("board").addEventListener("click", function (e) {
     G.grid[G.selected] = G.grid[i];
     G.grid[i] = tmp;
     G.selected = -1;
+    G.armIncomplete = false;
   }
   renderBoard();
   updateSelInfo();
@@ -1095,6 +1266,7 @@ $("board").addEventListener("click", function (e) {
 $("btn-rotate").addEventListener("click", function () {
   if (G.selected < 0) return;
   G.grid[G.selected].rot = (G.grid[G.selected].rot + 1) % 4;
+  G.armIncomplete = false;
   renderBoard();
   updateSelInfo();
   saveGame();
@@ -1102,20 +1274,32 @@ $("btn-rotate").addEventListener("click", function () {
 $("btn-flip").addEventListener("click", function () {
   if (G.selected < 0) return;
   G.grid[G.selected].side = G.grid[G.selected].side === 0 ? 1 : 0;
+  G.armIncomplete = false;
   renderBoard();
   updateSelInfo();
   saveGame();
 });
-$("btn-done").addEventListener("click", finishTurn);
+$("btn-done").addEventListener("click", function () {
+  if (G.finished) return;
+  if (!townStatus(G.grid).legal && !G.armIncomplete) {
+    G.armIncomplete = true; /* first tap only arms: incomplete = 0 points */
+    updateDoneButton(false);
+    return;
+  }
+  finishTurn(false);
+});
 
-function finishTurn() {
+function finishTurn(timedOut) {
   if (G.finished) return;
   G.finished = true;
   stopTimer();
-  var elapsed = G.timeLimit > 0 ? Math.min(elapsedNow(), G.timeLimit * 1000) : elapsedNow();
+  var deadline = turnDeadlineMs();
+  var elapsed = elapsedNow();
+  if (timedOut && deadline !== null) elapsed = deadline;
   G.roundResults.push({
     metrics: computeMetrics(G.grid),
     elapsedMs: elapsed,
+    legal: townStatus(G.grid).legal,
     grid: G.grid.map(function (t) { return { id: t.id, side: t.side, rot: t.rot }; })
   });
   G.turnIdx++;
@@ -1153,32 +1337,43 @@ function escapeHTML(s) {
   return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 function showRoundResult(alreadyScored) {
-  var themes = G.gameThemes[G.round];
-  var scored = scoreRound(G.roundResults, themes);
+  var themes = G.themes;
+  var scored = scoreRound(G.roundResults, themes, G.playerCount, G.timeLimit * 1000);
   var i, t;
   if (!alreadyScored) for (i = 0; i < G.playerCount; i++) G.totals[i] += scored.totals[i];
+  G.lastMarkers = scored.markers;
+  var target = WIN_POINTS[G.playerCount];
+  G.gameOver = Math.max.apply(null, G.totals) >= target;
   G.phase = "round";
   $("round-title").textContent = "ラウンド" + (G.round + 1) + " 結果";
-  $("round-sub").textContent = "テーマごとの数値と得点です（完成タイム順にスピードボーナス付き）";
+  $("round-sub").textContent = G.gameOver
+    ? "誰かが目標の" + target + "点に届きました。これでゲーム終了です。"
+    : "テーマごとの数値と得点です（目標" + target + "点、同点は順番マーカーの小さい人が上位）";
   var h = "";
   for (i = 0; i < G.playerCount; i++) {
+    var markerText = scored.markers[i] ? "順番マーカー " + scored.markers[i] : "マーカーなし";
+    var stateText;
+    if (scored.completed[i]) stateText = "完成 " + fmtTime(G.roundResults[i].elapsedMs);
+    else if (!scored.inTime[i] && !G.roundResults[i].legal) stateText = "未完成（時間切れ＋道が未完成）0点";
+    else if (!scored.inTime[i]) stateText = "未完成（砂時計の締切超過）0点";
+    else stateText = "未完成（道の完成条件を満たしていない）0点";
     h += '<div class="card"><div class="result-player">' + miniTownHTML(G.roundResults[i].grid)
-      + '<div class="result-lines"><div class="r-row" style="border-bottom:3px solid var(--line);"><b>' + escapeHTML(G.names[i]) + '</b><span>完成 ' + fmtTime(G.roundResults[i].elapsedMs) + "</span></div>";
+      + '<div class="result-lines"><div class="r-row" style="border-bottom:3px solid var(--line);"><b>' + escapeHTML(G.names[i]) + "</b><span>" + markerText + "</span></div>"
+      + '<div class="r-row"><span>' + stateText + "</span><span>" + fmtTime(G.roundResults[i].elapsedMs) + "</span></div>";
     for (t = 0; t < themes.length; t++) {
       h += '<div class="r-row"><span>' + themes[t].title + "：" + G.roundResults[i].metrics[themes[t].id] + '</span><span class="r-pts">+' + scored.themePts[i][t] + "点</span></div>";
     }
-    h += '<div class="r-row"><span>スピードボーナス</span><span class="r-pts">+' + scored.speedPts[i] + "点</span></div>";
     h += '<div class="r-total"><span>このラウンド</span><span>' + scored.totals[i] + "点</span></div>";
     h += "</div></div></div>";
   }
   $("round-results").innerHTML = h;
   $("round-standings").innerHTML = standingsHTML(G.totals);
-  $("btn-next-round").textContent = G.round >= 2 ? "最終結果を見る" : "次のラウンドへ";
+  $("btn-next-round").textContent = G.gameOver ? "最終結果を見る" : "次のラウンドへ";
   show("scr-round");
   saveGame();
 }
 $("btn-next-round").addEventListener("click", function () {
-  if (G.round >= 2) { showFinal(); return; }
+  if (G.gameOver) { showFinal(); return; }
   G.round++;
   startRound();
 });
@@ -1186,8 +1381,18 @@ $("btn-next-round").addEventListener("click", function () {
 /* ---------- final ---------- */
 function showFinal() {
   var max = Math.max.apply(null, G.totals);
-  var winners = [];
-  for (var i = 0; i < G.playerCount; i++) if (G.totals[i] === max) winners.push(G.names[i]);
+  var tied = [];
+  for (var i = 0; i < G.playerCount; i++) if (G.totals[i] === max) tied.push(i);
+  if (tied.length > 1) {
+    /* official tie-break: smallest order marker in the last round */
+    var bestMarker = Infinity;
+    tied.forEach(function (idx) {
+      var m = G.lastMarkers[idx] || Infinity;
+      if (m < bestMarker) bestMarker = m;
+    });
+    tied = tied.filter(function (idx) { return (G.lastMarkers[idx] || Infinity) === bestMarker; });
+  }
+  var winners = tied.map(function (idx) { return G.names[idx]; });
   $("final-winner").textContent = winners.map(escapeHTML).join(" さん、") + " さん";
   $("final-standings").innerHTML = standingsHTML(G.totals);
   /* show last round towns */
@@ -1250,5 +1455,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="naintairupanituku";window.__PAGE_VER__="20261210-12";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="naintairupanituku";window.__PAGE_VER__="20261220-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

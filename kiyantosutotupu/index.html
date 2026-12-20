@@ -429,13 +429,13 @@
 
         <h3>2. ダイスのペア分け</h3>
         <p>4個のサイコロは2個ずつ2組に分けます。分け方は3通りあり、その中から1つを選びます。各組の合計が「進める列の番号」になります。</p>
-        <p>例：出た目が 2・3・5・6 の場合 → 「2+3=5 と 5+6=11」「2+5=7 と 3+6=9」「2+6=8 と 3+5=8」の3通りから選びます。選んだ分け方のうち、使える組は<strong>両方とも1マスずつ進みます</strong>（片方だけ使うことはできません）。</p>
+        <p>例：出た目が 2・3・5・6 の場合 → 「2+3=5 と 5+6=11」「2+5=7 と 3+6=9」「2+6=8 と 3+5=8」の3通りから選びます。選んだ分け方のうち、使える組は<strong>両方とも1マスずつ進みます</strong>（片方だけ使うことはできません）。ただし登り手がすでに2つ置かれていて、選んだ分け方の両方が新しい列の場合は、登り手が残り1つしかないため<strong>どちらか1つの列だけを選んで</strong>進みます。</p>
 
         <h3>3. 進める列は3つまで</h3>
         <p>自分の番の間だけ使う仮の登り手（自分の色の丸いコマ）は、<strong>同時に3つまで</strong>しか置けません。</p>
         <ul>
           <li>すでに登り手のある列は、そのまま登り続けられます。</li>
-          <li>新しい列に登り手を置けるのは、登り手が2つ以下のときだけです。</li>
+          <li>新しい列に登り手を置けるのは、登り手が2つ以下のときだけです。登り手が2つのときに新しい列が2つ出たら、置けるのはどちらか1つだけです（4つ目を置くことはできません）。</li>
           <li>登り手は、前回までの確定した位置の次のマスから登り始めます。</li>
         </ul>
 
@@ -513,10 +513,27 @@
       });
     }
     function pairingOptions(S, dice) {
-      return pairingsOf(dice).map(function (pg, i) {
+      var options = [];
+      pairingsOf(dice).forEach(function (pg, i) {
         var usable = [canUseSum(S, pg[0].sum), canUseSum(S, pg[1].sum)];
-        return { index: i, pairs: pg, usable: usable, any: usable[0] || usable[1] };
+        /* 登り手は同時に3つまで。残り1つのときに新しい列が2つ出たら、
+           両方は置けないので、どちらか1つだけ進む選択肢を2つに分ける（実物どおり）。
+           同じ列のペアは登り手1つで2マス進めるので分けない。 */
+        var slots = 3 - runnerCount(S.runners);
+        var newUsable = pg.filter(function (pair, k) {
+          return usable[k] && (S.runners[pair.sum] === null || S.runners[pair.sum] === undefined);
+        });
+        var distinctNew = {};
+        newUsable.forEach(function (pair) { distinctNew[pair.sum] = true; });
+        if (usable[0] && usable[1] && pg[0].sum !== pg[1].sum &&
+            Object.keys(distinctNew).length > slots) {
+          options.push({ index: i, pairs: pg, usable: [true, false], any: true, limited: true });
+          options.push({ index: i, pairs: pg, usable: [false, true], any: true, limited: true });
+        } else {
+          options.push({ index: i, pairs: pg, usable: usable, any: usable[0] || usable[1], limited: false });
+        }
       });
+      return options;
     }
     function isBust(S, dice) {
       return !pairingOptions(S, dice).some(function (o) { return o.any; });
@@ -775,6 +792,64 @@
       var pick = cpuChoose(S, opts);
       ok('CPUは山頂を取る分け方を選ぶ', pick && pick.pairs.some(function (pr) { return pr.sum === 2; }));
 
+      /* --- 登り手は3つまで：残り1つで新しい列が2つ出たらどちらか1つを選ぶ --- */
+      S = fresh();
+      S.runners = { 2: 1, 3: 1 };
+      opts = pairingOptions(S, [2, 3, 4, 5]); /* (5,9)(6,8)(7,7) すべて新しい列 */
+      eq('残り1つでは分け方が選択肢に分かれる', opts.length, 5);
+      eq('うち4つはどちらか1つだけ進む選択肢', opts.filter(function (o) { return o.limited; }).length, 4);
+      ok('選択肢1は列5だけ進む', opts[0].usable[0] && !opts[0].usable[1]);
+      ok('選択肢2は列9だけ進む', !opts[1].usable[0] && opts[1].usable[1]);
+      var sim = cloneForSim(S);
+      r = applyPairing(sim, opts[0]);
+      eq('列5を選ぶと登り手は3つで止まる', runnerCount(sim.runners), 3);
+      ok('選ばなかった列9には登り手が置かれない', sim.runners[5] === 1 && sim.runners[9] === undefined);
+      sim = cloneForSim(S);
+      r = applyPairing(sim, opts[1]);
+      ok('列9も選べる', sim.runners[9] === 1 && sim.runners[5] === undefined && runnerCount(sim.runners) === 3);
+      sim = cloneForSim(S);
+      r = applyPairing(sim, opts[4]); /* (7,7) 同じ列 */
+      ok('同じ列のペアは登り手1つで2マス進む', sim.runners[7] === 2 && runnerCount(sim.runners) === 3 && !opts[4].limited);
+      S = fresh();
+      S.runners = { 5: 1, 3: 1 }; /* 既存の列5＋新しい列9 */
+      opts = pairingOptions(S, [2, 3, 4, 5]);
+      ok('既存＋新規は両方進める', opts[0].usable[0] && opts[0].usable[1] && !opts[0].limited);
+      sim = cloneForSim(S);
+      applyPairing(sim, opts[0]);
+      ok('既存＋新規で登り手3つ', sim.runners[5] === 2 && sim.runners[9] === 1 && runnerCount(sim.runners) === 3);
+      S = fresh();
+      S.runners = { 2: 1, 3: 1 };
+      pick = cpuChoose(S, pairingOptions(S, [2, 3, 4, 5]));
+      sim = cloneForSim(S);
+      if (pick) applyPairing(sim, pick);
+      ok('CPUの選択でも登り手は3つまで', !!pick && runnerCount(sim.runners) <= 3);
+
+      /* 網羅：登り手2つの全55通り × サイコロ全1296通り × 全選択肢で4つ目が置かれない */
+      var exhaustiveCases = 0, exhaustiveOk = true;
+      for (var ci = 0; ci < COLS.length && exhaustiveOk; ci++) {
+        for (var cj = ci + 1; cj < COLS.length && exhaustiveOk; cj++) {
+          var base = fresh();
+          base.runners[COLS[ci]] = 1;
+          base.runners[COLS[cj]] = 1;
+          for (var d1 = 1; d1 <= 6 && exhaustiveOk; d1++)
+          for (var d2 = 1; d2 <= 6 && exhaustiveOk; d2++)
+          for (var d3 = 1; d3 <= 6 && exhaustiveOk; d3++)
+          for (var d4 = 1; d4 <= 6 && exhaustiveOk; d4++) {
+            var allOpts = pairingOptions(base, [d1, d2, d3, d4]);
+            for (var oi = 0; oi < allOpts.length; oi++) {
+              var o2 = allOpts[oi];
+              if (!o2.any) continue;
+              exhaustiveCases++;
+              var sim2 = cloneForSim(base);
+              var res2 = applyPairing(sim2, o2);
+              var usableCount = (o2.usable[0] ? 1 : 0) + (o2.usable[1] ? 1 : 0);
+              if (runnerCount(sim2.runners) > 3 || res2.advanced.length !== usableCount) { exhaustiveOk = false; break; }
+            }
+          }
+        }
+      }
+      ok('網羅確認 登り手2つ全55通り×全1296通り（' + exhaustiveCases + '選択肢）で4つ目なし・表示どおり進む', exhaustiveOk);
+
       /* --- シミュレーション完走（2〜4人） --- */
       [2, 3, 4].forEach(function (np) {
         for (var seed = 1; seed <= 25; seed++) {
@@ -920,6 +995,7 @@
         }
         if (!isIntIn(g.current, 0, g.players.length - 1)) return false;
         if (!g.runners || typeof g.runners !== 'object' || Array.isArray(g.runners)) return false;
+        if (Object.keys(g.runners).length > 3) return false; /* 登り手は3つまで */
         for (var rk in g.runners) {
           if (!isIntIn(+rk, 2, 12) || !isIntIn(g.runners[rk], 1, LENGTHS[rk])) return false;
           if (g.closed[rk] !== null && g.closed[rk] !== undefined) return false;
@@ -1157,7 +1233,9 @@
       pendingSave = null;
       saveGame();
       renderAll();
-      setMsg('進める分け方を選んでください（使える組は両方進みます）');
+      setMsg(curOptions.some(function (o) { return o.limited; })
+        ? '登り手が残り1つです。新しい列はどちらか1つだけ選んで進めます'
+        : '進める分け方を選んでください（使える組は両方進みます）');
       if (isCPU()) {
         var seq2 = gameSeq;
         setTimeout(function () { if (seq2 === gameSeq && phase === 'choose') cpuChooseStep(); }, 850);
@@ -1379,7 +1457,7 @@
             if (!opt.usable[k]) {
               var note = document.createElement('span');
               note.className = 'pair-note';
-              note.textContent = '使えません';
+              note.textContent = opt.limited ? '登り手が残り1つ' : '使えません';
               grp.appendChild(note);
             }
             card.appendChild(grp);
@@ -1497,5 +1575,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="kiyantosutotupu";window.__PAGE_VER__="20261210-13";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="kiyantosutotupu";window.__PAGE_VER__="20261220-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

@@ -371,17 +371,28 @@ function takeFace(g, face) {
   g.turn.phase = "decide";
 }
 function claimOptions(g) {
+  // 実物ルール: 取得先は自由選択ではなく優先順位で決まる。
+  // 1) 合計ぴったりのタイルがグリルにあればそれ
+  // 2) なければ、合計ぴったりが相手の山の一番上にあれば横取り
+  // 3) どちらもなければ、グリルで合計より小さい一番大きいタイル
+  // （合計が自分の山の一番上とぴったりでも取り直せず、3) になる）
   var opts = { grill: [], steals: [] };
   if (!turnHasWorm(g)) return opts;
   var total = turnTotal(g), i, p;
-  for (i = 0; i < g.grill.length; i++) if (g.grill[i] <= total) opts.grill.push(g.grill[i]);
+  if (g.grill.indexOf(total) >= 0) { opts.grill.push(total); return opts; }
   for (i = 0; i < g.players.length; i++) {
     if (i === g.current) continue;
     p = g.players[i];
     if (p.stack.length && p.stack[p.stack.length - 1] === total) {
       opts.steals.push({ player: i, tile: total });
+      return opts;
     }
   }
+  var best = null;
+  for (i = 0; i < g.grill.length; i++) {
+    if (g.grill[i] < total && (best === null || g.grill[i] > best)) best = g.grill[i];
+  }
+  if (best !== null) opts.grill.push(best);
   return opts;
 }
 function doClaimGrill(g, tile) {
@@ -399,13 +410,17 @@ function doSteal(g, playerIdx) {
   return tile;
 }
 function doFail(g) {
+  // 実物ルール: 自分の山の一番上をグリルに戻し、グリルで一番大きい
+  // タイルを裏返す。ただし例外が2つある。
+  // ・戻すタイルがない（山が空っぽ）ときは、何も裏返さない
+  // ・戻したタイル自体がグリルで一番大きいときは、それは表のままで何も裏返さない
   var p = g.players[g.current], returned = null, flipped = null;
-  if (p.stack.length) {
-    returned = p.stack.pop();
-    g.grill.push(returned);
-    g.grill.sort(function (a, b) { return a - b; });
-  }
-  if (g.grill.length) {
+  if (!p.stack.length) return { returned: null, flipped: null };
+  returned = p.stack.pop();
+  g.grill.push(returned);
+  g.grill.sort(function (a, b) { return a - b; });
+  var highest = g.grill[g.grill.length - 1];
+  if (highest !== returned) {
     flipped = g.grill.pop();
     g.removed.push(flipped);
   }
@@ -578,6 +593,20 @@ function pushLog(text) {
   G.log.unshift(text);
   if (G.log.length > 8) G.log.length = 8;
 }
+function claimPreviewText() {
+  // いま止めたら何が起きるか（取得先は優先順位で1つに決まる）
+  if (!turnHasWorm(G)) return "いま止めると、ミミズの目がないので失敗になります。";
+  var opts = claimOptions(G), total = turnTotal(G);
+  if (opts.steals.length) {
+    return "いま止めると、合計ぴったりで " + playerName(opts.steals[0].player) + " さんの " + opts.steals[0].tile + " のタイルを横取りできます。";
+  }
+  if (opts.grill.length) {
+    return opts.grill[0] === total
+      ? "いま止めると、合計ぴったりの " + total + " のタイルをグリルから取れます。"
+      : "いま止めると、ぴったりのタイルがないので、次に大きい " + opts.grill[0] + " のタイルをグリルから取ります。";
+  }
+  return "いま止めると、取れるタイルがないので失敗になります。";
+}
 
 /* ---------- render dispatch ---------- */
 function render() {
@@ -616,7 +645,7 @@ function renderSetup() {
     '<section class="panel setup-hero">'
     + '<div class="worms-art">' + wormSVG(74, "#7cb350") + wormSVG(54, "#e3a008") + wormSVG(64, "#d6537f") + "</div>"
     + "<h1>ヘックメック</h1>"
-    + "<p>ダイスを振って目をそろえ、グリルで焼けるミミズタイルを集めるゲーム。<br>合計ぴったりなら、相手のタイルの横取りもできます。</p>"
+    + "<p>ダイスを振って目をそろえ、グリルで焼けるミミズタイルを集めるゲーム。<br>合計ぴったりならそのタイル、なければ次に大きいタイルを取ります。相手の山の一番上とぴったりなら横取りです。</p>"
     + "</section>"
     + continuePanel
     + '<section class="panel"><h2 class="panel-title">' + grateSVG(18) + "プレイヤーの人数</h2>"
@@ -746,10 +775,10 @@ function renderGame() {
           + (ui.selectedFace === null || ui.selectedFace === undefined ? " disabled" : "") + ">"
           + (ui.selectedFace !== null && ui.selectedFace !== undefined ? faceLabel(ui.selectedFace) + " を全部取る" : "目を選んでください") + "</button></div>";
       } else if (t.phase === "decide") {
-        html += '<div class="message">取り置きが増えました。残りのダイスでもう一度勝負するか、ここで止めてタイルを取りにいくか選んでください。</div>';
+        html += '<div class="message">残りのダイスでもう一度勝負するか、ここで止めるか選んでください。' + esc(claimPreviewText()) + "</div>";
         html += '<div class="actions"><div class="row2">'
           + '<button type="button" class="btn" data-action="roll">もう一度振る（残り ' + diceRemaining(G) + ' 個）</button>'
-          + '<button type="button" class="btn btn-primary" data-action="stop">止めてタイルを取る</button></div></div>';
+          + '<button type="button" class="btn btn-primary" data-action="stop">ここで止める</button></div></div>';
       }
     } else {
       // before first roll, or after a take with dice remaining (rolled === null, phase decide)
@@ -759,27 +788,35 @@ function renderGame() {
         html += '<div class="actions"><button type="button" class="btn btn-primary btn-big" data-action="roll">ダイスを振る</button></div>';
       } else if (t.phase === "decide") {
         if (diceRemaining(G) > 0) {
-          html += '<div class="message">取り置きが増えました。残りのダイスでもう一度勝負するか、ここで止めてタイルを取りにいくか選んでください。</div>';
+          html += '<div class="message">残りのダイスでもう一度勝負するか、ここで止めるか選んでください。' + esc(claimPreviewText()) + "</div>";
           html += '<div class="actions"><div class="row2">'
             + '<button type="button" class="btn" data-action="roll">もう一度振る（残り ' + diceRemaining(G) + ' 個）</button>'
-            + '<button type="button" class="btn btn-primary" data-action="stop">止めてタイルを取る</button></div></div>';
+            + '<button type="button" class="btn btn-primary" data-action="stop">ここで止める</button></div></div>';
         } else {
-          html += '<div class="message">ダイスを全部使い切りました。止めてタイルを取りにいきましょう。</div>';
-          html += '<div class="actions"><button type="button" class="btn btn-primary btn-big" data-action="stop">止めてタイルを取る</button></div>';
+          html += '<div class="message">ダイスを全部使い切りました。' + esc(claimPreviewText().replace("いま止めると、", "")) + "</div>";
+          html += '<div class="actions"><button type="button" class="btn btn-primary btn-big" data-action="stop">ここで止める</button></div>';
         }
       }
     }
   } else if (ui.view === "claim") {
     var opts = claimOptions(G), total = turnTotal(G);
-    html += '<div class="message">合計 ' + total + " で取れるタイルがあります。グリルのタイルか、横取りのどちらか 1 つを選んでください。</div>";
+    var claimMsg;
+    if (opts.steals.length) {
+      claimMsg = "合計 " + total + " が " + playerName(opts.steals[0].player) + " さんの山の一番上とぴったりです。グリルの小さいタイルは選べず、このタイルを横取りします。";
+    } else if (opts.grill.length && opts.grill[0] === total) {
+      claimMsg = "合計 " + total + " とぴったりのタイルがグリルにあります。そのタイルを取ります。";
+    } else {
+      claimMsg = "合計 " + total + " とぴったりのタイルがないので、グリルで次に大きい " + opts.grill[0] + " のタイルを取ります（それより小さいタイルは選べません）。";
+    }
+    html += '<div class="message">' + esc(claimMsg) + "</div>";
     html += '<div class="claim-list">';
     opts.grill.forEach(function (tile) {
       html += '<button type="button" class="claim-btn" data-action="claim-grill" data-tile="' + tile + '">'
-        + '<span class="mini-tile">' + tile + "</span><span>グリルから取る（ミミズ " + tileWorms(tile) + " 匹）</span></button>";
+        + '<span class="mini-tile">' + tile + "</span><span>グリルから " + tile + " を取る（ミミズ " + tileWorms(tile) + " 匹）</span></button>";
     });
     opts.steals.forEach(function (s) {
       html += '<button type="button" class="claim-btn steal" data-action="claim-steal" data-player="' + s.player + '">'
-        + '<span class="mini-tile">' + s.tile + "</span><span>" + esc(playerName(s.player)) + " さんから横取り（ミミズ " + tileWorms(s.tile) + " 匹）</span></button>";
+        + '<span class="mini-tile">' + s.tile + "</span><span>" + esc(playerName(s.player)) + " さんから " + s.tile + " を横取り（ミミズ " + tileWorms(s.tile) + " 匹）</span></button>";
     });
     html += "</div>";
   } else if (ui.view === "turnEnd") {
@@ -835,15 +872,15 @@ function openRules() {
     + "<ul><li>数字タイル 21〜36 の 16 枚をグリルに並べます。</li><li>ダイスは 8 個。目は 1〜5 と「ミミズ」で、ミミズは 5 点として数えます。</li></ul>"
     + '<div class="rules-dice-demo">' + demoDice + "<span style=\"font-weight:700;font-size:.9rem\">ミミズの目 ＝ 5 点</span></div>"
     + "<h3>自分の番の流れ</h3>"
-    + "<ol><li>残っているダイスを全部振ります（最初は 8 個）。</li><li>出た目の中から 1 種類を選んで、その目を全部取り置きます。</li><li>残りのダイスを「もう一度振る」か、「止めてタイルを取る」か選びます。振る場合は 2 に戻ります。</li></ol>"
+    + "<ol><li>残っているダイスを全部振ります（最初は 8 個）。</li><li>出た目の中から 1 種類を選んで、その目を全部取り置きます。</li><li>残りのダイスを「もう一度振る」か、「ここで止める」か選びます。振る場合は 2 に戻ります。</li></ol>"
     + "<h3>ダイスの取り方のルール</h3>"
     + "<ul><li>一度取った目は、その番では二度と取れません。</li><li>振ったとき、出た目が全部「取り済みの目」だけだったら、その場で失敗になります（合計でタイルが取れる状態でも失敗です）。</li><li>ダイスを全部取り置いたら、自動的に止めることになります。</li></ul>"
     + "<h3>タイルを取る（止めたとき）</h3>"
-    + "<ul><li>合計の中に <strong>ミミズの目が 1 個以上</strong> ないと、タイルは取れません。</li><li>合計以下の数字のタイルを、グリルから 1 枚取れます（合計ぴったりでなくても大丈夫です）。</li><li>取ったタイルは、自分のタイルの山の一番上に重ねます。見えているのは一番上のタイルだけです。</li></ul>"
-    + "<h3>横取り</h3>"
-    + "<ul><li>合計が、相手の山の一番上のタイルの数字と <strong>ぴったり同じ</strong> なら、グリルのタイルの代わりにそのタイルを横取りできます。</li><li>横取りにもミミズの目が 1 個以上必要です。</li></ul>"
+    + "<p>合計の中に <strong>ミミズの目が 1 個以上</strong> ないと、タイルは取れず失敗になります。ミミズがあれば、取るタイルは自由には選べず、次の順番で 1 枚に決まります。</p>"
+    + "<ol><li>合計と <strong>ぴったり同じ</strong> 数字のタイルがグリルにあれば、それを取ります。</li><li>グリルになく、相手の山の一番上が合計とぴったり同じなら、そのタイルを横取りします（グリルの小さいタイルは選べません）。</li><li>どちらもなければ、グリルで合計より小さい中で <strong>一番大きい</strong> タイルを取ります（それより小さいタイルは選べません）。</li></ol>"
+    + "<ul><li>合計が自分の山の一番上とぴったり同じでも、そのタイルは取り直せません。3 の「次に大きいタイル」になります。</li><li>合計が 36 を超えたら、グリルで一番大きいタイルを取ります。</li><li>取ったタイルは、自分のタイルの山の一番上に重ねます。見えているのは一番上のタイルだけです。</li></ul>"
     + "<h3>失敗したとき</h3>"
-    + "<ul><li>止めたのに取れるタイルがない場合と、振った目が全部取り済みだった場合は失敗です。</li><li>失敗したら、自分の山の一番上のタイルを 1 枚グリルに戻します。</li><li>さらに、グリルで一番大きい数字のタイルを 1 枚裏返して取り除きます（戻したタイルが一番大きければ、それが裏返ります）。</li><li>自分の山が空っぽのときは、戻すタイルなしで、グリルの一番大きいタイルだけが裏返ります。</li></ul>"
+    + "<ul><li>ミミズの目がないまま止めた場合、取れるタイルがない場合、振った目が全部取り済みだった場合は失敗です。</li><li>失敗したら、自分の山の一番上のタイルを 1 枚グリルに戻し、さらにグリルで一番大きい数字のタイルを 1 枚裏返して取り除きます。</li><li>ただし、戻したタイル自体がグリルで一番大きいときは、それは表のまま残り、裏返るタイルはありません。</li><li>自分の山が空っぽで戻すタイルがないときも、グリルのタイルは裏返りません。</li></ul>"
     + "<h3>ゲームの終わりと勝敗</h3>"
     + "<ul><li>グリルのタイルが全部なくなったらゲーム終了です。</li><li>タイルのミミズの合計が多い人の勝ちです。同点のときは、持っている一番大きい数字のタイルが大きい人の勝ちです。</li></ul>"
     + "<h3>タイルのミミズの数</h3>"
@@ -863,8 +900,9 @@ function resolveFail(reason) {
   var msg = me + " さんは失敗…。";
   if (reason === "bust") msg = "取れる目がなく、" + me + " さんは失敗…。";
   if (r.returned !== null) msg += " 一番上のタイル " + r.returned + " をグリルに戻しました。";
-  else if (hadStack === false) msg += " 戻すタイルはありませんでした。";
-  if (r.flipped !== null) msg += " グリルの " + r.flipped + " のタイルが裏返って取り除かれました。";
+  else if (hadStack === false) msg += " 戻すタイルがないので、グリルのタイルも裏返りません。";
+  if (r.flipped !== null) msg += " グリルで一番大きい " + r.flipped + " のタイルが裏返って取り除かれました。";
+  else if (r.returned !== null) msg += " 戻した " + r.returned + " がグリルで一番大きいので、表のまま残り、裏返るタイルはありません。";
   ui.lastMsg = msg; ui.lastBad = true; ui.view = "turnEnd"; ui.selectedFace = null;
   pushLog(msg);
   renderGame();
@@ -958,13 +996,14 @@ app.addEventListener("click", function (e) {
     resolveFail("bust");
   } else if (action === "claim-grill") {
     var tile = Number(el.getAttribute("data-tile"));
-    if (doClaimGrill(G, tile)) {
+    if (claimOptions(G).grill.indexOf(tile) >= 0 && doClaimGrill(G, tile)) {
       resolveClaimMsg(playerName(G.current) + " さんはグリルから " + tile + " のタイルを取りました（ミミズ " + tileWorms(tile) + " 匹）。");
     }
   } else if (action === "claim-steal") {
     var victim = Number(el.getAttribute("data-player"));
     var victimName = playerName(victim);
-    var stolen = doSteal(G, victim);
+    var stealAllowed = claimOptions(G).steals.some(function (s) { return s.player === victim; });
+    var stolen = stealAllowed ? doSteal(G, victim) : false;
     if (stolen !== false) {
       resolveClaimMsg(playerName(G.current) + " さんは " + victimName + " さんから " + stolen + " のタイルを横取りしました（ミミズ " + tileWorms(stolen) + " 匹）。");
     }
@@ -1019,5 +1058,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="hetukumetuku";window.__PAGE_VER__="20261210-14";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="hetukumetuku";window.__PAGE_VER__="20261220-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
