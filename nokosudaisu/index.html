@@ -212,13 +212,13 @@ table.result tr.hit td{background:rgba(95,208,138,.13)}
 
     <h3>人数とラウンド</h3>
     <ul>
-      <li>3〜5人で遊びます。人数と同じ数だけラウンドを行い、合計点がいちばん高い人の勝ちです（同点は同時優勝）。</li>
+      <li>3〜5人で遊びます。人数と同じ数だけラウンドを行い、合計点がいちばん高い人の勝ちです。同点の場合は、最終ラウンドで残したダイスの目が大きい方の勝ちです（目も同じなら同時優勝）。</li>
       <li>親はラウンドごとに左隣へ移ります。最初のトリックは親の左隣から始めます。</li>
     </ul>
 
     <h3>準備（自動で行われます）</h3>
     <ol>
-      <li>数字カード（5色×0〜7）が配られます。3人戦では紫のカードと7のカードを除いて配ります。</li>
+      <li>数字カード（5色×0〜7）が配られます。3人戦では、ラウンドごとにランダムに選ばれた1色（カードもダイスも）と、残りの色の7のカードを除いて配ります。除外される色は画面に表示されます。</li>
       <li>袋から色付きダイスを引いて振り、全員に見えるように置きます。</li>
       <li>中央にダイスの山を作り、親の左隣から順に1個ずつ、3周分ドラフト（選んで取る）します。黒い「0トリック」ダイスも選べます。</li>
       <li>最後に中央へ1個だけ残ったダイスが<b>切り札ダイス</b>になります。</li>
@@ -297,7 +297,8 @@ function createGame(totalPlayers, humanCount, names, rng){
     names:names.slice(), scores:[], round:1, dealer:Math.floor(rng()*totalPlayers),
     phase:"draft", players:[], pool:[], zeroPool:2, draftTurn:0, draftLeft:0,
     pendingZeroReturn:null, trump:null, trick:[], leader:0, turn:0,
-    trickNumber:1, lastWinner:null, roundResults:null, nextId:1
+    trickNumber:1, lastWinner:null, roundResults:null, nextId:1,
+    excludedColor:null, finalBids:null
   };
   for(var i=0;i<totalPlayers;i++) st.scores.push(0);
   setupRound(st, rng);
@@ -306,10 +307,12 @@ function createGame(totalPlayers, humanCount, names, rng){
 function setupRound(st, rng){
   rng = rng || Math.random;
   var n = st.totalPlayers, cfg = SETUP[n], i, c, v;
+  /* 3人戦：任意の1色（ランダム）と7のカードを除外 */
+  st.excludedColor = (n===3) ? Math.floor(rng()*5) : null;
   /* カード */
   var deck = [];
   for(c=0;c<5;c++) for(v=0;v<=7;v++){
-    if(n===3 && (c===4 || v===7)) continue;
+    if(n===3 && (c===st.excludedColor || v===7)) continue;
     deck.push({id:st.nextId++, kind:"card", color:c, value:v});
   }
   shuffle(deck, rng);
@@ -321,7 +324,7 @@ function setupRound(st, rng){
   var bag = [];
   for(c=0;c<5;c++){
     var count = 5;
-    if(n===3){ if(c===4) count=0; else count=4; }
+    if(n===3){ if(c===st.excludedColor) count=0; else count=4; }
     for(i=0;i<count;i++) bag.push(c);
   }
   shuffle(bag, rng);
@@ -487,6 +490,7 @@ function scoreRound(st){
   });
   results.forEach(function(r,i){ st.scores[i]+=r.roundScore; });
   st.roundResults = results;
+  if(st.round>=st.totalPlayers) st.finalBids = bids.slice();
   return results;
 }
 function advanceAfterTrick(st, rng){
@@ -514,11 +518,19 @@ function nextRound(st, rng){
   setupRound(st, rng);
   return true;
 }
+/* 最終ラウンドで残したダイスの目（同点判定用）。旧セーブ互換で手元のダイスからも読む */
+function finalBidOf(st, i){
+  if(st.finalBids && typeof st.finalBids[i]==="number") return st.finalBids[i];
+  return bidOf(st.players[i]);
+}
 function winners(st){
   var max = Math.max.apply(null, st.scores);
-  var w = [];
-  st.scores.forEach(function(s,i){ if(s===max) w.push(i); });
-  return w;
+  var tied = [];
+  st.scores.forEach(function(s,i){ if(s===max) tied.push(i); });
+  if(tied.length<=1) return tied;
+  /* 同点は最終ラウンドで残したダイスの目が大きい方の勝ち */
+  var bestBid = Math.max.apply(null, tied.map(function(i){ return finalBidOf(st,i); }));
+  return tied.filter(function(i){ return finalBidOf(st,i)===bestBid; });
 }
 
 /* ================= CPU ================= */
@@ -627,6 +639,7 @@ if(typeof module!=="undefined" && module.exports){
     legalMoves:legalMoves, playableItems:playableItems, playItem:playItem,
     roundFinished:roundFinished, bidOf:bidOf, scoreRound:scoreRound,
     advanceAfterTrick:advanceAfterTrick, nextRound:nextRound, winners:winners,
+    finalBidOf:finalBidOf,
     cpuDraftChoice:cpuDraftChoice, cpuReturnChoice:cpuReturnChoice,
     cpuPlayChoice:cpuPlayChoice, hasZero:hasZero, regularDice:regularDice};
 }
@@ -743,7 +756,8 @@ function renderSetup(){
       '<div><svg viewBox="0 0 48 48"><path d="M8 34 L24 10 L40 34 Z" fill="#e8b64c"/><rect x="8" y="36" width="32" height="5" rx="2" fill="#c9932e"/></svg>'+
       '<div><b>切り札は毎回変わる</b><span>ドラフトで最後に残ったダイスの色と目が切り札を決めます。</span></div></div>'+
     '</div></section>'+
-    '<p class="foot-note">'+settings.total+'人戦は'+settings.total+'ラウンド、1ラウンドは'+SETUP[settings.total].tricks+'トリックです。</p>';
+    '<p class="foot-note">'+settings.total+'人戦は'+settings.total+'ラウンド、1ラウンドは'+SETUP[settings.total].tricks+'トリックです。'+
+    (settings.total===3 ? '3人戦ではラウンドごとにランダムな1色と7のカードを除きます。' : '')+'</p>';
 
   document.getElementById("totalSeg").addEventListener("click",function(e){
     var b=e.target.closest("[data-total]"); if(!b) return;
@@ -843,6 +857,14 @@ function scoreboardHTML(){
       '<div class="dice-mini">'+(dice||'<span style="font-size:11px;color:var(--sub)">ダイスなし</span>')+'</div></div>';
   }).join("")+'</div>';
 }
+function excludedBarHTML(){
+  if(game.totalPlayers!==3 || game.excludedColor===null || game.excludedColor===undefined) return "";
+  var c = COLORS[game.excludedColor];
+  return '<div class="trump-bar"><span class="die md" style="background:'+c.css+
+    ';opacity:.45" aria-hidden="true"></span>'+
+    '<div class="t">3人戦のため、このラウンドは <b>'+c.name+'色</b>（カードもダイスも）と '+
+    '<b>7のカード</b> を使いません。</div></div>';
+}
 function trumpBarHTML(){
   if(!game.trump) return "";
   var t=game.trump;
@@ -893,6 +915,7 @@ function renderGame(){
       ? '　・　トリック '+game.trickNumber+' ／ '+SETUP[game.totalPlayers].tricks : '')+
     '<span class="sub" id="phaseMsg"></span></div>';
   html += scoreboardHTML();
+  html += excludedBarHTML();
   html += trumpBarHTML();
   html += '<div id="phaseArea"></div>';
   /* 手札表示：単独人間は常時、複数人間は本人の番のみ */
@@ -1030,19 +1053,31 @@ function renderRoundEnd(area){
 function renderGameEnd(area){
   setMsg("ゲーム終了", "");
   var order = game.players.map(function(_,i){ return i; })
-    .sort(function(a,b){ return game.scores[b]-game.scores[a]; });
+    .sort(function(a,b){
+      return game.scores[b]-game.scores[a] || finalBidOf(game,b)-finalBidOf(game,a);
+    });
   var win = winners(game);
+  var maxScore = Math.max.apply(null, game.scores);
+  var tiedTop = game.scores.filter(function(s){ return s===maxScore; }).length>1;
   var rows = order.map(function(pi,idx){
-    var rank = 1 + game.scores.filter(function(s){ return s>game.scores[pi]; }).length;
+    var rank = 1 + game.players.filter(function(_,j){
+      return game.scores[j]>game.scores[pi] ||
+        (game.scores[j]===game.scores[pi] && finalBidOf(game,j)>finalBidOf(game,pi));
+    }).length;
+    var leftDie = game.players[pi].dice[0];
     return '<div class="rank-row'+(win.indexOf(pi)>=0?" first":"")+'">'+
       '<div class="rk">'+rank+'位</div><div class="nm">'+esc(game.names[pi])+
       (isHuman(pi)?'':' <span class="cpu-tag">CPU</span>')+
-      (win.indexOf(pi)>=0?' <span class="badge-hit">優勝</span>':'')+'</div>'+
+      (win.indexOf(pi)>=0?' <span class="badge-hit">優勝</span>':'')+
+      '<div style="font-size:11.5px;color:var(--sub);font-weight:700;margin-top:3px;display:flex;align-items:center;gap:6px">'+
+      (leftDie?dieHTML(leftDie,"sm"):'')+'最終ラウンドの残しダイス '+finalBidOf(game,pi)+'</div></div>'+
       '<div class="sc">'+game.scores[pi]+'点</div></div>';
   }).join("");
   area.innerHTML = '<section class="panel"><h2>最終結果</h2>'+
     '<p class="lead">'+win.map(function(i){ return esc(game.names[i]); }).join("さんと")+
-    'さんの優勝です。お疲れさまでした。</p>'+rows+
+    'さんの優勝です。'+
+    (tiedTop ? '合計点が同点のため、最終ラウンドで残したダイスの目が大きい方の勝ちです。' : '')+
+    'お疲れさまでした。</p>'+rows+
     '<button type="button" class="big-btn" id="againBtn">もう一度遊ぶ</button>'+
     '<button type="button" class="sub-btn" id="titleBtn">タイトルへ戻る</button></section>';
   document.getElementById("againBtn").addEventListener("click",startGame);
@@ -1139,5 +1174,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="nokosudaisu";window.__PAGE_VER__="20261219-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="nokosudaisu";window.__PAGE_VER__="20261220-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

@@ -105,7 +105,10 @@
   .hand .tile.selected{transform:translateY(-9px);outline:3px solid #ffc93c;outline-offset:1px}
   .hand .tile.used{opacity:.22;transform:none}
   .hand .tile.exsel{outline:3px solid #ff7a66;outline-offset:1px;transform:translateY(-5px)}
+  .hand .tile.opening{box-shadow:inset 0 0 0 2px rgba(255,201,60,.85),0 2px 5px rgba(0,0,0,.5)}
   .hand .tile .exmark{position:absolute;top:-7px;right:-5px;background:#ff7a66;color:#fff;
+    font-size:.62rem;font-weight:800;border-radius:8px;padding:1px 6px}
+  .hand .tile .openmark{position:absolute;top:-7px;left:-5px;background:#ffc93c;color:#3a2703;
     font-size:.62rem;font-weight:800;border-radius:8px;padding:1px 6px}
   .actions{display:flex;gap:8px}
   .actions button{flex:1;border-radius:13px;border:1.5px solid rgba(255,255,255,.25);
@@ -180,7 +183,7 @@
     </div>
     <button class="bigbtn primary" id="startBtn">あたらしく始める</button>
     <button class="bigbtn ghost" id="rulesBtn1">ルールを見る</button>
-    <p class="setup-note">人間同士の場合は1台を回して遊びます。CPUを混ぜることもできます。<br>対局は自動保存され、次回「つづきから」で再開できます。</p>
+    <p class="setup-note">人間同士の場合は1台を回して遊びます。CPUを混ぜることもできます。<br>開始グループの大きさが同点のときは、若い番号の人を最年長として先攻にします。<br>対局は自動保存され、次回「つづきから」で再開できます。</p>
   </div>
 </section>
 
@@ -272,15 +275,55 @@ function qwDraw(state, player){
   while(player.hand.length<6 && state.bag.length>0)
     player.hand.push(state.bag.pop());
 }
+/* Opening groups share a color (all shapes different) or share a shape
+   (all colors different). Exact duplicates do not increase the group. */
+function qwOpeningOptions(hand){
+  var groups=[], mode, value, i;
+  for(mode=0;mode<2;mode++){
+    for(value=0;value<6;value++){
+      var tiles=[], seen={};
+      for(i=0;i<hand.length;i++){
+        var tile=hand[i];
+        if((mode===0?tile.c:tile.s)!==value) continue;
+        var other=mode===0?tile.s:tile.c;
+        if(seen[other]) continue;
+        seen[other]=1;
+        tiles.push(tile);
+      }
+      if(tiles.length>0){
+        groups.push({
+          mode:mode===0?"color":"shape",
+          value:value,
+          tiles:tiles,
+          tileIds:tiles.map(function(t){ return t.id; })
+        });
+      }
+    }
+  }
+  var best=0;
+  groups.forEach(function(g){ best=Math.max(best,g.tiles.length); });
+  var seenSets={}, options=[];
+  groups.forEach(function(g){
+    if(g.tiles.length!==best) return;
+    var key=g.tileIds.slice().sort(function(a,b){return a-b;}).join(",");
+    if(seenSets[key]) return;
+    seenSets[key]=1;
+    options.push(g);
+  });
+  return options;
+}
 function qwLargestGroup(hand){
-  var best=0, i, counts;
-  counts=[0,0,0,0,0,0];
-  for(i=0;i<hand.length;i++) counts[hand[i].c]++;
-  for(i=0;i<6;i++) best=Math.max(best,counts[i]);
-  counts=[0,0,0,0,0,0];
-  for(i=0;i<hand.length;i++) counts[hand[i].s]++;
-  for(i=0;i<6;i++) best=Math.max(best,counts[i]);
-  return best;
+  var options=qwOpeningOptions(hand);
+  return options.length?options[0].tiles.length:0;
+}
+function qwIsOpeningPlacement(state, placements){
+  if(!state.opening) return true;
+  if(!placements || placements.length!==state.opening.size) return false;
+  var ids=placements.map(function(p){ return p.tile.id; })
+    .sort(function(a,b){return a-b;}).join(",");
+  return state.opening.options.some(function(option){
+    return option.tileIds.slice().sort(function(a,b){return a-b;}).join(",")===ids;
+  });
 }
 function qwCreateGame(configs, rng){
   var bag=qwMakeBag(rng);
@@ -289,14 +332,28 @@ function qwCreateGame(configs, rng){
       return {name:cfg.name, type:cfg.type, score:0, hand:[]};
     }),
     bag:bag, board:{}, turn:0, over:false, passCount:0,
-    lastMove:null, moveCount:0
+    lastMove:null, moveCount:0, opening:null
   };
   state.players.forEach(function(p){ qwDraw(state,p); });
-  var best=-1;
+  var best=-1, openingOptions=null;
   state.players.forEach(function(p,i){
-    var g=qwLargestGroup(p.hand);
-    if(g>best){ best=g; state.turn=i; }
+    var options=qwOpeningOptions(p.hand);
+    var size=options.length?options[0].tiles.length:0;
+    /* Strictly greater keeps the earliest player on a tie. The setup order
+       represents oldest-first for the official tie-break. */
+    if(size>best){
+      best=size;
+      state.turn=i;
+      openingOptions=options;
+    }
   });
+  state.opening={
+    player:state.turn,
+    size:best,
+    options:openingOptions.map(function(option){
+      return {mode:option.mode, value:option.value, tileIds:option.tileIds.slice()};
+    })
+  };
   return state;
 }
 
@@ -631,7 +688,7 @@ function qwFindBestMove(board, hand, rng){
   }
   return best;
 }
-function qwChooseExchange(hand){
+function qwChooseExchange(hand, maxCount){
   /* keep the largest same-color / same-shape group, exchange the rest */
   var bestKeep=[];
   var mode, v, i;
@@ -649,7 +706,9 @@ function qwChooseExchange(hand){
   var keepIds={};
   bestKeep.forEach(function(t){ keepIds[t.id]=1; });
   var ex=hand.filter(function(t){ return !keepIds[t.id]; });
-  return ex.length>0 ? ex : hand.slice();
+  if(ex.length===0) ex=hand.slice();
+  if(typeof maxCount==="number") ex=ex.slice(0,Math.max(0,maxCount));
+  return ex;
 }
 function qwAdvance(state){
   state.turn=(state.turn+1)%state.players.length;
@@ -659,6 +718,10 @@ function qwApplyPlacement(state, placements){
   var player=state.players[state.turn];
   var v=qwValidatePlacement(state.board,placements);
   if(!v.ok) return v;
+  if(state.opening && !qwIsOpeningPlacement(state,placements)){
+    return {ok:false, score:0, qwirkles:0,
+      reason:"最初の列は、開始グループの"+state.opening.size+"枚すべてを置きます"};
+  }
   var usedIds={};
   placements.forEach(function(p){
     state.board[qwKey(p.x,p.y)]=p.tile;
@@ -666,6 +729,7 @@ function qwApplyPlacement(state, placements){
   });
   player.hand=player.hand.filter(function(t){ return !usedIds[t.id]; });
   player.score+=v.score;
+  state.opening=null;
   state.passCount=0;
   state.moveCount++;
   state.lastMove={
@@ -684,10 +748,22 @@ function qwApplyPlacement(state, placements){
 }
 function qwApplyExchange(state, tiles, rng){
   var player=state.players[state.turn];
+  if(state.opening) return {ok:false,
+    reason:"最初の手番は交換できません。開始グループをすべて置いてください"};
   if(state.bag.length===0) return {ok:false, reason:"山札がありません"};
   if(!tiles||tiles.length===0) return {ok:false, reason:"交換するタイルを選んでください"};
-  var n=Math.min(tiles.length, state.bag.length);
-  var ex=tiles.slice(0,n), exIds={};
+  if(tiles.length>state.bag.length) return {ok:false,
+    reason:"山札は残り"+state.bag.length+"枚なので、"+tiles.length
+      +"枚は交換できません。"+state.bag.length+"枚以下にしてください"};
+  var handIds={}, seenIds={}, i;
+  player.hand.forEach(function(t){ handIds[t.id]=1; });
+  for(i=0;i<tiles.length;i++){
+    if(!handIds[tiles[i].id] || seenIds[tiles[i].id])
+      return {ok:false, reason:"交換できるのは自分の手札のタイルだけです"};
+    seenIds[tiles[i].id]=1;
+  }
+  var n=tiles.length;
+  var ex=tiles.slice(), exIds={};
   ex.forEach(function(t){ exIds[t.id]=1; });
   player.hand=player.hand.filter(function(t){ return !exIds[t.id]; });
   for(var i=0;i<n;i++) player.hand.push(state.bag.pop());
@@ -700,6 +776,12 @@ function qwApplyExchange(state, tiles, rng){
   return {ok:true, count:n};
 }
 function qwApplyPass(state){
+  if(state.opening) return {ok:false,
+    reason:"最初の手番はパスできません。開始グループをすべて置いてください"};
+  if(state.bag.length>0) return {ok:false,
+    reason:"山札がある間はパスできません。タイルを置くか交換してください"};
+  if(qwAnyLegalMove(state.board,state.players[state.turn].hand))
+    return {ok:false, reason:"置ける場所があるのでパスできません"};
   state.passCount++;
   state.moveCount++;
   state.lastMove={player:state.turn, kind:"pass", cells:[]};
@@ -864,6 +946,20 @@ function startNewGame(){
 function resumeGame(data){
   cancelPending();
   S=data.game;
+  if(S.opening===undefined){
+    if(S.moveCount===0 && Object.keys(S.board||{}).length===0){
+      var migratedOptions=qwOpeningOptions(S.players[S.turn].hand);
+      S.opening={
+        player:S.turn,
+        size:migratedOptions.length?migratedOptions[0].tileIds.length:0,
+        options:migratedOptions.map(function(option){
+          return {mode:option.mode,value:option.value,tileIds:option.tileIds.slice()};
+        })
+      };
+    }else{
+      S.opening=null;
+    }
+  }
   humanCount=S.players.filter(function(p){return p.type==="human";}).length;
   tentative=[]; selectedTileId=null; exchangeMode=false; exchangeSel={}; busy=false;
   prevOrigin=null;
@@ -877,6 +973,40 @@ function resumeGame(data){
   }
 }
 function currentPlayer(){ return S.players[S.turn]; }
+function isOpeningTurn(){
+  return !!(S && S.opening && S.opening.player===S.turn && S.moveCount===0);
+}
+function openingOptions(){
+  return isOpeningTurn() ? S.opening.options : [];
+}
+function openingOptionDescription(option){
+  var hand=currentPlayer().hand;
+  var tiles=option.tileIds.map(function(id){
+    return hand.filter(function(t){ return t.id===id; })[0];
+  }).filter(Boolean);
+  if(option.mode==="color"){
+    return QW_COLORS[option.value]+"の開始グループ"+option.tileIds.length+"枚（"
+      +tiles.map(function(t){ return QW_SHAPES[t.s]; }).join("・")+"）";
+  }
+  return QW_SHAPES[option.value]+"の開始グループ"+option.tileIds.length+"枚（"
+    +tiles.map(function(t){ return QW_COLORS[t.c]; }).join("・")+"）";
+}
+function openingMessage(){
+  var options=openingOptions();
+  if(!options.length) return currentPlayer().name+"の番です";
+  var descriptions=options.map(openingOptionDescription).join("、または");
+  return currentPlayer().name+"が開始します。"+descriptions+"をすべて一直線に置いてください";
+}
+function compatibleOpeningOptions(extraTileId){
+  var ids=tentative.map(function(p){ return p.tile.id; });
+  if(extraTileId!==undefined && extraTileId!==null) ids.push(extraTileId);
+  return openingOptions().filter(function(option){
+    return ids.every(function(id){ return option.tileIds.indexOf(id)>=0; });
+  });
+}
+function isExactOpeningTentative(){
+  return isOpeningTurn() && qwIsOpeningPlacement(S,tentative);
+}
 function beginTurn(first){
   tentative=[]; selectedTileId=null; exchangeMode=false; exchangeSel={};
   if(S.over){ showResult(); return; }
@@ -892,8 +1022,7 @@ function beginTurn(first){
     showPass();
   }else{
     saveGame(false);
-    renderAll(first ? p.name+"からスタートです。タイルを選んで置きましょう"
-                    : p.name+"の番です");
+    renderAll(isOpeningTurn() ? openingMessage() : p.name+"の番です");
   }
 }
 function afterMove(message){
@@ -915,7 +1044,22 @@ function afterMove(message){
 function cpuMove(){
   if(!S || S.over) return;
   var p=currentPlayer();
-  var move=qwFindBestMove(S.board,p.hand);
+  var move=null;
+  if(isOpeningTurn()){
+    var option=S.opening.options[0];
+    var startX=-Math.floor(option.tileIds.length/2);
+    move={
+      placements:option.tileIds.map(function(id,i){
+        return {
+          tile:p.hand.filter(function(t){ return t.id===id; })[0],
+          x:startX+i,
+          y:0
+        };
+      })
+    };
+  }else{
+    move=qwFindBestMove(S.board,p.hand);
+  }
   var msg;
   if(move){
     var r=qwApplyPlacement(S,move.placements);
@@ -923,7 +1067,7 @@ function cpuMove(){
     if(r.qwirkles) msg+="（Qwirkle！）";
     if(r.over) msg+="。手札を使い切って終了ボーナス+6点";
   }else if(S.bag.length>0){
-    var ex=qwChooseExchange(p.hand);
+    var ex=qwChooseExchange(p.hand,S.bag.length);
     var r2=qwApplyExchange(S,ex);
     msg=p.name+"は置ける場所がなく、"+r2.count+"枚交換しました";
   }else{
@@ -958,6 +1102,7 @@ function humanPass(){
   if(busy) return;
   var p=currentPlayer();
   var r=qwApplyPass(S);
+  if(!r.ok){ renderAll(r.reason); return; }
   afterMove(p.name+"がパスしました"+(r.over?"。全員パスで終了です":""));
 }
 
@@ -992,6 +1137,7 @@ function selectedTile(){
 function validCellsNow(){
   var t=selectedTile();
   if(!t||busy||currentPlayer().type!=="human"||exchangeMode) return [];
+  if(isOpeningTurn() && compatibleOpeningOptions(t.id).length===0) return [];
   return qwLegalCells(S.board,tentative,t);
 }
 function boardBounds(extraCells){
@@ -1074,16 +1220,24 @@ function renderHand(){
   var p=currentPlayer();
   var isHuman=p.type==="human"&&!busy&&!S.over;
   $("handLabel").textContent=p.name+"の手札"
-    +(exchangeMode?"（交換するタイルを選んでください）":"");
+    +(exchangeMode?"（交換するタイルを選んでください）"
+      :isOpeningTurn()?"（「開始」の"+S.opening.size+"枚をすべて置きます）":"");
   var usedIds={};
   tentative.forEach(function(t){ usedIds[t.tile.id]=1; });
+  var openingIds={};
+  openingOptions().forEach(function(option){
+    option.tileIds.forEach(function(id){ openingIds[id]=1; });
+  });
   $("hand").innerHTML=p.hand.map(function(t){
     var cls="tile";
+    if(openingIds[t.id]) cls+=" opening";
     if(usedIds[t.id]) cls+=" used";
     else if(exchangeMode&&exchangeSel[t.id]) cls+=" exsel";
     else if(selectedTileId===t.id) cls+=" selected";
-    return '<button class="'+cls+'" data-tile="'+t.id+'" aria-label="'+tileLabel(t)+'"'
+    return '<button class="'+cls+'" data-tile="'+t.id+'" aria-label="'
+      +(openingIds[t.id]?"開始グループ：":"")+tileLabel(t)+'"'
       +(isHuman?"":" disabled")+'>'+shapeSVG(t.c,t.s)
+      +(openingIds[t.id]?'<span class="openmark">開始</span>':"")
       +(exchangeMode&&exchangeSel[t.id]?'<span class="exmark">交換</span>':"")
       +'</button>';
   }).join("");
@@ -1097,17 +1251,23 @@ function renderControls(){
   var exCount=Object.keys(exchangeSel).length;
   var confirm=$("confirmBtn"), exBtn=$("exchangeBtn");
   if(exchangeMode){
-    confirm.textContent="交換する（"+exCount+"枚）";
-    confirm.disabled=!isHuman||exCount===0;
+    confirm.textContent=exCount>S.bag.length
+      ? "交換できません（山札"+S.bag.length+"枚）"
+      : "交換する（"+exCount+"枚）";
+    confirm.disabled=!isHuman||exCount===0||exCount>S.bag.length;
     exBtn.textContent="やめる";
     exBtn.classList.add("modeon");
   }else{
-    confirm.textContent="確定する";
-    confirm.disabled=!isHuman||tentative.length===0;
+    confirm.textContent=isOpeningTurn()
+      ? "開始グループを確定（"+tentative.length+"/"+S.opening.size+"枚）"
+      : "確定する";
+    confirm.disabled=!isHuman||tentative.length===0
+      ||(isOpeningTurn()&&!isExactOpeningTentative());
     exBtn.textContent="交換";
     exBtn.classList.remove("modeon");
   }
-  exBtn.disabled=!isHuman||(!exchangeMode&&S.bag.length===0);
+  exBtn.disabled=!isHuman||isOpeningTurn()
+    ||(!exchangeMode&&S.bag.length===0);
   $("undoBtn").disabled=!isHuman||tentative.length===0;
   var canPass=isHuman&&S.bag.length===0&&tentative.length===0
     &&!qwAnyLegalMove(S.board,p.hand);
@@ -1115,7 +1275,17 @@ function renderControls(){
 }
 function updatePreview(){
   var el=$("scorePreview");
-  if(exchangeMode){ el.textContent="山札 "+S.bag.length+"枚"; return; }
+  if(exchangeMode){
+    var exCount=Object.keys(exchangeSel).length;
+    el.textContent=exCount>S.bag.length
+      ? "山札"+S.bag.length+"枚を超える交換はできません"
+      : "山札 "+S.bag.length+"枚";
+    return;
+  }
+  if(isOpeningTurn()){
+    el.textContent="開始グループ "+tentative.length+"/"+S.opening.size+"枚";
+    return;
+  }
   if(tentative.length>0){
     var v=qwValidatePlacement(S.board,tentative);
     el.textContent=v.ok?("この手で "+v.score+"点"+(v.qwirkles?"（Qwirkle！）":"")):"";
@@ -1130,7 +1300,21 @@ function guidance(){
   var p=currentPlayer();
   if(p.type!=="human"||busy) return;
   if(exchangeMode){
-    $("msgbar").textContent="交換したいタイルを選んで「交換する」を押してください";
+    var exCount=Object.keys(exchangeSel).length;
+    $("msgbar").textContent=exCount>S.bag.length
+      ? "山札は残り"+S.bag.length+"枚なので、"+exCount+"枚は交換できません。"
+        +S.bag.length+"枚以下にしてください"
+      : "交換したいタイルを選んで「交換する」を押してください（山札の残り"
+        +S.bag.length+"枚まで）";
+    return;
+  }
+  if(isOpeningTurn()){
+    $("msgbar").textContent=tentative.length===0
+      ? openingMessage()
+      : tentative.length>=S.opening.size
+        ? "開始グループがそろいました。確定してください"
+        : "開始グループをあと"+(S.opening.size-tentative.length)
+          +"枚、同じ列に置いてください";
     return;
   }
   if(tentative.length===0){
@@ -1153,10 +1337,18 @@ function onHandTap(id){
   if(tentative.some(function(t){return t.tile.id===id;})) return;
   if(exchangeMode){
     if(exchangeSel[id]) delete exchangeSel[id]; else exchangeSel[id]=1;
+  }else if(isOpeningTurn() && selectedTileId!==id
+      && compatibleOpeningOptions(id).length===0){
+    selectedTileId=null;
+    renderBoard(); renderHand(); renderControls(); updatePreview();
+    $("msgbar").textContent=tentative.length>0
+      ? "選んだ開始グループの残りのタイルを選んでください"
+      : "「開始」と表示されたグループのタイルを選んでください";
+    return;
   }else{
     selectedTileId = selectedTileId===id ? null : id;
   }
-  renderBoard(); renderHand(); renderControls(); updatePreview();
+  renderBoard(); renderHand(); renderControls(); updatePreview(); guidance();
 }
 function onCellTap(x,y){
   if(busy||currentPlayer().type!=="human"||exchangeMode) return;
@@ -1252,23 +1444,26 @@ function renderRules(){
     +exampleTiles([[4,2],[1,2],[3,2]],"ひし形で色が全部違う：OK","good")
     +exampleTiles([[0,0],[0,0]],"色も形も同じタイルは同じ列に入れられません","bad")
     +exampleTiles([[0,0],[4,1]],"色も形も違うタイル同士は並べられません","bad")
+    +'<h3>開始手</h3>'
+    +'<p>各自、手札の中で「同じ色で形が全部違う」か「同じ形で色が全部違う」<b>最大のグループ</b>を確認します。色も形も同じ重複タイルは数に入れません。最大グループが一番大きい人が先攻で、その<b>グループのタイルをすべて</b>一直線に置いて開始します。同じ大きさのグループが複数ある場合は、そのうち1つを選びます。</p>'
+    +'<p>最大グループの大きさが同点のときは最年長の人が先攻です。このアプリでは、若い番号の人を最年長として扱います。</p>'
     +'<h3>手番にできること</h3>'
     +'<ul><li><b>置く</b>：手札から1枚以上を、<b>同じ列（縦か横の一直線）</b>に置きます。置いてあるタイルに接していて、列にすき間がなく、触れるすべての列（縦も横も）が上のルールを守っていればOKです。</li>'
-    +'<li><b>交換</b>：置かずに、手札の好きな枚数を山札と交換して手番を終えます。</li></ul>'
-    +'<p>置いたら手札が6枚になるまで山札から補充します。最初の1手は盤の中央に列を作ります。</p>'
+    +'<li><b>交換</b>：置かずに、手札の好きな枚数を山札と交換して手番を終えます。ただし、<b>山札の残り枚数を超える交換はできません</b>。</li></ul>'
+    +'<p>置いたら手札が6枚になるまで山札から補充します。</p>'
     +'<h3>得点</h3>'
     +'<ul><li>作った・伸ばした列の<b>長さの分</b>だけ得点します。複数の列に触れたら、その全部を合計します。</li>'
     +'<li>列が<b>6枚</b>完成したら「Qwirkle（クワークル）！」で<b>+6点</b>のボーナス（その列は12点になります）。</li></ul>'
     +'<h3>ゲームの終わり</h3>'
     +'<p>山札がなくなった後、誰かが手札をすべて使い切ったら、その人に<b>終了ボーナス+6点</b>が入り、ゲーム終了です。いちばん得点の高い人の勝ちです。</p>'
+    +'<p>山札がなく、置ける場所もないときはパスします。全員が続けてパスしたら、その時点でゲーム終了です。</p>'
     +'<h3>このアプリでの遊び方</h3>'
     +'<ul><li>手札のタイルを選ぶと、置けるマスが黄色く光ります。マスをタップで仮置き、続けて同じ列に置けます。「確定する」で得点になります。</li>'
     +'<li>仮置きしたタイルをタップすると手札に戻ります。盤はドラッグで動かせ、右下のボタンで大きさを変えられます。</li>'
     +'<li>人間同士のときは、番の交代で受け渡し画面が出ます。対局は自動保存され、次回「つづきから」で再開できます。</li></ul>'
     +'<h3>簡略化した点</h3>'
-    +'<ul><li>スタートプレイヤーは「同じ色か同じ形のまとまりが一番多い人」（公式通り）。同点のときは若い番号の人が先攻で、最初の列は好きな合法の列を置けます。</li>'
-    +'<li>山札がなく置く場所もないときはパスできます。全員が続けてパスしたら、その時点で終了します。</li>'
-    +'<li>CPUは、その手でいちばん得点の高い置き方を探して置きます。置けないときは手札を交換します。</li></ul>';
+    +'<ul><li>開始手の同点判定では、若い番号の人を最年長として扱います。年齢順にプレイヤーを並べると公式の判定になります。</li>'
+    +'<li>CPUは、その手でいちばん得点の高い置き方を探して置きます。置けないときは、山札の残り枚数以内の手札を交換します。</li></ul>';
 }
 
 /* ---------- wiring ---------- */
@@ -1383,5 +1578,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="qwirkle";window.__PAGE_VER__="20261219-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="qwirkle";window.__PAGE_VER__="20261220-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

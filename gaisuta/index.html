@@ -271,6 +271,14 @@
         </div>
       </div>
       <div class="field">
+        <label>先手</label>
+        <div class="seg three" role="group" aria-label="先手">
+          <button type="button" data-first="random" aria-pressed="true">ランダム</button>
+          <button type="button" data-first="0" aria-pressed="false" id="first-0">あなた</button>
+          <button type="button" data-first="1" aria-pressed="false" id="first-1">コンピュータ</button>
+        </div>
+      </div>
+      <div class="field">
         <label for="name0" id="name0-label">あなたの名前</label>
         <input id="name0" type="text" maxlength="12" autocomplete="off" placeholder="プレイヤー1">
       </div>
@@ -394,6 +402,12 @@
         <li>相手の赤をすでに3体捕まえているときは、次に赤を捕まえると負けます。色に確信が持てるおばけだけを捕まえましょう。</li>
         <li>自分の脱出マス（手前の隅）は守りましょう。相手のおばけが隅に入ったら、次の手番で脱出されてしまいます。先に捕まえるか、隅を自分のおばけでふさぎましょう。</li>
         <li>青いおばけは守りすぎると脱出が遅れます。赤の影に隠しながら、少しずつ前へ進めるのがおすすめです。</li>
+      </ul>
+      <h3>先手と、長引いたときの扱い</h3>
+      <ul>
+        <li>実物では、先手は適当な方法で決めてから交互に手番を行います。このアプリでは設定画面で先手を「ランダム」「プレイヤー1（コンピュータ対戦ではあなた）」「プレイヤー2（コンピュータ）」から選べます。初期設定はランダムで、決まった先手は配置画面に表示されます。</li>
+        <li>同じ局面の繰り返しによる引き分けの規定は、確認したルールにはありません。そのためこのアプリでも自動で引き分けにはなりません。長引いた場合は、話し合ってどちらかが降参するか、「最初から」でやり直してください。</li>
+        <li>盤上におばけが残っている限り、動ける手がなくなることは通常ありません。念のため、動ける手がない場合はその手番を飛ばして相手の番に戻る扱いにしています。</li>
       </ul>
       <h3>2人対戦について</h3>
       <p>1台のスマホを受け渡して遊びます。手番が替わるたびに受け渡し画面が出るので、相手の画面をのぞかないように渡してください。盤面は手番のプレイヤーが手前になるよう自動で回転します。</p>
@@ -579,8 +593,21 @@ function applyMove(state, move){
                     capturedType: event.capturedType};
   if(state.winner === null || state.winner === undefined){
     state.turn = 1 - state.turn;
+    /* 動ける手がない場合は手番を飛ばす（通常は起こらない念のための扱い） */
+    if(allLegalMoves(state, state.turn).length === 0 &&
+       allLegalMoves(state, 1 - state.turn).length > 0){
+      event.passedPlayer = state.turn;
+      state.turn = 1 - state.turn;
+    }
   }
   return event;
+}
+/* 先手の決定。実物は「適当な方法で決める」ため、既定はランダム */
+function decideFirstPlayer(setting, rng){
+  rng = rng || Math.random;
+  if(setting === '0' || setting === 0) return 0;
+  if(setting === '1' || setting === 1) return 1;
+  return rng() < 0.5 ? 0 : 1;
 }
 function resign(state, owner){
   state.winner = 1 - owner; state.winReason = 'resign';
@@ -696,7 +723,7 @@ var SAVE_KEY = 'bgc_save_gaisuta';
 var DEFAULT_NAMES = ['プレイヤー1', 'プレイヤー2'];
 var DIFF_LABEL = {easy:'やさしい', normal:'ふつう', hard:'つよい'};
 
-var settings = {mode:'cpu', difficulty:'normal', names:['','']};
+var settings = {mode:'cpu', difficulty:'normal', first:'random', names:['','']};
 var G = null;
 var ui = {selectedId:null, viewer:0, cpuThinking:false, session:0, confirmYes:null};
 
@@ -764,6 +791,7 @@ function persist(){
       names: settings.names,
       mode: settings.mode,
       difficulty: settings.difficulty,
+      first: settings.first,
       game: (G && G.phase !== 'finished') ? G : null
     }));
   }catch(e){ /* 保存できない環境ではそのまま遊べる */ }
@@ -791,6 +819,11 @@ function renderHome(){
   document.querySelectorAll('[data-diff]').forEach(function(b){
     b.setAttribute('aria-pressed', b.getAttribute('data-diff') === settings.difficulty ? 'true' : 'false');
   });
+  document.querySelectorAll('[data-first]').forEach(function(b){
+    b.setAttribute('aria-pressed', b.getAttribute('data-first') === settings.first ? 'true' : 'false');
+  });
+  $('first-0').textContent = settings.mode === 'cpu' ? 'あなた' : 'プレイヤー1';
+  $('first-1').textContent = settings.mode === 'cpu' ? 'コンピュータ' : 'プレイヤー2';
   var save = loadSave();
   var game = save && save.game;
   $('continue-card').hidden = !game;
@@ -812,10 +845,12 @@ function startNewGame(){
     id: Date.now() + '-' + Math.floor(Math.random()*1e6),
     mode: settings.mode,
     difficulty: settings.difficulty,
+    firstSetting: settings.first,
+    firstPlayer: decideFirstPlayer(settings.first),
     names: [displayName(0), settings.mode === 'cpu' ? 'コンピュータ' : displayName(1)],
     phase: 'setup', setupOwner: 0,
     setups: [Array(8).fill(null), Array(8).fill(null)],
-    pieces: [], turn: 0, moveCount: 0,
+    pieces: [], turn: 0, moveCount: 0, /* turn は配置完了時に firstPlayer へ */
     lastMove: null, lastEvent: '', winner: null, winReason: null, cpuLastPieceId: null
   };
   ui.viewer = 0;
@@ -984,9 +1019,10 @@ function setupCounts(owner){
 function renderSetup(){
   var owner = G.setupOwner;
   $('setup-title').textContent = G.names[owner] + 'のおばけ配置';
-  $('setup-lead').textContent = G.mode === 'cpu'
+  var firstNote = '先手は' + G.names[(G.firstPlayer === 1) ? 1 : 0] + 'です。';
+  $('setup-lead').textContent = (G.mode === 'cpu'
     ? '青いおばけ4体と赤いおばけ4体を、自分の陣地に好きな並びで置いてください。コンピュータには色が見えません。'
-    : '相手に見られないように、青いおばけ4体と赤いおばけ4体を自分の陣地に置いてください。';
+    : '相手に見られないように、青いおばけ4体と赤いおばけ4体を自分の陣地に置いてください。') + firstNote;
   var counts = setupCounts(owner);
   $('count-good-num').textContent = '青 ' + counts.good + ' / 4';
   $('count-bad-num').textContent = '赤 ' + counts.bad + ' / 4';
@@ -1033,8 +1069,9 @@ $('btn-setup-done').addEventListener('click', function(){
 $('btn-setup-home').addEventListener('click', showHome);
 function beginPlay(withHandoff){
   G.pieces = createPieces(G.setups);
-  G.turn = 0; G.moveCount = 0; G.lastMove = null;
-  G.lastEvent = '配置が終わりました。' + G.names[0] + 'から対戦をはじめます。';
+  if(G.firstPlayer !== 0 && G.firstPlayer !== 1) G.firstPlayer = 0;
+  G.turn = G.firstPlayer; G.moveCount = 0; G.lastMove = null;
+  G.lastEvent = '配置が終わりました。先手は' + G.names[G.firstPlayer] + 'です。';
   ui.selectedId = null;
   if(withHandoff){
     G.phase = 'handoff-turn';
@@ -1042,6 +1079,7 @@ function beginPlay(withHandoff){
   }else{
     G.phase = 'play'; ui.viewer = 0;
     persist(); showScreen('screen-game'); renderGame();
+    if(G.mode === 'cpu' && G.turn === 1) scheduleCpu();
   }
 }
 
@@ -1134,6 +1172,8 @@ function onGameCell(r, c){
 }
 function eventMessage(event){
   var name = G.names[event.owner];
+  var passNote = (event.passedPlayer === 0 || event.passedPlayer === 1)
+    ? G.names[event.passedPlayer] + 'は動けるおばけがないため、手番が戻りました。' : '';
   if(event.escape) return name + 'の青いおばけが脱出しました。';
   if(event.capturedType){
     var msg = name + 'が' + (event.capturedType === 'good' ? '青い' : '赤い') + 'おばけを捕まえました。';
@@ -1144,9 +1184,9 @@ function eventMessage(event){
     if(event.capturedType === 'good' && caps.good === 3){
       msg += '青はあと1体で全部捕獲です。';
     }
-    return msg;
+    return msg + passNote;
   }
-  return name + 'がおばけを動かしました。';
+  return name + 'がおばけを動かしました。' + passNote;
 }
 function doMove(move){
   var event = applyMove(G, move);
@@ -1217,6 +1257,7 @@ function finishGame(){
 }
 $('btn-rematch').addEventListener('click', function(){
   settings.mode = G.mode; settings.difficulty = G.difficulty;
+  if(G.firstSetting) settings.first = G.firstSetting;
   startNewGame();
 });
 $('btn-result-home').addEventListener('click', showHome);
@@ -1228,6 +1269,7 @@ $('btn-restart').addEventListener('click', function(){
     'いまの対戦は消えて、おばけの配置からやり直します。',
     function(){
       settings.mode = G.mode; settings.difficulty = G.difficulty;
+      if(G.firstSetting) settings.first = G.firstSetting;
       startNewGame();
     });
 });
@@ -1252,6 +1294,12 @@ $('mode-2p').addEventListener('click', function(){
 document.querySelectorAll('[data-diff]').forEach(function(b){
   b.addEventListener('click', function(){
     settings.difficulty = b.getAttribute('data-diff');
+    persist(); renderHome();
+  });
+});
+document.querySelectorAll('[data-first]').forEach(function(b){
+  b.addEventListener('click', function(){
+    settings.first = b.getAttribute('data-first');
     persist(); renderHome();
   });
 });
@@ -1317,6 +1365,7 @@ document.addEventListener('touchmove', function(e){
     if(save.names) settings.names = [save.names[0] || '', save.names[1] || ''];
     if(save.mode) settings.mode = save.mode;
     if(save.difficulty) settings.difficulty = save.difficulty;
+    if(save.first) settings.first = save.first;
   }
   $('name0').value = settings.names[0];
   $('name1').value = settings.names[1];
@@ -1341,5 +1390,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="gaisuta";window.__PAGE_VER__="20261219-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="gaisuta";window.__PAGE_VER__="20261220-4";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
