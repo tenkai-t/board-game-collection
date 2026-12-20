@@ -127,7 +127,7 @@ font-size: 13px; font-weight: 700; color: var(--ink-soft);
 letter-spacing: 0.04em;
 }
 .rules-btn {
-min-height: 40px; padding: 6px 16px;
+min-height: 40px; padding: 6px 16px; white-space: nowrap; flex: none;
 border: 2px solid var(--ink); border-radius: 225px 15px 255px 15px / 15px 255px 15px 225px;
 background: var(--yellow); color: #37342c;
 font-size: 14px; font-weight: 800;
@@ -178,6 +178,14 @@ border: 2px solid var(--ink); border-radius: 12px 4px 14px 5px / 5px 14px 4px 12
 background: var(--card); color: var(--ink);
 }
 .count-chip.on { background: var(--ink); color: var(--paper);}
+.mode-chip {
+min-height: 48px; padding: 8px 14px;
+font-size: 15px; font-weight: 800;
+border: 2px solid var(--ink); border-radius: 12px 4px 14px 5px / 5px 14px 4px 12px;
+background: var(--card); color: var(--ink);
+}
+.mode-chip.on { background: var(--ink); color: var(--paper);}
+.mode-note { font-size: 13.5px; color: var(--ink-soft); line-height: 1.7; margin: 6px 0 0;}
 .name-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px;}
 @media (max-width: 380px) {.name-grid { grid-template-columns: 1fr;}}
 .name-field label { display: block; font-size: 12px; font-weight: 700; color: var(--ink-soft); margin-bottom: 4px;}
@@ -385,11 +393,15 @@ padding: 22px 20px 26px; color: var(--ink);
 <h3>プレイヤーの名前</h3>
 <div class="name-grid" id="nameGrid"></div>
 
-<button class="btn" id="startBtn" type="button">ゲームスタート</button>
+<h3>得点の方式（実物では得点は任意です）</h3>
+<div class="count-row" id="modeRow"></div>
+<p class="mode-note" id="modeNote"></p>
+
+<button class="btn" id="startBtn" type="button">ゲームスタート（全3ラウンド）</button>
 <button class="btn sub" id="setupRulesBtn" type="button">ルールを見る</button>
 
 <div class="note-box">
-遊び方のかんたん説明：各自に「お題の言葉」が1つずつ配られます。言葉を見た人は絵を描き、絵を見た人は言葉で予想し……と交互に繰り返して、スケッチブックが持ち主に戻ってきたら全員で振り返ります。スマホ版では、スケッチブックを1冊ずつ順番に回します。対局中は自動で保存されるので、途中で閉じても次に「つづきから」で再開できます。
+遊び方のかんたん説明：各自に「お題の言葉」が1つずつ配られます。言葉を見た人は絵を描き、絵を見た人は言葉で予想し……と交互に繰り返して、スケッチブックが持ち主に戻ってきたら全員で振り返ります。1ラウンドで全員のスケッチブックを回し、全部で3ラウンド遊びます。実物では全員が同時に描いて一斉に回しますが、スマホ1台で遊ぶため、この版ではスケッチブックを1冊ずつ順番に回します（受け渡し画面をはさみます）。偶数人数のときは、最後のページが予想になるよう、持ち主がお題の確認に続けて最初の絵も描きます。対局中は自動で保存されるので、途中で閉じても次に「つづきから」で再開できます。
 </div>
 </section>
 
@@ -409,6 +421,7 @@ padding: 22px 20px 26px; color: var(--ink);
 <section id="scr-word" class="hidden">
 <h2 class="screen-title">あなたのお題</h2>
 <p>まわりの人に見えないように確認してください。この言葉が、あなたのスケッチブックの最初のページになります。</p>
+<p id="wordNote" style="font-weight:700;"></p>
 <div class="word-card">
 <div class="word-cat" id="wordCat">―</div>
 <div class="word-main" id="wordMain">―</div>
@@ -462,11 +475,12 @@ padding: 22px 20px 26px; color: var(--ink);
 <!-- 最終結果画面 -->
 <section id="scr-final" class="hidden">
 <h2 class="screen-title">最終結果</h2>
+<p id="finalInfo" style="margin-top:0;"></p>
 <div class="winner-banner">
-<div class="wb-label">優勝</div>
+<div class="wb-label" id="winnerLabel">優勝</div>
 <div class="wb-name" id="winnerName">―</div>
 </div>
-<table class="score-table">
+<table class="score-table" id="finalTable">
 <thead><tr><th>順位</th><th>プレイヤー</th><th class="pts">得点</th></tr></thead>
 <tbody id="finalBody"></tbody>
 </table>
@@ -481,30 +495,30 @@ padding: 22px 20px 26px; color: var(--ink);
 <div class="modal-sheet">
 <h2>テレストレーションのルール</h2>
 <h3>ゲームの目的</h3>
-<p>お題の言葉を「絵」と「言葉」で交互に伝えていく伝言ゲームです。伝言が最後まで正しく届くか、それとも思わぬ言葉に化けるか。全員のスケッチブックを振り返って、一番得点の多い人の勝ちです。</p>
+<p>お題の言葉を「絵」と「言葉」で交互に伝えていく伝言ゲームです。伝言が最後まで正しく届くか、それとも思わぬ言葉に化けるか。全員のスケッチブックを振り返り、3ラウンドの合計で競います（得点なしでも遊べます）。</p>
 <h3>遊び方</h3>
 <ol>
-<li>プレイヤーは4〜8人。各自に「スケッチブック」が1冊と、お題の言葉が1つ配られます。お題は他の人に見せてはいけません。</li>
-<li>スマホ版では、スケッチブックを1冊ずつ順番に回します。持ち主がお題を確認したら、次の人がお題を見て<strong>絵を描きます</strong>。</li>
-<li>絵を受け取った人は、絵だけを見て「何を描いたか」を<strong>言葉で予想</strong>します。さらに次の人は、その言葉を見て絵を描きます。</li>
-<li>「描く」「予想する」を交互に繰り返し、スケッチブックが持ち主に戻ってきたら、その冊子の伝言は終了です。</li>
-<li>全員でページを1枚ずつめくりながら振り返ります。全部のスケッチブックが終わったらゲーム終了です。</li>
+<li>プレイヤーは4〜8人。各自に「スケッチブック」が1冊と、お題の言葉が1つ配られます。お題は他の人に見せてはいけません。実物ではカードの中から自分で言葉を選びますが、スマホ版では自動で配り、「お題を変える」で引き直せます。</li>
+<li>実物では全員が同時に描いて一斉にスケッチブックを回しますが、スマホ1台で遊ぶため、この版では<strong>1冊ずつ順番に</strong>回します。</li>
+<li><strong>偶数人数</strong>のときは、持ち主がお題を書いたあと、続けて<strong>最初の絵も自分で描いて</strong>から次の人へ渡します。<strong>奇数人数</strong>のときは、持ち主はお題だけを書いて渡し、次の人が最初の絵を描きます。人数によらず、最後のページは必ず「予想」になります。</li>
+<li>絵を受け取った人は、絵だけを見て「何を描いたか」を<strong>言葉で予想</strong>します。さらに次の人は、その言葉を見て絵を描きます。「描く」「予想する」を交互に繰り返し、スケッチブックが持ち主に戻ってきたら、その冊子の伝言は終了です。</li>
+<li>全員でページを1枚ずつめくりながら振り返ります。全員のスケッチブックが終わったら1ラウンド終了で、新しいお題で次のラウンドを始めます。全部で<strong>3ラウンド</strong>遊びます。</li>
 </ol>
 <h3>描くとき・予想するときの決まり</h3>
 <ul>
-<li>制限時間は1ターン60秒が目安です。時間になっても、そのまま描き続けてもかまいません。</li>
-<li>絵の中に文字や数字を書いてはいけません（本家のルールです）。</li>
+<li>絵の中に文字・数字・「？」を書いてはいけません。空白のページも禁止です。</li>
 <li>予想は言葉で1つだけ書きます。分からなくても何か書いてください。伝言は止められません。</li>
+<li>1ターン60秒のタイマーはスマホ版の目安です（実物に固定の制限時間はありません）。時間になっても、そのまま続けてもかまいません。</li>
 </ul>
-<h3>得点</h3>
+<h3>得点（実物では任意。開始前に方式を1つ選びます）</h3>
 <ul>
-<li><strong>正解の伝言：</strong>予想の言葉がお題と一致したら、その予想をした人に1点、その絵を描いた人に1点。</li>
-<li><strong>ベストイラスト賞：</strong>振り返りのあと、持ち主が一番気に入った絵を選びます。描いた人に1点。</li>
-<li><strong>ベスト予想賞：</strong>持ち主が一番気に入った予想を選びます。予想した人に1点。</li>
+<li><strong>フレンドリー方式：</strong>振り返りのとき、持ち主が一番気に入った絵を描いた人に1点、一番気に入った予想を書いた人に1点をあげます（自分の絵は選べません）。さらに、最後の予想がお題と一致したら持ち主に1点です。途中の予想が一致しても得点にはなりません。</li>
+<li><strong>競争方式：</strong>予想が「お題」または「直前の予想」と一致したら、予想した人に1点、その絵を描いた人に1点です（両方に一致しても1点ずつです）。さらに、最後の予想がお題と一致したら持ち主に1点です。</li>
+<li><strong>得点なし：</strong>得点も勝敗も付けません。実物のルールどおり、楽しめたら全員の勝ちです。</li>
 <li>言葉の一致は、ひらがな・カタカナの違いや空白は区別せずに判定します。</li>
 </ul>
 <h3>勝敗</h3>
-<p>全部のスケッチブックの振り返りが終わった時点で、得点が一番多い人の勝ちです。同点の場合は全員が優勝です。</p>
+<p>3ラウンドの合計得点が一番多い人の勝ちです。同点の場合は全員が優勝です。</p>
 <button class="btn" id="rulesCloseBtn" type="button">閉じる</button>
 </div>
 </div>
@@ -553,16 +567,25 @@ var WORDS = [
 ];
 
 /* ================= 状態 ================= */
+var TOTAL_ROUNDS = 3;
+var SCORE_MODES = {
+friendly: { label: "フレンドリー", note: "持ち主が気に入った絵と予想に1点ずつ。最後の予想がお題と一致したら持ち主に1点。" },
+competitive: { label: "競争", note: "予想がお題か直前の予想と一致したら、予想した人と絵を描いた人に1点ずつ。最後の一致で持ち主にも1点。" },
+none: { label: "得点なし", note: "得点も勝敗もなし。楽しめたら全員の勝ちです。" }
+};
 var S = {
 count: 4,
 players: [], // 名前
-scores: [], // 得点
+scores: [], // 得点（3ラウンド合計）
+scoreMode: "friendly", // "friendly" | "competitive" | "none"
+round: 1, // 現在のラウンド (1..3)
+usedWords: [], // この対局で使ったお題（ラウンドをまたいで重複させない）
 books: [], // {owner, word, cat, pages:[{type, player, content}]}
 bi: 0, // 現在のブック
 step: 0, // 現在作成中のページ番号 (1..)
 phase: "setup",
 revealIdx: 0, // 振り返りで表示中のページ
-favStage: "", // "", "draw", "guess", "done"
+favStage: "", // "", "draw", "guess", "done", "round"
 favPick: -1,
 bookEarn: [], // このブックで各プレイヤーが得た点
 passNext: null, // 受け渡し画面の次に開く画面 {player, msg, kind}
@@ -586,6 +609,16 @@ s = s.replace(/[\u30a1-\u30f6]/g, function (ch) { return String.fromCharCode(ch.
 s = s.replace(/[\s　・、。,.!！?？「」『』（）()\[\]]/g, "");
 return s.toLowerCase();
 }
+/* 実物のページ構成：偶数人数では持ち主がお題＋最初の絵を担当するので
+   ページ数は人数+1、奇数人数では人数と同数。どちらも最後は「予想」。 */
+function totalPagesFor(n) { return n % 2 === 0 ? n + 1 : n; }
+function stepPlayerFor(owner, step, n) {
+// step 0 はお題（持ち主）。偶数人数の step 1（最初の絵）も持ち主。
+if (step === 0) return owner;
+var offset = n % 2 === 0 ? step - 1 : step;
+return (owner + offset) % n;
+}
+function stepTypeFor(step) { return step % 2 === 1 ? "draw" : "guess"; }
 
 var SCREENS = ["scr-setup", "scr-pass", "scr-word", "scr-draw", "scr-guess", "scr-reveal", "scr-final"];
 function show(id) {
@@ -605,14 +638,17 @@ function saveGame() {
 if (!S.players.length || S.phase === "setup" || S.phase === "final") return;
 try {
 var data = {
-v: 1,
+v: 2,
 savedAt: Date.now(),
 count: S.players.length,
 players: S.players.slice(),
 scores: S.scores.slice(),
+scoreMode: S.scoreMode,
+round: S.round,
+usedWords: S.usedWords.slice(),
 books: S.books.map(function (b) {
 return {
-owner: b.owner, word: b.word, cat: b.cat, scored: !!b.scored,
+owner: b.owner, word: b.word, cat: b.cat, scored: !!b.scored, ownerBonus: !!b.ownerBonus,
 pages: b.pages.map(function (pg) {
 return { type: pg.type, player: pg.player, content: pg.content, matched: !!pg.matched };
 })
@@ -642,40 +678,49 @@ function isNumArray(a, n) {
 return Array.isArray(a) && a.length === n && a.every(function (x) { return typeof x === "number" && isFinite(x) && x >= 0; });
 }
 function validSave(d) {
-if (!d || typeof d !== "object" || d.v !== 1) return false;
+if (!d || typeof d !== "object" || d.v !== 2) return false;
 if (!Array.isArray(d.players) || d.players.length < 4 || d.players.length > 8) return false;
 var n = d.players.length;
+var total = totalPagesFor(n);
 if (!d.players.every(function (p) { return typeof p === "string" && p.length > 0 && p.length <= 20; })) return false;
 if (!isNumArray(d.scores, n) || !isNumArray(d.bookEarn, n)) return false;
+if (!SCORE_MODES[d.scoreMode]) return false;
+if (!isIntIn(d.round, 1, TOTAL_ROUNDS)) return false;
+if (!Array.isArray(d.usedWords) || d.usedWords.length > n * TOTAL_ROUNDS) return false;
+if (!d.usedWords.every(function (w) { return typeof w === "string" && w.length > 0; })) return false;
 if (!Array.isArray(d.books) || d.books.length !== n) return false;
-if (!isIntIn(d.bi, 0, n - 1) || !isIntIn(d.step, 0, n)) return false;
+if (!isIntIn(d.bi, 0, n - 1) || !isIntIn(d.step, 0, total)) return false;
 if (["pass", "word", "draw", "guess", "reveal"].indexOf(d.phase) < 0) return false;
-if (["", "draw", "guess", "done"].indexOf(d.favStage) < 0) return false;
-if (!(d.favPick === -1 || isIntIn(d.favPick, 0, n - 1))) return false;
+if (["", "draw", "guess", "done", "round"].indexOf(d.favStage) < 0) return false;
+if (!(d.favPick === -1 || isIntIn(d.favPick, 0, total - 1))) return false;
+if (d.favStage !== "" && d.phase !== "reveal") return false;
+if ((d.favStage === "draw" || d.favStage === "guess") && d.scoreMode !== "friendly") return false;
+if (d.favStage === "round" && (d.bi !== n - 1 || d.round >= TOTAL_ROUNDS)) return false;
 for (var i = 0; i < n; i++) {
 var b = d.books[i];
 if (!b || b.owner !== i || typeof b.word !== "string" || !b.word) return false;
-if (typeof b.cat !== "string" || !Array.isArray(b.pages) || b.pages.length < 1 || b.pages.length > n) return false;
-if (i < d.bi && b.pages.length !== n) return false;
+if (d.usedWords.indexOf(b.word) < 0) return false;
+if (typeof b.cat !== "string" || !Array.isArray(b.pages) || b.pages.length < 1 || b.pages.length > total) return false;
+if (i < d.bi && b.pages.length !== total) return false;
 if (i > d.bi && b.pages.length !== 1) return false;
 for (var j = 0; j < b.pages.length; j++) {
 var pg = b.pages[j];
 if (!pg || ["word", "draw", "guess"].indexOf(pg.type) < 0) return false;
-if (!isIntIn(pg.player, 0, n - 1) || typeof pg.content !== "string" || !pg.content) return false;
+if (pg.player !== stepPlayerFor(i, j, n) || typeof pg.content !== "string" || !pg.content) return false;
 if (pg.type === "draw" && pg.content.indexOf("data:image/") !== 0) return false;
 if (j === 0 && pg.type !== "word") return false;
-if (j > 0 && pg.type !== (j % 2 === 1 ? "draw" : "guess")) return false;
+if (j > 0 && pg.type !== stepTypeFor(j)) return false;
 }
 }
 var cur = d.books[d.bi];
 if (d.phase === "word" && (d.step !== 0 || cur.pages.length !== 1)) return false;
 if ((d.phase === "draw" || d.phase === "guess")) {
-if (d.step < 1 || d.step >= n || cur.pages.length !== d.step) return false;
-if ((d.step % 2 === 1 ? "draw" : "guess") !== d.phase) return false;
+if (d.step < 1 || d.step >= total || cur.pages.length !== d.step) return false;
+if (stepTypeFor(d.step) !== d.phase) return false;
 }
 if (d.phase === "reveal") {
-if (d.step !== n || cur.pages.length !== n) return false;
-if (!isIntIn(d.revealIdx, 0, n - 1)) return false;
+if (d.step !== total || cur.pages.length !== total) return false;
+if (!isIntIn(d.revealIdx, 0, total - 1)) return false;
 }
 if (d.phase === "pass") {
 var pn = d.passNext;
@@ -683,10 +728,11 @@ if (!pn || ["word", "draw", "guess", "reveal"].indexOf(pn.kind) < 0) return fals
 if (!isIntIn(pn.player, 0, n - 1) || typeof pn.msg !== "string") return false;
 if (pn.kind === "word" && (d.step !== 0 || cur.pages.length !== 1)) return false;
 if (pn.kind === "draw" || pn.kind === "guess") {
-if (d.step < 1 || d.step >= n || cur.pages.length !== d.step) return false;
-if ((d.step % 2 === 1 ? "draw" : "guess") !== pn.kind) return false;
+if (d.step < 1 || d.step >= total || cur.pages.length !== d.step) return false;
+if (stepTypeFor(d.step) !== pn.kind) return false;
+if (pn.player !== stepPlayerFor(cur.owner, d.step, n)) return false;
 }
-if (pn.kind === "reveal" && (d.step !== n || cur.pages.length !== n)) return false;
+if (pn.kind === "reveal" && (d.step !== total || cur.pages.length !== total)) return false;
 }
 if (!Array.isArray(d.draftStrokes) || d.draftStrokes.length > 2000) return false;
 for (var k = 0; k < d.draftStrokes.length; k++) {
@@ -717,9 +763,9 @@ var who = "";
 if (d.phase === "pass") who = d.players[d.passNext.player] + "さんの番";
 else if (d.phase === "word") who = d.players[d.books[d.bi].owner] + "さんのお題確認";
 else if (d.phase === "draw" || d.phase === "guess") {
-who = d.players[(d.books[d.bi].owner + d.step) % n] + "さんの" + (d.phase === "draw" ? "描く番" : "予想する番");
-} else who = "振り返り";
-return n + "人（" + d.players.join("・") + "）／スケッチブック " + (d.bi + 1) + " / " + n + "冊目／" + who + "から再開します。";
+who = d.players[stepPlayerFor(d.books[d.bi].owner, d.step, n)] + "さんの" + (d.phase === "draw" ? "描く番" : "予想する番");
+} else who = d.favStage === "round" ? "ラウンド結果" : "振り返り";
+return n + "人（" + d.players.join("・") + "）／" + SCORE_MODES[d.scoreMode].label + "／第" + d.round + "ラウンド・スケッチブック " + (d.bi + 1) + " / " + n + "冊目／" + who + "から再開します。";
 }
 function refreshResumeBox() {
 var d = loadSave();
@@ -728,19 +774,23 @@ if (!d) { box.classList.add("hidden"); return; }
 $("resumeInfo").textContent = saveSummary(d);
 box.classList.remove("hidden");
 }
+function progressText(suffix) {
+return "第" + S.round + "/" + TOTAL_ROUNDS + "ラウンド ・ " + (S.bi + 1) + "/" + S.books.length + "冊目" + (suffix ? " ・ " + suffix : "");
+}
 function updateProgressForState() {
-var total = S.books.length;
-if (S.phase === "reveal" || S.step >= S.players.length) {
-setProgress("スケッチブック " + (S.bi + 1) + " / " + total + "冊目 ・ 振り返り");
+var total = totalPagesFor(S.players.length);
+if (S.phase === "reveal" || S.step >= total) {
+setProgress(progressText(S.favStage === "round" ? "ラウンド結果" : "振り返り"));
 } else if (S.step >= 1) {
-setProgress("スケッチブック " + (S.bi + 1) + " / " + total + "冊目 ・ " + (S.step + 1) + " / " + S.players.length + "ページ");
+setProgress(progressText((S.step + 1) + " / " + total + "ページ"));
 } else {
-setProgress("スケッチブック " + (S.bi + 1) + " / " + total + "冊目");
+setProgress(progressText(""));
 }
 }
 function passMsgFor(kind) {
 var ownerName = S.players[book().owner];
 if (kind === "word") return "あなたのスケッチブックを用意しました。お題を確認してください（他の人には見せないでください）。";
+if (kind === "draw" && S.players.length % 2 === 0 && S.step === 1) return "偶数人数のため、持ち主がお題に続けて最初の絵も描きます。あなたの描く番です。";
 if (kind === "draw") return ownerName + "さんのスケッチブックが回ってきました。前のページの言葉を見て、絵を描いてください。";
 if (kind === "guess") return ownerName + "さんのスケッチブックが回ってきました。前のページの絵を見て、何を描いたか予想してください。";
 return "スケッチブックが1周して戻ってきました。全員で集まって、ページをめくりながら振り返りましょう。";
@@ -751,6 +801,9 @@ if (!d) { refreshResumeBox(); return; }
 S.count = d.players.length;
 S.players = d.players.slice();
 S.scores = d.scores.slice();
+S.scoreMode = d.scoreMode;
+S.round = d.round;
+S.usedWords = d.usedWords.slice();
 S.books = d.books;
 S.bi = d.bi; S.step = d.step; S.phase = d.phase;
 S.revealIdx = d.revealIdx || 0; S.favStage = d.favStage; S.favPick = d.favPick;
@@ -768,6 +821,7 @@ syncPenUI();
 countRow.querySelectorAll(".count-chip").forEach(function (c, i) {
 c.classList.toggle("on", i === S.count - 4);
 });
+syncModeUI();
 renderNames();
 nameGrid.querySelectorAll("input").forEach(function (inp, i) { inp.value = S.players[i] || ""; });
 updateProgressForState();
@@ -837,6 +891,29 @@ nameGrid.appendChild(div);
 }
 renderNames();
 
+/* 得点方式の選択 */
+var modeRow = $("modeRow");
+var modeBtns = [];
+["friendly", "competitive", "none"].forEach(function (mode) {
+var b = document.createElement("button");
+b.type = "button"; b.className = "mode-chip";
+b.textContent = SCORE_MODES[mode].label;
+b.setAttribute("data-mode", mode);
+b.addEventListener("click", function () {
+S.scoreMode = mode;
+syncModeUI();
+});
+modeBtns.push(b);
+modeRow.appendChild(b);
+});
+function syncModeUI() {
+modeBtns.forEach(function (b) {
+b.classList.toggle("on", b.getAttribute("data-mode") === S.scoreMode);
+});
+$("modeNote").textContent = SCORE_MODES[S.scoreMode].note;
+}
+syncModeUI();
+
 /* ================= タイマー ================= */
 var timerId = null, timerLeft = 60;
 function startTimer(fillId, textId) {
@@ -875,9 +952,17 @@ startGame();
 function startGame() {
 clearSave(); // 新しい対局で古い保存を上書きする
 S.scores = S.players.map(function () { return 0;});
-var pool = shuffle(WORDS.slice());
+S.round = 1;
+S.usedWords = [];
+startRound();
+}
+
+function startRound() {
+// この対局でまだ使っていないお題から、全員分を配る
+var pool = shuffle(WORDS.filter(function (w) { return S.usedWords.indexOf(w[0]) < 0; }));
 S.books = S.players.map(function (_, i) {
 var w = pool[i % pool.length];
+S.usedWords.push(w[0]);
 return { owner: i, word: w[0], cat: w[1], pages: [{ type: "word", player: i, content: w[0]}]};
 });
 S.bi = 0;
@@ -886,10 +971,10 @@ beginBook();
 
 function book() { return S.books[S.bi];}
 function turnPlayer() {
-// 現在のステップを担当するプレイヤー
-return (book().owner + S.step) % S.players.length;
+// 現在のステップを担当するプレイヤー（偶数人数の最初の絵は持ち主）
+return stepPlayerFor(book().owner, S.step, S.players.length);
 }
-function stepType(step) { return step % 2 === 1? "draw": "guess";}
+function stepType(step) { return stepTypeFor(step); }
 
 function beginBook() {
 S.step = 0;
@@ -897,7 +982,7 @@ S.revealIdx = 0; S.favStage = ""; S.favPick = -1;
 S.draftStrokes.length = 0; S.draftGuess = "";
 S.bookEarn = S.players.map(function () { return 0;});
 var owner = book().owner;
-setProgress("スケッチブック " + (S.bi + 1) + " / " + S.books.length + "冊目");
+setProgress(progressText(""));
 showPass(owner, passMsgFor("word"), "word");
 }
 
@@ -925,33 +1010,44 @@ S.phase = "word";
 S.passNext = null;
 $("wordCat").textContent = "ジャンル：" + book().cat;
 $("wordMain").textContent = book().word;
+$("wordNote").textContent = S.players.length % 2 === 0
+? "偶数人数のため、このあとあなた自身がこの言葉の絵を描いてから次の人へ渡します。"
+: "このあと次の人が、この言葉の絵を描きます。";
+$("wordOkBtn").textContent = S.players.length % 2 === 0 ? "この言葉の絵を描く" : "この言葉でスタート";
 show("scr-word");
 saveGame();
 }
 $("wordChangeBtn").addEventListener("click", function () {
-var used = {};
-S.books.forEach(function (b, i) { if (i!== S.bi) used[b.word] = true;});
-var cand = WORDS.filter(function (w) { return!used[w[0]] && w[0]!== book().word;});
+var cand = WORDS.filter(function (w) { return S.usedWords.indexOf(w[0]) < 0; });
 if (!cand.length) return;
 var w = cand[Math.floor(Math.random() * cand.length)];
+var ui = S.usedWords.indexOf(book().word);
+if (ui >= 0) S.usedWords[ui] = w[0]; else S.usedWords.push(w[0]);
 book().word = w[0]; book().cat = w[1];
 book().pages[0].content = w[0];
 showWord();
 });
 $("wordOkBtn").addEventListener("click", function () {
 S.step = 1;
+if (S.players.length % 2 === 0) {
+// 偶数人数：持ち主が続けて最初の絵を描く（受け渡しなし）
+S.draftStrokes.length = 0; S.draftGuess = "";
+setProgress(progressText("2 / " + totalPagesFor(S.players.length) + "ページ"));
+showDraw();
+} else {
 nextTurn();
+}
 });
 
 /* ================= ターン進行 ================= */
 function nextTurn() {
-var n = S.players.length;
+var total = totalPagesFor(S.players.length);
 // 新しいターンでは描きかけ・入力途中の下書きをリセットする
 S.draftStrokes.length = 0; S.draftGuess = "";
-if (S.step >= n) { beginReveal(); return;}
+if (S.step >= total) { beginReveal(); return;}
 var p = turnPlayer();
 var type = stepType(S.step);
-setProgress("スケッチブック " + (S.bi + 1) + " / " + S.books.length + "冊目 ・ " + (S.step + 1) + " / " + n + "ページ");
+setProgress(progressText((S.step + 1) + " / " + total + "ページ"));
 showPass(p, passMsgFor(type), type);
 }
 
@@ -1105,31 +1201,55 @@ nextTurn();
 });
 
 /* ================= 振り返り ================= */
+function guessMatch(b, i) {
+// 予想ページ i が「お題」と一致するか、「直前の予想」と一致するか
+var pg = b.pages[i];
+var prevGuess = i >= 2 && b.pages[i - 2].type === "guess" ? b.pages[i - 2].content : null;
+return {
+word: norm(pg.content) === norm(b.word),
+prev: prevGuess !== null && norm(pg.content) === norm(prevGuess)
+};
+}
 function scoreBook() {
 var b = book();
 if (b.scored) return; // 再開時に得点を二重に加算しない
 b.scored = true;
-// 正解判定と得点（予想ページごと）
+b.ownerBonus = false;
+var last = b.pages[b.pages.length - 1];
 b.pages.forEach(function (pg, i) {
 pg.matched = false;
-if (pg.type === "guess" && norm(pg.content) === norm(b.word)) {
+if (pg.type !== "guess") return;
+var m = guessMatch(b, i);
+if (S.scoreMode === "competitive") {
+// 競争方式：お題か直前の予想と一致で、予想した人と絵を描いた人に1点ずつ
+if (m.word || m.prev) {
 pg.matched = true;
 var sketcher = b.pages[i - 1].player;
 S.scores[pg.player] += 1; S.bookEarn[pg.player] += 1;
 S.scores[sketcher] += 1; S.bookEarn[sketcher] += 1;
 }
+} else if (m.word) {
+// フレンドリー／得点なし：一致の表示だけ（途中の一致は得点にならない）
+pg.matched = true;
+}
 });
+// 最後の予想がお題と一致したら持ち主に1点（フレンドリー・競争の両方式）
+if (S.scoreMode !== "none" && last.type === "guess" && norm(last.content) === norm(b.word)) {
+b.ownerBonus = true;
+S.scores[b.owner] += 1; S.bookEarn[b.owner] += 1;
+}
 }
 function beginReveal() {
 var b = book();
 scoreBook();
 S.revealIdx = 0; S.favStage = ""; S.favPick = -1;
-setProgress("スケッチブック " + (S.bi + 1) + " / " + S.books.length + "冊目 ・ 振り返り");
+setProgress(progressText("振り返り"));
 showPass(b.owner, passMsgFor("reveal"), "reveal");
 }
 function renderRevealStage() {
 if (S.favStage === "draw" || S.favStage === "guess") renderFav();
 else if (S.favStage === "done") renderBookSummary();
+else if (S.favStage === "round") renderRoundSummary();
 else renderReveal();
 }
 
@@ -1180,12 +1300,27 @@ st.className = "stamp"; st.textContent = "正解！";
 card.appendChild(st);
 var note = document.createElement("div");
 note.className = "point-note";
+var m = guessMatch(b, S.revealIdx);
+var isLast = S.revealIdx === b.pages.length - 1;
+if (S.scoreMode === "competitive") {
 var sketcher = b.pages[S.revealIdx - 1].player;
-note.textContent = "お題と一致！ 予想した" + S.players[pg.player] + "さんに1点、絵を描いた" + S.players[sketcher] + "さんに1点。";
+var why = m.word && m.prev ? "お題と直前の予想の両方に一致" : m.word ? "お題と一致" : "直前の予想と一致";
+note.textContent = why + "！ 予想した" + S.players[pg.player] + "さんに1点、絵を描いた" + S.players[sketcher] + "さんに1点。";
+if (isLast && b.ownerBonus) note.textContent += "最後の予想がお題と一致したので、持ち主の" + S.players[b.owner] + "さんにも1点。";
+} else if (S.scoreMode === "friendly") {
+note.textContent = isLast && b.ownerBonus
+? "最後の予想がお題と一致！ 持ち主の" + S.players[b.owner] + "さんに1点。"
+: "お題と一致しています（フレンドリー方式では、途中の一致は得点になりません）。";
+} else {
+note.textContent = "お題と一致しています。";
+}
 card.appendChild(note);
 }
 body.appendChild(card);
-$("revealNextBtn").textContent = S.revealIdx < b.pages.length - 1? "次のページへ": "ベスト賞の選出へ";
+$("revealNextBtn").disabled = false;
+$("revealNextBtn").textContent = S.revealIdx < b.pages.length - 1
+? "次のページへ"
+: S.scoreMode === "friendly" ? "ベスト賞の選出へ" : "この冊子の結果へ";
 }
 saveGame();
 }
@@ -1194,17 +1329,27 @@ $("revealNextBtn").addEventListener("click", function () {
 var b = book();
 if (S.favStage === "") {
 if (S.revealIdx < b.pages.length - 1) { S.revealIdx++; renderReveal();}
-else { S.favStage = "draw"; S.favPick = -1; renderFav();}
+else if (S.scoreMode === "friendly") { S.favStage = "draw"; S.favPick = -1; renderFav();}
+else { S.favStage = "done"; renderBookSummary();}
 } else if (S.favStage === "draw") {
+if (S.favPick < 0) return;
 applyFav();
 S.favStage = "guess"; S.favPick = -1; renderFav();
 } else if (S.favStage === "guess") {
+if (S.favPick < 0) return;
 applyFav();
 S.favStage = "done"; renderBookSummary();
 } else if (S.favStage === "done") {
 S.bi++;
 if (S.bi < S.books.length) beginBook();
-else renderFinal();
+else if (S.round < TOTAL_ROUNDS) {
+S.bi = S.books.length - 1;
+S.favStage = "round";
+renderRoundSummary();
+} else renderFinal();
+} else if (S.favStage === "round") {
+S.round++;
+startRound();
 }
 });
 
@@ -1215,8 +1360,8 @@ var b = book();
 $("revealTitle").textContent = S.players[b.owner] + "さんのスケッチブック";
 var isDraw = S.favStage === "draw";
 $("revealLead").textContent = isDraw
-? "持ち主の" + S.players[b.owner] + "さんが、一番気に入った絵を1つ選んでください（任意）。"
-: "持ち主の" + S.players[b.owner] + "さんが、一番気に入った予想を1つ選んでください（任意）。";
+? "持ち主の" + S.players[b.owner] + "さんが、一番気に入った絵を1つ選んでください。描いた人に1点です（自分の絵は選べません）。"
+: "持ち主の" + S.players[b.owner] + "さんが、一番気に入った予想を1つ選んでください。予想した人に1点です。";
 renderChainStrip();
 var body = $("revealBody");
 body.innerHTML = "";
@@ -1224,6 +1369,7 @@ var grid = document.createElement("div");
 grid.className = "fav-grid";
 b.pages.forEach(function (pg, i) {
 if (pg.type!== (isDraw? "draw": "guess")) return;
+if (isDraw && pg.player === b.owner) return; // 自分の絵は選べない
 var item = document.createElement("button");
 item.type = "button";
 item.className = "fav-item" + (S.favPick === i? " on": "");
@@ -1247,15 +1393,17 @@ renderFav();
 grid.appendChild(item);
 });
 body.appendChild(grid);
+$("revealNextBtn").disabled = S.favPick < 0;
 $("revealNextBtn").textContent = S.favPick >= 0
 ? (isDraw? "この絵にベストイラスト賞（1点）": "この予想にベスト予想賞（1点）")
-: "選ばずに次へ";
+: (isDraw? "絵を1つ選んでください": "予想を1つ選んでください");
 saveGame();
 }
 
 function applyFav() {
 if (S.favPick < 0) return;
 var pg = book().pages[S.favPick];
+if (pg.type === "draw" && pg.player === book().owner) return;
 S.scores[pg.player] += 1;
 S.bookEarn[pg.player] += 1;
 }
@@ -1265,7 +1413,9 @@ S.phase = "reveal";
 S.passNext = null;
 var b = book();
 $("revealTitle").textContent = S.players[b.owner] + "さんのスケッチブック";
-$("revealLead").textContent = "このスケッチブックで入った得点です。";
+$("revealLead").textContent = S.scoreMode === "none"
+? "得点なし方式です。伝言の変化を楽しみましょう。"
+: "このスケッチブックで入った得点です（" + SCORE_MODES[S.scoreMode].label + "方式）。";
 renderChainStrip();
 var body = $("revealBody");
 body.innerHTML = "";
@@ -1289,12 +1439,50 @@ list.appendChild(row);
 });
 if (!any) {
 var row = document.createElement("div");
-row.textContent = "この冊子では得点は入りませんでした。";
+row.textContent = S.scoreMode === "none" ? "得点は付けていません。" : "この冊子では得点は入りませんでした。";
 list.appendChild(row);
 }
 card.appendChild(list);
 body.appendChild(card);
-$("revealNextBtn").textContent = S.bi < S.books.length - 1? "次のスケッチブックへ": "最終結果へ";
+$("revealNextBtn").disabled = false;
+$("revealNextBtn").textContent = S.bi < S.books.length - 1
+? "次のスケッチブックへ"
+: S.round < TOTAL_ROUNDS ? "第" + S.round + "ラウンドの結果へ" : "最終結果へ";
+saveGame();
+}
+
+function renderRoundSummary() {
+S.phase = "reveal";
+S.passNext = null;
+setProgress(progressText("ラウンド結果"));
+$("revealTitle").textContent = "第" + S.round + "ラウンド終了";
+$("revealLead").textContent = S.scoreMode === "none"
+? "あと" + (TOTAL_ROUNDS - S.round) + "ラウンドあります。新しいお題で続けましょう。"
+: "ここまでの合計得点です。あと" + (TOTAL_ROUNDS - S.round) + "ラウンドあります。";
+$("chainStrip").innerHTML = "";
+var body = $("revealBody");
+body.innerHTML = "";
+if (S.scoreMode !== "none") {
+var card = document.createElement("div");
+card.className = "page-card";
+var head = document.createElement("div");
+head.className = "page-head";
+head.textContent = "第" + S.round + "ラウンドまでの合計（" + SCORE_MODES[S.scoreMode].label + "方式）";
+card.appendChild(head);
+var list = document.createElement("div");
+list.className = "earn-list";
+var order = S.players.map(function (name, i) { return { name: name, score: S.scores[i] }; });
+order.sort(function (a, b2) { return b2.score - a.score; });
+order.forEach(function (o) {
+var row = document.createElement("div");
+row.textContent = o.name + "さん：" + o.score + "点";
+list.appendChild(row);
+});
+card.appendChild(list);
+body.appendChild(card);
+}
+$("revealNextBtn").disabled = false;
+$("revealNextBtn").textContent = "第" + (S.round + 1) + "ラウンドへ";
 saveGame();
 }
 
@@ -1305,11 +1493,20 @@ S.passNext = null;
 clearSave(); // 対局が終わったら保存を消す
 refreshResumeBox();
 setProgress("ゲーム終了");
+$("finalInfo").textContent = "全" + TOTAL_ROUNDS + "ラウンド終了（" + SCORE_MODES[S.scoreMode].label + "方式）。";
 var order = S.players.map(function (name, i) { return { name: name, score: S.scores[i], idx: i};});
 order.sort(function (a, b2) { return b2.score - a.score;});
 var max = order.length? order[0].score: 0;
 var winners = order.filter(function (o) { return o.score === max;});
+if (S.scoreMode === "none") {
+$("winnerLabel").textContent = "結果";
+$("winnerName").textContent = "楽しめたら全員の勝ち！";
+$("finalTable").classList.add("hidden");
+} else {
+$("winnerLabel").textContent = "優勝";
 $("winnerName").textContent = winners.map(function (o) { return o.name;}).join(" ・ ") + " さん";
+$("finalTable").classList.remove("hidden");
+}
 var tbody = $("finalBody");
 tbody.innerHTML = "";
 var rank = 0, prev = null;
@@ -1354,5 +1551,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="teresutoresiyon";window.__PAGE_VER__="20261210-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="teresutoresiyon";window.__PAGE_VER__="20261220-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

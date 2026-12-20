@@ -310,6 +310,9 @@
           resIntB: null, resDecA: null, resIntA: null, resDecB: null,
           guessIntB: null, guessDecA: null, guessIntA: null, guessDecB: null,
           winner: null, endText: "",
+          tiePending: false,
+          tieGuessA: ["", "", "", ""], tieGuessB: ["", "", "", ""],
+          tieScoreA: null, tieScoreB: null, tieErr: "",
           passCfg: null
         };
       }
@@ -346,7 +349,7 @@
 
       /* ============ 自動保存＋つづきから再開 ============ */
       var SAVE_KEY = "bgc_save_dekuriputo";
-      var SAVE_SCREENS = ["pass", "encA", "encB", "intB", "decA", "intA", "decB", "roundResult"];
+      var SAVE_SCREENS = ["pass", "encA", "encB", "intB", "decA", "intA", "decB", "roundResult", "tieA", "tieB"];
       var savedGame = null; // 起動時に読み込んだ途中の保存（検証済み）
 
       function storageGet() {
@@ -391,11 +394,14 @@
         if (!isHist(st.histA) || !isHist(st.histB)) return false;
         if (!isTok(st.tokA) || !isTok(st.tokB)) return false;
         if (!Array.isArray(st.guess) || st.guess.length > 3) return false;
+        if (st.tieGuessA != null && !isStrArr(st.tieGuessA, 4)) return false;
+        if (st.tieGuessB != null && !isStrArr(st.tieGuessB, 4)) return false;
+        if (st.tiePending != null && typeof st.tiePending !== "boolean") return false;
         if (st.screen === "pass") {
           var c = st.passCfg;
           if (!c || typeof c.stamp !== "string" || typeof c.title !== "string" ||
               typeof c.body !== "string" || typeof c.btn !== "string" ||
-              ["encA", "encB", "intB", "decA", "intA", "decB"].indexOf(c.next) === -1) return false;
+              ["encA", "encB", "intB", "decA", "intA", "decB", "tieA", "tieB"].indexOf(c.next) === -1) return false;
         }
         return true;
       }
@@ -405,8 +411,24 @@
         try {
           var data = JSON.parse(raw);
           if (!data || data.v !== 1 || !validSavedState(data.state)) return null;
+          var st = data.state;
+          // 旧形式の保存に無い項目を補う
+          if (!st.tieGuessA) st.tieGuessA = ["", "", "", ""];
+          if (!st.tieGuessB) st.tieGuessB = ["", "", "", ""];
+          if (st.tiePending == null) st.tiePending = false;
+          if (st.tieScoreA === undefined) st.tieScoreA = null;
+          if (st.tieScoreB === undefined) st.tieScoreB = null;
+          if (typeof st.tieErr !== "string") st.tieErr = "";
+          // 第1ラウンドは傍受なし（旧形式の保存が傍受画面でも解読へ回す）
+          if (st.round === 1) {
+            if (st.screen === "intB" || (st.screen === "pass" && st.passCfg && st.passCfg.next === "intB")) {
+              st.passCfg = passCfgForDecode(st, "A"); st.screen = "pass"; st.guess = [];
+            } else if (st.screen === "intA" || (st.screen === "pass" && st.passCfg && st.passCfg.next === "intA")) {
+              st.passCfg = passCfgForDecode(st, "B"); st.screen = "pass"; st.guess = [];
+            }
+          }
           // 旧形式の保存が秘密画面のまま残っていても、再開は受け渡し画面からにする
-          return toPassForSecretScreen(data.state);
+          return toPassForSecretScreen(st);
         } catch (e) { return null; }
       }
       // 秘密画面（暗号作成・自チームの解読）の途中で閉じても、再開時は受け渡し画面から始める。
@@ -434,6 +456,15 @@
           next: team === "A" ? "decA" : "decB"
         };
       }
+      function passCfgForTie(st, team) {
+        return {
+          stamp: "最終判定 // キーワード当て",
+          title: TEAM_NAME[team] + " のキーワード当てです",
+          body: TEAM_NAME[OTHER[team]] + " のキーワード4語を番号順に答えてください。" + TEAM_NAME[team] + " のメンバーにスマホを渡してください。",
+          btn: TEAM_NAME[team] + " で答える",
+          next: team === "A" ? "tieA" : "tieB"
+        };
+      }
       function toPassForSecretScreen(st) {
         if (st.screen === "encA" || st.screen === "encB") {
           st.passCfg = passCfgForEncrypt(st, st.screen === "encA" ? "A" : "B");
@@ -443,6 +474,10 @@
           st.passCfg = passCfgForDecode(st, st.screen === "decA" ? "A" : "B");
           st.screen = "pass";
           st.clueErr = "";
+        } else if (st.screen === "tieA" || st.screen === "tieB") {
+          st.passCfg = passCfgForTie(st, st.screen === "tieA" ? "A" : "B");
+          st.screen = "pass";
+          st.tieErr = "";
         }
         return st;
       }
@@ -461,6 +496,40 @@
         savedGame = null;
       }
       savedGame = loadSave();
+
+      /* ============ 勝敗判定（実物ルール） ============
+         傍受2個で勝利／誤解2個で敗北。ただし次の場合は同点判定になる:
+         ・1チームが傍受2個と誤解2個を同時に持つ
+         ・両チームが同じラウンドに傍受2個目／誤解2個目を取る
+         ・8ラウンド終わっても決着がつかない
+         同点判定は傍受+1点・誤解-1点の合計で比べ、それも同点なら
+         相手チームのキーワード4語当て（正解数の多い方、同数なら両チーム勝利）。 */
+      function decideOutcome(tA, tB, round) {
+        var aInt = tA.int >= 2, bInt = tB.int >= 2;
+        var aMis = tA.mis >= 2, bMis = tB.mis >= 2;
+        var tiebreak = (aInt && aMis) || (bInt && bMis) || (aInt && bInt) || (aMis && bMis) ||
+          (round >= 8 && !aInt && !bInt && !aMis && !bMis);
+        if (tiebreak) {
+          var pA = tA.int - tA.mis, pB = tB.int - tB.mis;
+          if (pA !== pB) return { kind: "winner", winner: pA > pB ? "A" : "B", reason: "points", pointsA: pA, pointsB: pB };
+          return { kind: "keywords", pointsA: pA, pointsB: pB };
+        }
+        if (aInt) return { kind: "winner", winner: "A", reason: "int" };
+        if (bInt) return { kind: "winner", winner: "B", reason: "int" };
+        if (aMis) return { kind: "winner", winner: "B", reason: "mis", loser: "A" };
+        if (bMis) return { kind: "winner", winner: "A", reason: "mis", loser: "B" };
+        return { kind: "continue" };
+      }
+      // 第1ラウンドは傍受なし（傍受は第2ラウンドから）
+      function nextAfterEncryptB(round) { return round === 1 ? "decA" : "intB"; }
+      function nextAfterDecodeA(round) { return round === 1 ? "decB" : "intA"; }
+      function scoreKeywordGuesses(guesses, targetWords) {
+        var n = 0;
+        for (var i = 0; i < 4; i++) {
+          if (String(guesses[i] || "").trim() === targetWords[i]) n++;
+        }
+        return n;
+      }
 
       /* ============ 自己テスト（画面には出さない） ============
          解読画面で中断→再訪したとき、キーワード表示へ直接戻らず
@@ -495,6 +564,40 @@
             check(team + ": 再開時の受け渡し画面にキーワード確認ボタンがない",
               html.indexOf("btn-show-kw") === -1);
           });
+          // 勝敗判定・同点判定
+          function out(aI, aM, bI, bM, r) { return decideOutcome({ int: aI, mis: aM }, { int: bI, mis: bM }, r); }
+          check("途中経過では続行", out(1, 1, 1, 1, 5).kind === "continue");
+          check("傍受2個で勝利", out(2, 0, 1, 0, 5).winner === "A" && out(2, 0, 1, 0, 5).reason === "int");
+          check("誤解2個で敗北", out(0, 0, 1, 2, 5).winner === "A" && out(0, 0, 1, 2, 5).loser === "B");
+          check("傍受2個対誤解2個は傍受側の勝ち", out(2, 0, 0, 2, 6).winner === "A");
+          check("両チーム傍受2個は点数判定", out(2, 0, 2, 1, 6).winner === "A" && out(2, 0, 2, 1, 6).reason === "points");
+          check("両チーム傍受2個・点数同点はキーワード当て", out(2, 1, 2, 1, 6).kind === "keywords");
+          check("両チーム誤解2個は点数判定（即引き分けにしない）", out(1, 2, 0, 2, 6).winner === "A");
+          check("傍受2個と誤解2個の同時保持は点数判定", out(2, 2, 1, 0, 6).winner === "B");
+          check("傍受2個と誤解2個・相手0点はキーワード当て", out(2, 2, 0, 0, 6).kind === "keywords");
+          check("8ラウンド終了・傍受1誤解1対0対0は点数同点でキーワード当て", out(1, 1, 0, 0, 8).kind === "keywords");
+          check("8ラウンド終了・点数差で決着", out(1, 0, 0, 1, 8).winner === "A" && out(1, 0, 0, 1, 8).reason === "points");
+          check("8ラウンド目に傍受2個なら通常勝利", out(2, 1, 0, 0, 8).winner === "A" && out(2, 1, 0, 0, 8).reason === "int");
+          check("7ラウンド目・決着なしは続行", out(1, 1, 0, 0, 7).kind === "continue");
+          // 第1ラウンドは傍受なし
+          check("第1ラウンドは暗号作成後すぐ解読へ", nextAfterEncryptB(1) === "decA" && nextAfterDecodeA(1) === "decB");
+          check("第2ラウンドからは傍受あり", nextAfterEncryptB(2) === "intB" && nextAfterDecodeA(2) === "intA");
+          // キーワード当て採点
+          check("キーワード当て・全問正解", scoreKeywordGuesses(["海", "山", "猫", "犬"], ["海", "山", "猫", "犬"]) === 4);
+          check("キーワード当て・番号が違うと不正解", scoreKeywordGuesses(["山", "海", "猫", "犬"], ["海", "山", "猫", "犬"]) === 2);
+          check("キーワード当て・前後の空白は無視", scoreKeywordGuesses([" 海 ", "山", "x", ""], ["海", "山", "猫", "犬"]) === 2);
+          // 第1ラウンド結果表示
+          S = newState(); S.round = 1;
+          S.wordsA = ["甲", "乙", "丙", "丁"]; S.wordsB = ["戊", "己", "庚", "辛"];
+          S.codeA = [1, 2, 3]; S.cluesA = ["a", "b", "c"];
+          var rb = resultBlockHTML("A", null, null, [1, 2, 3], true);
+          check("第1ラウンド結果に傍受なしと表示", rb.indexOf("傍受なし") !== -1 && rb.indexOf("傍受を回避") === -1);
+          // キーワード当て画面に相手のキーワードが出ない
+          S.histB = { 1: [{ r: 1, c: "ヒント甲" }], 2: [], 3: [], 4: [] };
+          var th = tieGuessHTML("A");
+          check("キーワード当て画面に相手キーワードが表示されていない",
+            S.wordsB.every(function (w) { return th.indexOf(w) === -1; }));
+          check("キーワード当て画面に相手のヒント記録が出る", th.indexOf("ヒント甲") !== -1);
         } finally {
           S = prevS;
           savedGame = prevSaved;
@@ -596,7 +699,7 @@
           '<div class="panel"><span class="stamp">極秘 // 任務開始前</span>' +
           '<h1 class="title">デクリプト</h1>' +
           '<p>2チームに分かれ、味方には伝わる・敵には読まれないヒントで3桁の暗号を送り合う解読ゲームです。1台のスマホを回して遊びます。</p>' +
-          '<p class="dim small">相手の暗号を2回傍受すれば勝利。味方との誤解が2回起きれば敗北です。全8ラウンド。</p></div>' +
+          '<p class="dim small">相手の暗号を2回傍受すれば勝利。味方との誤解が2回起きれば敗北です。全8ラウンド（傍受は第2ラウンドから）。</p></div>' +
           resume +
           teamBlock("A") + teamBlock("B") +
           '<button class="btn" id="btn-start" type="button">任務開始（キーワード配布）</button>' +
@@ -658,6 +761,7 @@
         S.cluesB = ["", "", ""];
         S.resIntB = null; S.resDecA = null; S.resIntA = null; S.resDecB = null;
         S.guessIntB = null; S.guessDecA = null; S.guessIntA = null; S.guessDecB = null;
+        S.tiePending = false; S.tieErr = "";
         S.clueErr = "";
         goPass({
           stamp: "ROUND " + S.round + " // 暗号作成",
@@ -743,6 +847,13 @@
               body: TEAM_NAME.B + " の暗号係にスマホを渡してください。",
               btn: encryptorName("B") + " です・暗号を作る",
               next: "encB"
+            });
+          } else if (nextAfterEncryptB(S.round) === "decA") {
+            goPass({
+              stamp: "ROUND " + S.round + " // 解読フェーズ",
+              title: TEAM_NAME.A + " の解読です",
+              body: "第1ラウンドは傍受がありません。自チームのヒントのコードを答えてください。" + TEAM_NAME.A + " のメンバーにスマホを渡してください。",
+              btn: TEAM_NAME.A + " で解読する", next: "decA"
             });
           } else {
             goPass({
@@ -832,12 +943,21 @@
           } else if (kind === "decA") {
             S.guessDecA = g; S.resDecA = hit;
             if (!hit) S.tokA.mis++;
-            goPass({
-              stamp: "ROUND " + S.round + " // 傍受フェーズ",
-              title: TEAM_NAME.A + " の出番です",
-              body: TEAM_NAME.B + " のヒントが公開されました。" + TEAM_NAME.A + " のメンバーにスマホを渡してください。",
-              btn: TEAM_NAME.A + " で傍受に挑戦する", next: "intA"
-            });
+            if (nextAfterDecodeA(S.round) === "decB") {
+              goPass({
+                stamp: "ROUND " + S.round + " // 解読フェーズ",
+                title: TEAM_NAME.B + " の解読です",
+                body: "第1ラウンドは傍受がありません。自チームのヒントのコードを答えてください。" + TEAM_NAME.B + " のメンバーにスマホを渡してください。",
+                btn: TEAM_NAME.B + " で解読する", next: "decB"
+              });
+            } else {
+              goPass({
+                stamp: "ROUND " + S.round + " // 傍受フェーズ",
+                title: TEAM_NAME.A + " の出番です",
+                body: TEAM_NAME.B + " のヒントが公開されました。" + TEAM_NAME.A + " のメンバーにスマホを渡してください。",
+                btn: TEAM_NAME.A + " で傍受に挑戦する", next: "intA"
+              });
+            }
           } else if (kind === "intA") {
             S.guessIntA = g; S.resIntA = hit;
             if (hit) S.tokA.int++;
@@ -862,34 +982,25 @@
           var h = hist(row[0]);
           for (var i = 0; i < 3; i++) h[row[1][i]].push({ r: S.round, c: row[2][i] });
         });
-        // 勝敗判定
-        var aWin = S.tokA.int >= 2, bWin = S.tokB.int >= 2;
-        var aLose = S.tokA.mis >= 2, bLose = S.tokB.mis >= 2;
-        S.winner = null; S.endText = "";
-        if (aWin && bWin) {
-          if (S.tokA.mis !== S.tokB.mis) {
-            S.winner = S.tokA.mis < S.tokB.mis ? "A" : "B";
-            S.endText = "両チーム同時に傍受2回達成。誤解トークンの少ない " + TEAM_NAME[S.winner] + " の勝利です。";
+        // 勝敗判定（同点判定・キーワード当てを含む実物ルール）
+        var outcome = decideOutcome(S.tokA, S.tokB, S.round);
+        S.winner = null; S.endText = ""; S.tiePending = false;
+        if (outcome.kind === "winner") {
+          S.winner = outcome.winner;
+          if (outcome.reason === "int") {
+            S.endText = TEAM_NAME[S.winner] + " が傍受トークン2個を獲得しました。";
+          } else if (outcome.reason === "mis") {
+            S.endText = TEAM_NAME[outcome.loser] + " の誤解トークンが2個に達しました。";
           } else {
-            S.winner = "DRAW";
-            S.endText = "両チーム同時に傍受2回達成し、誤解トークンも同数。引き分けです。";
+            S.endText = "同点判定（傍受+1点・誤解-1点）：" + TEAM_SHORT.A + " " + outcome.pointsA + "点、" +
+              TEAM_SHORT.B + " " + outcome.pointsB + "点。" + TEAM_NAME[S.winner] + " の勝利です。";
           }
-        } else if (aWin) { S.winner = "A"; S.endText = TEAM_NAME.A + " が傍受トークン2個を獲得しました。"; }
-        else if (bWin) { S.winner = "B"; S.endText = TEAM_NAME.B + " が傍受トークン2個を獲得しました。"; }
-        else if (aLose && bLose) { S.winner = "DRAW"; S.endText = "両チームとも誤解トークン2個。引き分けです。"; }
-        else if (aLose) { S.winner = "B"; S.endText = TEAM_NAME.A + " の誤解トークンが2個に達しました。"; }
-        else if (bLose) { S.winner = "A"; S.endText = TEAM_NAME.B + " の誤解トークンが2個に達しました。"; }
-        else if (S.round >= 8) {
-          if (S.tokA.int !== S.tokB.int) {
-            S.winner = S.tokA.int > S.tokB.int ? "A" : "B";
-            S.endText = "8ラウンド終了。傍受トークンの多い " + TEAM_NAME[S.winner] + " の勝利です。";
-          } else if (S.tokA.mis !== S.tokB.mis) {
-            S.winner = S.tokA.mis < S.tokB.mis ? "A" : "B";
-            S.endText = "8ラウンド終了。傍受同数のため、誤解トークンの少ない " + TEAM_NAME[S.winner] + " の勝利です。";
-          } else {
-            S.winner = "DRAW";
-            S.endText = "8ラウンド終了。トークンが完全に同点のため引き分けです。";
-          }
+        } else if (outcome.kind === "keywords") {
+          S.tiePending = true;
+          S.tieGuessA = ["", "", "", ""]; S.tieGuessB = ["", "", "", ""];
+          S.tieScoreA = null; S.tieScoreB = null; S.tieErr = "";
+          S.endText = "同点判定（傍受+1点・誤解-1点）でも " + outcome.pointsA + "点同点で決着がつきませんでした。" +
+            "最後に、相手チームのキーワード4語を番号順に当て合います。正解数の多いチームの勝ち、同数なら両チーム勝利です。";
         }
         S.screen = "roundResult";
         render();
@@ -902,8 +1013,10 @@
           '<span class="team-chip chip-' + targetTeam.toLowerCase() + '">' + TEAM_SHORT[targetTeam] + '</span></div><div class="rb-body">' +
           '<div class="mini-row"><span class="k">正解コード</span><span class="mono" style="font-weight:700;font-size:16px;">' + code.join(" - ") + '</span></div>' +
           '<div class="mini-row"><span class="k">ヒント</span><span style="font-weight:700;">' + clues.map(esc).join(" / ") + '</span></div>' +
-          '<div class="mini-row"><span class="k">' + TEAM_SHORT[guesserInt] + 'の傍受予想</span><span class="mono">' + (intGuess ? intGuess.join(" - ") : "―") + '</span></div>' +
-          '<div class="mini-row"><span class="k">傍受</span><span class="badge ' + (intHit ? "ng" : "ok") + '">' + (intHit ? "傍受された" : "傍受を回避") + '</span></div>' +
+          (S.round === 1
+            ? '<div class="mini-row"><span class="k">傍受</span><span class="badge warn">第1ラウンドのため傍受なし</span></div>'
+            : '<div class="mini-row"><span class="k">' + TEAM_SHORT[guesserInt] + 'の傍受予想</span><span class="mono">' + (intGuess ? intGuess.join(" - ") : "―") + '</span></div>' +
+              '<div class="mini-row"><span class="k">傍受</span><span class="badge ' + (intHit ? "ng" : "ok") + '">' + (intHit ? "傍受された" : "傍受を回避") + '</span></div>') +
           '<div class="mini-row"><span class="k">自チームの解読予想</span><span class="mono">' + (decGuess ? decGuess.join(" - ") : "―") + '</span></div>' +
           '<div class="mini-row"><span class="k">解読</span><span class="badge ' + (decHit ? "ok" : "ng") + '">' + (decHit ? "解読成功" : "誤解発生") + '</span></div>' +
           '</div></div>';
@@ -915,7 +1028,9 @@
           '<h2 class="head">ラウンド' + S.round + ' の結果</h2>';
         s += resultBlockHTML("A", S.guessIntB, S.resIntB, S.guessDecA, S.resDecA);
         s += resultBlockHTML("B", S.guessIntA, S.resIntA, S.guessDecB, S.resDecB);
-        if (S.winner) {
+        if (S.tiePending) {
+          s += '<p style="font-weight:700;">' + esc(S.endText) + '</p><button class="btn red" id="btn-to-tie" type="button">キーワード当てへ進む</button>';
+        } else if (S.winner) {
           s += '<p class="center" style="font-weight:900;">勝敗が決しました。</p><button class="btn red" id="btn-to-final" type="button">最終結果を見る</button>';
         } else {
           s += '<button class="btn" id="btn-next-round" type="button">ラウンド' + (S.round + 1) + ' へ進む</button>';
@@ -926,10 +1041,64 @@
         return s;
       }
       function bindRoundResult() {
+        var tb = $("#btn-to-tie");
+        if (tb) tb.addEventListener("click", function () { goPass(passCfgForTie(S, "A")); });
         var nf = $("#btn-to-final");
         if (nf) nf.addEventListener("click", function () { S.screen = "final"; render(); });
         var nr = $("#btn-next-round");
         if (nr) nr.addEventListener("click", function () { S.round++; beginRound(); });
+      }
+
+      /* ============ 最終判定：キーワード当て ============ */
+      function tieGuessHTML(team) {
+        var target = OTHER[team];
+        var guesses = team === "A" ? S.tieGuessA : S.tieGuessB;
+        var s = topbarHTML() + statusHTML() +
+          '<div class="panel"><span class="stamp">最終判定 // キーワード当て</span>' +
+          '<h2 class="head">' + TEAM_NAME[team] + ' のキーワード当て</h2>' +
+          '<p class="small">' + TEAM_NAME[target] + ' のキーワード4語を、番号1〜4の順に答えてください。正解数の多いチームが勝ちます（同数なら両チーム勝利）。判定はキーワードとの完全一致です。</p>';
+        if (S.tieErr) s += '<div class="err">' + esc(S.tieErr) + '</div>';
+        for (var i = 0; i < 4; i++) {
+          s += '<div class="clue-block"><div class="cb-head"><span class="cb-num">' + (i + 1) + '</span><span>番号' + (i + 1) + 'のキーワード予想</span></div>' +
+            '<input class="clue-input tie-input" data-idx="' + i + '" type="text" maxlength="30" placeholder="キーワードを入力" value="' + esc(guesses[i]) + '" /></div>';
+        }
+        s += '<button class="btn" id="btn-tie-ok" type="button">この4語で確定する</button></div>' +
+          '<div class="panel dashed"><h3 class="sub">' + TEAM_NAME[target] + ' のヒント全記録</h3>' + histTableHTML(target) + '</div>';
+        return s;
+      }
+      function bindTieGuess(team) {
+        document.querySelectorAll(".tie-input").forEach(function (inp) {
+          inp.addEventListener("input", function () {
+            var idx = parseInt(inp.getAttribute("data-idx"), 10);
+            if (team === "A") S.tieGuessA[idx] = inp.value; else S.tieGuessB[idx] = inp.value;
+            autosave();
+          });
+        });
+        $("#btn-tie-ok").addEventListener("click", function () {
+          var guesses = team === "A" ? S.tieGuessA : S.tieGuessB;
+          for (var i = 0; i < 4; i++) {
+            guesses[i] = (guesses[i] || "").trim();
+            if (!guesses[i]) { S.tieErr = "未入力の欄があります。4語すべて入力してください。"; render(); return; }
+          }
+          S.tieErr = "";
+          if (team === "A") {
+            goPass(passCfgForTie(S, "B"));
+          } else {
+            S.tieScoreA = scoreKeywordGuesses(S.tieGuessA, S.wordsB);
+            S.tieScoreB = scoreKeywordGuesses(S.tieGuessB, S.wordsA);
+            S.tiePending = false;
+            if (S.tieScoreA === S.tieScoreB) {
+              S.winner = "DRAW";
+              S.endText = "キーワード当ては " + S.tieScoreA + "対" + S.tieScoreB + " で同数。両チーム勝利（引き分け）です。";
+            } else {
+              S.winner = S.tieScoreA > S.tieScoreB ? "A" : "B";
+              S.endText = "キーワード当ては " + TEAM_SHORT.A + " " + S.tieScoreA + "語、" + TEAM_SHORT.B + " " + S.tieScoreB +
+                "語正解。" + TEAM_NAME[S.winner] + " の勝利です。";
+            }
+            S.screen = "final";
+            render();
+          }
+        });
       }
 
       /* ============ 最終結果 ============ */
@@ -944,6 +1113,9 @@
         s += '<p>' + esc(S.endText) + '</p>' +
           '<div class="mini-row"><span class="k">' + TEAM_SHORT.A + '</span><span>傍受 ' + S.tokA.int + ' ／ 誤解 ' + S.tokA.mis + '</span></div>' +
           '<div class="mini-row"><span class="k">' + TEAM_SHORT.B + '</span><span>傍受 ' + S.tokB.int + ' ／ 誤解 ' + S.tokB.mis + '</span></div>' +
+          (S.tieScoreA != null
+            ? '<div class="mini-row"><span class="k">キーワード当て</span><span>' + TEAM_SHORT.A + ' ' + S.tieScoreA + ' / 4 語　' + TEAM_SHORT.B + ' ' + S.tieScoreB + ' / 4 語</span></div>'
+            : '') +
           '<div class="mini-row"><span class="k">消化ラウンド</span><span>' + S.round + ' / 8</span></div></div></div>';
         s += '<div class="panel"><h3 class="sub">両チームのキーワード（答え合わせ）</h3>' +
           '<p class="small dim" style="margin-bottom:4px;">' + TEAM_NAME.A + '</p>' + kwGridHTML("A") +
@@ -971,11 +1143,12 @@
           '<h3>勝敗条件</h3><ul>' +
           '<li>相手の暗号を言い当てると「傍受トークン」を1個獲得。先に<b>2個集めたチームの勝利</b>です。</li>' +
           '<li>自チームの暗号を味方が外すと「誤解トークン」が1個増えます。<b>2個たまったチームは敗北</b>です。</li>' +
-          '<li>決着がつかないまま8ラウンド終わった場合は、傍受トークンの多いチームの勝ち。同数なら誤解トークンの少ないチームの勝ち、それも同点なら引き分けです。</li></ul>' +
+          '<li>次の場合は「同点判定」になります：1チームが傍受2個と誤解2個を同時に持ったとき、両チームが同じラウンドに傍受2個目（または誤解2個目）を取ったとき、8ラウンド終わっても決着がつかないとき。</li>' +
+          '<li>同点判定は、傍受トークン+1点・誤解トークン-1点の合計で比べます。それも同点なら、各チームが相手のキーワード4語を番号順に当て合い、正解数の多いチームの勝ち。同数なら両チーム勝利です（このアプリでは完全一致で判定します）。</li></ul>' +
           '<h3>1ラウンドの流れ</h3><ol>' +
           '<li>各チームから暗号係が1人（ラウンドごとに交代）。暗号係だけが自チームのキーワード4語と、3桁の暗号コードを見ます。</li>' +
           '<li>暗号係は、コードの数字に対応するキーワードに結びつくヒントを順番に3つ書きます。</li>' +
-          '<li>両チームのヒントがそろったら、まず相手チームがコードの傍受（予想）に挑戦します。</li>' +
+          '<li>両チームのヒントがそろったら、まず相手チームがコードの傍受（予想）に挑戦します。ただし<b>第1ラウンドは傍受がなく</b>、傍受は第2ラウンドからです。</li>' +
           '<li>次に自チームがコードを解読（回答）します。外すと誤解トークンが増えます。</li>' +
           '<li>もう一方のチームのヒントについても、傍受→解読の順に行い、結果を公開してラウンド終了です。</li></ol>' +
           '<h3>キーワードとヒント記録</h3>' +
@@ -1014,6 +1187,8 @@
           case "encB": html = encryptHTML("B"); break;
           case "intB": case "decA": case "intA": case "decB": html = guessHTML(S.screen); break;
           case "roundResult": html = roundResultHTML(); break;
+          case "tieA": html = tieGuessHTML("A"); break;
+          case "tieB": html = tieGuessHTML("B"); break;
           case "final": html = finalHTML(); break;
         }
         app.innerHTML = html;
@@ -1026,6 +1201,8 @@
           case "encB": bindEncrypt("B"); break;
           case "intB": case "decA": case "intA": case "decB": bindGuess(S.screen); break;
           case "roundResult": bindRoundResult(); break;
+          case "tieA": bindTieGuess("A"); break;
+          case "tieB": bindTieGuess("B"); break;
           case "final": bindFinal(); break;
         }
         autosave();
@@ -1054,5 +1231,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="dekuriputo";window.__PAGE_VER__="20261210-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="dekuriputo";window.__PAGE_VER__="20261220-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
