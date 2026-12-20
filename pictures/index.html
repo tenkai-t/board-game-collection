@@ -102,6 +102,13 @@
   .icon-palette svg{width:100%; height:auto; display:block;}
   @media (max-width:560px){ .icon-palette{grid-template-columns:repeat(4,1fr);} }
   .count-note{font-size:.9rem; color:var(--sub);}
+  .angle-row{display:flex; align-items:center; gap:10px; margin:4px 0 8px; font-weight:700;}
+  .angle-row input[type=range]{flex:1; min-width:0; min-height:44px; accent-color:var(--accent);}
+  .angle-row .angle-val{min-width:3.6em; text-align:right; font-variant-numeric:tabular-nums; color:var(--accent);}
+  .swatch{position:relative;}
+  .swatch .remain{position:absolute; right:2px; bottom:2px; background:rgba(255,255,255,.94); color:#22262b;
+    border:1px solid rgba(0,0,0,.2); border-radius:999px; font-size:.72rem; font-weight:800; line-height:1.45; padding:0 6px;}
+  .swatch .remain.zero{background:#c73e3e; color:#fff;}
   .msg{min-height:1.4em; color:var(--bad); font-size:.92rem; margin-top:6px;}
   table.scores{width:100%; border-collapse:collapse;}
   table.scores th,table.scores td{padding:9px 8px; border-bottom:1px solid var(--line); text-align:left;}
@@ -147,20 +154,27 @@ const SAVE_KEY = "bgc_save_pictures";
 const NAMES_KEY = "bgc_names_pictures";
 const TOTAL_ROUNDS = 5;
 const MATERIALS = [
-  { id:"sticks", name:"棒と石", desc:"棒8本と石8個を置いて形を作ります" },
-  { id:"cubes",  name:"色キューブ", desc:"8×8マスに色キューブを最大24個置きます" },
+  { id:"sticks", name:"棒と石", desc:"棒8本と石8個を置いて形を作ります。棒は自由な角度に回せます" },
+  { id:"cubes",  name:"色キューブ", desc:"実物どおり、額縁の3×3マスに8色各3個（計24個）から9個を選んで置きます" },
   { id:"blocks", name:"積み木", desc:"積み木を最大8個置いて形を作ります" },
   { id:"lace",   name:"靴ひも", desc:"靴ひも2本を指でなぞって描きます" },
   { id:"icons",  name:"アイコンカード", desc:"アイコンを最大4枚選んで置きます" }
 ];
-const CUBE_COLORS = ["#e23b3b","#f07f2e","#f5c518","#3fae5a","#2e7fd9","#7a4fd0","#ef7fb0","#33383f"];
-const CUBE_NAMES  = ["赤","橙","黄","緑","青","紫","桃","黒"];
+/* Real Pictures cubes: 24 cubes, 3 each of 8 colors; exactly 9 go in the 3x3 frame.
+   Colors confirmed from component photos: red, yellow, green, blue, brown, black, gray, white. */
+const CUBE_COLORS = ["#d63a2f","#f2c618","#3da34a","#2e6fd8","#8a5a33","#2b2b2b","#9aa0a6","#f7f5ef"];
+const CUBE_NAMES  = ["赤","黄","緑","青","茶","黒","灰","白"];
+const ICON_COLORS = ["#e23b3b","#f07f2e","#f5c518","#3fae5a","#2e7fd9","#7a4fd0","#ef7fb0","#33383f"];
+const ICON_NAMES  = ["赤","橙","黄","緑","青","紫","桃","黒"];
+const CUBE_GRID = 3;
+const CUBE_PER_COLOR = 3;
+const CUBE_FRAME = { x:40, y:15, size:120 };
 const WOOD_COLORS = ["#d9a05b","#b97a3f","#8a5a2e","#e8c48a"];
 const BLOCK_SHAPES = [
   { id:"square", name:"四角" }, { id:"rect", name:"長方形" }, { id:"tri", name:"三角" },
   { id:"arch", name:"アーチ" }, { id:"circle", name:"丸" }, { id:"semi", name:"半円" }
 ];
-const LIMITS = { sticks:8, stones:8, cubes:24, blocks:8, lace:2, icons:4 };
+const LIMITS = { sticks:8, stones:8, cubes:9, blocks:8, lace:2, icons:4 };
 
 /* ---------- subject illustrations (original, drawn with SVG) ---------- */
 /* draw(m,a): m=main color, a=accent color. Subject box: x50-150, y25-125. */
@@ -289,17 +303,55 @@ function creationCount(c){
   if(c.material==="lace") return c.strokes.filter(s=>s.length>1).length;
   return c.items.length;
 }
-function creationValid(c){ return !!c && creationCount(c)>0; }
+function creationValid(c){
+  if(!c) return false;
+  if(c.material==="cubes") return creationCount(c)===LIMITS.cubes;
+  return creationCount(c)>0;
+}
+function normalizeAngle(a){ return ((Math.round(a)%360)+360)%360; }
+function angleFromCenter(cx,cy,x,y){ return normalizeAngle(Math.atan2(y-cy,x-cx)*180/Math.PI); }
+function cubeCellAt(x,y){
+  const cell = CUBE_FRAME.size/CUBE_GRID;
+  if(x<CUBE_FRAME.x || x>=CUBE_FRAME.x+CUBE_FRAME.size ||
+     y<CUBE_FRAME.y || y>=CUBE_FRAME.y+CUBE_FRAME.size) return -1;
+  const gx = Math.floor((x-CUBE_FRAME.x)/cell), gy = Math.floor((y-CUBE_FRAME.y)/cell);
+  return gy*CUBE_GRID+gx;
+}
+function cubeCellCenter(idx){
+  const cell = CUBE_FRAME.size/CUBE_GRID;
+  return [CUBE_FRAME.x+(idx%CUBE_GRID+0.5)*cell, CUBE_FRAME.y+(Math.floor(idx/CUBE_GRID)+0.5)*cell];
+}
+function cubeColorCounts(c){
+  const m = {};
+  Object.values(c.cells).forEach(col=>{ m[col]=(m[col]||0)+1; });
+  return m;
+}
+function canPaintCube(c, idx, color){
+  if(idx<0 || idx>=CUBE_GRID*CUBE_GRID) return false;
+  if(c.cells[idx]===color) return true;
+  return (cubeColorCounts(c)[color]||0) < CUBE_PER_COLOR;
+}
 function itemSVG(it, idx){
   const sel = (idx>=0 && typeof ui!=="undefined" && ui.selectedItem===idx);
-  const ring = sel ? `<circle r="17" fill="none" stroke="#e86a17" stroke-width="2" stroke-dasharray="4 3"/>` : "";
+  let ring = "";
+  if(sel && it.type==="stick"){
+    const len = it.len||44;
+    ring = `<rect x="${-len/2-5}" y="-11" width="${len+10}" height="22" rx="11" fill="none" stroke="#e86a17" stroke-width="2" stroke-dasharray="4 3"/>`
+      + `<line x1="${len/2+5}" y1="0" x2="${len/2+17}" y2="0" stroke="#e86a17" stroke-width="2" stroke-dasharray="3 2"/>`
+      + `<g data-rotate="${idx}"><circle cx="${len/2+17}" cy="0" r="11" fill="#e86a17" stroke="#ffffff" stroke-width="2"/>`
+      + `<text x="${len/2+17}" y="1" fill="#ffffff" font-size="13" font-weight="700" text-anchor="middle" dominant-baseline="central" transform="rotate(${-normalizeAngle(it.angle||0)} ${len/2+17} 0)">↻</text></g>`
+      + `<text x="0" y="-16" fill="#c2530d" stroke="#f7f3ea" stroke-width="3" paint-order="stroke" font-size="12" font-weight="800" text-anchor="middle">${normalizeAngle(it.angle||0)}°</text>`;
+  } else if(sel){
+    ring = `<circle r="17" fill="none" stroke="#e86a17" stroke-width="2" stroke-dasharray="4 3"/>`;
+  }
   let inner = "";
   if(it.type==="stick"){
     const len = it.len||44;
-    inner = `<line x1="${-len/2}" y1="0" x2="${len/2}" y2="0" stroke="#8a5a2e" stroke-width="7" stroke-linecap="round"/>`
+    inner = `<line x1="${-len/2}" y1="0" x2="${len/2}" y2="0" stroke="rgba(0,0,0,0)" stroke-width="26" stroke-linecap="round"/>`
+      + `<line x1="${-len/2}" y1="0" x2="${len/2}" y2="0" stroke="#8a5a2e" stroke-width="7" stroke-linecap="round"/>`
       + `<line x1="${-len/2+4}" y1="-1.6" x2="${len/2-4}" y2="-1.6" stroke="#b97a3f" stroke-width="2.4" stroke-linecap="round"/>`;
   } else if(it.type==="stone"){
-    inner = `<ellipse rx="12" ry="9" fill="#9aa1a9"/><ellipse cx="-3" cy="-3" rx="6" ry="4" fill="#c3c9d1"/>`;
+    inner = `<circle r="17" fill="rgba(0,0,0,0)"/><ellipse rx="12" ry="9" fill="#9aa1a9"/><ellipse cx="-3" cy="-3" rx="6" ry="4" fill="#c3c9d1"/>`;
   } else if(it.type==="block"){
     const col = it.color||WOOD_COLORS[0];
     if(it.shape==="square") inner = `<rect x="-14" y="-14" width="28" height="28" rx="3" fill="${col}"/>`;
@@ -319,13 +371,21 @@ function creationSVG(c, interactive){
   if(!c) return `<svg viewBox="0 0 200 150"><rect width="200" height="150" fill="#f7f3ea"/></svg>`;
   let body = `<rect width="200" height="150" fill="#f7f3ea"/>`;
   if(c.material==="cubes"){
-    const cw = 200/8, ch = 150/8;
-    for(let y=0;y<8;y++) for(let x=0;x<8;x++){
-      const col = c.cells[y*8+x];
-      body += `<rect data-cell="${y*8+x}" x="${x*cw+1}" y="${y*ch+1}" width="${cw-2}" height="${ch-2}" rx="3" `
-        + `fill="${col||"#ffffff"}" stroke="#ddd3bd" stroke-width="1"/>`
-        + (col?`<rect x="${x*cw+3}" y="${y*ch+3}" width="${cw-6}" height="5" rx="2" fill="#ffffff" opacity=".35" pointer-events="none"/>`:"");
+    const cell = CUBE_FRAME.size/CUBE_GRID;
+    body += `<rect x="${CUBE_FRAME.x-9}" y="${CUBE_FRAME.y-9}" width="${CUBE_FRAME.size+18}" height="${CUBE_FRAME.size+18}" rx="7" fill="#f4efe4" stroke="#c9b995" stroke-width="2"/>`
+      + `<rect x="${CUBE_FRAME.x-2}" y="${CUBE_FRAME.y-2}" width="${CUBE_FRAME.size+4}" height="${CUBE_FRAME.size+4}" fill="#e7dfcd"/>`;
+    for(let gy=0;gy<CUBE_GRID;gy++) for(let gx=0;gx<CUBE_GRID;gx++){
+      const idx = gy*CUBE_GRID+gx, col = c.cells[idx];
+      const x = CUBE_FRAME.x+gx*cell, y = CUBE_FRAME.y+gy*cell;
+      body += `<rect data-cell="${idx}" x="${x+1.5}" y="${y+1.5}" width="${cell-3}" height="${cell-3}" rx="3" `
+        + `fill="${col||"#efe9da"}" stroke="${col?"rgba(0,0,0,.22)":"#d8cfba"}" stroke-width="1.2"/>`
+        + (col
+          ? `<rect x="${x+4}" y="${y+4}" width="${cell-8}" height="7" rx="3" fill="#ffffff" opacity=".32" pointer-events="none"/>`
+            + `<rect x="${x+4}" y="${y+cell-10}" width="${cell-8}" height="6" rx="3" fill="#000000" opacity=".14" pointer-events="none"/>`
+          : `<circle cx="${x+cell/2}" cy="${y+cell/2}" r="3" fill="#d8cfba" pointer-events="none"/>`);
     }
+    body += `<rect x="79" y="${CUBE_FRAME.y+CUBE_FRAME.size+2}" width="42" height="11" rx="2" fill="#f2c618" stroke="#c9a227"/>`
+      + `<text x="100" y="${CUBE_FRAME.y+CUBE_FRAME.size+8}" font-size="6" font-weight="800" letter-spacing="1" fill="#5a4a12" text-anchor="middle" dominant-baseline="central">PICTURES</text>`;
   } else if(c.material==="lace"){
     body += c.strokes.map(st=>{
       if(st.length<2) return "";
@@ -345,7 +405,11 @@ function creationSVG(c, interactive){
 }
 function materialIconSVG(id){
   if(id==="sticks") return `<svg viewBox="0 0 44 34"><line x1="6" y1="26" x2="30" y2="8" stroke="#8a5a2e" stroke-width="5" stroke-linecap="round"/><line x1="10" y1="10" x2="32" y2="24" stroke="#b97a3f" stroke-width="5" stroke-linecap="round"/><ellipse cx="36" cy="26" rx="7" ry="5.4" fill="#9aa1a9"/></svg>`;
-  if(id==="cubes") return `<svg viewBox="0 0 44 34"><rect x="4" y="16" width="14" height="14" rx="2" fill="#e23b3b"/><rect x="20" y="16" width="14" height="14" rx="2" fill="#2e7fd9"/><rect x="12" y="2" width="14" height="14" rx="2" fill="#f5c518"/></svg>`;
+  if(id==="cubes"){
+    const cols=["#f7f5ef","#2e6fd8","#f7f5ef","#d63a2f","#8a5a33","#3da34a","#9aa0a6","#f2c618","#2b2b2b"];
+    return `<svg viewBox="0 0 44 34"><rect x="8" y="2" width="28" height="30" rx="3" fill="#f4efe4" stroke="#c9b995"/>`
+      + cols.map((col,i)=>`<rect x="${11+(i%3)*8}" y="${5+Math.floor(i/3)*8}" width="7" height="7" rx="1" fill="${col}" stroke="rgba(0,0,0,.2)"/>`).join("") + `</svg>`;
+  }
   if(id==="blocks") return `<svg viewBox="0 0 44 34"><rect x="4" y="16" width="15" height="15" rx="2" fill="#d9a05b"/><polygon points="30,6 40,31 20,31" fill="#b97a3f"/></svg>`;
   if(id==="lace") return `<svg viewBox="0 0 44 34"><path d="M6 26 Q16 4 26 18 Q34 28 38 10" fill="none" stroke="#2b2f36" stroke-width="4.4" stroke-linecap="round"/><circle cx="6" cy="26" r="3" fill="#c9ced6"/><circle cx="38" cy="10" r="3" fill="#c9ced6"/></svg>`;
   return `<svg viewBox="0 0 44 34"><rect x="5" y="4" width="15" height="26" rx="3" fill="#fff" stroke="#c9ced6"/><rect x="24" y="4" width="15" height="26" rx="3" fill="#fff" stroke="#c9ced6"/><polygon points="12.5,10 14.5,16 20,16 15.8,19.4 17.2,25 12.5,21.6 7.8,25 9.2,19.4 5,16 10.5,16" fill="#f5a623"/><circle cx="31.5" cy="15" r="5" fill="#e23b3b"/><rect x="27" y="22" width="9" height="4" fill="#2e7fd9"/></svg>`;
@@ -390,20 +454,26 @@ function cpuCreation(material, scene, rng){
       }
       return inn;
     };
-    const mainCol = nearestCubeColor(scene.main);
-    const accentCol = nearestCubeColor(scene.accent);
-    const filled = [];
-    for(let gy=0;gy<8;gy++) for(let gx=0;gx<8;gx++){
-      const cx=(gx+0.5)*25, cy=(gy+0.5)*18.75;
-      if(inside(cx,cy)) filled.push(gy*8+gx);
+    // Exactly 9 cubes in the 3x3 frame, at most 3 of any color (24 cubes total).
+    const targets = [], insideFlags = [];
+    for(let idx=0;idx<9;idx++){
+      const center = cubeCellCenter(idx);
+      const gy = Math.floor(idx/3);
+      const inn = inside(center[0], center[1]);
+      insideFlags.push(inn);
+      targets.push(inn ? scene.main : (gy<2 ? scene.sky : scene.ground));
     }
-    shuffle(filled,r).slice(0,20).forEach((idx,i)=>{
-      c.cells[idx] = (i%6===5) ? accentCol : mainCol;
+    if(!insideFlags.some(Boolean)){ targets[4]=scene.main; insideFlags[4]=true; }
+    const accentIdx = insideFlags.findIndex((v,i)=>v && i!==4);
+    if(accentIdx>=0 && r()<0.7) targets[accentIdx]=scene.accent;
+    const order = [4,1,3,5,7,0,2,6,8].sort((a,b)=>(insideFlags[b]?1:0)-(insideFlags[a]?1:0));
+    const counts = {};
+    order.forEach(idx=>{
+      const candidates = CUBE_COLORS.slice().sort((a,b)=>colorDist(a,targets[idx])-colorDist(b,targets[idx]));
+      const col = candidates.find(col=>(counts[col]||0)<CUBE_PER_COLOR) || candidates[0];
+      c.cells[idx]=col;
+      counts[col]=(counts[col]||0)+1;
     });
-    // ground hint
-    for(let gx=0;gx<8;gx++){ if(r()<0.5 && Object.keys(c.cells).length<LIMITS.cubes)
-      c.cells[7*8+gx] = nearestCubeColor(scene.ground); }
-    if(!Object.keys(c.cells).length){ c.cells[27]=mainCol; c.cells[28]=mainCol; c.cells[35]=mainCol; c.cells[36]=mainCol; }
   } else if(material==="blocks"){
     const shapes = ["tri","square","rect","circle","semi","arch"];
     const step = Math.max(1, Math.floor(pts.length/6));
@@ -423,11 +493,11 @@ function cpuCreation(material, scene, rng){
       c.strokes.push([[30,132],[70,126],[110,132],[150,126],[172,132]].map(p=>[p[0], jitter(p[1],2.4,r)]));
     }
   } else if(material==="icons"){
-    c.items.push({ type:"icon", icon:scene.subject, color:nearestCubeColor(scene.main), accent:nearestCubeColor(scene.accent), x:100, y:70, angle:0 });
+    c.items.push({ type:"icon", icon:scene.subject, color:nearestIconColor(scene.main), accent:nearestIconColor(scene.accent), x:100, y:70, angle:0 });
     const extras = scene.extra==="stars" ? ["star","moon"] : scene.extra==="clouds" ? ["cloud","sun"] : ["bird","cloud"];
     extras.forEach((e,i)=>{
       if(r()<0.8 && e!==scene.subject)
-        c.items.push({ type:"icon", icon:e, color:nearestCubeColor(scene.accent), accent:nearestCubeColor(scene.main),
+        c.items.push({ type:"icon", icon:e, color:nearestIconColor(scene.accent), accent:nearestIconColor(scene.main),
           x:i===0?38:164, y:36, angle:0 });
     });
     if(r()<0.55) c.items.push({ type:"icon", icon:"tree", color:"#3fae5a", accent:"#e23b3b", x:164, y:116, angle:0 });
@@ -436,13 +506,17 @@ function cpuCreation(material, scene, rng){
   return c;
 }
 function hexRGB(h){ return [parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)]; }
-function nearestCubeColor(hex){
-  if(hex==="#ffffff") return "#f5c518";
-  const t = hexRGB(hex); let best=CUBE_COLORS[0], bd=1e12;
-  CUBE_COLORS.forEach(c=>{ const v=hexRGB(c);
+function nearestColorFrom(hex, palette){
+  const t = hexRGB(hex); let best=palette[0], bd=1e12;
+  palette.forEach(c=>{ const v=hexRGB(c);
     const d=(v[0]-t[0])**2+(v[1]-t[1])**2+(v[2]-t[2])**2;
     if(d<bd){ bd=d; best=c; } });
   return best;
+}
+function nearestCubeColor(hex){ return nearestColorFrom(hex, CUBE_COLORS); }
+function nearestIconColor(hex){
+  if(hex==="#ffffff") return "#f5c518";
+  return nearestColorFrom(hex, ICON_COLORS);
 }
 function colorDist(a,b){ const x=hexRGB(a), y=hexRGB(b);
   return Math.sqrt((x[0]-y[0])**2+(x[1]-y[1])**2+(x[2]-y[2])**2); }
@@ -452,8 +526,7 @@ function creationPoints(c){
   const pts = [];
   if(!c) return pts;
   if(c.material==="cubes"){
-    Object.keys(c.cells).forEach(k=>{ const i=+k;
-      pts.push([(i%8+0.5)*25, (Math.floor(i/8)+0.5)*18.75]); });
+    Object.keys(c.cells).forEach(k=>{ pts.push(cubeCellCenter(+k)); });
   } else if(c.material==="lace"){
     c.strokes.forEach(st=>st.forEach(p=>pts.push(p)));
   } else {
@@ -540,10 +613,41 @@ function resolveName(name, i, type){
   const t = String(name||"").trim();
   return t ? t.slice(0,12) : defaultName(i,type);
 }
+function migrateCreation(c, fillMissing){
+  if(!c || c.material!=="cubes") return c;
+  const keys = Object.keys(c.cells||{});
+  const isOld = keys.some(k=>+k>8) || Object.values(c.cells||{}).some(col=>!CUBE_COLORS.includes(col));
+  if(!isOld) return c;
+  const oldGrid = keys.some(k=>+k>8) ? 8 : 3;
+  const votes = Array.from({length:9},()=>({}));
+  keys.forEach(k=>{
+    const i=+k, gx=i%oldGrid, gy=Math.floor(i/oldGrid);
+    const nx=Math.min(2,Math.floor(gx/oldGrid*3)), ny=Math.min(2,Math.floor(gy/oldGrid*3));
+    const col=nearestCubeColor(c.cells[k]);
+    votes[ny*3+nx][col]=(votes[ny*3+nx][col]||0)+1;
+  });
+  const cells={}, counts={};
+  for(let idx=0;idx<9;idx++){
+    const ranked=Object.keys(votes[idx]).sort((a,b)=>votes[idx][b]-votes[idx][a]);
+    const col=ranked.find(col=>(counts[col]||0)<CUBE_PER_COLOR);
+    if(col){ cells[idx]=col; counts[col]=(counts[col]||0)+1; }
+  }
+  if(fillMissing){
+    for(let idx=0;idx<9;idx++){
+      if(cells[idx]) continue;
+      const col=CUBE_COLORS.find(col=>(counts[col]||0)<CUBE_PER_COLOR);
+      if(col){ cells[idx]=col; counts[col]=(counts[col]||0)+1; }
+    }
+  }
+  c.cells=cells;
+  return c;
+}
 function resumeState(state){
   // Secret screens must resume at the handoff screen.
   const s = JSON.parse(JSON.stringify(state));
   if((s.phase==="build" || s.phase==="guess") && s.sub==="active") s.sub = "handoff";
+  if(Array.isArray(s.creations))
+    s.creations = s.creations.map(c=>migrateCreation(c, s.phase==="guess"||s.phase==="reveal"));
   return s;
 }
 function iconPaletteFor(scene, rng){
@@ -755,25 +859,31 @@ function toolbarHTML(c){
     h += `<div class="toolbar">
       <button class="tool-btn ${ui.tool==="stick"?"on":""}" data-act="tool" data-tool="stick">棒（${sticks}/${LIMITS.sticks}）</button>
       <button class="tool-btn ${ui.tool==="stone"?"on":""}" data-act="tool" data-tool="stone">石（${stones}/${LIMITS.stones}）</button>
-      <button class="tool-btn" data-act="rotate">回転 ${ui.angle}°</button>
+      <button class="tool-btn" data-act="rotate">15°回す</button>
       <button class="tool-btn" data-act="delete-item" ${ui.selectedItem<0?"disabled":""}>選んだ物を消す</button>
       <button class="tool-btn" data-act="undo">ひとつ戻す</button>
       <button class="tool-btn" data-act="clear">全部消す</button></div>
-      <p class="count-note">キャンバスをタップして置きます。置いた物はドラッグで動かせます。棒は置く前に回転で向きを変えられます（置いた棒を選んで回転もできます）。</p>`;
+      <div class="angle-row"><label for="angle-slider">棒の角度</label>
+        <input id="angle-slider" type="range" min="0" max="359" step="1" value="${ui.angle}" data-angle-slider aria-label="棒の角度（0から359度）">
+        <span class="angle-val" id="angle-val">${ui.angle}°</span></div>
+      <p class="count-note">キャンバスをタップして置きます。置いた物はドラッグで自由に動かせます。棒は選ぶと端に回転ハンドル（↻）が出るので、それをドラッグすると自由な角度に回せます。角度スライダーでも1°単位で調整できます（置く前の棒の向きもこれで決まります）。石もドラッグで自由に置けます。</p>`;
   } else if(c.material==="cubes"){
-    h += `<div class="toolbar">` + CUBE_COLORS.map((col,i)=>
-      `<button class="swatch ${ui.tool==="paint"&&ui.color===col?"on":""}" data-act="cube-color" data-color="${col}"
-        style="background:${col}" aria-label="${CUBE_NAMES[i]}のキューブ"></button>`).join("")
+    const counts = cubeColorCounts(c);
+    h += `<div class="toolbar">` + CUBE_COLORS.map((col,i)=>{
+      const remain = CUBE_PER_COLOR-(counts[col]||0);
+      return `<button class="swatch ${ui.tool==="paint"&&ui.color===col?"on":""}" data-act="cube-color" data-color="${col}"
+        style="background:${col}" aria-label="${CUBE_NAMES[i]}のキューブ（残り${remain}個）"><span class="remain ${remain===0?"zero":""}">${remain}</span></button>`;
+    }).join("")
       + `<button class="tool-btn ${ui.tool==="erase"?"on":""}" data-act="tool" data-tool="erase">消す</button>
       <button class="tool-btn" data-act="undo">ひとつ戻す</button>
       <button class="tool-btn" data-act="clear">全部消す</button></div>
-      <p class="count-note">マスをタップ／なぞってキューブを置きます（${creationCount(c)}/${LIMITS.cubes}個）。</p>`;
+      <p class="count-note">実物どおり、額縁の3×3マスをちょうど9個で埋めます（現在 ${creationCount(c)}/9個）。キューブは赤・黄・緑・青・茶・黒・灰・白の8色が各3個（計24個）で、同じ色は3個までです。色ボタンの右下の数字が残り個数です。マスをタップ／なぞって置き、色を変えたいマスは別の色で上書きできます。</p>`;
   } else if(c.material==="blocks"){
     h += `<div class="toolbar">` + BLOCK_SHAPES.map(s=>
       `<button class="tool-btn ${ui.shape===s.id?"on":""}" data-act="block-shape" data-shape="${s.id}">${s.name}</button>`).join("")
       + `</div><div class="toolbar">` + WOOD_COLORS.map(col=>
       `<button class="swatch ${ui.wood===col?"on":""}" data-act="wood-color" data-color="${col}" style="background:${col}" aria-label="積み木の色"></button>`).join("")
-      + `<button class="tool-btn" data-act="rotate">回転 ${ui.angle}°</button>
+      + `<button class="tool-btn" data-act="rotate">45°回す</button>
       <button class="tool-btn" data-act="delete-item" ${ui.selectedItem<0?"disabled":""}>選んだ物を消す</button>
       <button class="tool-btn" data-act="undo">ひとつ戻す</button>
       <button class="tool-btn" data-act="clear">全部消す</button></div>
@@ -787,8 +897,8 @@ function toolbarHTML(c){
     const palette = c.palette || SUBJECTS.slice(0,16).map(s=>s.id);
     h += `<div class="icon-palette">` + palette.map(id=>
       `<button class="${ui.icon===id?"on":""}" data-act="pick-icon" data-icon="${id}" aria-label="${esc(SUBJECT_BY_ID[id].name)}のアイコン">${iconSVG(id)}</button>`).join("")
-      + `</div><div class="toolbar">` + CUBE_COLORS.map((col,i)=>
-      `<button class="swatch ${ui.color===col?"on":""}" data-act="icon-color" data-color="${col}" style="background:${col}" aria-label="アイコンの色 ${CUBE_NAMES[i]}"></button>`).join("")
+      + `</div><div class="toolbar">` + ICON_COLORS.map((col,i)=>
+      `<button class="swatch ${ui.color===col?"on":""}" data-act="icon-color" data-color="${col}" style="background:${col}" aria-label="アイコンの色 ${ICON_NAMES[i]}"></button>`).join("")
       + `</div><div class="toolbar">
       <button class="tool-btn" data-act="delete-item" ${ui.selectedItem<0?"disabled":""}>選んだ物を消す</button>
       <button class="tool-btn" data-act="undo">ひとつ戻す</button>
@@ -817,7 +927,7 @@ function buildHTML(){
     <div id="toolbar">${toolbarHTML(c)}</div>
     <div class="msg" id="build-msg">${esc(ui.msg)}</div>
     <div class="row" style="margin-top:10px;">
-      <button class="primary" data-act="finish-build" id="finish-build" ${creationValid(c)?"":"disabled"}>作品を完成させる</button>
+      <button class="primary" data-act="finish-build" id="finish-build" ${creationValid(c)?"":"disabled"}>${c.material==="cubes"?`作品を完成させる（キューブ ${creationCount(c)}/9個）`:"作品を完成させる"}</button>
     </div></div>`;
   return h;
 }
@@ -910,8 +1020,8 @@ function rulesHTML(){
     </ul>
     <h3>素材セット（5種）</h3>
     <ul>
-      <li><b>棒と石</b>：棒8本・石8個を置いて形を作ります。</li>
-      <li><b>色キューブ</b>：8×8マスに色付きキューブを最大24個置きます。</li>
+      <li><b>棒と石</b>：棒8本・石8個を置いて形を作ります。棒は選んで端の回転ハンドル（↻）をドラッグするか、角度スライダーで自由な角度（1°単位）に回せます。石もドラッグで自由に置けます。</li>
+      <li><b>色キューブ</b>：実物どおり、赤・黄・緑・青・茶・黒・灰・白の8色が各3個（計24個）あり、そのうちちょうど9個を額縁の3×3マスに置きます。同じ色は3個までです。</li>
       <li><b>積み木</b>：形と色を選んで最大8個置きます。</li>
       <li><b>靴ひも</b>：靴ひも2本を指でなぞって描きます（1本は一筆書き）。</li>
       <li><b>アイコンカード</b>：手札16枚から最大4枚選んで置きます。</li>
@@ -928,7 +1038,7 @@ function rulesHTML(){
     <h3>スマホ版の簡略化点</h3>
     <ul>
       <li>写真は公式の写真カードではなく、オリジナルのイラスト32種から毎ラウンド16枚を出します。</li>
-      <li>素材は画面上の描画ツールで再現しています。個数上限（棒8・石8・キューブ24・積み木8・ひも2・アイコン4）はスマホ向けに調整しています。</li>
+      <li>素材は画面上の描画ツールで再現しています。色キューブは実物どおり3×3マス・9個・8色各3個（計24個）です。その他の個数上限（棒8・石8・積み木8・ひも2・アイコン4）はスマホ向けに調整しています（実物は棒4本・石4個、積み木6個、アイコンは19枚から2〜5枚です）。</li>
       <li>アイコンカードは毎回ランダムな手札16枚から選びます。ぴったりのアイコンが無いこともあります。</li>
       <li>原作は全員同時に作りますが、スマホ1台のため順番に作り、順番に投票します。</li>
       <li>原作では素材は隣の人へ渡しますが、この版では5ラウンドで全員が全素材を使えるよう自動で回します（3〜4人でも全種使えます）。</li>
@@ -961,7 +1071,12 @@ function refreshCanvas(){
   const msg = document.getElementById("build-msg");
   if(msg) msg.textContent = ui.msg;
   const fin = document.getElementById("finish-build");
-  if(fin) fin.disabled = !creationValid(currentCreation());
+  if(fin){
+    fin.disabled = !creationValid(currentCreation());
+    fin.textContent = currentCreation().material==="cubes"
+      ? `作品を完成させる（キューブ ${creationCount(currentCreation())}/9個）`
+      : "作品を完成させる";
+  }
   bindCanvas();
   saveGame();
 }
@@ -969,7 +1084,9 @@ function setMsg(m){ ui.msg = m; const el=document.getElementById("build-msg"); i
 function resetToolState(c){
   ui.tool = c.material==="sticks" ? "stick" : c.material==="cubes" ? "paint" : null;
   ui.selectedItem = -1; ui.angle = 0; ui.drawing = null; ui.msg = ""; ui.history = [];
-  ui.icon = null;
+  ui.icon = null; ui._angleSnapshot = null;
+  if(c.material==="cubes" && !CUBE_COLORS.includes(ui.color)) ui.color = CUBE_COLORS[0];
+  if(c.material==="icons" && !ICON_COLORS.includes(ui.color)) ui.color = ICON_COLORS[0];
 }
 function canvasPos(evt, svg){
   const r = svg.getBoundingClientRect();
@@ -1001,10 +1118,19 @@ function bindCanvas(){
       svg.setPointerCapture(e.pointerId);
       return;
     }
+    const rotateEl = e.target.closest ? e.target.closest("[data-rotate]") : null;
+    if(rotateEl){
+      const idx = +rotateEl.dataset.rotate;
+      ui.selectedItem = idx;
+      drag = { kind:"rotate", idx:idx, historyPushed:false };
+      svg.setPointerCapture(e.pointerId);
+      return;
+    }
     const itemEl = e.target.closest ? e.target.closest("[data-item]") : null;
     if(itemEl){
       const idx = +itemEl.dataset.item;
       ui.selectedItem = idx;
+      if(c.items[idx] && c.items[idx].type==="stick") ui.angle = normalizeAngle(c.items[idx].angle||0);
       drag = { kind:"item", idx:idx, dx:c.items[idx].x-pos[0], dy:c.items[idx].y-pos[1], moved:false, historyPushed:false };
       svg.setPointerCapture(e.pointerId);
       refreshCanvas();
@@ -1043,6 +1169,17 @@ function bindCanvas(){
         ui.drawing.push(pos);
         refreshCanvasOnly();
       }
+    } else if(drag.kind==="rotate"){
+      const it = c.items[drag.idx];
+      if(!it) return;
+      if(!drag.historyPushed){ pushHistory(); drag.historyPushed=true; }
+      it.angle = angleFromCenter(it.x, it.y, pos[0], pos[1]);
+      ui.angle = it.angle;
+      refreshCanvasOnly();
+      const val = document.getElementById("angle-val");
+      if(val) val.textContent = ui.angle + "°";
+      const slider = document.getElementById("angle-slider");
+      if(slider) slider.value = ui.angle;
     } else if(drag.kind==="paint"){
       paintCell(pos, true);
     } else if(drag.kind==="item"){
@@ -1071,16 +1208,16 @@ function bindCanvas(){
   svg.addEventListener("pointercancel", endDrag);
   function paintCell(pos, duringDrag){
     const c = currentCreation();
-    const gx = Math.min(7, Math.floor(pos[0]/25));
-    const gy = Math.min(7, Math.floor(pos[1]/18.75));
-    const idx = gy*8+gx;
+    const idx = cubeCellAt(pos[0], pos[1]);
+    if(idx<0) return;
     if(ui.tool==="erase"){
       if(c.cells[idx]){ delete c.cells[idx]; refreshCanvas(); }
       return;
     }
     if(c.cells[idx]===ui.color) return;
-    if(!c.cells[idx] && Object.keys(c.cells).length>=LIMITS.cubes){
-      if(!duringDrag) setMsg("キューブは"+LIMITS.cubes+"個までです。");
+    if(!canPaintCube(c, idx, ui.color)){
+      const name = CUBE_NAMES[CUBE_COLORS.indexOf(ui.color)] || "";
+      setMsg(name+"のキューブは各色3個までです（実物は8色×3個＝24個）。別の色を選んでください。");
       return;
     }
     c.cells[idx] = ui.color;
@@ -1134,13 +1271,14 @@ function handleAction(act, el){
   if(act==="icon-color"){ ui.color = el.dataset.color; refreshCanvas(); return; }
   if(act==="rotate"){
     const c = currentCreation();
+    const step = c.material==="sticks" ? 15 : 45;
     if(ui.selectedItem>=0 && c.items[ui.selectedItem]){
       pushHistory();
       const it = c.items[ui.selectedItem];
-      it.angle = ((it.angle||0) + 45) % 360;
+      it.angle = normalizeAngle((it.angle||0) + step);
       ui.angle = it.angle;
     } else {
-      ui.angle = (ui.angle + 45) % 360;
+      ui.angle = normalizeAngle(ui.angle + step);
     }
     refreshCanvas(); return;
   }
@@ -1167,7 +1305,13 @@ function handleAction(act, el){
     return;
   }
   if(act==="finish-build"){
-    if(!creationValid(currentCreation())){ setMsg("作品に何か置いてから完成させてください。"); return; }
+    if(!creationValid(currentCreation())){
+      const c = currentCreation();
+      setMsg(c.material==="cubes"
+        ? "キューブはちょうど9個必要です（現在"+creationCount(c)+"個）。3×3マスをすべて埋めてください。"
+        : "作品に何か置いてから完成させてください。");
+      return;
+    }
     if(state.buildPos < state.buildOrder.length-1){
       state.buildPos++; state.sub = "handoff";
     } else {
@@ -1210,6 +1354,34 @@ function init(){
   document.addEventListener("input", e=>{
     const idx = e.target.dataset ? e.target.dataset.name : undefined;
     if(idx!==undefined){ setup.players[+idx].name = e.target.value; saveNames(); }
+    if(e.target.dataset && e.target.dataset.angleSlider!==undefined && state && state.phase==="build"){
+      ui.angle = normalizeAngle(+e.target.value);
+      const val = document.getElementById("angle-val");
+      if(val) val.textContent = ui.angle + "°";
+      const c = currentCreation();
+      const it = c.items[ui.selectedItem];
+      if(it && it.type==="stick"){
+        it.angle = ui.angle;
+        setCanvasContent(c);
+        saveGame();
+      }
+    }
+  });
+  document.addEventListener("focusin", e=>{
+    if(e.target.dataset && e.target.dataset.angleSlider!==undefined && state && state.phase==="build"){
+      const c = currentCreation();
+      const it = c.items[ui.selectedItem];
+      ui._angleSnapshot = (it && it.type==="stick") ? JSON.stringify(c) : null;
+    }
+  });
+  document.addEventListener("change", e=>{
+    if(e.target.dataset && e.target.dataset.angleSlider!==undefined && ui._angleSnapshot){
+      if(ui._angleSnapshot !== JSON.stringify(currentCreation())){
+        ui.history.push(ui._angleSnapshot);
+        if(ui.history.length>40) ui.history.shift();
+      }
+      ui._angleSnapshot = null;
+    }
   });
 }
 if(typeof document!=="undefined" && document.getElementById && document.getElementById("app")){
@@ -1233,5 +1405,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="pictures";window.__PAGE_VER__="20261219-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="pictures";window.__PAGE_VER__="20261220-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
