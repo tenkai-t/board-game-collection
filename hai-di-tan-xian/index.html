@@ -194,13 +194,15 @@ function createState(cfg, rng){
              held:[], banked:[], score:0, greed:0.85+rng()*0.4 };
   });
   var start=Math.floor(rng()*players.length);
-  return {
+  var st={
     version:1, cfg:{total:cfg.total, humans:cfg.humans, names:cfg.names.slice()},
     players:players, path:makePath(rng), air:25, round:1,
     current:start, startIdx:start, phase:"declare", dice:null, lastLanded:null,
     returnCounter:0, log:["第1ラウンド開始。空気は25。宝を持ち帰ろう。"],
-    roundSummary:null, finalRanking:null
+    roundSummary:null, finalRanking:null, lastTurn:false, breathed:false
   };
+  beginTurn(st);
+  return st;
 }
 function addLog(st,msg){ st.log.unshift(msg); if(st.log.length>40) st.log.length=40; }
 function heldCount(p){ return p.held.length; }
@@ -211,7 +213,8 @@ function occupiedBy(st, idx, except){
 }
 function isCountable(st, idx, selfIdx){
   if(idx<0||idx>=st.path.length) return false;
-  if(!st.path[idx]) return false;
+  /* 宝を拾った跡の空きマス（空白チップ）も1マスとして数える。
+     数えずに飛ばすのは、他の人がいるマスだけ。 */
   if(occupiedBy(st,idx,selfIdx)>=0) return false;
   return true;
 }
@@ -224,31 +227,40 @@ function stepsToSub(st, idx){
 }
 function allReturned(st){ return st.players.every(function(p){ return p.returned; }); }
 
+/* 手番の最初に空気を消費する（宣言より前）。
+   空気が0以下になっても、その手番は最後まで行い、終わってからラウンド終了。 */
+function beginTurn(st){
+  var p=st.players[st.current];
+  st.lastTurn=false;
+  st.breathed=true;
+  var consumed=0;
+  if(p && !p.returned && p.pos>=0 && heldCount(p)>0){
+    consumed=heldCount(p);
+    st.air-=consumed;
+  }
+  if(st.air<=0){
+    st.air=0;
+    st.lastTurn=true;
+    addLog(st, p.name+"の手番。"+(consumed>0?"宝"+consumed+"個ぶん空気が減って":"")+"空気が0になった。この手番がこのラウンド最後の手番。");
+  }else if(consumed>0){
+    addLog(st, p.name+"の手番。宝"+consumed+"個ぶん、空気が"+consumed+"減った（残り"+st.air+"）。");
+  }
+  return {consumed:consumed, lastTurn:st.lastTurn};
+}
 function doDeclare(st, dir){
   if(st.phase!=="declare") return {ok:false};
   var p=st.players[st.current];
   if(p.returned) return {ok:false};
+  var consumed=0;
+  if(!st.breathed) consumed=beginTurn(st).consumed;
   if(p.pos<0) dir="out";
   if(p.dir==="back") dir="back";
   var firstDeclare = (p.dir===null);
   p.dir=dir;
   if(dir==="back" && firstDeclare) addLog(st, p.name+"は「戻る」と宣言した。");
   else if(dir==="out" && p.pos>=0) addLog(st, p.name+"はさらに進むことにした。");
-  /* 空気消費：潜水艦の外にいる場合のみ、持っている宝の数だけ */
-  var consumed=0;
-  if(p.pos>=0 && heldCount(p)>0){
-    consumed=heldCount(p);
-    st.air-=consumed;
-    addLog(st, p.name+"の宝"+consumed+"個ぶん、空気が"+consumed+"減った（残り"+Math.max(st.air,0)+"）。");
-  }
-  if(st.air<=0){
-    st.air=0;
-    addLog(st, "空気がなくなった。ラウンド終了。");
-    endRound(st, "air");
-    return {ok:true, airOut:true, consumed:consumed};
-  }
   st.phase="roll"; st.dice=null;
-  return {ok:true, consumed:consumed};
+  return {ok:true, consumed:consumed, lastTurn:st.lastTurn};
 }
 function rollDie(rng){ return [1,1,2,2,3,3][Math.floor((rng||Math.random)()*6)]; }
 function doRoll(st, rng){
@@ -269,7 +281,7 @@ function doRoll(st, rng){
     if(steps>=need){
       p.pos=-1; p.returned=true; p.returnSeq=++st.returnCounter;
       addLog(st, p.name+"は潜水艦に帰還した。");
-      advanceTurn(st);
+      finishTurn(st);
       return {ok:true, dice:[d1,d2], steps:steps, returned:true};
     }
     var remain=steps;
@@ -315,8 +327,16 @@ function doAction(st, choice){
   }else{
     addLog(st, p.name+"は何もしなかった。");
   }
-  advanceTurn(st);
+  finishTurn(st);
   return {ok:true};
+}
+function finishTurn(st){
+  if(st.lastTurn){
+    addLog(st, "空気が0のため、この手番でラウンド終了。");
+    endRound(st, "air");
+    return;
+  }
+  advanceTurn(st);
 }
 function advanceTurn(st){
   if(allReturned(st)){
@@ -328,6 +348,7 @@ function advanceTurn(st){
   do{ idx=(idx+1)%n; }while(st.players[idx].returned);
   st.current=idx;
   st.phase="declare"; st.dice=null;
+  beginTurn(st);
 }
 function endRound(st, reason){
   var lost=[];
@@ -367,8 +388,9 @@ function startNextRound(st){
   st.startIdx=st.roundSummary.nextStart;
   st.current=st.startIdx;
   st.roundSummary=null;
-  st.phase="declare";
+  st.phase="declare"; st.lastTurn=false; st.breathed=false;
   addLog(st, "第"+st.round+"ラウンド開始。空気は25に戻った。"+st.players[st.current].name+"からスタート。");
+  beginTurn(st);
   return {ok:true};
 }
 function computeRanking(st){
@@ -406,6 +428,7 @@ function cpuDeclare(st, rng){
   rng=rng||Math.random;
   var idx=st.current, p=st.players[idx];
   if(p.pos<0||p.dir==="back") return p.pos<0?"out":"back";
+  if(st.lastTurn) return "back";
   var h=heldCount(p);
   if(h===0) return "out";
   if(h>=4) return "back";
@@ -435,6 +458,14 @@ function lowestStackIndex(p){
   });
   return best;
 }
+function highestStackIndex(p){
+  var best=0, bestVal=-1;
+  p.held.forEach(function(stack,i){
+    var v=stack.reduce(function(s,t){return s+t.l;},0);
+    if(v>bestVal){ bestVal=v; best=i; }
+  });
+  return best;
+}
 function cpuAction(st, rng){
   rng=rng||Math.random;
   var idx=st.current, p=st.players[idx];
@@ -442,6 +473,13 @@ function cpuAction(st, rng){
   if(opts.length===0) return "none";
   var space=st.path[p.pos];
   var h=heldCount(p);
+  if(st.lastTurn){
+    /* この手番でラウンド終了。拾っても没収されるので拾わない。
+       空きマスなら一番良い宝を置いて、そのマスに残す。 */
+    if(space) return "none";
+    if(h>0) return "drop:"+highestStackIndex(p);
+    return "none";
+  }
   if(space){
     var topLevel=Math.max.apply(null, space.t.map(function(t){return t.l;}));
     if(h>=4) return "none";
@@ -478,6 +516,16 @@ function validateSave(obj){
     if(!(p.pos>=-1&&p.pos<=40)) return null;
   }
   if(!Array.isArray(obj.log)) obj.log=[];
+  if(typeof obj.lastTurn!=="boolean") obj.lastTurn=false;
+  if(typeof obj.breathed!=="boolean"){
+    if(obj.phase==="declare"){
+      /* 旧版の保存：宣言前なので、空気消費をここで1回だけ行う */
+      obj.breathed=false;
+      beginTurn(obj);
+    }else{
+      obj.breathed=true;
+    }
+  }
   return obj;
 }
 function parseSave(text){
@@ -488,7 +536,7 @@ if(typeof globalThis!=="undefined"){
   globalThis.DSA={createState:createState,doDeclare:doDeclare,doRoll:doRoll,doAction:doAction,
     actionOptions:actionOptions,cpuDeclare:cpuDeclare,cpuAction:cpuAction,startNextRound:startNextRound,
     finalize:finalize,computeRanking:computeRanking,stepsToSub:stepsToSub,parseSave:parseSave,
-    serialize:serialize,makePath:makePath,endRound:endRound};
+    serialize:serialize,makePath:makePath,endRound:endRound,beginTurn:beginTurn};
 }
 
 /* ================= UI ================= */
@@ -628,7 +676,7 @@ function renderGame(){
   var turnText="";
   if(G.phase==="roundEnd") turnText="第"+G.round+"ラウンド終了";
   else if(G.phase==="final") turnText="対局終了";
-  else turnText=esc(p.name)+"の番"+(p.human?"":"（CPU）");
+  else turnText=esc(p.name)+"の番"+(p.human?"":"（CPU）")+(G.lastTurn?"（空気0・最後の手番）":"");
 
   var pcards=G.players.map(function(q,i){
     var status=q.returned?"帰還済み":(q.pos<0?"潜水艦の中":(q.dir==="back"?"帰る途中":"探険中"));
@@ -693,29 +741,30 @@ function actionBarHTML(){
     return '<div class="action-msg">ラウンドが終わりました。</div><div class="action-btns"><button class="act-btn act-roll" data-act="show-summary">結果を見る</button></div>';
   }
   if(!p.human){
-    var msg=esc(p.name)+"（CPU）が考えています…";
+    var msg=esc(p.name)+"（CPU）が考えています…"+(G.lastTurn?"空気0のため、この手番でラウンドが終わります。":"");
     if(G.phase==="roll") msg=esc(p.name)+"（CPU）のダイス";
     if(G.phase==="action"&&G.dice) msg=esc(p.name)+"（CPU）は"+G.dice[0]+"＋"+G.dice[1]+"を出した。";
     return '<div class="action-msg">'+msg+'</div>'+(G.dice?diceHTML(G.dice,false):"");
   }
   if(G.phase==="declare"){
     var h=p.held.length;
+    var lastWarn=G.lastTurn?"空気が0になった。この手番が最後で、終わるとラウンド終了。潜水艦に戻れなければ宝は没収される。":"";
     if(p.pos<0){
-      return '<div class="action-msg">'+esc(p.name)+'の番。潜水艦から出発しよう。</div>'
+      return '<div class="action-msg">'+esc(p.name)+'の番。潜水艦から出発しよう。'+lastWarn+'</div>'
         +'<div class="action-btns"><button class="act-btn act-out" data-act="declare-out">進む<small>深いほど高得点の宝がある</small></button></div>';
     }
     if(p.dir==="back"){
-      return '<div class="action-msg">'+esc(p.name)+'の番。帰る途中なので、方向は変えられない。'+(h>0?"空気が"+h+"減る。":"")+'</div>'
+      return '<div class="action-msg">'+esc(p.name)+'の番。帰る途中なので、方向は変えられない。'+lastWarn+'</div>'
         +'<div class="action-btns"><button class="act-btn act-back" data-act="declare-back">戻る<small>宝'+h+'個を持っている</small></button></div>';
     }
-    return '<div class="action-msg">'+esc(p.name)+'の番。進むか、戻るか？'+(h>0?"（どちらでも空気が"+h+"減る）":"（宝を持っていないので空気は減らない）")+'</div>'
+    return '<div class="action-msg">'+esc(p.name)+'の番。'+(h>0?"手番の最初に宝"+h+"個ぶん空気を消費した。":"宝を持っていないので空気は減っていない。")+'進むか、戻るか？'+lastWarn+'</div>'
       +'<div class="action-btns">'
       +'<button class="act-btn act-out" data-act="declare-out">進む<small>もっと深くへ</small></button>'
       +'<button class="act-btn act-back" data-act="declare-back">戻る<small>宝'+h+'個を持ち帰る</small></button></div>';
   }
   if(G.phase==="roll"){
     var h2=p.held.length;
-    return '<div class="action-msg">'+(p.dir==="back"?"潜水艦へ戻る。":"さらに進む。")+'ダイスを振ろう。'+(h2>0?"出目から宝"+h2+"個ぶん引かれる。":"")+'</div>'
+    return '<div class="action-msg">'+(p.dir==="back"?"潜水艦へ戻る。":"さらに進む。")+'ダイスを振ろう。'+(h2>0?"出目から宝"+h2+"個ぶん引かれる。":"")+(G.lastTurn?"空気0のため、この手番でラウンドが終わる。":"")+'</div>'
       +'<div class="action-btns"><button class="act-btn act-roll" data-act="roll">ダイスを振る</button></div>';
   }
   if(G.phase==="action"){
@@ -724,7 +773,7 @@ function actionBarHTML(){
     if(space){
       var lv=Math.max.apply(null,space.t.map(function(t){return t.l;}));
       var desc=space.t.length>1?("宝の束（"+space.t.length+"枚）"):("宝（"+LEVEL_NAMES[lv]+"・"+LEVEL_RANGES[lv]+"）");
-      return '<div class="action-msg">'+desc+'のマスに止まった。拾うと重くなって動きにくく、空気も余分に減る。</div>'+dicePart
+      return '<div class="action-msg">'+desc+'のマスに止まった。拾うと重くなって動きにくく、空気も余分に減る。'+(G.lastTurn?"ただし空気0でこの手番が最後なので、拾っても持ち帰れず没収される。":"")+'</div>'+dicePart
         +'<div class="action-btns"><button class="act-btn act-pick" data-act="pick">宝を拾う<small>持ち物は'+(p.held.length+1)+'個になる</small></button>'
         +'<button class="act-btn act-none" data-act="none">拾わない</button></div>';
     }
@@ -733,7 +782,7 @@ function actionBarHTML(){
         var lvs=stack.map(function(t){return LEVEL_NAMES[t.l];}).join("・");
         return '<button class="drop-choice" data-act="drop" data-idx="'+i+'">'+miniTokens([stack])+' '+lvs+(stack.length>1?"の束":"")+'を置く</button>';
       }).join("");
-      return '<div class="action-msg">空きマスに止まった。宝を1個置いて身軽になれる。</div>'+dicePart
+      return '<div class="action-msg">空きマスに止まった。宝を1個置いて身軽になれる。'+(G.lastTurn?"空気0でこの手番が最後。置いた宝はこのマスに残り、持ったままの宝は没収される。":"")+'</div>'+dicePart
         +'<div class="drop-choices">'+choices+'</div>'
         +'<div class="action-btns" style="margin-top:10px"><button class="act-btn act-none" data-act="none">置かない</button></div>';
     }
@@ -825,13 +874,13 @@ function showRules(){
   +'<span><span class="mini-token" style="background:'+LEVEL_COLORS[4]+'"></span>第4層 12〜15点</span></div>'
   +'<ul><li>空気は25から始まります。3ラウンド行います。</li></ul>'
   +'<h3>手番の流れ</h3><ul>'
-  +'<li><strong>1. 宣言：</strong>「進む」か「戻る」かを決めます。一度「戻る」と宣言したら、そのラウンドは方向を変えられません。</li>'
-  +'<li><strong>2. 空気消費：</strong>潜水艦の外にいる人は、持っている宝の個数だけ空気を減らします。空気が0になったら、その場でラウンド終了です。</li>'
-  +'<li><strong>3. 移動：</strong>ダイス2個（各1〜3）を振り、出目の合計から持っている宝の個数を引いた数だけ進みます。0以下なら動けません。他の人がいるマスと空きマスは数えずに飛ばします。行き止まりでは一番深いマスで止まります。</li>'
-  +'<li><strong>4. 宝：</strong>止まったマスで、宝を拾う／持っている宝を1個置く（空きマスのみ）／何もしない、のどれか1つを行います。束になっている宝は、まとめて拾い、重さは1個ぶんとして数えます。</li></ul>'
+  +'<li><strong>1. 空気消費：</strong>手番の最初に、持っている宝の個数だけ空気を減らします。空気が0以下になっても、その手番は最後まで行い、その手番が終わってからラウンド終了です。</li>'
+  +'<li><strong>2. 宣言：</strong>「進む」か「戻る」かを決めます。一度「戻る」と宣言したら、そのラウンドは方向を変えられません。</li>'
+  +'<li><strong>3. 移動：</strong>ダイス2個（各1〜3）を振り、出目の合計から持っている宝の個数を引いた数だけ進みます。0以下なら動けません。他の人がいるマスは数えずに飛ばしますが、宝を拾った跡の空きマスは1マスとして数えます。行き止まりでは一番深いマスで止まります。</li>'
+  +'<li><strong>4. 宝：</strong>止まったマスで、宝を拾う（跡は空きマスになります）／持っている宝を1個置く（空きマスのみ）／何もしない、のどれか1つを行います。束になっている宝は、まとめて拾い、重さは1個ぶんとして数えます。</li></ul>'
   +'<h3>ラウンドの終わり</h3><ul>'
   +'<li>潜水艦に戻った人は、そのラウンド終了です。持ち帰った宝が得点になります。</li>'
-  +'<li>空気が0になるか、全員が戻ったらラウンド終了。戻れなかった人の宝は全て没収され、シャッフルして3枚ずつ束ね、道の一番深いところに置かれます（次のラウンドで拾えます）。空きマスは取り除かれます。</li>'
+  +'<li>空気が0になった手番が終わるか、全員が戻ったらラウンド終了。戻れなかった人の宝は全て没収され、シャッフルして3枚ずつ束ね、道の一番深いところに置かれます（次のラウンドで拾えます）。空きマスは取り除かれ、道は短くなります。</li>'
   +'<li>次のラウンドは、最後に潜水艦へ戻った人から始まります。誰も戻れなかった場合は同じ人からです。空気は25に戻ります。</li></ul>'
   +'<h3>勝敗</h3><ul>'
   +'<li>3ラウンドの合計点が一番高い人の勝ちです。</li>'
@@ -951,5 +1000,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="hai-di-tan-xian";window.__PAGE_VER__="20261212-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="hai-di-tan-xian";window.__PAGE_VER__="20261220-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

@@ -79,6 +79,12 @@
   .tradeBox h3{margin:0 0 8px; font-size:14px;}
   .pickRow{display:flex; gap:6px; flex-wrap:wrap; margin:6px 0;}
   .pickRow button{min-height:40px; padding:5px 10px;}
+  .bundleHead,.bundleRow{display:grid; grid-template-columns:64px 1fr 1fr; gap:6px; align-items:center; margin:4px 0;}
+  .bundleHead{font-size:12px; font-weight:800; color:var(--sub); text-align:center;}
+  .bundleRes{font-weight:800; font-size:13px;}
+  .stepper{display:flex; align-items:center; justify-content:center; gap:4px;}
+  .stepper button{min-height:38px; min-width:38px; padding:2px 8px; font-size:17px;}
+  .stepper b{min-width:22px; text-align:center; font-size:16px;}
   /* overlays */
   .overlay{position:fixed; inset:0; background:rgba(4,26,34,.72); display:none; align-items:center; justify-content:center; z-index:50; padding:16px;
     padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));}
@@ -221,13 +227,15 @@
       <p>発展カードは1手番に1枚まで。買った手番には使えません（勝利点カードだけは、その場で10点に届けば勝ちになります）。</p>
       <h3>最長交易路</h3>
       <p>途切れずにつながった自分の街道が5本以上で最長の人は2点です。相手の開拓地・都市が街道の途中に建つと、そこで道は途切れます。同点では先に持っていた人が保持します。</p>
-      <h3>交換（スマホ向けの簡略化）</h3>
+      <h3>交換・交渉</h3>
       <ul>
-        <li>銀行とはいつでも4:1、港があれば3:1や2:1で交換できます。</li>
-        <li>人間同士は口で交渉して、画面で「出す資源・欲しい資源・相手」を選んで実行します。相手が画面で承諾すると成立します。</li>
-        <li>CPU相手は定型方式です。あなたから「資源Aを出して資源Bが欲しい」と提示するとCPUが応じるか判断します。CPUから提示が来ることもあります。交換はどちらも1枚対1枚です。</li>
+        <li>銀行とはいつでも4:1、港があれば3:1や2:1で交換できます（もらう資源の銀行在庫が必要です）。</li>
+        <li>プレイヤー同士は自由に交渉できます。複数枚・複数種類を組み合わせて提示でき、相手が画面で承諾すると成立します。CPUも提示内容を見て応じるか判断し、CPUから提示が来ることもあります。</li>
+        <li>交換には手番のプレイヤーが必ず参加します。ただで資源を渡すこと、同じ種類同士の交換、発展カードや建物の交換はできません。</li>
         <li>交換できるのは自分の手番でダイスを振った後だけです。</li>
       </ul>
+      <h3>銀行の在庫</h3>
+      <p>資源カードは各種類19枚で、銀行の在庫として管理されます。生産・発見・銀行交換で受け取る分は在庫から減り、建設コストや捨てた資源は銀行に戻ります。出目で必要な資源が銀行に足りず、受け取る人が複数いる場合は、その種類は誰も受け取れません（受け取る人が1人だけなら残っている分だけ受け取ります）。他の種類は通常どおり配られます。</p>
       <h3>手札の秘密</h3>
       <p>資源と発展カードの中身は本人の手番だけに表示されます。他の人の枚数は公開情報として表示されます。複数人で遊ぶときは受け渡し画面をはさみます。</p>
     </div>
@@ -368,14 +376,34 @@ function generateBoard(){
 /* ================= 状態 ================= */
 var S = null;         // 対局状態（保存対象）
 var U = { mode:null, tradeOpen:false, bankGive:"wood", bankGet:"brick",
-          tradePartner:null, tradeGive:"wood", tradeGet:"brick",
+          tradePartner:null, tradeGiveSel:{wood:1}, tradeGetSel:{brick:1},
           discardSel:{}, discardFor:null, plentySel:[], toast:"" };
 var cpuTimer = null;
 
 function emptyRes(){ return {wood:0,brick:0,sheep:0,wheat:0,ore:0}; }
 function totalRes(p){ return RES.reduce(function(s,r){return s+p.res[r];},0); }
 function canAfford(p,cost){ return RES.every(function(r){ return p.res[r] >= (cost[r]||0); }); }
-function pay(p,cost){ RES.forEach(function(r){ p.res[r] -= (cost[r]||0); }); }
+function pay(p,cost){
+  RES.forEach(function(r){
+    p.res[r] -= (cost[r]||0);
+    if(S && S.bank) S.bank[r] += (cost[r]||0); // 建設コストは銀行へ戻る
+  });
+}
+function bundleTotal(bundle){
+  return RES.reduce(function(s,r){ return s+((bundle&&bundle[r])||0); },0);
+}
+function bundleText(bundle){
+  var parts=RES.filter(function(r){return bundle&&bundle[r]>0;})
+    .map(function(r){ return RES_NAME[r]+bundle[r]+"枚"; });
+  return parts.length ? parts.join("・") : "なし";
+}
+function hasBundle(pl,bundle){
+  return RES.every(function(r){ return pl.res[r] >= ((bundle&&bundle[r])||0); });
+}
+function validTradeBundles(give,get){
+  if(bundleTotal(give)<1 || bundleTotal(get)<1) return false; // ただで渡す交換は不可
+  return RES.every(function(r){ return !((give[r]||0)>0 && (get[r]||0)>0); }); // 同じ種類同士は不可
+}
 function costText(cost){
   return RES.filter(function(r){return cost[r];}).map(function(r){return RES_NAME[r]+cost[r];}).join("・");
 }
@@ -433,6 +461,7 @@ function newGame(total, humans, names){
   S = {
     v:1, players:players, hexes:board.hexes, ports:board.ports,
     buildings:{}, roads:{}, robber:board.desert, deck:deck,
+    bank:{wood:19,brick:19,sheep:19,wheat:19,ore:19},
     turn:order[0], phase:"setup", setupOrder:order.concat(order.slice().reverse()),
     setupStep:0, setupPlacedVertex:null,
     discardQueue:[], returnPhase:null, stealCandidates:[],
@@ -463,6 +492,13 @@ function loadSave(){
     var s = JSON.parse(raw);
     if(!s || s.v!==1 || !Array.isArray(s.players) || !Array.isArray(s.hexes) || s.hexes.length!==19) return null;
     if(s.winner!==null && s.winner!==undefined) return null;
+    if(!s.bank){ // 旧セーブ：銀行在庫は各19枚から所持分を引いて復元
+      s.bank={};
+      RES.forEach(function(r){
+        var held=s.players.reduce(function(sum,pl){ return sum+((pl.res&&pl.res[r])||0); },0);
+        s.bank[r]=Math.max(0,19-held);
+      });
+    }
     return s;
   }catch(e){ return null; }
 }
@@ -624,7 +660,7 @@ function placeSettlement(p, vid, setup){
     var got=[];
     VERTICES[vid].hexes.forEach(function(hi){
       var t=S.hexes[hi].terrain;
-      if(t!=="desert"){ S.players[p].res[t]++; got.push(RES_NAME[t]); }
+      if(t!=="desert" && S.bank[t]>0){ S.bank[t]--; S.players[p].res[t]++; got.push(RES_NAME[t]); }
     });
     log(playerName(p)+"が2つ目の開拓地を置き、資源"+got.length+"枚を受け取りました。");
   } else {
@@ -661,28 +697,50 @@ function buyDev(p){
 
 /* ================= ダイス・生産・盗賊 ================= */
 function produce(num){
-  var gains = S.players.map(function(){ return []; });
+  var demand = S.players.map(function(){ return emptyRes(); });
   S.hexes.forEach(function(hex,hi){
     if(hex.num!==num || hi===S.robber || hex.terrain==="desert") return;
     HEX_VERTS[hi].forEach(function(vid){
       var b=buildingAt(vid);
       if(!b) return;
-      var n = b.t==="city" ? 2 : 1;
-      S.players[b.p].res[hex.terrain]+=n;
-      for(var i=0;i<n;i++) gains[b.p].push(RES_NAME[hex.terrain]);
+      demand[b.p][hex.terrain] += b.t==="city" ? 2 : 1;
     });
+  });
+  var gains = S.players.map(function(){ return []; });
+  var shortage = [];
+  RES.forEach(function(r){
+    var receivers = demand.map(function(d,i){ return d[r]>0?i:-1; }).filter(function(i){return i>=0;});
+    var total = receivers.reduce(function(s,i){ return s+demand[i][r]; },0);
+    if(!total) return;
+    if(S.bank[r] >= total){
+      receivers.forEach(function(i){
+        S.bank[r]-=demand[i][r]; S.players[i].res[r]+=demand[i][r];
+        for(var k=0;k<demand[i][r];k++) gains[i].push(RES_NAME[r]);
+      });
+    } else if(receivers.length===1){
+      // 受け取る人が1人だけなら残っている分だけ
+      var i0=receivers[0], give=Math.min(demand[i0][r], S.bank[r]);
+      S.bank[r]-=give; S.players[i0].res[r]+=give;
+      for(var k2=0;k2<give;k2++) gains[i0].push(RES_NAME[r]);
+      if(give<demand[i0][r]) shortage.push(RES_NAME[r]+"は銀行在庫が足りず"+give+"枚だけ配られました");
+    } else {
+      // 複数人が必要で在庫が足りなければ、その種類は誰も受け取れない
+      shortage.push(RES_NAME[r]+"は銀行在庫が足りないため誰も受け取れませんでした");
+    }
   });
   gains.forEach(function(g,i){
     if(g.length) log(playerName(i)+"が"+g.join("・")+"を受け取りました。");
   });
-  if(gains.every(function(g){return !g.length;})) log("出目"+num+"：資源は出ませんでした。");
+  shortage.forEach(function(m){ log(m+"。"); });
+  if(gains.every(function(g){return !g.length;}) && !shortage.length)
+    log("出目"+num+"：資源は出ませんでした。");
 }
 function discardNeed(p){
   var t=totalRes(S.players[p]);
   return t>7 ? Math.floor(t/2) : 0;
 }
 function doDiscard(p, sel){
-  RES.forEach(function(r){ S.players[p].res[r]-=(sel[r]||0); });
+  RES.forEach(function(r){ S.players[p].res[r]-=(sel[r]||0); S.bank[r]+=(sel[r]||0); });
   log(playerName(p)+"が資源を"+RES.reduce(function(s,r){return s+(sel[r]||0);},0)+"枚捨てました。");
 }
 function stealCandidates(p, hi){
@@ -711,8 +769,12 @@ function afterRobberResolved(){
 
 /* 発展カード効果（テスト可能） */
 function applyPlenty(p, picks){
-  picks.forEach(function(r){ S.players[p].res[r]++; });
-  log(playerName(p)+"が発見で資源を2枚受け取りました。");
+  var got=[];
+  picks.forEach(function(r){
+    if(S.bank[r]>0){ S.bank[r]--; S.players[p].res[r]++; got.push(RES_NAME[r]); }
+  });
+  log(playerName(p)+"が発見で資源を"+got.length+"枚受け取りました"+(got.length?"（"+got.join("・")+"）":"")+"。");
+  return got.length;
 }
 function applyMonopoly(p, res){
   var n=0;
@@ -723,6 +785,10 @@ function applyMonopoly(p, res){
   S.players[p].res[res]+=n;
   log(playerName(p)+"が独占で"+RES_NAME[res]+"を"+n+"枚集めました。");
   return n;
+}
+function plentyNeed(){
+  var totalBank=RES.reduce(function(s,r){return s+S.bank[r];},0);
+  return Math.min(2,totalBank);
 }
 function canPlayDev(p, card){
   if(S.devPlayed) return false;
@@ -834,34 +900,57 @@ function resolveSteal(thief, victim){
 /* ================= 交換 ================= */
 function bankTrade(p, give, get){
   var rate=bankRate(p,give);
-  if(S.players[p].res[give]<rate || give===get) return false;
-  S.players[p].res[give]-=rate; S.players[p].res[get]++;
+  if(S.players[p].res[give]<rate || give===get || S.bank[get]<1) return false;
+  S.players[p].res[give]-=rate; S.bank[give]+=rate;
+  S.bank[get]--; S.players[p].res[get]++;
   log(playerName(p)+"が銀行と交換しました（"+RES_NAME[give]+rate+"→"+RES_NAME[get]+"1）。");
   return true;
 }
-function playerTrade(a, b, giveRes, getRes){
-  // a が giveRes を出し、b から getRes を受け取る
-  if(S.players[a].res[giveRes]<1 || S.players[b].res[getRes]<1) return false;
-  S.players[a].res[giveRes]--; S.players[b].res[giveRes]++;
-  S.players[b].res[getRes]--; S.players[a].res[getRes]++;
-  log(playerName(a)+"と"+playerName(b)+"が交換しました（"+RES_NAME[giveRes]+"⇔"+RES_NAME[getRes]+"）。");
+/* 自由交渉：a が giveBundle を出し、b から getBundle を受け取る（複数枚・複数種可） */
+function playerTradeBundle(a, b, giveBundle, getBundle){
+  if(!validTradeBundles(giveBundle,getBundle)) return false;
+  if(!hasBundle(S.players[a],giveBundle) || !hasBundle(S.players[b],getBundle)) return false;
+  RES.forEach(function(r){
+    S.players[a].res[r]-=(giveBundle[r]||0); S.players[b].res[r]+=(giveBundle[r]||0);
+    S.players[b].res[r]-=(getBundle[r]||0);  S.players[a].res[r]+=(getBundle[r]||0);
+  });
+  log(playerName(a)+"と"+playerName(b)+"が交換しました（"+bundleText(giveBundle)+"⇔"+bundleText(getBundle)+"）。");
   return true;
 }
-/* CPUが交換提示を受けるか：from が give を出し、CPU(to)が get を出す */
-function cpuAcceptsTrade(to, from, give, get){
+function playerTrade(a, b, giveRes, getRes){
+  var give={}, get={}; give[giveRes]=1; get[getRes]=1;
+  return playerTradeBundle(a,b,give,get);
+}
+/* CPUが交換提示を受けるか：from が giveBundle を出し、CPU(to)が getBundle を出す */
+function cpuAcceptsTradeBundle(to, from, giveBundle, getBundle){
   var pl=S.players[to];
-  if(pl.res[get]<1) return false;
+  if(!validTradeBundles(giveBundle,getBundle)) return false;
+  if(!hasBundle(pl,getBundle)) return false;
   if(totalVP(from)>=9) return false; // 勝ち目前の相手とは交換しない
+  var recvVal=[2.0,1.2,0.55,0.25,0.1];
+  function receiveValue(r, already){
+    var c=pl.res[r]+already;
+    var v=c<recvVal.length?recvVal[c]:0.05;
+    if(r==="ore"||r==="wheat") v+=0.25; // 都市・発展に使う資源は価値が高い
+    return v;
+  }
+  function giveCost(r, alreadyOut){
+    var c=pl.res[r]-alreadyOut; // 出す前の残り
+    var v=c>=5?0.25:c===4?0.4:c===3?0.75:c===2?1.25:2.0;
+    if((r==="ore"||r==="wheat") && c<=3) v+=0.5;
+    return v;
+  }
   var score=0;
-  // 受け取る資源の価値：少ないほど欲しい
-  score += pl.res[give]===0 ? 2.2 : pl.res[give]===1 ? 1.1 : pl.res[give]===2 ? 0.2 : -0.8;
-  // 出す資源の惜しさ
-  score -= pl.res[get]>=4 ? 0.2 : pl.res[get]===3 ? 0.9 : pl.res[get]===2 ? 1.7 : 2.6;
-  // 都市・発展に使う鉱石と小麦は手放しにくい
-  if((get==="ore"||get==="wheat") && pl.res[get]<=3) score-=0.7;
-  if(give==="ore"||give==="wheat") score+=0.4;
-  score += (Math.random()-0.5)*1.2;
-  return score>0;
+  RES.forEach(function(r){
+    for(var i=0;i<(giveBundle[r]||0);i++) score+=receiveValue(r,i);
+    for(var j=0;j<(getBundle[r]||0);j++) score-=giveCost(r,j);
+  });
+  score += (Math.random()-0.5)*0.6;
+  return score>0.35;
+}
+function cpuAcceptsTrade(to, from, give, get){
+  var g={}, t={}; g[give]=1; t[get]=1;
+  return cpuAcceptsTradeBundle(to,from,g,t);
 }
 
 /* ================= CPU ================= */
@@ -1065,7 +1154,15 @@ function cpuStep(){
     if(missCity.length>0 && missCity.length<=2 && citySpots(p).length) picks=missCity;
     else if(missSet.length>0 && missSet.length<=2 && sSpots.length) picks=missSet;
     if(picks){
-      while(picks.length<2) picks.push("ore");
+      picks=picks.filter(function(r){ return S.bank[r]>0; });
+      while(picks.length<2){
+        var stocked=RES.filter(function(r){ return S.bank[r]>(picks[0]===r?1:0); });
+        if(!stocked.length) break;
+        picks.push(stocked.indexOf("ore")>=0?"ore":stocked[0]);
+      }
+      if(!picks.length) picks=null;
+    }
+    if(picks){
       removeDev(p,plenty); S.devPlayed=true;
       applyPlenty(p,picks.slice(0,2));
       saveGame(); renderAll(); scheduleCpu(); return;
@@ -1139,7 +1236,10 @@ function cpuStep(){
       var humanIdx=S.players.map(function(pl2,i){return pl2.human?i:-1;}).filter(function(i){return i>=0;})[0];
       if(humanIdx!==undefined && S.players[humanIdx].res[want]>=1 && totalVP(p)<9){
         S.cpuOffered=true;
-        S.tradeOffer={from:p,to:humanIdx,give:give,get:want};
+        var giveBundle={}, getBundle={};
+        giveBundle[give]=pl.res[give]>=5?2:1; // 余りが多ければ2枚提示する
+        getBundle[want]=1;
+        S.tradeOffer={from:p,to:humanIdx,give:giveBundle,get:getBundle};
         log(playerName(p)+"が交換を提示しています。");
         saveGame(); renderAll(); return; // 人間の返答待ち
       }
@@ -1429,6 +1529,7 @@ function renderLegend(){
       return '<span class="sw" style="background:'+TERRAIN_COLOR[r]+'"></span>'+TERRAIN_NAME[r]+"→"+RES_NAME[r];
     }).join("　")
     +'<br>建設：街道（'+costText(COST.road)+'）／開拓地（'+costText(COST.settlement)+'）／都市（'+costText(COST.city)+'）／発展カード（'+costText(COST.dev)+'）'
+    +'<br>銀行在庫：'+RES.map(function(r){ return RES_NAME[r]+S.bank[r]; }).join("・")
     +'<br>発展カードの残り '+S.deck.length+'枚 ／ 10点で勝利';
 }
 
@@ -1497,11 +1598,11 @@ function renderActions(){
 
   if(U.devChoice && (S.phase==="preroll"||S.phase==="action")){
     if(U.devChoice==="plenty"){
-      s='<h2>発見：資源を2枚選ぶ（'+U.plentySel.length+'／2）</h2>'
+      s='<h2>発見：銀行在庫から資源を選ぶ（'+U.plentySel.length+'／'+plentyNeed()+'）</h2>'
         +pickButtons("plenty",null)
         +(U.plentySel.length?'<p class="sub">選択中：'+U.plentySel.map(function(r){return RES_NAME[r];}).join("・")+'</p>':"")
         +'<div class="row"><button data-act="plentyReset">選び直す</button>'
-        +'<button class="primary grow" data-act="plentyOk" '+(U.plentySel.length===2?"":"disabled")+'>受け取る</button></div>';
+        +'<button class="primary grow" data-act="plentyOk" '+(U.plentySel.length===plentyNeed()&&plentyNeed()>0?"":"disabled")+'>受け取る</button></div>';
     } else {
       s='<h2>独占：集める資源を選ぶ</h2><p class="sub">他の全員から、その資源をすべてもらいます。</p>'
         +pickButtons("monopoly",U.monopolySel)
@@ -1524,11 +1625,11 @@ function renderActions(){
   if(S.phase==="action"){
     if(U.devChoice){
       if(U.devChoice==="plenty"){
-        s='<h2>発見：資源を2枚選ぶ（'+U.plentySel.length+'／2）</h2>'
+        s='<h2>発見：銀行在庫から資源を選ぶ（'+U.plentySel.length+'／'+plentyNeed()+'）</h2>'
           +pickButtons("plenty",null)
           +(U.plentySel.length?'<p class="sub">選択中：'+U.plentySel.map(function(r){return RES_NAME[r];}).join("・")+'</p>':"")
           +'<div class="row"><button data-act="plentyReset">選び直す</button>'
-          +'<button class="primary grow" data-act="plentyOk" '+(U.plentySel.length===2?"":"disabled")+'>受け取る</button></div>';
+          +'<button class="primary grow" data-act="plentyOk" '+(U.plentySel.length===plentyNeed()&&plentyNeed()>0?"":"disabled")+'>受け取る</button></div>';
       } else if(U.devChoice==="monopoly"){
         s='<h2>独占：集める資源を選ぶ</h2><p class="sub">他の全員から、その資源をすべてもらいます。</p>'
           +pickButtons("monopoly",U.monopolySel)
@@ -1558,24 +1659,40 @@ function renderActions(){
         var rate=bankRate(p2,U.bankGive);
         s+='<div class="tradeBox"><h3>銀行・港と交換（'+RES_NAME[U.bankGive]+rate+'枚 → 好きな1枚）</h3>'
           +'<div class="sub">出す資源</div>'+pickButtons("bankGive",U.bankGive)
-          +'<div class="sub">もらう資源</div>'+pickButtons("bankGet",U.bankGet,function(r){return r!==U.bankGive;})
+          +'<div class="sub">もらう資源（銀行在庫 '+RES_NAME[U.bankGet]+S.bank[U.bankGet]+'枚）</div>'+pickButtons("bankGet",U.bankGet,function(r){return r!==U.bankGive;})
           +'<button class="green" data-act="bankTrade" style="width:100%" '
-          +((pl.res[U.bankGive]>=rate&&U.bankGive!==U.bankGet)?"":"disabled")
-          +'>'+RES_NAME[U.bankGive]+rate+'枚を'+RES_NAME[U.bankGet]+'1枚に交換</button></div>';
+          +((pl.res[U.bankGive]>=rate&&U.bankGive!==U.bankGet&&S.bank[U.bankGet]>=1)?"":"disabled")
+          +'>'+RES_NAME[U.bankGive]+rate+'枚を'+RES_NAME[U.bankGet]+'1枚に交換</button>'
+          +(S.bank[U.bankGet]<1?'<p class="sub">銀行に'+RES_NAME[U.bankGet]+'の在庫がありません。</p>':"")
+          +'</div>';
         // プレイヤー交換
         var others=S.players.map(function(_,i){return i;}).filter(function(i){return i!==p2;});
         if(U.tradePartner===null||U.tradePartner===p2) U.tradePartner=others[0];
-        s+='<div class="tradeBox"><h3>プレイヤーと交換（1枚対1枚）</h3>'
+        var giveOk=hasBundle(pl,U.tradeGiveSel);
+        var bundlesOk=validTradeBundles(U.tradeGiveSel,U.tradeGetSel);
+        s+='<div class="tradeBox"><h3>プレイヤーと自由交渉（複数枚・複数種OK）</h3>'
           +'<div class="sub">相手</div><div class="pickRow">'
           +others.map(function(i){
             return '<button data-partner="'+i+'" class="'+(U.tradePartner===i?"sel":"")+'">'+esc(playerName(i))+'（資源'+totalRes(S.players[i])+'枚）</button>';
           }).join("")+'</div>'
-          +'<div class="sub">出す資源</div>'+pickButtons("tradeGive",U.tradeGive)
-          +'<div class="sub">欲しい資源</div>'+pickButtons("tradeGet",U.tradeGet,function(r){return r!==U.tradeGive;})
+          +'<div class="bundleHead"><span></span><span>出す</span><span>欲しい</span></div>'
+          +RES.map(function(r){
+            var gv=U.tradeGiveSel[r]||0, gt=U.tradeGetSel[r]||0;
+            function stepper(side,val,max){
+              return '<span class="stepper"><button data-trade-adj="'+side+':'+r+':-1" '+(val<=0?"disabled":"")+' aria-label="'+RES_NAME[r]+'を減らす">−</button>'
+                +'<b>'+val+'</b>'
+                +'<button data-trade-adj="'+side+':'+r+':1" '+(val>=max?"disabled":"")+' aria-label="'+RES_NAME[r]+'を増やす">＋</button></span>';
+            }
+            return '<div class="bundleRow"><span class="bundleRes" style="color:'+RES_COLOR[r]+'">'
+              +RES_KANJI[r]+" "+RES_NAME[r]+'<br><span class="sub">所持'+pl.res[r]+'</span></span>'
+              +stepper("give",gv,pl.res[r])+stepper("get",gt,19)+'</div>';
+          }).join("")
+          +'<p class="sub">提示内容：'+bundleText(U.tradeGiveSel)+' を出して、'+bundleText(U.tradeGetSel)+' が欲しい</p>'
+          +(!bundlesOk?'<p class="sub">出す側・欲しい側とも1枚以上で、同じ種類を両側には入れられません。</p>':"")
           +'<button class="green" data-act="proposeTrade" style="width:100%" '
-          +((pl.res[U.tradeGive]>=1&&S.players[U.tradePartner].res[U.tradeGet]>=1&&U.tradeGive!==U.tradeGet)?"":"disabled")
+          +((giveOk&&bundlesOk)?"":"disabled")
           +'>'+esc(playerName(U.tradePartner))+'に提示する</button>'
-          +'<p class="sub">人間同士は口で交渉してから提示してください。相手が画面で承諾すると成立します。</p></div>';
+          +'<p class="sub">人間同士は口で交渉してから提示してください。相手が画面で承諾すると成立します。CPUは内容を見て判断します。</p></div>';
       }
       s+='<button class="primary" data-act="endTurn" style="width:100%;margin-top:12px;font-size:17px;padding:13px;">手番を終える</button>';
     }
@@ -1593,10 +1710,12 @@ function renderOverlays(){
   // CPUからの交換提示
   if(S && S.tradeOffer && S.passTo===null && S.winner===null){
     var o=S.tradeOffer;
+    var canAccept=hasBundle(S.players[o.to],o.get);
     $("modalSheet").innerHTML='<h2>交換の提示</h2>'
       +'<p style="font-size:16px;line-height:1.8">'+esc(playerName(o.from))+'が提示しています。<br>'
-      +'あなたが <b>'+RES_NAME[o.get]+'1枚</b> を出して、<b>'+RES_NAME[o.give]+'1枚</b> を受け取る交換です。</p>'
-      +'<div class="row"><button class="green grow" data-act="acceptOffer" style="font-size:17px;padding:13px;">承諾する</button>'
+      +'あなたが <b>'+bundleText(o.get)+'</b> を出して、<b>'+bundleText(o.give)+'</b> を受け取る交換です。</p>'
+      +(canAccept?"":'<p class="sub">出す資源が足りないため承諾できません。</p>')
+      +'<div class="row"><button class="green grow" data-act="acceptOffer" style="font-size:17px;padding:13px;" '+(canAccept?"":"disabled")+'>承諾する</button>'
       +'<button class="grow" data-act="declineOffer" style="font-size:17px;padding:13px;">断る</button></div>';
     $("modalOverlay").classList.add("show");
   } else if(!U.humanTrade){
@@ -1751,31 +1870,42 @@ function handleAction(act){
       break;
     case "proposeTrade": {
       if(S.phase!=="action" || !pl.human) return;
-      var to=U.tradePartner, give=U.tradeGive, get=U.tradeGet;
-      if(pl.res[give]<1 || S.players[to].res[get]<1 || give===get) return;
+      var to=U.tradePartner;
+      var give={}, get={};
+      RES.forEach(function(r){
+        if(U.tradeGiveSel[r]>0) give[r]=U.tradeGiveSel[r];
+        if(U.tradeGetSel[r]>0) get[r]=U.tradeGetSel[r];
+      });
+      if(!validTradeBundles(give,get) || !hasBundle(pl,give)) return;
       if(S.players[to].human){
         U.humanTrade={from:p,to:to,give:give,get:get};
+        var canAcceptH=hasBundle(S.players[to],get);
         $("modalSheet").innerHTML='<h2>交換の提示</h2>'
           +'<p style="font-size:16px;line-height:1.8">'+esc(playerName(p))+'からの提示です。<br>'
-          +esc(playerName(to))+'が <b>'+RES_NAME[get]+'1枚</b> を出して、<b>'+RES_NAME[give]+'1枚</b> を受け取る交換です。</p>'
-          +'<div class="row"><button class="green grow" data-act="acceptHumanTrade" style="font-size:17px;padding:13px;">承諾する</button>'
+          +esc(playerName(to))+'が <b>'+bundleText(get)+'</b> を出して、<b>'+bundleText(give)+'</b> を受け取る交換です。</p>'
+          +(canAcceptH?"":'<p class="sub">出す資源が足りないため承諾できません。</p>')
+          +'<div class="row"><button class="green grow" data-act="acceptHumanTrade" style="font-size:17px;padding:13px;" '+(canAcceptH?"":"disabled")+'>承諾する</button>'
           +'<button class="grow" data-act="declineHumanTrade" style="font-size:17px;padding:13px;">断る</button></div>';
         $("modalOverlay").classList.add("show");
         return;
       }
-      if(cpuAcceptsTrade(to,p,give,get)){
-        playerTrade(p,to,give,get);
+      if(cpuAcceptsTradeBundle(to,p,give,get)){
+        playerTradeBundle(p,to,give,get);
         U.toast=playerName(to)+"が交換に応じました。";
+        // 提示内容を所持数に合わせて整える
+        RES.forEach(function(r){
+          if((U.tradeGiveSel[r]||0)>pl.res[r]) U.tradeGiveSel[r]=pl.res[r];
+        });
       } else {
         U.toast=playerName(to)+"は交換を断りました。";
-        log(playerName(to)+"は"+playerName(p)+"の交換提示を断りました。");
+        log(playerName(to)+"は"+playerName(p)+"の交換提示（"+bundleText(give)+"⇔"+bundleText(get)+"）を断りました。");
       }
       break;
     }
     case "acceptHumanTrade": {
       var ht=U.humanTrade; U.humanTrade=null;
       $("modalOverlay").classList.remove("show");
-      if(ht && playerTrade(ht.from,ht.to,ht.give,ht.get)) U.toast="交換が成立しました。";
+      if(ht && playerTradeBundle(ht.from,ht.to,ht.give,ht.get)) U.toast="交換が成立しました。";
       break;
     }
     case "declineHumanTrade":
@@ -1785,7 +1915,7 @@ function handleAction(act){
       break;
     case "acceptOffer": {
       var o=S.tradeOffer; S.tradeOffer=null;
-      if(o && playerTrade(o.from,o.to,o.give,o.get)) U.toast="交換が成立しました。";
+      if(o && playerTradeBundle(o.from,o.to,o.give,o.get)) U.toast="交換が成立しました。";
       saveGame(); renderAll(); scheduleCpu(); return;
     }
     case "declineOffer":
@@ -1806,7 +1936,7 @@ function handleAction(act){
       S.freeRoads=0; break;
     case "plentyReset": U.plentySel=[]; break;
     case "plentyOk":
-      if(U.devChoice==="plenty" && U.plentySel.length===2){
+      if(U.devChoice==="plenty" && U.plentySel.length===plentyNeed() && plentyNeed()>0){
         applyPlenty(p,U.plentySel); U.devChoice=null; U.plentySel=[]; S.pendingDev=null;
       }
       break;
@@ -1850,14 +1980,20 @@ document.addEventListener("click", function(ev){
     renderAll(); return;
   }
   if(el=closestAttr("data-partner")){ U.tradePartner=+el.getAttribute("data-partner"); renderAll(); return; }
+  if(el=closestAttr("data-trade-adj")){
+    var tp=el.getAttribute("data-trade-adj").split(":");
+    var sel=tp[0]==="give"?U.tradeGiveSel:U.tradeGetSel;
+    var cur=sel[tp[1]]||0, next=cur+(+tp[2]);
+    var max=tp[0]==="give"&&S?S.players[S.turn].res[tp[1]]:19;
+    sel[tp[1]]=Math.max(0,Math.min(max,next));
+    renderAll(); return;
+  }
   if(el=closestAttr("data-pick")){
     var parts=el.getAttribute("data-pick").split(":");
     var kind=parts[0], res=parts[1];
     if(kind==="bankGive"){ U.bankGive=res; if(U.bankGet===res) U.bankGet=RES.filter(function(x){return x!==res;})[0]; }
     else if(kind==="bankGet") U.bankGet=res;
-    else if(kind==="tradeGive"){ U.tradeGive=res; if(U.tradeGet===res) U.tradeGet=RES.filter(function(x){return x!==res;})[0]; }
-    else if(kind==="tradeGet") U.tradeGet=res;
-    else if(kind==="plenty"){ if(U.plentySel.length<2) U.plentySel.push(res); }
+    else if(kind==="plenty"){ var already=U.plentySel.filter(function(x){return x===res;}).length; if(U.plentySel.length<plentyNeed() && already<S.bank[res]) U.plentySel.push(res); }
     else if(kind==="monopoly") U.monopolySel=res;
     renderAll(); return;
   }
@@ -2002,6 +2138,7 @@ function runTests(){
     // 生産：開拓地1・都市2・盗賊ブロック
     S.buildings={}; S.roads={};
     var hexIdx=S.hexes.findIndex(function(h){return h.num>0;});
+    S.hexes.forEach(function(h,i){ if(i!==hexIdx) h.num=0; }); // 生産対象を1土地に限定
     var hv=HEX_VERTS[hexIdx][0];
     S.buildings[hv]={p:0,t:"settlement"};
     S.robber=(hexIdx+1)%19;
@@ -2073,6 +2210,84 @@ function runTests(){
     ok("独占で全員から集める", got===5 && S.players[0].res.wood===5 && S.players[1].res.wood===0);
     applyPlenty(0,["ore","ore"]);
     ok("発見で2枚", S.players[0].res.ore===2);
+    // 銀行在庫：初期19枚・生産で減る・コストと捨て札で戻る
+    newGameSilent(4,1);
+    ok("銀行在庫は各19枚", RES.every(function(r){return S.bank[r]===19;}));
+    S.buildings={}; S.roads={};
+    var ph=S.hexes.findIndex(function(h){return h.num>0;});
+    var pRes=S.hexes[ph].terrain, pNum=S.hexes[ph].num;
+    S.hexes.forEach(function(h,i){ if(i!==ph) h.num=0; }); // 生産対象を1土地に限定
+    S.robber=(ph+1)%19;
+    S.buildings[HEX_VERTS[ph][0]]={p:0,t:"settlement"};
+    produce(pNum);
+    ok("生産で銀行在庫が減る", S.bank[pRes]===18 && S.players[0].res[pRes]===1);
+    // 在庫不足：複数人が必要なら誰も受け取れない
+    S.buildings[HEX_VERTS[ph][2]]={p:1,t:"settlement"};
+    S.bank[pRes]=1;
+    var p0Before=S.players[0].res[pRes], p1Before=S.players[1].res[pRes];
+    produce(pNum);
+    ok("在庫不足・複数人は誰も受け取れない",
+      S.players[0].res[pRes]===p0Before && S.players[1].res[pRes]===p1Before && S.bank[pRes]===1);
+    // 在庫不足：1人だけなら残り分だけ
+    delete S.buildings[HEX_VERTS[ph][2]];
+    S.buildings[HEX_VERTS[ph][0]]={p:0,t:"city"};
+    produce(pNum);
+    ok("在庫不足・1人は残り分だけ", S.players[0].res[pRes]===p0Before+1 && S.bank[pRes]===0);
+    // 建設コストは銀行へ戻る
+    S.players[0].res={wood:1,brick:1,sheep:0,wheat:0,ore:0};
+    S.bank={wood:10,brick:10,sheep:10,wheat:10,ore:10};
+    S.buildings={}; S.roads={};
+    var roadEdge=EDGES[0].id;
+    buildRoad(0,roadEdge,false);
+    ok("建設コストが銀行へ戻る", S.bank.wood===11 && S.bank.brick===11
+      && S.players[0].res.wood===0 && S.players[0].res.brick===0);
+    // 捨て札は銀行へ戻る
+    S.players[1].res={wood:8,brick:0,sheep:0,wheat:0,ore:0};
+    doDiscard(1,{wood:4});
+    ok("捨て札が銀行へ戻る", S.bank.wood===15 && S.players[1].res.wood===4);
+    // 銀行交換は在庫が必要
+    S.players[0].res={wood:4,brick:0,sheep:0,wheat:0,ore:0};
+    S.bank.brick=0;
+    ok("銀行在庫なしでは交換できない", bankTrade(0,"wood","brick")===false
+      && S.players[0].res.wood===4);
+    S.bank.brick=1; S.bank.wood=10;
+    ok("銀行交換で在庫が増減する", bankTrade(0,"wood","brick")===true
+      && S.bank.wood===14 && S.bank.brick===0 && S.players[0].res.brick===1);
+    // 発見は在庫の分だけ
+    S.players[0].res=emptyRes(); S.bank.ore=1;
+    ok("発見は在庫不足分だけ受け取る", applyPlenty(0,["ore","ore"])===1
+      && S.players[0].res.ore===1 && S.bank.ore===0);
+    // 自由交渉：複数枚・複数種の束交換
+    S.players[0].res={wood:2,brick:1,sheep:0,wheat:0,ore:0};
+    S.players[1].res={wood:0,brick:0,sheep:1,wheat:1,ore:1};
+    ok("複数枚・複数種の交換",
+      playerTradeBundle(0,1,{wood:2,brick:1},{sheep:1,ore:1})===true
+      && S.players[0].res.wood===0 && S.players[0].res.sheep===1 && S.players[0].res.ore===1
+      && S.players[1].res.wood===2 && S.players[1].res.brick===1 && S.players[1].res.ore===0);
+    ok("ただで渡す交換は不可", playerTradeBundle(0,1,{sheep:1},{})===false
+      && S.players[0].res.sheep===1);
+    ok("同じ種類同士の交換は不可", playerTradeBundle(0,1,{sheep:1},{sheep:1})===false);
+    ok("所持不足の束交換は不可", playerTradeBundle(0,1,{wood:3},{wheat:1})===false);
+    // CPUの束提示判断：不足資源2枚と余剰1枚なら応じ、持っていない資源は出せない
+    S.buildings={}; S.roads={}; S.longestHolder=null; S.armyHolder=null;
+    S.players.forEach(function(pl){ pl.dev=[]; });
+    S.players[1].res={wood:0,brick:0,sheep:0,wheat:0,ore:4};
+    ok("CPUは有利な束提示に応じる",
+      cpuAcceptsTradeBundle(1,0,{wood:1,brick:1},{ore:1})===true);
+    ok("CPUは持っていない資源を出せない",
+      cpuAcceptsTradeBundle(1,0,{wood:1},{sheep:1})===false);
+    S.players[1].res={wood:3,brick:0,sheep:0,wheat:1,ore:1};
+    ok("CPUは不利な束提示を断る",
+      cpuAcceptsTradeBundle(1,0,{wood:1},{ore:1,wheat:1})===false);
+    // 旧セーブの銀行在庫復元
+    var legacy=JSON.parse(JSON.stringify(S));
+    delete legacy.bank;
+    S.players.forEach(function(pl){ pl.res=emptyRes(); });
+    S.players[0].res.wood=3; S.players[1].res.wood=2;
+    legacy.players=JSON.parse(JSON.stringify(S.players));
+    localStorage.setItem(SAVE_KEY,JSON.stringify(legacy));
+    var migrated=loadSave();
+    ok("旧セーブの銀行在庫復元", !!migrated && migrated.bank.wood===14 && migrated.bank.ore===19);
     // 略奪
     S.players[1].res={wood:0,brick:2,sheep:0,wheat:0,ore:0};
     var stolen=doSteal(0,1);
@@ -2114,7 +2329,7 @@ function runTests(){
     var taroIdx=S.players.findIndex(function(pl){return pl.name==="たろう";});
     S.phase="preroll"; S.turn=taroIdx; S.passTo=null; S.tradeOffer=null;
     ok("手番表示に変更名が反映", statusText().indexOf("たろう")>=0);
-    S.tradeOffer={from:taroIdx,to:(taroIdx+1)%4,give:"wood",get:"brick"};
+    S.tradeOffer={from:taroIdx,to:(taroIdx+1)%4,give:{wood:1},get:{brick:1}};
     ok("交換提示表示に変更名が反映", statusText().indexOf("たろう")>=0);
     S.tradeOffer=null;
     saveGame();
@@ -2219,7 +2434,9 @@ function pathVertices(path){
 renderSetupSegs();
 refreshContinue();
 window.__katan={ getState:function(){return S;}, runTests:runTests, newGame:newGame,
-  VERTICES:VERTICES, EDGES:EDGES, settlementSpots:settlementSpots, roadSpots:roadSpots };
+  VERTICES:VERTICES, EDGES:EDGES, settlementSpots:settlementSpots, roadSpots:roadSpots,
+  playerTradeBundle:playerTradeBundle, cpuAcceptsTradeBundle:cpuAcceptsTradeBundle,
+  bankTrade:bankTrade, produce:produce };
 </script>
 <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
@@ -2238,5 +2455,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="katan";window.__PAGE_VER__="20261215-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="katan";window.__PAGE_VER__="20261220-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

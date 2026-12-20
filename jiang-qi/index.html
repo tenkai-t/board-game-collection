@@ -134,10 +134,11 @@
   #statusLine{text-align:center;font-size:16px;font-weight:700;min-height:24px;letter-spacing:.04em;}
   #statusLine .sub{display:block;font-size:12.5px;color:var(--ink-dim);font-weight:400;margin-top:2px;}
   .btnRow{display:flex;gap:8px;}
-  .btnRow button{flex:1;padding:12px 4px;border-radius:12px;background:var(--panel);border:1px solid var(--line);
-    font-size:15px;font-weight:600;}
+  .btnRow button{flex:1;padding:12px 2px;border-radius:12px;background:var(--panel);border:1px solid var(--line);
+    font-size:14px;font-weight:600;}
   .btnRow button:disabled{opacity:.38;cursor:default;}
   .btnRow button.danger{color:#e0684f;}
+  .btnRow button.declareReady{background:var(--accent2);border-color:var(--accent2);color:#fff;}
   .kifuCard{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 14px;}
   .kifuCard h2{font-size:13px;letter-spacing:.14em;color:var(--ink-dim);margin:0 0 6px;font-weight:600;}
   #kifuList{margin:0;padding:0;list-style:none;max-height:168px;overflow-y:auto;font-size:14.5px;
@@ -266,6 +267,7 @@
         <div id="statusLine"></div>
         <div class="btnRow">
           <button id="undoBtn">待った</button>
+          <button id="declareBtn" disabled>入玉宣言</button>
           <button id="resignBtn" class="danger">投了</button>
           <button id="rulesBtnGame">ルール</button>
           <button id="toSetupBtn">設定へ</button>
@@ -300,6 +302,18 @@
     <div class="rowBtns">
       <button id="resignCancel">まだ指す</button>
       <button id="resignYes" class="primary">投了する</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== nyugyoku declare confirm ===== -->
+<div class="overlay" id="declareOverlay">
+  <div class="sheet" role="dialog" aria-modal="true" style="max-width:380px;text-align:center;">
+    <h2>入玉宣言</h2>
+    <p id="declareText" style="color:var(--ink-dim);"></p>
+    <div class="rowBtns">
+      <button id="declareCancel">まだ指す</button>
+      <button id="declareYes" class="primary">宣言する</button>
     </div>
   </div>
 </div>
@@ -340,11 +354,22 @@
       </ul>
       <h3>王手と詰み</h3>
       <p>王が次の手で取られる状態を「王手」と言います。王手をかけられたら、王を逃がす・攻め駒を取る・間に駒を置くなどして、必ず王手を解消しなければなりません。王手を放置する手や、自分の王が取られる場所へ王を動かす手は指せません。</p>
-      <h3>千日手と、このゲームの簡略化</h3>
+      <h3>千日手・連続王手の千日手</h3>
       <ul>
-        <li>同じ局面（盤面・持ち駒・手番）が4回現れたら「千日手」で引き分けになります。連続王手による千日手も、ここでは引き分けとして扱います。</li>
-        <li>王が敵陣に入ったときの「入玉宣言」による勝ち判定はありません。そのまま指し続けてください。</li>
+        <li>盤面・持ち駒・手番がすべて同じ局面が4回現れたら「千日手」で引き分けになります（公式戦では先後を交代して指し直しになりますが、このゲームでは引き分けです）。</li>
+        <li>ただし、同じ局面が4回現れるまでの一連の手順で片方が王手をかけ続けていた場合は「連続王手の千日手」で、王手をかけ続けた側の反則負けになります。</li>
       </ul>
+      <h3>入玉宣言</h3>
+      <p>玉が相手側の3段（敵陣）に入ったら、自分の手番に「入玉宣言」ボタンで宣言できます。次の条件をすべて満たしたときだけ宣言できます（公式ルールでは、条件を満たさない宣言は反則負けになるため、ボタンは宣言できるときだけ押せるようになっています）。</p>
+      <ul>
+        <li>玉が敵陣3段目以内に入っている。</li>
+        <li>敵陣3段目以内にある自分の駒が、玉を除いて10枚以上ある。</li>
+        <li>玉に王手がかかっていない。</li>
+        <li>点数が24点以上ある。点数は持ち駒と敵陣3段目以内の自分の駒だけを数え、大駒（飛・角）は5点、小駒（金・銀・桂・香・歩）は1点です。成った駒も同じ点数です。</li>
+      </ul>
+      <p>31点以上あれば宣言した側の勝ち、24〜30点なら引き分けになります（公式戦では指し直し）。大会では両者の合意による「27点制」（両者27点以上で無勝負、または後手勝ちとする方式）が使われることもありますが、このゲームでは日本将棋連盟の対局規則にある入玉宣言法を採用しています。CPUも、勝ちになる場合は宣言し、引き分けになる場合は大きく劣勢なときに宣言します。</p>
+      <h3>持将棋（500手）</h3>
+      <p>500手に達しても決着がつかない場合は「持将棋」で引き分けになります。500手目の時点で王手がかかっている場合は、王手が途切れた時点で引き分けになります。</p>
       <h3>操作</h3>
       <ul>
         <li>自分の駒や持ち駒をタップすると、指せる場所が表示されます。行き先をタップすると指せます。</li>
@@ -566,12 +591,93 @@ function genLegal(state){
   return res;
 }
 
-/* Repetition count >= 4 is sennichite (draw); no legal moves loses. */
-function gameStatus(state,repCount){
-  if(repCount>=4) return {over:true,winner:null,reason:'sennichite',legal:[],check:false};
+/* Repetition (sennichite), per the Japan Shogi Association rules:
+   the same position (board, hands, side to move) occurring 4 times is
+   sennichite. If, during the sequence from the first to the fourth
+   occurrence, every move by one side gave check, it is perpetual check
+   (renzoku-ote no sennichite) and that side loses by foul.
+   `states` ends with the current state. Returns null,
+   {type:'sennichite'} or {type:'perpetual',loser}. */
+function repetitionResult(states){
+  var key=posKey(states[states.length-1]), first=-1, count=0, i;
+  for(i=0;i<states.length;i++){
+    if(posKey(states[i])===key){ if(first<0) first=i; count++; }
+  }
+  if(count<4) return null;
+  var allCheck=[true,true], anyMove=[false,false];
+  for(i=first;i<states.length-1;i++){
+    var mover=states[i].turn;
+    anyMove[mover]=true;
+    if(!inCheck(states[i+1],states[i+1].turn)) allCheck[mover]=false;
+  }
+  for(var s=0;s<2;s++){
+    if(anyMove[s]&&allCheck[s]) return {type:'perpetual',loser:s};
+  }
+  return {type:'sennichite'};
+}
+/* Score (from the mover's perspective) if playing into `nextState`
+   completes a repetition, else null. Used by the CPU so it avoids
+   losing by perpetual check and takes a perpetual-check win. */
+function repetitionScore(historyStates,nextState){
+  var rep=repetitionResult(historyStates.concat([nextState]));
+  if(!rep) return null;
+  if(rep.type==='sennichite') return 0;
+  var mover=historyStates[historyStates.length-1].turn;
+  return rep.loser===mover?-90000:90000;
+}
+
+/* Nyugyoku declaration (entering-king declaration), per the Japan
+   Shogi Association rules art. 9-5: on your turn, if your king is in
+   the enemy camp (3 ranks), at least 10 of your pieces besides the
+   king are in the enemy camp, your king is not in check, and your
+   points are 24+, you may declare. Points count only hand pieces and
+   pieces inside the enemy camp: major pieces (rook/bishop) 5 points,
+   minor pieces 1 point. 31+ points wins; 24-30 is a draw (replay in
+   official play). Declaring without meeting the conditions loses, so
+   the UI only enables the button when canDeclare. Declarations are
+   only available before 500 moves. */
+function nyugyokuStatus(state,side,moveCount){
+  var king=kingPos(state.board,side);
+  var kr=king>=0?(king/9)|0:-1;
+  var kingIn=side===0?(kr>=0&&kr<=2):kr>=6;
+  var zoneCount=0, points=0, i, p;
+  for(i=0;i<81;i++){
+    p=state.board[i];
+    if(p&&p.o===side&&p.t!=='OU'&&inZone(side,(i/9)|0)){
+      zoneCount++;
+      points+=(p.t==='KA'||p.t==='HI')?5:1;
+    }
+  }
+  for(var ti=0;ti<7;ti++){
+    points+=state.hands[side][ti]*((TYPES[ti]==='KA'||TYPES[ti]==='HI')?5:1);
+  }
+  var checked=inCheck(state,side);
+  var canDeclare=kingIn&&zoneCount>=10&&!checked&&points>=24&&
+    (moveCount===undefined||moveCount<500);
+  return {kingIn:kingIn,zoneCount:zoneCount,checked:checked,points:points,
+          canDeclare:canDeclare,
+          result:points>=31?'win':(points>=24?'draw':null)};
+}
+
+/* No legal moves loses (mate or stalemate). Repetition is a draw,
+   perpetual check loses. At 500 moves the game is jishogi (draw),
+   unless check is on, in which case play continues until the check
+   sequence ends (art. 9-6). `states` is the position history ending
+   with `state`; `moveCount` is the number of moves played. */
+function gameStatus(state,states,moveCount){
   var legal=genLegal(state), chk=inCheck(state,state.turn);
   if(legal.length===0){
     return {over:true,winner:1-state.turn,reason:chk?'mate':'nomove',legal:legal,check:chk};
+  }
+  var rep=states?repetitionResult(states):null;
+  if(rep){
+    if(rep.type==='perpetual'){
+      return {over:true,winner:1-rep.loser,reason:'perpetual',legal:legal,check:chk};
+    }
+    return {over:true,winner:null,reason:'sennichite',legal:legal,check:chk};
+  }
+  if(moveCount!==undefined&&moveCount>=500&&!chk){
+    return {over:true,winner:null,reason:'jishogi500',legal:legal,check:chk};
   }
   return {over:false,winner:null,reason:null,legal:legal,check:chk};
 }
@@ -634,8 +740,10 @@ function decodeState(obj){
   return {board:board,hands:hands,turn:obj.t};
 }
 function posKey(state){
+  if(state._key) return state._key;
   var e=encodeState(state);
-  return e.b+'|'+e.h[0].join(',')+'|'+e.h[1].join(',')+'|'+e.t;
+  state._key=e.b+'|'+e.h[0].join(',')+'|'+e.h[1].join(',')+'|'+e.t;
+  return state._key;
 }
 
 /* ---- CPU ---- */
@@ -704,13 +812,14 @@ function negamax(state,depth,alpha,beta,ply,ctx){
   }
   return best;
 }
-function rootScore(state,moves,depth,deadline,historyCounts,useAlpha){
+function rootScore(state,moves,depth,deadline,historyStates,useAlpha){
   var ctx={nodes:0,deadline:deadline,timeout:{timeout:true}};
   var out=[], alpha=-Infinity;
   for(var i=0;i<moves.length;i++){
     var m=moves[i], next=applyMove(state,m), score;
-    if(historyCounts&&(historyCounts[posKey(next)]||0)>=3){
-      score=0; /* completing a repetition: draw */
+    var repScore=historyStates?repetitionScore(historyStates,next):null;
+    if(repScore!==null){
+      score=repScore; /* repetition: draw, perpetual-check win/loss */
     }else{
       try{
         score=-negamax(next,depth-1,-Infinity,useAlpha?-alpha:Infinity,1,ctx);
@@ -724,17 +833,27 @@ function rootScore(state,moves,depth,deadline,historyCounts,useAlpha){
   }
   return out;
 }
-function cpuChoose(state,diff,historyCounts){
-  if(diff==='strong') return cpuChooseStrong(state,historyCounts);
+/* CPU nyugyoku declaration: always declare a win; declare a draw
+   only when clearly worse on material. Returns 'win', 'draw' or null. */
+function cpuShouldDeclare(state,side,diff,moveCount){
+  var st=nyugyokuStatus(state,side,moveCount);
+  if(!st.canDeclare) return null;
+  if(st.result==='win') return 'win';
+  var ev=evaluate(state)*(side===0?1:-1);
+  if(ev<=-700) return 'draw';
+  return null;
+}
+function cpuChoose(state,diff,historyStates){
+  if(diff==='strong') return cpuChooseStrong(state,historyStates);
   var moves=genLegal(state);
   if(moves.length===0) return null;
   if(moves.length===1) return moves[0];
   var deadline=Date.now()+(diff==='normal'?2200:1200);
-  var scored=rootScore(state,orderMoves(moves,state),2,deadline,historyCounts,false);
+  var scored=rootScore(state,orderMoves(moves,state),2,deadline,historyStates,false);
   if(scored.length===0) return moves[0];
   if(diff==='normal'){
     scored.sort(function(a,b){return b.score-a.score;});
-    var deeper=rootScore(state,scored.map(function(x){return x.m;}),3,deadline,historyCounts,true);
+    var deeper=rootScore(state,scored.map(function(x){return x.m;}),3,deadline,historyStates,true);
     if(deeper.length>=Math.min(8,scored.length)){
       var byMove=new Map();
       deeper.forEach(function(x){byMove.set(x.m,x.score);});
@@ -1185,7 +1304,7 @@ function sSearch(ctx,depth,alpha,beta,ply){
   }
   return best;
 }
-function cpuChooseStrong(state,historyCounts){
+function cpuChooseStrong(state,historyStates){
   var legal=genLegal(state);
   if(legal.length===0) return null;
   if(legal.length===1) return legal[0];
@@ -1198,7 +1317,7 @@ function cpuChooseStrong(state,historyCounts){
     if(m.promote) heur+=(S_PVAL[TIDX[m.t]]-S_VAL[TIDX[m.t]])*10;
     if(m.drop) heur+=S_HAND_VAL[TIDX[m.t]]/8;
     return {m:m,code:sEncode(m.drop?81:m.from,m.to,TIDX[m.t],m.promote),
-      rep:historyCounts&&(historyCounts[posKey(applyMove(state,m))]||0)>=3,
+      repScore:historyStates?repetitionScore(historyStates,applyMove(state,m)):null,
       prev:heur,score:-Infinity};
   });
   var bestEntry=null;
@@ -1208,7 +1327,7 @@ function cpuChooseStrong(state,historyCounts){
     try{
       for(var i=0;i<ordered.length;i++){
         var e=ordered[i],score;
-        if(e.rep){score=0;}
+        if(e.repScore!==null){score=e.repScore;}
         else{
           sMake(ctx,e.code,0);
           if(alpha===-Infinity) score=-sSearch(ctx,depth-1,-Infinity,Infinity,1);
@@ -1266,11 +1385,10 @@ function legalMoves(){
   }
   return legalCache;
 }
-function historyCounts(){
-  var counts={};
-  G.stack.forEach(function(e){var k=posKey(e.state);counts[k]=(counts[k]||0)+1;});
-  var k=posKey(G.state); counts[k]=(counts[k]||0)+1;
-  return counts;
+function historyStates(){
+  var arr=G.stack.map(function(e){return e.state;});
+  arr.push(G.state);
+  return arr;
 }
 function sideName(side){return side===0?'先手':'後手';}
 function sideMark(side){return side===0?'▲':'△';}
@@ -1377,7 +1495,7 @@ function loadSave(){
 function newGame(){
   clearTimeout(cpuTimer); clearTimeout(resultTimer);
   cpuThinking=false; selected=null; legalCacheFor=null;
-  G={state:initialState(),stack:[],kifu:[],lastMove:null,over:false,winner:null,reason:null};
+  G={state:initialState(),stack:[],kifu:[],lastMove:null,over:false,winner:null,reason:null,reasonDetail:null};
   saveGame();
   showGame();
   render();
@@ -1391,8 +1509,7 @@ function doMove(move){
   G.kifu.push(notation);
   G.lastMove={from:move.from,to:move.to};
   selected=null;
-  var rep=historyCounts()[posKey(G.state)]||1;
-  var status=gameStatus(G.state,rep);
+  var status=gameStatus(G.state,historyStates(),G.kifu.length);
   render();
   if(status.over){
     finish(status.winner,status.reason);
@@ -1401,8 +1518,8 @@ function doMove(move){
     maybeCpu();
   }
 }
-function finish(winner,reason){
-  G.over=true; G.winner=winner; G.reason=reason;
+function finish(winner,reason,detail){
+  G.over=true; G.winner=winner; G.reason=reason; G.reasonDetail=detail||null;
   clearSave();
   render();
   resultTimer=setTimeout(showResult,750);
@@ -1415,7 +1532,11 @@ function resultText(){
     mate:'詰みです。王の逃げ場がなくなりました。',
     nomove:'指せる手がなくなりました。',
     resign:'投了による決着です。',
-    sennichite:'千日手です。同じ局面が4回現れました。'
+    sennichite:'千日手です。同じ局面が4回現れました。',
+    perpetual:'連続王手の千日手です。王手をかけ続けた側の反則負けです。',
+    nyugyoku:'入玉宣言が成立しました'+(G.reasonDetail?'（'+G.reasonDetail+'）':'')+'。',
+    nyugyokuDraw:'入玉宣言により引き分けです'+(G.reasonDetail?'（'+G.reasonDetail+'）':'')+'。',
+    jishogi500:'500手に達したため、持将棋で引き分けです。'
   }[G.reason]||'';
   return {title:title,reason:reason};
 }
@@ -1432,8 +1553,17 @@ function maybeCpu(){
   cpuThinking=true;
   render();
   cpuTimer=setTimeout(function(){
+    var cpuSide=G.state.turn, decl=null;
+    try{decl=cpuShouldDeclare(G.state,cpuSide,settings.diff,G.kifu.length);}catch(e){decl=null;}
+    if(decl){
+      cpuThinking=false;
+      var ns=nyugyokuStatus(G.state,cpuSide,G.kifu.length);
+      if(decl==='win') finish(cpuSide,'nyugyoku',ns.points+'点');
+      else finish(null,'nyugyokuDraw',ns.points+'点');
+      return;
+    }
     var move=null;
-    try{move=cpuChoose(G.state,settings.diff,historyCounts());}catch(e){move=null;}
+    try{move=cpuChoose(G.state,settings.diff,historyStates());}catch(e){move=null;}
     cpuThinking=false;
     if(!move){
       var legal=genLegal(G.state);
@@ -1448,7 +1578,7 @@ function undoPair(){
   if(isCpuTurn()) return;
   clearTimeout(resultTimer);
   $('resultOverlay').classList.remove('open');
-  G.over=false; G.winner=null; G.reason=null;
+  G.over=false; G.winner=null; G.reason=null; G.reasonDetail=null;
   var entry=null;
   for(var i=0;i<2;i++) entry=G.stack.pop();
   G.state=entry.state;
@@ -1485,6 +1615,10 @@ function render(){
   $('undoBtn').style.display=settings.mode==='cpu'?'':'none';
   $('undoBtn').disabled=cpuThinking||G.over||isCpuTurn()||G.stack.length<2;
   $('resignBtn').disabled=cpuThinking||G.over;
+  var canDeclare=!G.over&&!cpuThinking&&!isCpuTurn()&&
+    nyugyokuStatus(G.state,G.state.turn,G.kifu.length).canDeclare;
+  $('declareBtn').disabled=!canDeclare;
+  $('declareBtn').classList.toggle('declareReady',canDeclare);
 }
 function renderPlate(el,side){
   var turn=G.state.turn===side&&!G.over;
@@ -1598,7 +1732,12 @@ function renderStatus(){
   }
   if(chk&&!cpuThinking) sub='王手がかかっています。王手を解消してください。';
   else if(selected) sub='行き先をタップしてください。';
-  else if(!cpuThinking&&(settings.mode==='2p'||turn===settings.humanSide)) sub='駒を選ぶと指せる場所が表示されます。';
+  else if(!cpuThinking&&(settings.mode==='2p'||turn===settings.humanSide)){
+    var ns=nyugyokuStatus(G.state,turn,G.kifu.length);
+    sub=ns.canDeclare
+      ?'入玉宣言ができます（'+ns.points+'点）。'
+      :'駒を選ぶと指せる場所が表示されます。';
+  }
   el.innerHTML=escHtml(main)+(sub?'<span class="sub">'+escHtml(sub)+'</span>':'');
 }
 function onCell(idx){
@@ -1742,7 +1881,7 @@ $('continueBtn').addEventListener('click',function(){
   settings=saved.settings;
   syncNameInputs();
   G={state:saved.state,stack:saved.stack,kifu:saved.kifu,lastMove:saved.lastMove,
-     over:false,winner:null,reason:null};
+     over:false,winner:null,reason:null,reasonDetail:null};
   showGame();
   render();
   maybeCpu();
@@ -1761,6 +1900,25 @@ $('resignYes').addEventListener('click',function(){
   $('resignOverlay').classList.remove('open');
   var loser=settings.mode==='cpu'?settings.humanSide:G.state.turn;
   finish(1-loser,'resign');
+});
+$('declareBtn').addEventListener('click',function(){
+  if(!G||G.over||cpuThinking||isCpuTurn()) return;
+  var turn=G.state.turn;
+  var ns=nyugyokuStatus(G.state,turn,G.kifu.length);
+  if(!ns.canDeclare) return;
+  $('declareText').textContent=nameWithSide(turn)+'の入玉宣言です。敵陣の駒'+ns.zoneCount+
+    '枚・'+ns.points+'点で、'+(ns.result==='win'?'宣言した側の勝ち':'引き分け')+'になります。';
+  $('declareOverlay').classList.add('open');
+});
+$('declareCancel').addEventListener('click',function(){$('declareOverlay').classList.remove('open');});
+$('declareYes').addEventListener('click',function(){
+  $('declareOverlay').classList.remove('open');
+  if(!G||G.over||cpuThinking||isCpuTurn()) return;
+  var turn=G.state.turn;
+  var ns=nyugyokuStatus(G.state,turn,G.kifu.length);
+  if(!ns.canDeclare) return;
+  if(ns.result==='win') finish(turn,'nyugyoku',ns.points+'点');
+  else finish(null,'nyugyokuDraw',ns.points+'点');
 });
 $('toSetupBtn').addEventListener('click',showSetup);
 $('resultSetupBtn').addEventListener('click',showSetup);
@@ -1788,6 +1946,7 @@ document.addEventListener('keydown',function(e){
   if(e.key!=='Escape') return;
   $('rulesOverlay').classList.remove('open');
   $('resignOverlay').classList.remove('open');
+  $('declareOverlay').classList.remove('open');
   $('promoteOverlay').classList.remove('open');
   pendingPromote=null;
 });
@@ -1812,5 +1971,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="jiang-qi";window.__PAGE_VER__="20261215-2";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="jiang-qi";window.__PAGE_VER__="20261220-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
