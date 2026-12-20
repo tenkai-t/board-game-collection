@@ -164,18 +164,17 @@ var STALLS = {
   popcorn:{name:"ポップコーン", bg:"#fff3e0"},
   ice:    {name:"アイス",       bg:"#e1f5fe"},
   drink:  {name:"ドリンク",     bg:"#e8f5e9"},
-  hotdog: {name:"ホットドッグ", bg:"#fbe9e7"},
-  gift:   {name:"おみやげ",     bg:"#f3e5f5"},
-  balloon:{name:"ふうせん",     bg:"#fce4ec"}
+  hotdog: {name:"ホットドッグ", bg:"#fbe9e7"}
 };
 var STALL_KEYS = Object.keys(STALLS);
+/* 実物: 囲いは定員6・5・4の3つ（屋台置き場は6・5頭囲いに1つずつ、4頭囲いに2つで計4つ）。
+   得点は満員/あと1頭、満員ボーナスは6頭囲い0枚・5頭囲い2枚・4頭囲い1枚。拡張は定員5・9/5点・ボーナス2枚。 */
 var ENC_TEMPLATES = [
-  {cap:6, pts:10, coinBonus:3},
-  {cap:5, pts:9,  coinBonus:2},
-  {cap:5, pts:8,  coinBonus:1},
-  {cap:4, pts:5,  coinBonus:1}
+  {cap:6, pts:10, ptsNear:6, coinBonus:0, stallCap:1},
+  {cap:5, pts:8,  ptsNear:5, coinBonus:2, stallCap:1},
+  {cap:4, pts:5,  ptsNear:4, coinBonus:1, stallCap:2}
 ];
-var EXPANSION = {cap:5, pts:6, coinBonus:1};
+var EXPANSION = {cap:5, pts:9, ptsNear:5, coinBonus:2, stallCap:1};
 var SEAT_COLORS = ["#2e7d32","#1565c0","#c62828","#6a1b9a","#ef6c00"];
 var SAVE_KEY = "bgc_save_zooloretto";
 var NAMES_KEY = "bgc_names_zooloretto";
@@ -199,8 +198,6 @@ function stallSVG(st){
     ice:'<path d="M12 18 h12 l-6 15 z" fill="#d7a86b"/><path d="M13.5 22 l7 4 M22.5 22 l-7 4" stroke="#a97c50" stroke-width="1.4"/><circle cx="18" cy="13" r="7" fill="#f48fb1"/><circle cx="15" cy="10" r="1.4" fill="#fff"/>',
     drink:'<path d="M11 12 h14 l-1.8 20 h-10.4 z" fill="#a5d6a7"/><path d="M11.6 19 h12.8 l-.7 7 h-11.4 z" fill="#43a047"/><path d="M20 12 l3.5-8" stroke="#e53935" stroke-width="2.6" stroke-linecap="round"/><rect x="9.5" y="9.5" width="17" height="3.4" rx="1.6" fill="#c8e6c9"/>',
     hotdog:'<path d="M5 20 q13-9 26 0 q-3 8-13 8 q-10 0-13-8z" fill="#e3b778"/><path d="M8 18 q10-6 20 0" stroke="#c62828" stroke-width="4.6" fill="none" stroke-linecap="round"/><path d="M10 16.5 q3 2.4 6 0 q3-2.4 6 0 q2.4 2 4 .6" stroke="#fdd835" stroke-width="1.8" fill="none"/>',
-    gift:'<rect x="8" y="15" width="20" height="16" rx="2" fill="#8e24aa"/><rect x="6" y="10" width="24" height="6" rx="2" fill="#ab47bc"/><rect x="16" y="10" width="4" height="21" fill="#fdd835"/><path d="M18 10 q-7-8-9-3 q-1.6 4 9 3 M18 10 q7-8 9-3 q1.6 4-9 3" fill="none" stroke="#fdd835" stroke-width="2.4"/>',
-    balloon:'<ellipse cx="18" cy="13" rx="9" ry="11" fill="#ec407a"/><path d="M14 6 q-3 5-1.6 10" stroke="#f8bbd0" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M16.4 24 h3.2 l-1.6 3 z" fill="#ad1457"/><path d="M18 27 q-3 3 0 6" stroke="#78909c" stroke-width="1.6" fill="none"/>'
   }[st] || "";
   return '<svg viewBox="0 0 36 36" aria-hidden="true">' + s + "</svg>";
 }
@@ -229,20 +226,31 @@ function tileHTML(t, opts){
 }
 
 /* ============ ゲームロジック ============ */
-function makeEnclosure(tpl){ return {cap:tpl.cap, pts:tpl.pts, coinBonus:tpl.coinBonus, animals:[], stall:null, babiesBorn:0, bonusPaid:false}; }
+function makeEnclosure(tpl){
+  var stalls = [];
+  for(var i=0;i<(tpl.stallCap||1);i++) stalls.push(null);
+  return {cap:tpl.cap, pts:tpl.pts, ptsNear:tpl.ptsNear, coinBonus:tpl.coinBonus,
+    stallCap:tpl.stallCap||1, animals:[], stalls:stalls, babiesBorn:0};
+}
+function encHasStall(e){ return e.stalls.some(function(s){ return !!s; }); }
+function stallTypesOf(p){
+  var types = {};
+  p.enclosures.forEach(function(e){ e.stalls.forEach(function(s){ if(s) types[s.st] = true; }); });
+  return types;
+}
 function makePlayer(name, isCPU){
-  return { name:name, isCPU:!!isCPU, coins:2, expanded:false, barn:[],
+  return { name:name, isCPU:!!isCPU, coins:2, expansionsUsed:0, maxExpansions:1, barn:[],
     enclosures: ENC_TEMPLATES.map(makeEnclosure) };
 }
 function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t; } return a; }
 function buildDeck(nPlayers){
   var nSpecies = nPlayers + 3; /* 2人5種〜5人8種 */
   var deck = [];
-  SPECIES_KEYS.slice(0, nSpecies).forEach(function(sp){
+  shuffle(SPECIES_KEYS.slice()).slice(0, nSpecies).forEach(function(sp){
     var sexes = ["m","m","f","f","n","n","n","n","n","n","n"]; /* 11枚: オス2 メス2 通常7 */
     sexes.forEach(function(sx){ deck.push({k:"a", sp:sp, sex:sx}); });
   });
-  STALL_KEYS.forEach(function(st){ deck.push({k:"s", st:st}); deck.push({k:"s", st:st}); }); /* 屋台12枚 */
+  STALL_KEYS.forEach(function(st){ for(var i=0;i<3;i++) deck.push({k:"s", st:st}); }); /* 屋台4種類×3枚=12枚 */
   for(var i=0;i<12;i++) deck.push({k:"c"}); /* コイン12枚 */
   return shuffle(deck);
 }
@@ -257,26 +265,33 @@ function validEnclosures(p, tile){
 }
 function validStallSlots(p){
   var res = [];
-  p.enclosures.forEach(function(e, i){ if(!e.stall) res.push(i); });
+  p.enclosures.forEach(function(e, i){
+    e.stalls.forEach(function(s, j){ if(!s) res.push({e:i, s:j}); });
+  });
   return res;
 }
-/* 動物を囲いへ。戻り値: 起きた出来事の文字列配列 */
-function placeAnimal(p, eIdx, tile){
+/* 動物を囲いへ。戻り値: 起きた出来事の文字列配列。opts.noBonus で満員ボーナスなし（入れ替え時） */
+function placeAnimal(p, eIdx, tile, opts){
   var events = [];
   var e = p.enclosures[eIdx];
+  var wasFull = e.animals.length >= e.cap;
   e.animals.push(tile);
-  /* 繁殖: オスとメスのペアごとに赤ちゃん1頭 */
+  /* 繁殖: オスとメスのペアごとに赤ちゃん1頭（赤ちゃんタイルは各種2枚まで） */
   var males = e.animals.filter(function(a){return a.sex==="m";}).length;
   var females = e.animals.filter(function(a){return a.sex==="f";}).length;
   var pairs = Math.min(males, females);
   while(e.babiesBorn < pairs){
     e.babiesBorn++;
+    if(typeof S !== "undefined" && S && S.offspringLeft){
+      if(!(S.offspringLeft[tile.sp] > 0)){ events.push(SPECIES[tile.sp].name + "の赤ちゃんタイルは残っていませんでした"); continue; }
+      S.offspringLeft[tile.sp]--;
+    }
     var baby = {k:"a", sp:tile.sp, sex:"b"};
     if(e.animals.length < e.cap){ e.animals.push(baby); events.push(SPECIES[tile.sp].name + "の赤ちゃんが生まれました"); }
     else { p.barn.push(baby); events.push(SPECIES[tile.sp].name + "の赤ちゃんが生まれましたが、囲いが満員で納屋へ入りました"); }
   }
-  if(e.animals.length >= e.cap && !e.bonusPaid){
-    e.bonusPaid = true; p.coins += e.coinBonus;
+  if(!wasFull && e.animals.length >= e.cap && e.coinBonus > 0 && !(opts && opts.noBonus)){
+    p.coins += e.coinBonus;
     events.push("囲いが満員になり、ボーナス" + e.coinBonus + "コインを受け取りました");
   }
   return events;
@@ -284,16 +299,17 @@ function placeAnimal(p, eIdx, tile){
 function scorePlayer(p){
   var encPts = 0, details = [];
   p.enclosures.forEach(function(e){
-    var pts = 0, label;
-    if(e.animals.length >= e.cap){ pts = e.pts; label = "満員"; }
-    else if(e.animals.length > 0 && e.stall){ pts = e.animals.length; label = "屋台あり"; }
+    var pts = 0, label, empty = e.cap - e.animals.length;
+    if(empty <= 0){ pts = e.pts; label = "満員"; }
+    else if(empty === 1){ pts = e.ptsNear; label = "あと1頭"; }
+    else if(e.animals.length > 0 && encHasStall(e)){ pts = e.animals.length; label = "屋台あり"; }
     else if(e.animals.length > 0){ pts = 0; label = "屋台なし"; }
     else label = "空き";
     encPts += pts;
-    details.push({species:encSpecies(e), count:e.animals.length, cap:e.cap, pts:pts, label:label, stall:e.stall?e.stall.st:null});
+    details.push({species:encSpecies(e), count:e.animals.length, cap:e.cap, pts:pts, label:label,
+      stall:(e.stalls.filter(Boolean)[0] || {}).st || null});
   });
-  var stallTypes = {};
-  p.enclosures.forEach(function(e){ if(e.stall) stallTypes[e.stall.st] = true; });
+  var stallTypes = stallTypesOf(p);
   var stallPts = Object.keys(stallTypes).length * 2;
   var barnSpecies = {}, barnStalls = {};
   p.barn.forEach(function(t){
@@ -322,7 +338,8 @@ function saveGame(){
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch(e){}
 }
 function loadSave(){
-  try { var s = JSON.parse(localStorage.getItem(SAVE_KEY) || "null"); return (s && s.players) ? s : null; }
+  try { var s = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
+    return (s && s.players && s.v === 2) ? s : null; } /* 旧ルールの保存は読み込まない */
   catch(e){ return null; }
 }
 function clearSave(){ try { localStorage.removeItem(SAVE_KEY); } catch(e){} }
@@ -336,19 +353,31 @@ function newGame(){
     var nm = (CFG.names[i] || "").trim();
     var isCPU = CFG.types[i] === "cpu";
     if(!nm) nm = isCPU ? "CPU" + (i+1) : "プレイヤー" + (i+1);
-    players.push(makePlayer(nm, isCPU));
+    var pl = makePlayer(nm, isCPU);
+    pl.maxExpansions = CFG.count === 2 ? 2 : 1; /* 2人用は拡張ボード2枚 */
+    players.push(pl);
   }
   try { localStorage.setItem(NAMES_KEY, JSON.stringify({names:CFG.names, types:CFG.types, count:CFG.count})); } catch(e){}
+  var allDeck = buildDeck(CFG.count);
+  var endDeck = allDeck.splice(0, 15); /* 別置き15枚。最初の1枚を引いたラウンドが最終 */
+  /* 2人用: トラック3台の計3枠を裏向きタイルで封鎖（1枠・2枠・0枠） */
+  var truckCaps = CFG.count === 2 ? shuffle([2, 1, 3])
+    : Array.from({length:truckCount(CFG.count)}, function(){ return 3; });
+  var offspringLeft = {};
+  SPECIES_KEYS.forEach(function(sp){ offspringLeft[sp] = 2; });
   S = {
+    v: 2,
     players: players,
     trucks: Array.from({length:truckCount(CFG.count)}, function(){ return []; }),
-    deck: buildDeck(CFG.count),
+    truckCaps: truckCaps,
+    deck: allDeck, endDeck: endDeck, offspringLeft: offspringLeft,
     current: 0, taken: players.map(function(){return false;}),
-    firstTaker: null, round: 1, finalRound: false, lastRoundNext: false,
+    lastTaker: null, round: 1, finalRound: false,
     mode: "action", drawn: null, pending: [], pendingSel: 0, pendingFrom: null,
     viewPlayer: 0, lastHuman: null, handoff: false, log: [], token: 0
   };
   log("<b>" + esc(players[0].name) + "</b> からスタート。タイルを引いてトラックに載せるか、トラックを引き取りましょう。");
+  if(CFG.count === 2) log("2人用ルール：拡張ボードは2枚まで、トラックの封鎖枠（裏向き）には載せられません。");
   maybeHandoff();
   render();
 }
@@ -358,11 +387,19 @@ function maybeHandoff(){
 }
 function dismissHandoff(){ S.handoff = false; S.lastHuman = S.current; render(); }
 
-function checkFinalTrigger(){
-  if(!S.finalRound && !S.lastRoundNext && S.deck.length <= 15){
-    S.lastRoundNext = true;
-    log("山札が残り15枚になりました。<b>次のラウンドが最終ラウンド</b>です。");
+function tilesLeft(){ return S.deck.length + S.endDeck.length; }
+function truckCap(i){ return S.truckCaps[i]; }
+function drawTileFromDeck(){
+  if(S.deck.length) return S.deck.pop();
+  if(S.endDeck.length){
+    var t = S.endDeck.pop();
+    if(!S.finalRound){
+      S.finalRound = true;
+      log("別置きの山札に手がかかりました。<b>このラウンドが最終ラウンド</b>です。");
+    }
+    return t;
   }
+  return null;
 }
 function advanceTurn(){
   S.mode = "action"; S.drawn = null; S.pending = []; S.pendingFrom = null; S.token++;
@@ -375,12 +412,13 @@ function advanceTurn(){
 }
 function endRound(){
   if(S.finalRound){ gameOver(); return; }
-  if(S.lastRoundNext){ S.finalRound = true; S.lastRoundNext = false; log("<b>最終ラウンド</b>が始まりました。"); }
   S.round++;
+  /* 残ったトラックの表向きタイルは取り除く（2人用の封鎖枠はそのまま） */
   S.trucks = Array.from({length:truckCount(S.players.length)}, function(){ return []; });
   S.taken = S.players.map(function(){return false;});
-  S.current = (S.firstTaker === null ? 0 : S.firstTaker);
-  S.firstTaker = null;
+  /* 次のラウンドは最後にトラックを取った人から */
+  S.current = (S.lastTaker === null ? 0 : S.lastTaker);
+  S.lastTaker = null;
   S.viewPlayer = S.current; S.mode = "action"; S.token++;
   log("ラウンド" + S.round + "開始。<b>" + esc(cur().name) + "</b> からです。");
   maybeHandoff();
@@ -400,14 +438,15 @@ function autoPlace(p, tile){
     var slots = validStallSlots(p);
     if(!slots.length){ p.barn.push(tile); return tileName(tile) + "は置き場がなく納屋へ入りました"; }
     var best = slots[0], bestScore = -1;
-    slots.forEach(function(i){
-      var e = p.enclosures[i];
-      var sc = e.animals.length >= e.cap ? 0.5 : e.animals.length * 2 + (e.animals.length ? 3 : 0);
-      var types = {}; p.enclosures.forEach(function(x){ if(x.stall) types[x.stall.st]=true; });
-      if(!types[tile.st]) sc += 2;
-      if(sc > bestScore){ bestScore = sc; best = i; }
+    slots.forEach(function(sl){
+      var e = p.enclosures[sl.e];
+      var empty = e.cap - e.animals.length;
+      var sc = empty <= 1 ? 0.5 : e.animals.length * 2 + (e.animals.length ? 3 : 0);
+      if(encHasStall(e)) sc -= 4; /* すでに屋台がある囲いは後回し */
+      if(!stallTypesOf(p)[tile.st]) sc += 2;
+      if(sc > bestScore){ bestScore = sc; best = sl; }
     });
-    p.enclosures[best].stall = tile;
+    p.enclosures[best.e].stalls[best.s] = tile;
     return tileName(tile) + "を囲いの横に置きました";
   }
   var valid = validEnclosures(p, tile);
@@ -434,17 +473,16 @@ function finishPendingIfDone(){
 /* ============ 人間のアクション ============ */
 function doDraw(){
   if(S.mode !== "action" || cur().isCPU) return;
-  if(!S.deck.length) return;
-  if(!S.trucks.some(function(t){ return t.length < 3; })) return;
+  if(!tilesLeft()) return;
+  if(!S.trucks.some(function(t, i){ return t.length < truckCap(i); })) return;
   S.lastHuman = S.current;
-  S.drawn = S.deck.pop();
-  checkFinalTrigger();
+  S.drawn = drawTileFromDeck();
   S.mode = "placeTruck";
   log("<b>" + esc(cur().name) + "</b> が「" + tileName(S.drawn) + "」を引きました。載せるトラックを選んでください。");
   render();
 }
 function placeOnTruck(i){
-  if(S.mode !== "placeTruck" || S.trucks[i].length >= 3) return;
+  if(S.mode !== "placeTruck" || S.trucks[i].length >= truckCap(i)) return;
   S.trucks[i].push(S.drawn);
   log("<b>" + esc(cur().name) + "</b> がトラック" + (i+1) + "に「" + tileName(S.drawn) + "」を載せました。");
   S.drawn = null;
@@ -455,7 +493,7 @@ function takeTruck(i){
   S.lastHuman = S.current;
   var tiles = S.trucks[i]; S.trucks[i] = [];
   S.taken[S.current] = true;
-  if(S.firstTaker === null) S.firstTaker = S.current;
+  S.lastTaker = S.current;
   log("<b>" + esc(cur().name) + "</b> がトラック" + (i+1) + "（" + tiles.map(tileName).join("、") + "）を引き取りました。");
   startPending(tiles, "truck");
 }
@@ -480,11 +518,11 @@ function placePendingEnclosure(eIdx){
   S.pending.splice(S.pendingSel, 1);
   finishPendingIfDone();
 }
-function placePendingStall(eIdx){
+function placePendingStall(eIdx, sIdx){
   if(S.mode !== "placing") return;
   var t = pendingTile(); if(!t || t.k !== "s") return;
-  if(cur().enclosures[eIdx].stall) return;
-  cur().enclosures[eIdx].stall = t;
+  if(cur().enclosures[eIdx].stalls[sIdx]) return;
+  cur().enclosures[eIdx].stalls[sIdx] = t;
   log("<b>" + esc(cur().name) + "</b> が「" + tileName(t) + "」を置きました。");
   S.pending.splice(S.pendingSel, 1);
   finishPendingIfDone();
@@ -492,8 +530,7 @@ function placePendingStall(eIdx){
 function placePendingBarn(){
   if(S.mode !== "placing") return;
   var t = pendingTile(); if(!t) return;
-  var canPlace = t.k === "a" ? validEnclosures(cur(), t).length > 0 : validStallSlots(cur()).length > 0;
-  if(canPlace) return; /* 置ける場合は納屋に入れられない */
+  /* 置ける囲い・置き場があっても、任意で納屋へ入れられる */
   cur().barn.push(t);
   log("<b>" + esc(cur().name) + "</b> の「" + tileName(t) + "」は納屋へ入りました。");
   S.pending.splice(S.pendingSel, 1);
@@ -503,17 +540,25 @@ function doPass(){
   if(S.mode !== "action" || cur().isCPU) return;
   S.lastHuman = S.current;
   S.taken[S.current] = true;
-  if(S.firstTaker === null) S.firstTaker = S.current;
+  S.lastTaker = S.current;
   log("<b>" + esc(cur().name) + "</b> は何もできず、このラウンドを終えました。");
   advanceTurn();
 }
 
 /* ============ お金アクション ============ */
+function areaLabel(p, area){
+  if(area.area === "barn") return "納屋の" + SPECIES[area.sp].name + area.count + "頭";
+  return "囲い" + (area.area + 1) + "（定員" + p.enclosures[area.area].cap + "）の" +
+    SPECIES[area.sp].name + area.count + "頭";
+}
 function buildMoneyOptions(pIdx){
   var p = S.players[pIdx], opts = [];
-  if(p.coins >= 3 && !p.expanded)
-    opts.push({kind:"expand", cost:3, label:"動物園を拡張する（3コイン）— 定員5・満員6点の囲いと屋台置き場を追加"});
+  if(p.coins >= 3 && p.expansionsUsed < p.maxExpansions)
+    opts.push({kind:"expand", cost:3,
+      label:"動物園を拡張する（3コイン）— 定員5・満員9点／あと1頭5点・満員ボーナス2コインの囲いと屋台置き場を追加" +
+        (p.maxExpansions > 1 ? "（拡張ボード残り" + (p.maxExpansions - p.expansionsUsed) + "枚）" : "")});
   if(p.coins >= 1){
+    /* 移動: 納屋の動物・屋台を動物園へ */
     var seen = {};
     p.barn.forEach(function(t, i){
       var key = t.k + (t.sp || t.st) + (t.sex || "");
@@ -521,19 +566,46 @@ function buildMoneyOptions(pIdx){
       var placeable = t.k === "a" ? validEnclosures(p, t).length > 0 : (t.k === "s" && validStallSlots(p).length > 0);
       if(placeable) opts.push({kind:"move", cost:1, tileIdx:i, label:"納屋の「" + tileName(t) + "」を動物園へ移す（1コイン）"});
     });
-    var barnSpecies = {};
-    p.barn.forEach(function(t){ if(t.k === "a") barnSpecies[t.sp] = true; });
+    /* 移動: 屋台を置き場から別の置き場・納屋へ */
+    var seenStallMove = {};
     p.enclosures.forEach(function(e, eIdx){
-      if(!e.animals.length) return;
-      Object.keys(barnSpecies).forEach(function(sp){
-        if(sp === encSpecies(e)) return;
-        var cnt = p.barn.filter(function(t){ return t.k==="a" && t.sp===sp; }).length;
-        opts.push({kind:"exchange", cost:1, eIdx:eIdx, sp:sp,
-          label:"囲いの" + SPECIES[encSpecies(e)].name + e.animals.length + "頭と、納屋の" + SPECIES[sp].name + cnt + "頭を入れ替える（1コイン）"});
+      e.stalls.forEach(function(t, sIdx){
+        if(!t) return;
+        validStallSlots(p).forEach(function(sl){
+          if(sl.e === eIdx) return;
+          var key = t.st + "|" + eIdx + ">" + sl.e;
+          if(seenStallMove[key]) return; seenStallMove[key] = true;
+          opts.push({kind:"moveStall", cost:1, fromE:eIdx, fromS:sIdx, toE:sl.e, toS:sl.s,
+            label:"屋台「" + tileName(t) + "」を囲い" + (eIdx+1) + "の横から囲い" + (sl.e+1) + "の横へ移す（1コイン）"});
+        });
+        var bkey = t.st + "|" + eIdx + ">barn";
+        if(!seenStallMove[bkey]){
+          seenStallMove[bkey] = true;
+          opts.push({kind:"moveStall", cost:1, fromE:eIdx, fromS:sIdx, toBarn:true,
+            label:"屋台「" + tileName(t) + "」を囲い" + (eIdx+1) + "の横から納屋へ戻す（1コイン）"});
+        }
       });
     });
+    /* 入れ替え: 納屋／囲いの2区域で、違う種類の動物を丸ごと交換。収まらない交換は不可 */
+    var areas = [];
+    var barnGroups = {};
+    p.barn.forEach(function(t){ if(t.k === "a") barnGroups[t.sp] = (barnGroups[t.sp] || 0) + 1; });
+    Object.keys(barnGroups).forEach(function(sp){ areas.push({area:"barn", sp:sp, count:barnGroups[sp]}); });
+    p.enclosures.forEach(function(e, eIdx){
+      if(e.animals.length) areas.push({area:eIdx, sp:encSpecies(e), count:e.animals.length});
+    });
+    for(var a=0;a<areas.length;a++) for(var b=a+1;b<areas.length;b++){
+      var A = areas[a], B = areas[b];
+      if(A.sp === B.sp) continue;
+      if(A.area === "barn" && B.area === "barn") continue;
+      if(A.area !== "barn" && B.count > p.enclosures[A.area].cap) continue;
+      if(B.area !== "barn" && A.count > p.enclosures[B.area].cap) continue;
+      opts.push({kind:"exchange", cost:1, a:A, b:B,
+        label:areaLabel(p, A) + "と" + areaLabel(p, B) + "を入れ替える（1コイン、満員ボーナスなし）"});
+    }
   }
   if(p.coins >= 2){
+    /* 購入: 相手の納屋から買う（1コインは相手へ） */
     S.players.forEach(function(opp, oIdx){
       if(oIdx === pIdx) return;
       var seen2 = {};
@@ -543,6 +615,14 @@ function buildMoneyOptions(pIdx){
         opts.push({kind:"buy", cost:2, oppIdx:oIdx, tileIdx:i,
           label:opp.name + "の納屋から「" + tileName(t) + "」を買う（2コイン、うち1コインは相手へ）"});
       });
+    });
+    /* 捨てる: 自分の納屋のタイルをゲームから取り除く */
+    var seen3 = {};
+    p.barn.forEach(function(t, i){
+      var key = t.k + (t.sp || t.st) + (t.sex || "");
+      if(seen3[key]) return; seen3[key] = true;
+      opts.push({kind:"discard", cost:2, tileIdx:i,
+        label:"納屋の「" + tileName(t) + "」を捨てる（2コイン、ゲームから取り除く）"});
     });
   }
   return opts;
@@ -560,7 +640,7 @@ function applyMoneyOption(pIdx, opt, isHuman){
   var p = S.players[pIdx];
   p.coins -= opt.cost;
   if(opt.kind === "expand"){
-    p.expanded = true;
+    p.expansionsUsed++;
     p.enclosures.push(makeEnclosure(EXPANSION));
     log("<b>" + esc(p.name) + "</b> が動物園を拡張しました。");
     advanceTurn(); return;
@@ -572,6 +652,14 @@ function applyMoneyOption(pIdx, opt, isHuman){
     else { log("<b>" + esc(p.name) + "</b>：" + autoPlace(p, t) + "。"); advanceTurn(); }
     return;
   }
+  if(opt.kind === "moveStall"){
+    var st = p.enclosures[opt.fromE].stalls[opt.fromS];
+    p.enclosures[opt.fromE].stalls[opt.fromS] = null;
+    if(opt.toBarn){ p.barn.push(st); log("<b>" + esc(p.name) + "</b> が屋台「" + tileName(st) + "」を納屋へ戻しました。"); }
+    else { p.enclosures[opt.toE].stalls[opt.toS] = st;
+      log("<b>" + esc(p.name) + "</b> が屋台「" + tileName(st) + "」を囲い" + (opt.toE+1) + "の横へ移しました。"); }
+    advanceTurn(); return;
+  }
   if(opt.kind === "buy"){
     var opp = S.players[opt.oppIdx];
     var bt = opp.barn.splice(opt.tileIdx, 1)[0];
@@ -581,19 +669,40 @@ function applyMoneyOption(pIdx, opt, isHuman){
     else { log("<b>" + esc(p.name) + "</b>：" + autoPlace(p, bt) + "。"); advanceTurn(); }
     return;
   }
+  if(opt.kind === "discard"){
+    var dt = p.barn.splice(opt.tileIdx, 1)[0];
+    log("<b>" + esc(p.name) + "</b> が納屋の「" + tileName(dt) + "」を捨てました。");
+    advanceTurn(); return;
+  }
   if(opt.kind === "exchange"){
-    var e = p.enclosures[opt.eIdx];
-    var outgoing = e.animals;
-    var incoming = [], rest = [];
-    p.barn.forEach(function(t){ if(t.k === "a" && t.sp === opt.sp) incoming.push(t); else rest.push(t); });
-    p.barn = rest.concat(outgoing);
-    e.animals = []; e.babiesBorn = incoming.filter(function(t){ return t.sex === "b"; }).length; e.bonusPaid = false;
-    var ev = [];
-    incoming.forEach(function(t){
-      if(e.animals.length < e.cap) ev = ev.concat(placeAnimal(p, opt.eIdx, t));
-      else p.barn.push(t);
-    });
-    log("<b>" + esc(p.name) + "</b> が囲いと納屋の動物を入れ替えました。" + (ev.length ? ev.join("。") + "。" : ""));
+    /* 2区域の動物を丸ごと交換。満員になってもボーナスなし */
+    function takeGroup(area){
+      if(area.area === "barn"){
+        var group = [], rest = [];
+        p.barn.forEach(function(t){ if(t.k === "a" && t.sp === area.sp) group.push(t); else rest.push(t); });
+        p.barn = rest;
+        return {tiles:group, babiesBorn:group.filter(function(t){ return t.sex === "b"; }).length};
+      }
+      var e = p.enclosures[area.area];
+      var g = {tiles:e.animals, babiesBorn:e.babiesBorn};
+      e.animals = []; e.babiesBorn = 0;
+      return g;
+    }
+    function putGroup(area, group){
+      var ev = [];
+      if(area.area === "barn"){ group.tiles.forEach(function(t){ p.barn.push(t); }); return ev; }
+      var e = p.enclosures[area.area];
+      e.babiesBorn = group.babiesBorn;
+      group.tiles.forEach(function(t){
+        if(e.animals.length < e.cap) ev = ev.concat(placeAnimal(p, area.area, t, {noBonus:true}));
+        else p.barn.push(t); /* 赤ちゃんで埋まった分は納屋へ */
+      });
+      return ev;
+    }
+    var gA = takeGroup(opt.a), gB = takeGroup(opt.b);
+    var ev2 = putGroup(opt.a, gB).concat(putGroup(opt.b, gA));
+    log("<b>" + esc(p.name) + "</b> が" + areaLabel(p, opt.a) + "と" + areaLabel(p, opt.b) +
+      "を入れ替えました。" + (ev2.length ? ev2.join("。") + "。" : ""));
     advanceTurn(); return;
   }
 }
@@ -606,8 +715,7 @@ function tileValue(p, t){
       var inBarn = p.barn.some(function(x){ return x.k==="s" && x.st===t.st; });
       return inBarn ? -0.2 : -2;
     }
-    var types = {}; p.enclosures.forEach(function(e){ if(e.stall) types[e.stall.st]=true; });
-    return types[t.st] ? 0.5 : 2.4;
+    return stallTypesOf(p)[t.st] ? 0.5 : 2.4;
   }
   var valid = validEnclosures(p, t);
   if(!valid.length){
@@ -619,10 +727,10 @@ function tileValue(p, t){
     var e = p.enclosures[matching[0]];
     var v = 1.7;
     if(e.animals.length + 1 >= e.cap) v += e.pts * 0.55 + e.coinBonus * 0.7;
-    else if(e.animals.length + 2 >= e.cap) v += 0.8;
+    else if(e.animals.length + 2 >= e.cap) v += e.ptsNear * 0.35; /* あと1頭得点に届く */
     if(t.sex === "m" && e.animals.some(function(a){return a.sex==="f";}) && !e.animals.some(function(a){return a.sex==="m";})) v += 1.6;
     if(t.sex === "f" && e.animals.some(function(a){return a.sex==="m";}) && !e.animals.some(function(a){return a.sex==="f";})) v += 1.6;
-    if(!e.stall && e.animals.length >= 2) v += 0.3;
+    if(!encHasStall(e) && e.animals.length >= 2) v += 0.3;
     return v;
   }
   var emptyCount = valid.length;
@@ -652,9 +760,8 @@ function cpuMoneyMove(){
         if(m.length) return o;
       }
       if(t && t.k === "s" && o.kind === "move"){
-        var types = {}; p.enclosures.forEach(function(e){ if(e.stall) types[e.stall.st]=true; });
-        var needStall = p.enclosures.some(function(e){ return e.animals.length >= 2 && e.animals.length < e.cap && !e.stall; });
-        if(needStall && !types[t.st]) return o;
+        var needStall = p.enclosures.some(function(e){ return e.animals.length >= 2 && e.cap - e.animals.length >= 2 && !encHasStall(e); });
+        if(needStall && !stallTypesOf(p)[t.st]) return o;
       }
     }
   }
@@ -663,7 +770,7 @@ function cpuMoneyMove(){
   if(expand){
     var occupied = p.enclosures.filter(function(e){ return e.animals.length; }).length;
     var barnSpecies = {}; p.barn.forEach(function(t){ if(t.k==="a") barnSpecies[t.sp]=true; });
-    if((occupied >= 3 || Object.keys(barnSpecies).length >= 1) && S.deck.length > 18) return expand;
+    if((occupied >= 2 || Object.keys(barnSpecies).length >= 1) && tilesLeft() > 18) return expand;
   }
   /* 納屋の動物を空き囲いへ（種類がまとまっているとき） */
   var moves = opts.filter(function(o){ return o.kind === "move"; });
@@ -671,6 +778,18 @@ function cpuMoneyMove(){
     var mt = p.barn[moves[j].tileIdx];
     if(mt && mt.k === "a" && p.barn.filter(function(x){ return x.k==="a" && x.sp===mt.sp; }).length >= 2
        && validEnclosures(p, mt).length) return moves[j];
+  }
+  /* 屋台移動: 満員・あと1頭の囲いの横から、屋台のない囲いの横へ */
+  var stallMoves = opts.filter(function(o){ return o.kind === "moveStall" && !o.toBarn; });
+  for(var k=0;k<stallMoves.length;k++){
+    var from = p.enclosures[stallMoves[k].fromE], to = p.enclosures[stallMoves[k].toE];
+    if(from.cap - from.animals.length <= 1 && to.animals.length >= 2 &&
+       to.cap - to.animals.length >= 2 && !encHasStall(to)) return stallMoves[k];
+  }
+  /* 終盤は納屋のタイルを捨ててマイナスを消す */
+  if((S.finalRound || tilesLeft() <= 18) && p.coins >= 3){
+    var discards = opts.filter(function(o){ return o.kind === "discard"; });
+    if(discards.length) return discards[0];
   }
   return null;
 }
@@ -686,11 +805,11 @@ function cpuTurn(){
     var sc = truckScore(p, tr) + Math.random() * 0.5;
     if(sc > bestScore){ bestScore = sc; bestIdx = i; }
   });
-  var canDraw = S.deck.length > 0 && S.trucks.some(function(t){ return t.length < 3; });
-  var allFull = S.trucks.every(function(t){ return t.length >= 3; });
+  var canDraw = tilesLeft() > 0 && S.trucks.some(function(t, i){ return t.length < truckCap(i); });
+  var allFull = S.trucks.every(function(t, i){ return t.length >= truckCap(i); });
   var threshold = S.finalRound ? 2.4 : 3.3;
   if(allFull) threshold = 1.6;
-  if(active === 1 && canDraw && bestIdx >= 0 && S.trucks[bestIdx].length < 3 && bestScore > 0){
+  if(active === 1 && canDraw && bestIdx >= 0 && S.trucks[bestIdx].length < truckCap(bestIdx) && bestScore > 0){
     /* 最後の1人: 自分のトラックを育てる */
     cpuDraw(bestIdx); return;
   }
@@ -702,20 +821,19 @@ function cpuTurn(){
   if(money){ applyMoneyOption(S.current, money, false); return; }
   /* 何もできない */
   S.taken[S.current] = true;
-  if(S.firstTaker === null) S.firstTaker = S.current;
+  S.lastTaker = S.current;
   log("<b>" + esc(p.name) + "</b> は何もできず、このラウンドを終えました。");
   advanceTurn();
 }
 function cpuDraw(preferredTruck){
   var p = cur();
-  var tile = S.deck.pop();
-  checkFinalTrigger();
+  var tile = drawTileFromDeck();
   var target = preferredTruck;
-  if(target < 0 || S.trucks[target].length >= 3){
+  if(target < 0 || S.trucks[target].length >= truckCap(target)){
     /* 相手にとって一番うれしくならない置き方を選ぶ */
     var bestVal = Infinity; target = -1;
     S.trucks.forEach(function(tr, i){
-      if(tr.length >= 3) return;
+      if(tr.length >= truckCap(i)) return;
       var oppBest = -Infinity;
       S.players.forEach(function(opp, oi){
         if(oi === S.current || S.taken[oi]) return;
@@ -734,7 +852,7 @@ function cpuTake(i){
   var p = cur();
   var tiles = S.trucks[i]; S.trucks[i] = [];
   S.taken[S.current] = true;
-  if(S.firstTaker === null) S.firstTaker = S.current;
+  S.lastTaker = S.current;
   log("<b>" + esc(p.name) + "</b> がトラック" + (i+1) + "（" + tiles.map(tileName).join("、") + "）を引き取りました。");
   tiles.forEach(function(t){ log("<b>" + esc(p.name) + "</b>：" + autoPlace(p, t) + "。"); });
   advanceTurn();
@@ -763,29 +881,29 @@ function discardSave(){ clearSave(); render(); }
 function rulesHTML(){
   return '<div class="overlay" onclick="if(event.target===this)toggleRules(false)"><div class="sheet">' +
   "<h2>あそびかた</h2>" +
-  "<p>トラックで運ばれてくる動物を自分の動物園に迎えて、囲いをいっぱいにしたり屋台をそろえたりして得点を競うゲームです（2〜5人）。</p>" +
+  "<p>トラックで運ばれてくる動物を自分の動物園に迎えて、囲いをいっぱいにしたり屋台をそろえたりして得点を競うゲームです（2〜5人）。囲いは定員6・5・4頭の3つで、屋台置き場は4頭囲いの横に2つ、ほかは1つずつ（計4つ）あります。</p>" +
   "<h3>手番にできること（どれか1つ）</h3><ul>" +
-  "<li><b>タイルを引く</b>：山札から1枚引いて、空きのあるトラックに載せます。動物・屋台・コインのどれかが出ます。</li>" +
+  "<li><b>タイルを引く</b>：山札から1枚引いて、空きのあるトラックに載せます。動物・屋台（4種類）・コインのどれかが出ます。</li>" +
   "<li><b>トラックを引き取る</b>：トラック1台のタイルを全部もらい、自分の動物園に置きます。そのラウンドはもう手番が回ってきません。</li>" +
-  "<li><b>お金アクション</b>：コインを払って、納屋のタイルを移す（1枚）／囲いと納屋の動物を入れ替える（1枚）／相手の納屋からタイルを買う（2枚）／動物園を拡張する（3枚）のどれかを行います。</li></ul>" +
+  "<li><b>お金アクション</b>：コインを払って次のどれかを行います。納屋の動物・屋台を移す、屋台を別の置き場へ移す（各1枚）／納屋と囲い、または囲い同士で違う種類の動物を丸ごと入れ替える（1枚。入替先に収まらない交換はできず、満員になってもボーナスなし）／相手の納屋からタイルを買う（2枚、うち1枚は相手へ）／自分の納屋のタイルを捨てる（2枚）／動物園を拡張する（3枚）。</li></ul>" +
   "<h3>動物の置き方</h3><ul>" +
-  "<li>1つの囲いには同じ種類の動物だけが入ります。定員は囲いごとに4〜6頭です。</li>" +
-  "<li>置ける囲いがある動物は、必ず囲いに入れます。入る囲いがない動物は<b>納屋</b>へ入り、最後にマイナスになります。</li>" +
-  "<li>囲いが満員になると、囲いに書かれた得点が入り、その場でボーナスコインももらえます。</li>" +
-  "<li>同じ囲いにオス（♂）とメス（♀）がそろうと赤ちゃんが生まれます。囲いが満員なら赤ちゃんは納屋へ入ります。</li>" +
+  "<li>1つの囲いには同じ種類の動物だけが入ります（同じ種類を複数の囲いに入れるのは可）。</li>" +
+  "<li>置ける囲いがあっても、任意で<b>納屋</b>へ入れることができます。納屋の動物・屋台は最後にマイナスになります。</li>" +
+  "<li>囲いが満員になったら、その場で満員ボーナスがもらえます（5頭囲いと拡張囲いは2コイン、4頭囲いは1コイン、6頭囲いはなし）。</li>" +
+  "<li>同じ囲いにオス（♂）とメス（♀）のペアができると赤ちゃんが生まれます（各種2頭まで）。囲いが満員なら赤ちゃんは納屋へ入ります。</li>" +
   "<li>屋台は囲いの横の置き場に置きます。置き場がなければ納屋へ入ります。</li></ul>" +
   "<h3>ラウンドと終了</h3><ul>" +
-  "<li>全員がトラックを引き取ったらラウンド終了。次のラウンドは最初に引き取った人から始まります。</li>" +
-  "<li>山札が残り15枚になったら、次のラウンドが最終ラウンドです。</li></ul>" +
+  "<li>全員がトラックを引き取ったらラウンド終了。次のラウンドは<b>最後に</b>トラックを取った人から始まります。</li>" +
+  "<li>タイル15枚は別置きの山札になっています。その最初の1枚を引いたラウンドが最終ラウンドです。</li></ul>" +
   "<h3>得点</h3><ul>" +
-  "<li>満員の囲い：囲いの得点（5〜10点）</li>" +
-  "<li>満員でない囲い：横に屋台があれば動物1頭につき1点、屋台がなければ0点</li>" +
-  "<li>屋台：種類ごとに2点（同じ種類の2つ目は0点）</li>" +
+  "<li>満員の囲い：6頭囲い10点／5頭囲い8点／4頭囲い5点／拡張囲い（定員5）9点</li>" +
+  "<li>あと1頭で満員の囲い：屋台がなくても6頭囲い6点／5頭囲い5点／4頭囲い4点／拡張囲い5点</li>" +
+  "<li>空きが2つ以上の囲い：横に屋台があれば動物1頭につき1点、屋台がなければ0点</li>" +
+  "<li>屋台：置き場にある種類ごとに2点（同じ種類の2つ目は0点、最大8点）</li>" +
   "<li>納屋：動物は種類ごとに−2点、屋台は種類ごとに−2点</li>" +
   "<li>同点のときはコインの多い人の勝ちです。</li></ul>" +
-  "<h3>この版の調整点</h3><ul>" +
-  "<li>2人プレイでもトラックは3台使い、ラウンド終了時に残ったトラックのタイルは捨てます。</li>" +
-  "<li>拡張した囲いは定員5頭・満員6点・満員ボーナス1コインです。</li>" +
+  "<h3>2人プレイ</h3><ul>" +
+  "<li>拡張ボードは2枚まで買えます。トラックは3台で、計3枠が裏向きタイルで封鎖されています（封鎖枠には載せられず、引き取ってももらえません）。ラウンド終了時に残ったトラックの表向きタイルは取り除きます。</li>" +
   "<li>動物と屋台の絵はすべてオリジナルです。</li></ul>" +
   '<div class="row"><button class="btn" onclick="toggleRules(false)">閉じる</button></div>' +
   "</div></div>";
@@ -839,18 +957,21 @@ function zooHTML(pIdx, interactive){
     var full = e.animals.length >= e.cap;
     h += '<div class="enc' + (isValid ? " valid" : "") + (full ? " full" : "") + '"' +
       (isValid ? ' onclick="placePendingEnclosure(' + eIdx + ')"' : "") + ">" +
-      '<div class="enchead"><span class="pts">満員 ' + e.pts + "点</span>" +
-      "<span>定員" + e.cap + "頭・ボーナス" + e.coinBonus + "コイン</span>" +
+      '<div class="enchead"><span class="pts">満員 ' + e.pts + "点／あと1頭 " + e.ptsNear + "点</span>" +
+      "<span>囲い" + (eIdx+1) + "・定員" + e.cap + "頭" +
+      (e.coinBonus > 0 ? "・満員ボーナス" + e.coinBonus + "コイン" : "・満員ボーナスなし") + "</span>" +
       (full ? '<span class="badge gold">満員</span>' : "") +
       (e.animals.length && !full ? "<span>" + SPECIES[encSpecies(e)].name + " " + e.animals.length + "/" + e.cap + "</span>" : "") +
       "</div><div class=\"slots\">";
     e.animals.forEach(function(t){ h += tileHTML(t); });
     for(var i=e.animals.length;i<e.cap;i++) h += '<div class="slot">空き</div>';
-    var stallValid = validStall.indexOf(eIdx) >= 0;
-    h += '<div class="stallslot' + (stallValid ? " valid" : "") + '"' +
-      (stallValid ? ' onclick="event.stopPropagation();placePendingStall(' + eIdx + ')"' : "") + ">" +
-      (e.stall ? tileHTML(e.stall) : '<div class="slot">屋台</div>') +
-      '<div class="cap">屋台置き場</div></div>';
+    e.stalls.forEach(function(st, sIdx){
+      var stallValid = validStall.some(function(sl){ return sl.e === eIdx && sl.s === sIdx; });
+      h += '<div class="stallslot' + (stallValid ? " valid" : "") + '"' +
+        (stallValid ? ' onclick="event.stopPropagation();placePendingStall(' + eIdx + "," + sIdx + ')"' : "") + ">" +
+        (st ? tileHTML(st) : '<div class="slot">屋台</div>') +
+        '<div class="cap">屋台置き場</div></div>';
+    });
     h += "</div></div>";
   });
   h += "</div>";
@@ -864,12 +985,13 @@ function zooHTML(pIdx, interactive){
 function trucksHTML(){
   var h = '<div class="trucks">';
   S.trucks.forEach(function(tr, i){
-    var loadable = S.mode === "placeTruck" && tr.length < 3 && !cur().isCPU;
+    var loadable = S.mode === "placeTruck" && tr.length < truckCap(i) && !cur().isCPU;
     h += '<div class="truck' + (loadable ? " loadable" : "") + '"' + (loadable ? ' onclick="placeOnTruck(' + i + ')"' : "") + ">" +
-      '<div class="cab"><svg width="26" height="18" viewBox="0 0 26 18"><rect x="1" y="3" width="15" height="10" rx="2" fill="#c62828"/><path d="M16 7 h5 l4 4 v2 h-9 z" fill="#e53935"/><rect x="18" y="8" width="3.4" height="3" fill="#bbdefb"/></svg>トラック' + (i+1) + "（" + tr.length + "/3）</div>" +
+      '<div class="cab"><svg width="26" height="18" viewBox="0 0 26 18"><rect x="1" y="3" width="15" height="10" rx="2" fill="#c62828"/><path d="M16 7 h5 l4 4 v2 h-9 z" fill="#e53935"/><rect x="18" y="8" width="3.4" height="3" fill="#bbdefb"/></svg>トラック' + (i+1) + "（" + tr.length + "/" + truckCap(i) + "）</div>" +
       '<div class="bed">';
     tr.forEach(function(t){ h += tileHTML(t); });
-    for(var j=tr.length;j<3;j++) h += '<div class="slot">空き</div>';
+    for(var j=tr.length;j<truckCap(i);j++) h += '<div class="slot">空き</div>';
+    for(var b=truckCap(i);b<3;b++) h += '<div class="slot" title="裏向きタイルで封鎖">封鎖</div>';
     h += '</div><div class="wheels"><i></i><i></i></div>';
     if(S.mode === "action" && !cur().isCPU && !S.handoff)
       h += '<button class="btn take" ' + (tr.length ? "" : "disabled") + ' onclick="takeTruck(' + i + ')">このトラックを引き取る</button>';
@@ -883,8 +1005,8 @@ function gameHTML(){
   var p = cur();
   var h = '<div class="statusbar">' +
     '<span class="badge">ラウンド ' + S.round + "</span>" +
-    (S.finalRound ? '<span class="badge warn">最終ラウンド</span>' : (S.lastRoundNext ? '<span class="badge warn">次が最終ラウンド</span>' : "")) +
-    '<span class="badge gold">山札 ' + S.deck.length + "枚</span>" +
+    (S.finalRound ? '<span class="badge warn">最終ラウンド</span>' : "") +
+    '<span class="badge gold">山札 ' + S.deck.length + "枚／別置き " + S.endDeck.length + "枚</span>" +
     '<span class="spacer"></span>' +
     '<button class="btn sub small" onclick="toggleRules(true)">ルール</button>' +
     '<button class="btn sub small" onclick="backToSetup()">設定へ</button></div>';
@@ -902,7 +1024,7 @@ function gameHTML(){
     h += '<div class="pending" style="margin-top:10px"><b>引いたタイル：</b>' + tileHTML(S.drawn) + "<span>載せるトラックをタップしてください。</span></div>";
   }
   if(S.mode === "action" && !p.isCPU && !S.handoff){
-    var canDraw = S.deck.length > 0 && S.trucks.some(function(t){ return t.length < 3; });
+    var canDraw = tilesLeft() > 0 && S.trucks.some(function(t, i){ return t.length < truckCap(i); });
     var hasMoney = buildMoneyOptions(S.current).length > 0;
     var anyTruck = S.trucks.some(function(t){ return t.length; });
     h += '<div class="actions">' +
@@ -932,9 +1054,9 @@ function gameHTML(){
       h += tileHTML(t, {sel:i===S.pendingSel, click:true, onclick:"selectPending(" + i + ")"});
     });
     h += "<span>" + (canPlace
-      ? (sel.k === "a" ? "光っている囲いをタップしてください。" : "光っている屋台置き場をタップしてください。")
+      ? (sel.k === "a" ? "光っている囲いをタップしてください。納屋へ入れることもできます。" : "光っている屋台置き場をタップしてください。納屋へ入れることもできます。")
       : "置ける場所がないので納屋へ入ります。") + "</span>";
-    if(!canPlace) h += '<button class="btn orange" onclick="placePendingBarn()">納屋へ入れる</button>';
+    h += '<button class="btn orange" onclick="placePendingBarn()">納屋へ入れる</button>';
     h += "</div>";
   }
 
@@ -950,7 +1072,7 @@ function gameHTML(){
     var sc = scorePlayer(pl);
     var encLines = pl.enclosures.map(function(e){
       if(!e.animals.length) return "空き囲い(定員" + e.cap + ")";
-      return SPECIES[encSpecies(e)].name + " " + e.animals.length + "/" + e.cap + (e.stall ? "・屋台あり" : "");
+      return SPECIES[encSpecies(e)].name + " " + e.animals.length + "/" + e.cap + (encHasStall(e) ? "・屋台あり" : "");
     }).join("、");
     var barnNames = pl.barn.map(tileName).join("、") || "なし";
     h += '<div class="other"><span class="nm" style="color:' + SEAT_COLORS[i] + '">' + esc(pl.name) + "</span>" +
@@ -1023,7 +1145,9 @@ function render(){
 var __zoo = { buildDeck:buildDeck, makePlayer:makePlayer, makeEnclosure:makeEnclosure,
   scorePlayer:scorePlayer, placeAnimal:placeAnimal, validEnclosures:validEnclosures,
   validStallSlots:validStallSlots, autoPlace:autoPlace, ENC_TEMPLATES:ENC_TEMPLATES, EXPANSION:EXPANSION,
-  newGame:newGame, cpuTurn:cpuTurn, buildMoneyOptions:buildMoneyOptions,
+  STALL_KEYS:STALL_KEYS, encHasStall:encHasStall, drawTileFromDeck:drawTileFromDeck, tilesLeft:tilesLeft,
+  newGame:newGame, cpuTurn:cpuTurn, buildMoneyOptions:buildMoneyOptions, applyMoneyOption:applyMoneyOption,
+  placePendingBarn:placePendingBarn, takeTruck:takeTruck, endRound:endRound,
   getState:function(){ return S; }, getCFG:function(){ return CFG; } };
 if(typeof window !== "undefined") window.__zoo = __zoo;
 if(typeof document !== "undefined" && document.getElementById("app")) render();
@@ -1045,5 +1169,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="zooloretto";window.__PAGE_VER__="20261219-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="zooloretto";window.__PAGE_VER__="20261220-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

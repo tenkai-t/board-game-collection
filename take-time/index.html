@@ -54,7 +54,7 @@ input[type=text]{width:100%;padding:11px 12px;border-radius:12px;border:1px soli
 .clock .hub{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:23%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 40% 35%,#3c4c92,#1a2450);border:2px solid #c9a44e;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:4px;z-index:3}
 .hub .hn{font-family:Georgia,serif;color:#f6d98a;font-size:15px;line-height:1.2}
 .hub .hs{font-size:10.5px;color:#b9c2e4;line-height:1.3}
-.seg{position:absolute;width:31%;aspect-ratio:1.06;transform:translate(-50%,-50%);border-radius:16px;border:1.5px solid rgba(201,164,78,.55);background:rgba(16,23,54,.82);color:#eef1ff;padding:5px 4px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;z-index:2}
+.seg{position:absolute;width:31%;min-height:29%;transform:translate(-50%,-50%);border-radius:16px;border:1.5px solid rgba(201,164,78,.55);background:rgba(16,23,54,.82);color:#eef1ff;padding:5px 4px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;z-index:2}
 .seg .rn{font-family:Georgia,serif;color:#f6d98a;font-size:14px;line-height:1}
 .seg .need{font-size:10.5px;color:#aeb9dd;line-height:1.25;text-align:center}
 .seg.sel{border-color:#ffe9a8;background:rgba(84,66,18,.9);box-shadow:0 0 0 2px #f6d98a}
@@ -62,7 +62,7 @@ input[type=text]{width:100%;padding:11px 12px;border-radius:12px;border:1px soli
 .seg.bad{border-color:#ff7b7b;box-shadow:0 0 0 2px rgba(255,123,123,.6)}
 .seg.good{border-color:#7be0a3}
 .minis{display:flex;gap:3px;flex-wrap:wrap;justify-content:center}
-.mini{width:26px;height:36px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;border:1px solid rgba(0,0,0,.35)}
+.mini{width:21px;height:29px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;border:1px solid rgba(0,0,0,.35)}
 .mini.day{background:linear-gradient(180deg,#fff8e6,#f3dfae);color:#7a5a12}
 .mini.night{background:linear-gradient(180deg,#2c3f8f,#16225c);color:#ffe9a8}
 .mini.back-day{background:repeating-linear-gradient(45deg,#f7ecc9 0 5px,#ecd9a4 5px 10px);color:#7a5a12;font-size:11px}
@@ -106,30 +106,37 @@ input[type=text]{width:100%;padding:11px 12px;border-radius:12px;border:1px soli
 "use strict";
 /* ============ Take Time (スマホ1台・受け渡し協力版) ============
    昼カード(白)・夜カード(青) 各1〜12。12枚を配り、時計盤の6区画へ
-   裏向きに配置。各区画の合計が時計回りに増加(同点可)し、24以下で成功。
-   ステージ条件はオリジナル。失敗すると次回、表向きに置けるボーナスが増える。 */
+   裏向きに配置。枚数は自由配分(各区画1枚以上)で、枚数指定は時計の条件がある
+   区画だけ。各区画の合計が時計回りに増加(同点可)し、24以下で成功
+   (最初の3時計は実物同様24上限免除)。表向き配置は人数分の備忘トークン枠＋
+   失敗ごとのボーナス(最大3)。2人時は各6枚を4枚＋伏せ2枚に分ける。
+   ステージはオリジナル12時計(実物40試練)。 */
 
 var SAVE_KEY = "bgc_save_take-time";
 var PROG_KEY = "bgc_progress_take-time";
 var ROMAN = ["I","II","III","IV","V","VI"];
 
-/* ステージ定義: counts=区画ごとの枚数(合計12)
-   segCond: {seg: {type, ...}} type: dayOnly/nightOnly/dayAtLeast/nightAtLeast/
-             sumMax/sumMin/sumExact/even/odd/sameColor/mixedColor            */
+/* ステージ定義: cond は区画ごとの条件リスト(複数可)。枚数は自由配分が基本で、
+   countExact 等の条件がある区画だけ枚数が決まる。noCap は合計24上限の免除。
+   cond type: dayOnly/nightOnly/dayAtLeast/nightAtLeast/dayExact/nightExact/
+              sumMax/sumMin/sumExact/even/odd/sameColor/mixedColor/
+              countExact/countMin/countMax                              */
 var STAGES = [
- {name:"はじまりの時計", counts:[1,2,2,2,2,3], cond:{0:{type:"dayOnly"}}},
- {name:"朝もやの時計",   counts:[1,2,2,2,2,3], cond:{0:{type:"dayOnly"},5:{type:"nightAtLeast",n:1}}},
- {name:"昼下がりの時計", counts:[1,1,2,2,3,3], cond:{0:{type:"dayOnly"},4:{type:"mixedColor"}}},
- {name:"夕焼けの時計",   counts:[1,2,3,2,2,2], cond:{0:{type:"dayOnly"},2:{type:"sumMax",n:16}}},
- {name:"星明かりの時計", counts:[1,2,2,3,2,2], cond:{0:{type:"dayOnly"},5:{type:"nightOnly"}}},
- {name:"真夜中の時計",   counts:[1,1,2,2,3,3], cond:{0:{type:"dayOnly"},5:{type:"sumExact",n:24}}},
- {name:"潮騒の時計",     counts:[1,2,2,2,3,2], cond:{0:{type:"dayOnly"},3:{type:"even"},5:{type:"nightAtLeast",n:1}}},
- {name:"森の時計",       counts:[1,3,2,2,2,2], cond:{0:{type:"dayOnly"},1:{type:"dayAtLeast",n:2},4:{type:"sumMin",n:14}}},
- {name:"砂漠の時計",     counts:[1,2,2,3,2,2], cond:{0:{type:"dayOnly"},5:{type:"nightOnly"},3:{type:"sumMax",n:20}}},
- {name:"氷の時計",       counts:[1,1,3,2,2,3], cond:{0:{type:"dayOnly"},2:{type:"sameColor"},5:{type:"odd"}}},
- {name:"雷鳴の時計",     counts:[1,2,2,2,2,3], cond:{0:{type:"dayOnly"},1:{type:"sumMax",n:10},5:{type:"sumMin",n:20}}},
- {name:"時の果ての時計", counts:[1,2,2,2,3,2], cond:{0:{type:"dayOnly"},2:{type:"mixedColor"},4:{type:"even"},5:{type:"nightOnly"}}}
+ {name:"はじまりの時計", noCap:true,  cond:{0:[{type:"countExact",n:1},{type:"dayOnly"}], 5:[{type:"countExact",n:3}]}},
+ {name:"朝もやの時計",   noCap:true,  cond:{0:[{type:"countExact",n:1},{type:"dayOnly"}], 5:[{type:"nightAtLeast",n:1}]}},
+ {name:"昼下がりの時計", noCap:true,  cond:{0:[{type:"dayOnly"}], 4:[{type:"mixedColor"}]}},
+ {name:"夕焼けの時計",   cond:{0:[{type:"countExact",n:1},{type:"dayOnly"}], 2:[{type:"sumMax",n:16}]}},
+ {name:"星明かりの時計", cond:{0:[{type:"dayOnly"}], 5:[{type:"nightOnly"}]}},
+ {name:"真夜中の時計",   cond:{0:[{type:"dayOnly"}], 5:[{type:"sumExact",n:24}]}},
+ {name:"潮騒の時計",     cond:{0:[{type:"dayOnly"}], 3:[{type:"even"}], 5:[{type:"nightAtLeast",n:1}]}},
+ {name:"森の時計",       cond:{0:[{type:"dayOnly"}], 1:[{type:"countMin",n:2},{type:"dayAtLeast",n:2}], 4:[{type:"sumMin",n:14}]}},
+ {name:"砂漠の時計",     cond:{0:[{type:"dayOnly"}], 5:[{type:"nightOnly"}], 3:[{type:"sumMax",n:20}]}},
+ {name:"氷の時計",       cond:{0:[{type:"dayOnly"}], 2:[{type:"countMin",n:2},{type:"sameColor"}], 5:[{type:"odd"}]}},
+ {name:"雷鳴の時計",     cond:{0:[{type:"dayOnly"}], 1:[{type:"sumMax",n:10}], 5:[{type:"countMin",n:2},{type:"sumMin",n:20}]}},
+ {name:"時の果ての時計", cond:{0:[{type:"dayOnly"}], 2:[{type:"mixedColor"}], 4:[{type:"even"}], 5:[{type:"nightOnly"}]}}
 ];
+/* 備忘トークンの目の数 = 人数(2人2個・3人3個・4人4個)。チーム共有の表向き枠 */
+function faceUpBase(total){ return total; }
 
 function condText(c){
   if(!c) return "";
@@ -145,6 +152,11 @@ function condText(c){
     case "odd": return "合計は奇数";
     case "sameColor": return "全部同じ色";
     case "mixedColor": return "昼と夜の両方";
+    case "dayExact": return "昼カードちょうど" + c.n + "枚";
+    case "nightExact": return "夜カードちょうど" + c.n + "枚";
+    case "countExact": return "ちょうど" + c.n + "枚";
+    case "countMin": return c.n + "枚以上";
+    case "countMax": return c.n + "枚まで";
   }
   return "";
 }
@@ -165,8 +177,17 @@ function checkCond(c, cards){
     case "odd": return sum%2===1;
     case "sameColor": return day===0 || night===0;
     case "mixedColor": return day>0 && night>0;
+    case "dayExact": return day===c.n;
+    case "nightExact": return night===c.n;
+    case "countExact": return cards.length===c.n;
+    case "countMin": return cards.length>=c.n;
+    case "countMax": return cards.length<=c.n;
   }
   return true;
+}
+function segConds(stage, i){ return (stage.cond && stage.cond[i]) || []; }
+function segCondText(stage, i){
+  return segConds(stage,i).map(condText).join("・");
 }
 /* 判定: segments = [[{color,num},...] x6], stage = STAGES[i]
    返り値 {ok, sums, checks:[{label,ok}]} */
@@ -174,20 +195,20 @@ function evaluate(segments, stage){
   var sums = segments.map(function(s){return s.reduce(function(a,x){return a+x.num;},0);});
   var checks = [];
   var i;
-  var countsOk = true;
-  for(i=0;i<6;i++){ if(segments[i].length !== stage.counts[i]) countsOk = false; }
-  checks.push({label:"各区画の枚数が指定どおり", ok:countsOk});
-  var incOk = true, incDetail = [];
-  for(i=1;i<6;i++){
-    if(sums[i] < sums[i-1]) incOk = false;
-    incDetail.push(sums[i-1] + "→" + sums[i]);
-  }
+  var eachOk = segments.every(function(s){return s.length>=1;});
+  checks.push({label:"6つの区画すべてに1枚以上", ok:eachOk});
+  var incOk = true;
+  for(i=1;i<6;i++){ if(sums[i] < sums[i-1]) incOk = false; }
   checks.push({label:"合計が時計回りに増加（" + sums.join(" → ") + "）", ok:incOk});
-  var maxOk = sums.every(function(s){return s<=24;});
-  checks.push({label:"どの区画も合計24以下", ok:maxOk});
+  if(stage.noCap){
+    checks.push({label:"この時計は合計24の上限なし", ok:true});
+  } else {
+    checks.push({label:"どの区画も合計24以下", ok:sums.every(function(x){return x<=24;})});
+  }
   for(i=0;i<6;i++){
-    var c = stage.cond[i];
-    if(c) checks.push({label:"区画" + ROMAN[i] + "：" + condText(c), ok:checkCond(c, segments[i])});
+    segConds(stage,i).forEach(function(c){
+      checks.push({label:"区画" + ROMAN[i] + "：" + condText(c), ok:checkCond(c, segments[i])});
+    });
   }
   return {ok: checks.every(function(x){return x.ok;}), sums:sums, checks:checks};
 }
@@ -209,42 +230,39 @@ function shuffle(a, rnd){
 /* CPUの手選び: 自分の手札と公開情報(区画の枚数・表向きカード・裏向きの色)だけから判断。
    目標合計を区画ごとに推定し、置いたときの「ズレ」が小さい手を選ぶ。 */
 function cpuChoose(hand, segments, stage, faceUpLeft){
-  var placedCount = segments.reduce(function(a,s){return a+s.length;},0);
+  var placedCount = segments.reduce(function(a,x){return a+x.length;},0);
   var remainingAfter = 12 - placedCount - 1;
+  var emptySegs = segments.filter(function(x){return x.length===0;}).length;
   var best = null;
-  /* 目標合計: 区画Iは小さく、VIは大きく。枚数が多い区画は目標を上げる */
-  var baseTargets = [4,8,11,14,17,20];
-  var baseCounts = [1,2,2,2,2,3];
+  var targets = [4,8,11,14,17,20];
   var idealNum = [3,4,6,7,8,6];
-  var targets = [];
-  for(var i=0;i<6;i++){
-    targets.push(Math.max(2, Math.min(23, baseTargets[i] + (stage.counts[i]-baseCounts[i])*5)));
-  }
   hand.forEach(function(card, hi){
     for(var seg=0; seg<6; seg++){
-      if(segments[seg].length >= stage.counts[seg]) continue;
-      var c = stage.cond[seg];
       var cost = 0;
-      /* 色条件に反する配置は強く避ける */
-      if(c){
+      var cur = segments[seg];
+      /* 空区画を埋められなくなる手は避ける(各区画1枚以上が必須) */
+      var emptyAfter = emptySegs - (cur.length===0 ? 1 : 0);
+      if(emptyAfter > remainingAfter) cost += 800;
+      if(cur.length===0 && remainingAfter < emptySegs) cost -= 40;
+      segConds(stage, seg).forEach(function(c){
         if(c.type==="dayOnly" && card.color!=="day") cost += 500;
         if(c.type==="nightOnly" && card.color!=="night") cost += 500;
-        if(c.type==="sameColor" && segments[seg].length>0){
-          var known = segments[seg].filter(function(x){return x.color;});
-          if(known.length && known[0].color !== card.color) cost += 300;
-        }
-      }
-      var knownSum = segments[seg].reduce(function(a,x){return a+(x.faceUp?x.num:0);},0);
-      var hidden = segments[seg].filter(function(x){return !x.faceUp;}).length;
+        if((c.type==="countExact"||c.type==="countMax") && cur.length+1 > c.n) cost += 500;
+        if(c.type==="sameColor" && cur.length>0 && cur[0].color !== card.color) cost += 300;
+        if(c.type==="dayExact" && card.color==="day" &&
+           cur.filter(function(x){return x.color==="day";}).length+1 > c.n) cost += 400;
+        if(c.type==="nightExact" && card.color==="night" &&
+           cur.filter(function(x){return x.color==="night";}).length+1 > c.n) cost += 400;
+      });
+      var knownSum = cur.reduce(function(a,x){return a+(x.faceUp?x.num:0);},0);
+      var hidden = cur.filter(function(x){return !x.faceUp;}).length;
       var estSum = knownSum + hidden*6.5 + card.num;
-      var slotsLeft = stage.counts[seg] - segments[seg].length - 1;
-      /* 残りスロットは平均6.5で埋まると想定した最終合計の推定 */
-      var finalEst = estSum + slotsLeft*6.5;
+      /* 自由配分なので平均2枚/区画を想定。既に2枚以上なら追加分がそのまま合計になる */
+      var expectMore = Math.max(0, 2 - (cur.length+1));
+      var finalEst = estSum + expectMore*6.5;
       cost += Math.abs(finalEst - targets[seg]) * 4;
-      if(finalEst > 24) cost += (finalEst-24)*12;
-      /* 小さい数字は早い区画、大きい数字は遅い区画へ（最後の区画は枚数が多く中くらいが理想） */
+      if(!stage.noCap && finalEst > 24) cost += (finalEst-24)*12;
       cost += Math.abs(card.num - idealNum[seg]) * 2;
-      /* 最初の区画は昼カード1枚が条件のことが多い */
       if(seg===0 && card.color!=="day") cost += 60;
       cost += Math.random()*1.5;
       if(!best || cost < best.cost) best = {handIndex:hi, seg:seg, cost:cost};
@@ -254,7 +272,8 @@ function cpuChoose(hand, segments, stage, faceUpLeft){
 }
 if(typeof module!=="undefined" && module.exports){
   module.exports = {STAGES:STAGES, evaluate:evaluate, checkCond:checkCond,
-    condText:condText, buildDeck:buildDeck, shuffle:shuffle, cpuChoose:cpuChoose};
+    condText:condText, buildDeck:buildDeck, shuffle:shuffle, cpuChoose:cpuChoose,
+    faceUpBase:faceUpBase, segConds:segConds};
 }
 
 /* ================= ここから画面 ================= */
@@ -304,21 +323,25 @@ function openRules(){
   '<p>「Take Time」は2〜4人の協力ゲームです。全員で力を合わせて、時計盤の試練を乗り越えましょう。1人でもCPU相方と遊べます。</p>' +
   '<h3>カード</h3><ul>' +
   '<li>昼カード（白）と夜カード（青）が、それぞれ1〜12まであります。</li>' +
-  '<li>このうち12枚を全員に配ります（2人なら6枚ずつ、3人なら4枚ずつ、4人なら3枚ずつ）。残りは使いません。</li></ul>' +
+  '<li>このうち12枚を全員に配ります（2人なら6枚ずつ、3人なら4枚ずつ、4人なら3枚ずつ）。残りは使いません。カードの裏で昼か夜かは分かります。</li>' +
+  '<li>2人のときは、各6枚を「最初に見る4枚」と「伏せたままの2枚」に分けます。両者が2枚ずつ置いたあと、伏せた2枚を手札に加えます。</li></ul>' +
   '<h3>進め方</h3><ul>' +
-  '<li>まず「作戦会議」です。まだ手札は見えていません。時計の条件を見て、どう置くか自由に相談してください。ただし「小さい数字は合図で…」のような暗号の約束は禁止です。</li>' +
+  '<li>まず「作戦会議」です。まだ手札は見えていません（裏の色だけ分かります）。時計の条件を見て、どう置くか自由に相談してください。ただし「小さい数字は合図で…」のような暗号の約束は禁止です。</li>' +
   '<li>会議が終わったら、順番に1枚ずつカードを時計盤の6つの区画（I〜VI）へ裏向きに置きます。置くときは会話禁止です。裏向きでも、昼か夜かは色で分かります。</li>' +
+  '<li>区画ごとの枚数は自由です（各区画に最低1枚）。枚数が決まっているのは、時計の条件に「ちょうど○枚」などとある区画だけです。</li>' +
+  '<li>表向きに置ける枚数は、備忘トークンの目の数＝人数分（2人なら2枚、3人なら3枚、4人なら4枚）をチームで共有します。誰が何枚表向きにしてもかまいませんが、配置中の相談は禁止です。</li>' +
   '<li>スマホ1台で遊ぶため、自分の番が来たら受け渡し画面から手札を確認します。他の人の手札は見ないでください。</li>' +
   '<li>全12枚を置き終わったら公開して判定します。</li></ul>' +
   '<h3>成功の条件</h3><ul>' +
+  '<li>6つの区画すべてに1枚以上置かれていること。</li>' +
   '<li>各区画の合計が、時計回りに増えていくこと（同じでもOK）。例：3 → 8 → 11 → 15 → 19 → 24</li>' +
-  '<li>どの区画も合計が24以下であること。</li>' +
-  '<li>区画ごとの枚数と、その時計だけの特別条件（例：区画Iは昼カード1枚だけ、区画VIは3枚）を満たすこと。</li></ul>' +
+  '<li>どの区画も合計が24以下であること。ただし最初の3つの時計は、実物と同じくこの上限がありません。</li>' +
+  '<li>その時計だけの特別条件（例：区画Iは昼カードちょうど1枚、区画VIはちょうど3枚）を満たすこと。</li></ul>' +
   '<h3>失敗したら</h3><ul>' +
-  '<li>同じ時計に再挑戦できます。再挑戦のたびに「表向きボーナス」が1つ増え、チームでその枚数だけカードを表向きに置けるようになります（最大3枚）。表向きのカードは全員に見えるので、作戦の助けになります。</li>' +
+  '<li>同じ時計に再挑戦できます。失敗のたびにボーナストークンが1つ表になり、次回から表向きに置ける枚数が1枚ずつ増えます（最大+3枚）。成功するとボーナスはリセットされます。</li>' +
   '<li>成功すると次の時計が解放されます。全12の時計を制覇しましょう。</li></ul>' +
   '<h3>スマホ版の簡略化点</h3><ul>' +
-  '<li>実物は40の時計がありますが、スマホ版は難易度が上がる12の時計をオリジナル条件で用意しています。絵と文章もオリジナルです。</li>' +
+  '<li>実物は10章×4＝40の試練がありますが、スマホ版は難易度が上がる12の時計をオリジナル条件で用意しています。絵と文章もオリジナルです。</li>' +
   '<li>実物の「置く順番は自由」は、受け渡し形式のため順番制にしています。</li>' +
   '<li>配られた12枚によっては、どう置いても成功できない回もあります。その場合は再挑戦でボーナスを増やして挑み直してください。</li>' +
   '<li>途中経過は自動保存され、次に開いたとき「つづきから」で再開できます。手札表示中に閉じた場合は、受け渡し画面から再開します。</li></ul>' +
@@ -374,7 +397,8 @@ function renderSetup(){
   html += '<p style="margin:12px 0 4px;font-weight:700;color:#f6d98a">' + (setup.stage+1) + '. ' + esc(st.name) + '</p>';
   html += stageCondList(setup.stage);
   var bonus = Math.min(3, progress.bonus[setup.stage]||0);
-  if(bonus>0) html += '<p class="note">表向きボーナス：' + bonus + '枚（失敗のたびに増えます）</p>';
+  html += '<p class="note">表向きに置ける枚数：備忘トークン ' + faceUpBase(setup.total) + '枚（人数分）' +
+    (bonus>0 ? ' ＋ ボーナス ' + bonus + '枚 ＝ 合計 ' + (faceUpBase(setup.total)+bonus) + '枚' : '（失敗すると+1枚ずつ、最大+3枚）') + '</p>';
   html += '<button class="big-btn" id="btn-start">この時計に挑戦する</button>';
   html += '<button class="ghost-btn" id="btn-rules">ルールを見る</button>';
   html += '<p class="progress-dots">制覇した時計：' + Object.keys(progress.cleared).length + ' / ' + STAGES.length + '</p>';
@@ -385,6 +409,9 @@ function renderSetup(){
   if(save){
     document.getElementById("btn-continue").onclick = function(){
       G = loadJSON(SAVE_KEY);
+      if(G.faceUpAllowance==null) G.faceUpAllowance = faceUpBase(G.total) + (G.bonus||0);
+      if(G.reserveOpened==null) G.reserveOpened = true;
+      G.players.forEach(function(pl){ if(!pl.reserve) pl.reserve = []; });
       G.selCard = -1; G.selSeg = -1; G.faceUpChoice = false;
       if(G.phase==="hand") G.phase = "handoff";
       render();
@@ -412,10 +439,12 @@ function readNames(){
 function stageCondList(idx){
   var st = STAGES[idx];
   var html = '<ul class="cond">';
-  html += '<li>区画の枚数：' + st.counts.map(function(c,i){return ROMAN[i]+"に"+c+"枚";}).join("、") + '</li>';
-  html += '<li>各区画の合計が時計回りに増加し、24以下</li>';
+  html += '<li>6つの区画すべてに1枚以上（枚数は自由配分）</li>';
+  html += '<li>各区画の合計が時計回りに増加' + (st.noCap ? '（この時計は合計24の上限なし）' : 'し、24以下') + '</li>';
   for(var i=0;i<6;i++){
-    if(st.cond[i]) html += '<li>区画' + ROMAN[i] + 'は' + condText(st.cond[i]) + '</li>';
+    segConds(st,i).forEach(function(c){
+      html += '<li>区画' + ROMAN[i] + 'は' + condText(c) + '</li>';
+    });
   }
   html += '</ul>';
   return html;
@@ -429,10 +458,13 @@ function startGame(stageIdx){
   var players = [];
   for(var i=0;i<setup.total;i++){
     var isCpu = setup.cpu && i>=1;
+    var cards = deck.slice(i*per, (i+1)*per);
     players.push({
       cpu: isCpu,
       name: isCpu ? CPU_NAMES[i-1] : null,
-      hand: deck.slice(i*per, (i+1)*per)
+      /* 2人時は4枚だけ最初に見て、残り2枚は両者が2枚ずつ置くまで伏せる */
+      hand: setup.total===2 ? cards.slice(0,4) : cards,
+      reserve: setup.total===2 ? cards.slice(4) : []
     });
   }
   G = {
@@ -444,6 +476,8 @@ function startGame(stageIdx){
     turn: Math.floor(Math.random()*setup.total),
     phase: "planning",
     bonus: Math.min(3, progress.bonus[stageIdx]||0),
+    faceUpAllowance: faceUpBase(setup.total) + Math.min(3, progress.bonus[stageIdx]||0),
+    reserveOpened: setup.total!==2,
     faceUpUsed: 0,
     selCard: -1, selSeg: -1, faceUpChoice: false,
     lastMove: null,
@@ -489,25 +523,25 @@ function clockHTML(reveal, evalRes){
     var seg = G.segments[i];
     var cls = "seg";
     if(G.selSeg===i) cls += " sel";
-    if(seg.length>=st.counts[i]) cls += " full";
     if(reveal && evalRes){
       var bad = false;
-      if(evalRes.sums[i] > 24) bad = true;
+      if(seg.length===0) bad = true;
+      if(!st.noCap && evalRes.sums[i] > 24) bad = true;
       if(i>0 && evalRes.sums[i] < evalRes.sums[i-1]) bad = true;
-      if(st.cond[i] && !checkCond(st.cond[i], seg)) bad = true;
+      segConds(st,i).forEach(function(c){ if(!checkCond(c, seg)) bad = true; });
       cls += bad ? " bad" : " good";
     }
     html += '<button class="' + cls + '" data-seg="' + i + '" style="left:' + pos[i][0] + '%;top:' + pos[i][1] + '%"' +
       (reveal || G.phase!=="hand" ? " disabled" : "") + '>';
     html += '<span class="rn">' + ROMAN[i] + '</span>';
-    html += '<span class="need">' + st.counts[i] + '枚' + (st.cond[i] ? "・" + condText(st.cond[i]) : "") + '</span>';
+    var need = segCondText(st,i);
+    html += '<span class="need">' + (need || "1枚以上") + '</span>';
     html += '<span class="minis">';
-    for(var k=0;k<st.counts[i];k++){
-      var c = seg[k];
-      if(!c) html += '<span class="mini empty">0</span>';
-      else if(reveal || c.faceUp) html += '<span class="mini ' + c.color + '">' + c.num + '</span>';
+    if(seg.length===0) html += '<span class="mini empty">0</span>';
+    seg.forEach(function(c){
+      if(reveal || c.faceUp) html += '<span class="mini ' + c.color + '">' + c.num + '</span>';
       else html += '<span class="mini back-' + c.color + '">' + (c.color==="day"?"昼":"夜") + '</span>';
-    }
+    });
     html += '</span>';
     if(reveal && evalRes) html += '<span class="sum">合計 ' + evalRes.sums[i] + '</span>';
     html += '</button>';
@@ -524,8 +558,15 @@ function renderPlanning(){
   html += '<p class="note">まだ誰も手札を見ていません。条件を確認して、置き方の作戦を相談してください（暗号の約束は禁止です）。相談が終わったら開始します。開始後は会話禁止です。</p>';
   html += stageCondList(G.stage);
   html += '<p class="note">参加者：' + G.players.map(function(p,i){return esc(playerName(i));}).join("、") +
-    '（1人 ' + (12/G.total) + '枚）' +
-    (G.bonus>0 ? '<br>表向きボーナス：チームで ' + G.bonus + '枚まで表向きに置けます。' : '') + '</p>';
+    '（1人 ' + (12/G.total) + '枚）<br>' +
+    '表向きに置ける枚数：チームで ' + G.faceUpAllowance + '枚（備忘トークン ' + faceUpBase(G.total) + '枚' +
+    (G.bonus>0 ? ' ＋ ボーナス ' + G.bonus + '枚' : '') + '）' +
+    (G.total===2 ? '<br>2人戦：最初は4枚だけ見て、両者が2枚ずつ置いたら伏せた2枚を手札に加えます。' : '') + '</p>';
+  html += '<p class="note">配られたカードの裏の色（全員に見えます）：<br>' +
+    G.players.map(function(pl,i){
+      var all = pl.hand.concat(pl.reserve||[]);
+      return esc(playerName(i)) + '：' + all.map(function(c){return c.color==="day"?"昼":"夜";}).join("・");
+    }).join('<br>') + '</p>';
   html += clockHTML(false, null);
   html += '<button class="big-btn" id="btn-begin">作戦会議を終えて開始する</button></div>';
   app.innerHTML = html;
@@ -556,7 +597,7 @@ function renderHandoff(){
 /* ---------- 配置 ---------- */
 function renderHand(){
   var me = G.players[G.turn];
-  var faceUpLeft = G.bonus - G.faceUpUsed;
+  var faceUpLeft = G.faceUpAllowance - G.faceUpUsed;
   var html = topbar();
   html += '<p class="turn-banner">' + esc(playerName(G.turn)) + ' さんの番</p>';
   html += '<p class="turn-sub">カードを選んで、置く区画をタップしてください（会話禁止）' +
@@ -568,15 +609,24 @@ function renderHand(){
       '<span class="num">' + c.num + '</span><span class="kind">' + (c.color==="day"?"昼カード":"夜カード") + '</span></button>';
   });
   html += '</div>';
+  if(me.reserve && me.reserve.length){
+    html += '<p class="turn-sub">まだ見られない伏せカード：' +
+      me.reserve.map(function(c){return c.color==="day"?"昼":"夜";}).join("・") +
+      '（両者が2枚ずつ置いたら手札に加わります）</p>';
+  }
   if(faceUpLeft > 0){
     html += '<div class="seg-row" style="max-width:420px;margin:0 auto">' +
       '<button class="choice' + (!G.faceUpChoice?" on":"") + '" id="fu-down">裏向きに置く</button>' +
-      '<button class="choice' + (G.faceUpChoice?" on":"") + '" id="fu-up">表向き（ボーナス残り' + faceUpLeft + '）</button></div>';
+      '<button class="choice' + (G.faceUpChoice?" on":"") + '" id="fu-up">表向き（残り' + faceUpLeft + '）</button></div>';
   }
   var canPlace = G.selCard>=0 && G.selSeg>=0;
+  var emptySegs = G.segments.filter(function(x){return x.length===0;}).length;
+  var remainAfter = 12 - placedTotal() - 1;
+  var starveWarn = canPlace && G.segments[G.selSeg].length>0 && emptySegs > remainAfter;
   html += '<button class="big-btn" id="btn-place"' + (canPlace?"":" disabled") + '>' +
     (canPlace ? "区画" + ROMAN[G.selSeg] + "に" + (G.faceUpChoice?"表向きで":"裏向きで") + "置く" : "カードと区画を選んでください") +
     '</button>';
+  if(starveWarn) html += '<p class="turn-sub" style="color:#ff9b9b">注意：このままだと空の区画が残り、成功できません</p>';
   app.innerHTML = html;
   bindTopbar();
   Array.prototype.forEach.call(document.querySelectorAll("[data-card]"), function(b){
@@ -584,9 +634,7 @@ function renderHand(){
   });
   Array.prototype.forEach.call(document.querySelectorAll("[data-seg]"), function(b){
     b.onclick = function(){
-      var seg = parseInt(b.getAttribute("data-seg"),10);
-      if(G.segments[seg].length >= STAGES[G.stage].counts[seg]) return;
-      G.selSeg = seg; renderHand();
+      G.selSeg = parseInt(b.getAttribute("data-seg"),10); renderHand();
     };
   });
   var fd = document.getElementById("fu-down"), fu = document.getElementById("fu-up");
@@ -604,6 +652,13 @@ function placeCard(playerIdx, card, seg, faceUp){
   G.lastMove = playerName(playerIdx) + "が区画" + ROMAN[seg] + "に" +
     (card.color==="day"?"昼":"夜") + "カードを" + (faceUp ? "表向き（" + card.num + "）" : "裏向き") + "で配置";
   G.selCard = -1; G.selSeg = -1; G.faceUpChoice = false;
+  if(G.total===2 && !G.reserveOpened && placedTotal()>=4){
+    G.reserveOpened = true;
+    G.players.forEach(function(pl){
+      pl.hand = pl.hand.concat(pl.reserve||[]); pl.reserve = [];
+    });
+    G.lastMove += "（伏せていた2枚ずつを手札に加えました）";
+  }
   if(placedTotal() >= 12){
     G.phase = "reveal";
   } else {
@@ -625,10 +680,11 @@ function renderCpu(){
   setTimeout(function(){
     if(!G || G.phase!=="cpu") return;
     var me = G.players[G.turn];
-    var mv = cpuChoose(me.hand, G.segments, STAGES[G.stage], G.bonus - G.faceUpUsed);
+    var mv = cpuChoose(me.hand, G.segments, STAGES[G.stage], G.faceUpAllowance - G.faceUpUsed);
     if(!mv) return;
     var card = me.hand.splice(mv.handIndex,1)[0];
-    placeCard(G.turn, card, mv.seg, false);
+    var fu = (G.faceUpAllowance - G.faceUpUsed) > 0 && (card.num<=2 || card.num>=11) && placedTotal()<9;
+    placeCard(G.turn, card, mv.seg, fu);
   }, 900);
 }
 
@@ -663,7 +719,7 @@ function renderResult(){
   html += '<div class="result-big ' + (res.ok?"win":"lose") + '">' + (res.ok ? "成功！" : "失敗…") + '</div>';
   html += '<p class="turn-sub">' + (res.ok
     ? "時計「" + esc(STAGES[G.stage].name) + "」を制覇しました。"
-    : "次回は表向きボーナスが " + Math.min(3, progress.bonus[G.stage]||0) + "枚 になります。作戦を練り直して再挑戦しましょう。") + '</p>';
+    : "次回は表向きに置ける枚数が " + (faceUpBase(G.total) + Math.min(3, progress.bonus[G.stage]||0)) + "枚 になります。作戦を練り直して再挑戦しましょう。") + '</p>';
   html += clockHTML(true, res);
   html += '<div class="panel"><h2>判定</h2><ul class="checks">';
   res.checks.forEach(function(c){
@@ -711,5 +767,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="take-time";window.__PAGE_VER__="20261219-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="take-time";window.__PAGE_VER__="20261220-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

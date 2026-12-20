@@ -53,7 +53,7 @@ button{min-height:44px;cursor:pointer;touch-action:manipulation}
 .topbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .topbar .ttl{font-weight:800;font-size:17px;margin-right:auto}
 .chipbtn{border:1.5px solid var(--btnline);background:var(--btn);color:var(--ink);border-radius:999px;padding:8px 14px;font-weight:700;font-size:13.5px;min-height:40px}
-.status{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.status{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:12px}
 .stat{background:var(--card);border:1px solid var(--btnline);border-radius:14px;padding:9px 6px;text-align:center}
 .stat small{display:block;color:var(--sub);font-size:11.5px;font-weight:700}
 .stat b{font-size:17px}
@@ -67,8 +67,8 @@ button{min-height:44px;cursor:pointer;touch-action:manipulation}
 .space .traffic{color:#ffb3ad}
 .gauges{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
 @media(max-width:560px){
-  .status{grid-template-columns:repeat(4,1fr);gap:5px}
-  .stat b{font-size:14px}.stat{padding:7px 2px}
+  .status{grid-template-columns:repeat(5,1fr);gap:5px}
+  .stat b{font-size:13px}.stat{padding:7px 2px}.stat small{font-size:10px}
   .space{min-height:46px}.space svg{width:20px;height:20px}
   .panel{padding:11px}.gauges{gap:8px;margin-top:10px}
   .panel h3{font-size:11px}
@@ -88,6 +88,14 @@ button{min-height:44px;cursor:pointer;touch-action:manipulation}
 .speedcell{flex:1;text-align:center;padding:7px 0 5px;border-radius:7px;background:#ffffff14;font-size:12px;color:var(--mut);position:relative}
 .speedcell i{display:block;height:5px;border-radius:3px;margin:3px 4px 0;background:transparent}
 .speedcell .bm{background:var(--blue)} .speedcell .om{background:var(--orange)}
+.speedcell.z0{background:#2f8fe04d;color:#d6ecfd}
+.speedcell.z1{background:#37b26d40;color:#d2f2df}
+.speedcell.z2{background:#f08a244d;color:#ffe3c4}
+.zonelabel{font-size:11.5px;color:var(--mut);margin-top:5px;line-height:1.5}
+.space .tcount{background:var(--red);color:#fff;font-weight:800;border-radius:999px;padding:0 7px;font-size:11px;line-height:1.5}
+.rerollbtn{width:100%;margin-top:11px;border:1.5px solid var(--gold);background:#f2c14e22;color:var(--ink);border-radius:12px;padding:10px;font-weight:800}
+.rerollbtn:disabled{opacity:.4}
+.rerollnote{font-size:12px;color:var(--sub);margin-top:6px;line-height:1.6}
 .speedcell.last{outline:2px solid var(--gold);color:#fff;font-weight:800}
 .meters{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
 .meter{background:#ffffff10;border-radius:12px;padding:9px 10px}
@@ -159,28 +167,35 @@ var GEAR_PAIRS=[[1,2],[3,4],[5,6]];
 var FLAP_PAIRS=[[1,2],[2,3],[4,5],[5,6]];
 var BRAKE_DICE=[2,4,6];
 var AIRPORTS=[
- {id:"yul",name:"モントリオール",diff:"入門",dist:5,traffic:[2,4],coffee:1,desc:"距離5・他機2機。まずはここから。"},
- {id:"hnd",name:"東京・羽田",diff:"ふつう",dist:6,traffic:[2,4,5],coffee:1,desc:"距離6・他機3機。無線の使いどころが鍵。"},
- {id:"osl",name:"オスロ",diff:"やや難",dist:7,traffic:[3,5,6],coffee:0,desc:"距離7・他機3機。コーヒーは自分で淹れる。"},
- {id:"lhr",name:"ロンドン・ヒースロー",diff:"難関",dist:7,traffic:[2,3,5,6],coffee:0,desc:"距離7・他機4機。混雑した空域を抜けろ。"}
+ {id:"yul",name:"モントリオール",diff:"入門",dist:5,traffic:[2,4],desc:"距離5・他機2機。まずはここから。"},
+ {id:"hnd",name:"東京・羽田",diff:"ふつう",dist:6,traffic:[2,4,4,5],desc:"距離6・他機4機（同じマスに2機）。無線の使いどころが鍵。"},
+ {id:"osl",name:"オスロ",diff:"やや難",dist:7,traffic:[3,5,5,6],desc:"距離7・他機4機（同じマスに2機）。"},
+ {id:"lhr",name:"ロンドン・ヒースロー",diff:"難関",dist:7,traffic:[2,3,5,5,6],desc:"距離7・他機5機（同じマスに2機）。混雑した空域を抜けろ。"}
 ];
 function airportById(id){for(var i=0;i<AIRPORTS.length;i++)if(AIRPORTS[i].id===id)return AIRPORTS[i];return AIRPORTS[0];}
 function newGame(airportId){
   var ap=airportById(airportId);
   return {
-    airport:ap.id,round:1,pos:0,tilt:0,gear:0,flap:0,brakeIdx:0,brake:0,
-    coffee:ap.coffee,traffic:ap.traffic.slice(),dist:ap.dist,
+    airport:ap.id,round:1,pos:0,tilt:0,gear:0,gearDone:[false,false,false],flap:0,brakeIdx:0,brake:0,
+    coffee:0,traffic:ap.traffic.slice(),dist:ap.dist,
     dice:[[],[]],placed:[{axis:null,engine:null},{axis:null,engine:null}],
-    radioUsed:[0,0],coffeeUsed:[0,0],starter:0,current:0,lastSpeed:null,
+    radioUsed:[0,0],concUsed:0,reroll:1,rerollFlow:null,brakeAtEngine:null,
+    starter:0,current:0,lastSpeed:null,
     phase:"handoffRoll",rollQueue:[0,1],over:false,win:false,reason:"",log:[]
   };
 }
-function blueMarker(g){return 4+g.gear;}
-function orangeMarker(g){return 8+g.flap;}
+/* 青マーカーは「4と5の間」から始まり、ギア1つごとに1つ右へ。
+   つまり速度が stopMax 以下なら0マス。橙マーカーは「8と9の間」から
+   フラップ1つごとに1つ右へ。速度が oneMax を超えたら2マス。 */
+function stopMax(g){return 4+g.gear;}
+function oneMax(g){return 8+g.flap;}
 function speedMove(g,speed){
-  if(speed<blueMarker(g))return 0;
-  if(speed>orangeMarker(g))return 2;
+  if(speed<=stopMax(g))return 0;
+  if(speed>oneMax(g))return 2;
   return 1;
+}
+function trafficCount(g,pos){
+  var n=0;for(var i=0;i<g.traffic.length;i++)if(g.traffic[i]===pos)n++;return n;
 }
 function mandatoryLeft(g,p){
   var n=0;if(g.placed[p].axis===null)n++;if(g.placed[p].engine===null)n++;return n;
@@ -191,23 +206,32 @@ function slotDefs(g,p){
     {id:"engine",label:"エンジン",req:"必須・毎ラウンド",must:true}
   ];
   if(p===0){
-    defs.push({id:"gear",label:"着陸ギア",req:g.gear<3?("次のスイッチは "+GEAR_PAIRS[g.gear].join(" か ")):"全部出ている"});
-    defs.push({id:"brake",label:"ブレーキ",req:g.brakeIdx<3?("ちょうど "+BRAKE_DICE[g.brakeIdx]+" で強化"):"最大まで強化済み"});
+    for(var gi=0;gi<3;gi++){
+      defs.push({id:"gear"+gi,label:"着陸ギア "+GEAR_PAIRS[gi].join("/"),
+        req:g.gearDone[gi]?"出ている（捨て置き可）":"任意の順で出せる",
+        badge:g.gearDone[gi]?"済":null});
+    }
+    defs.push({id:"brake",label:"ブレーキ",req:g.brakeIdx<3
+      ?("ちょうど "+BRAKE_DICE[g.brakeIdx]+" で強化（現在は最終速度"+(g.brake>0?g.brake+"以下":"なし")+"）")
+      :"最大まで強化済み（最終速度6以下）"});
   }else{
-    defs.push({id:"flap",label:"フラップ",req:g.flap<4?("次のスイッチは "+FLAP_PAIRS[g.flap].join(" か ")):"全部出ている"});
+    defs.push({id:"flap",label:"フラップ",req:g.flap<4?("上から順に。次は "+FLAP_PAIRS[g.flap].join(" か ")+"（"+g.flap+"/4）"):"全部出ている（4/4）"});
   }
-  defs.push({id:"radio",label:"無線",req:"出目の数だけ先の他機をどかす（残り"+((p===0?1:2)-g.radioUsed[p])+"回）"});
-  defs.push({id:"coffee",label:"集中",req:"コーヒーを1つ得る（上限3）"});
+  defs.push({id:"radio",label:"無線",req:"1は現在位置、2は次のマスの他機をどかす（残り"+((p===0?1:2)-g.radioUsed[p])+"回）"});
+  defs.push({id:"coffee",label:"集中",req:"2人共有の3マス。コーヒーを1つ得る（共有・残り"+(3-g.concUsed)+"マス）"});
   return defs;
 }
 function slotAccepts(g,p,slotId,die){
   if(slotId==="axis")return g.placed[p].axis===null;
   if(slotId==="engine")return g.placed[p].engine===null;
-  if(slotId==="gear")return p===0&&g.gear<3&&GEAR_PAIRS[g.gear].indexOf(die)>=0;
+  if(slotId.indexOf("gear")===0){
+    var gi=+slotId.slice(4);
+    return p===0&&GEAR_PAIRS[gi]&&GEAR_PAIRS[gi].indexOf(die)>=0;
+  }
   if(slotId==="flap")return p===1&&g.flap<4&&FLAP_PAIRS[g.flap].indexOf(die)>=0;
   if(slotId==="brake")return p===0&&g.brakeIdx<3&&die===BRAKE_DICE[g.brakeIdx];
   if(slotId==="radio")return g.radioUsed[p]<(p===0?1:2);
-  if(slotId==="coffee")return true;
+  if(slotId==="coffee")return g.concUsed<3;
   return false;
 }
 function validSlots(g,p,die){
@@ -242,40 +266,55 @@ function placeDie(g,p,dieIdx,slotId,names){
     if(g.placed[0].engine!==null&&g.placed[1].engine!==null){
       var speed=g.placed[0].engine+g.placed[1].engine;
       g.lastSpeed=speed;
-      var mv=speedMove(g,speed);
-      ev.push("速度 "+speed+"（青マーカー"+blueMarker(g)+"・橙マーカー"+orangeMarker(g)+"）で "+mv+" マス進む。");
-      var i;
-      for(i=1;i<=mv;i++){
-        if(g.traffic.indexOf(g.pos+i)>=0){
-          g.pos=g.pos+i;g.over=true;g.win=false;
-          g.reason="進路上の他機と衝突してしまった。無線で先にどかしておく必要があった。";
-          ev.push("他機に衝突した。");break;
-        }
-      }
-      if(!g.over){
-        g.pos+=mv;
-        if(g.pos>g.dist){
-          g.over=true;g.win=false;g.reason="滑走路を通り過ぎてオーバーランしてしまった。";
-          ev.push("滑走路を通り過ぎた。");
+      if(g.round>=7){
+        /* 最終ラウンドは前進せず、その時点のブレーキで判定する */
+        g.brakeAtEngine=g.brake;
+        ev.push("最終速度 "+speed+"。ブレーキ上限は "+(g.brake>0?g.brake+"以下":"なし")
+          +(g.brake>0&&speed<=g.brake?"で、止まれそうだ。":"で、このままでは止まれない。"));
+      }else{
+        var mv=speedMove(g,speed);
+        ev.push("速度 "+speed+"（"+stopMax(g)+"以下で停止・"+(oneMax(g)>=12?"2マスは不可":(oneMax(g)+1)+"以上で2マス")
+          +"）で "+mv+" マス進む。");
+        /* 他機のマスへ入るのは可。そのマスからさらに進むと衝突 */
+        for(var step=0;step<mv;step++){
+          if(trafficCount(g,g.pos)>0){
+            g.over=true;g.win=false;
+            g.reason="他機のいるマスから進んでしまい、衝突した。無線で先にどかしておく必要があった。";
+            ev.push("他機に衝突した。");break;
+          }
+          if(g.pos>=g.dist){
+            g.over=true;g.win=false;g.reason="滑走路を通り過ぎてオーバーランしてしまった。";
+            ev.push("滑走路を通り過ぎた。");break;
+          }
+          g.pos++;
         }
       }
     }
-  }else if(slotId==="gear"){
-    g.gear++;ev.push(who+"が着陸ギアを出した（"+g.gear+"/3）。青マーカーが "+blueMarker(g)+" へ。");
+  }else if(slotId.indexOf("gear")===0){
+    var gi=+slotId.slice(4);
+    if(g.gearDone[gi]){
+      ev.push(who+"は出ている着陸ギアにダイスを置いた。");
+    }else{
+      g.gearDone[gi]=true;g.gear++;
+      ev.push(who+"が着陸ギアを出した（"+g.gear+"/3）。速度"+stopMax(g)+"以下で止まれるようになった。");
+    }
   }else if(slotId==="flap"){
-    g.flap++;ev.push(who+"がフラップを出した（"+g.flap+"/4）。橙マーカーが "+orangeMarker(g)+" へ。");
+    g.flap++;ev.push(who+"がフラップを出した（"+g.flap+"/4）。"
+      +(oneMax(g)>=12?"もう2マスは進めない。":"速度"+oneMax(g)+"までは1マスで済む。"));
   }else if(slotId==="brake"){
     g.brake=BRAKE_DICE[g.brakeIdx];g.brakeIdx++;
-    ev.push(who+"がブレーキを強化した（ブレーキ値 "+g.brake+"）。");
+    ev.push(who+"がブレーキを強化した（最終速度"+g.brake+"以下で止まれる）。");
   }else if(slotId==="radio"){
     g.radioUsed[p]++;
-    var target=g.pos+die,ti=g.traffic.indexOf(target);
-    if(ti>=0){g.traffic.splice(ti,1);ev.push(who+"の無線で "+die+" マス先の他機が進路を空けた。");}
-    else ev.push(who+"が無線で "+die+" マス先に呼びかけたが、そこに他機はいなかった。");
+    /* 出目1が現在位置、2が次のマス */
+    var target=g.pos+die-1,ti=g.traffic.indexOf(target);
+    var where=die===1?"現在位置":die-1+"マス先";
+    if(ti>=0){g.traffic.splice(ti,1);ev.push(who+"の無線で"+where+"の他機が進路を空けた（残り"+g.traffic.length+"機）。");}
+    else ev.push(who+"が無線で"+where+"に呼びかけたが、そこに他機はいなかった。");
   }else if(slotId==="coffee"){
-    if(g.coffeeUsed[p]===0&&g.coffee<3){g.coffee++;ev.push(who+"が集中してコーヒーを淹れた（所持 "+g.coffee+"）。");}
-    else ev.push(who+"は深呼吸して気持ちを落ち着けた。");
-    g.coffeeUsed[p]++;
+    g.concUsed++;
+    if(g.coffee<3){g.coffee++;ev.push(who+"が集中してコーヒーを淹れた（所持 "+g.coffee+"）。");}
+    else ev.push(who+"は集中したが、コーヒーはもう上限まであった。");
   }
   if(!g.over){
     if(g.dice[0].length===0&&g.dice[1].length===0){
@@ -288,12 +327,15 @@ function placeDie(g,p,dieIdx,slotId,names){
   return{ok:true,events:ev};
 }
 function landingChecks(g){
+  var brakeLimit=g.brakeAtEngine===null?g.brake:g.brakeAtEngine;
   return [
     {label:"滑走路に到達している（"+g.pos+"/"+g.dist+"）",ok:g.pos===g.dist},
+    {label:"他機が全部いなくなっている（残り"+g.traffic.length+"機）",ok:g.traffic.length===0},
     {label:"機体が水平（傾き "+g.tilt+"）",ok:g.tilt===0},
     {label:"着陸ギアが全部出ている（"+g.gear+"/3）",ok:g.gear===3},
     {label:"フラップが全部出ている（"+g.flap+"/4）",ok:g.flap===4},
-    {label:"最終速度 "+(g.lastSpeed===null?"-":g.lastSpeed)+" がブレーキ値 "+g.brake+" 未満",ok:g.lastSpeed!==null&&g.lastSpeed<g.brake}
+    {label:"最終速度 "+(g.lastSpeed===null?"-":g.lastSpeed)+" がブレーキ上限 "+(brakeLimit>0?brakeLimit+"以下":"なし"),
+     ok:g.lastSpeed!==null&&brakeLimit>0&&g.lastSpeed<=brakeLimit}
   ];
 }
 function finishRound(g,ev){
@@ -303,11 +345,18 @@ function finishRound(g,ev){
     g.over=true;g.win=all;
     if(all)g.reason="見事な着陸。乗客全員が拍手している。";
     else if(g.pos<g.dist)g.reason="高度が尽きて、滑走路に届かないまま着陸を強いられた。";
+    else if(g.traffic.length>0)g.reason="進路上に他機が残ったまま着陸してしまった。";
     else if(g.tilt!==0)g.reason="傾いたまま接地してしまった。";
     else if(g.gear<3)g.reason="着陸ギアが出きらないまま接地してしまった。";
     else if(g.flap<4)g.reason="フラップが出きらないまま接地してしまった。";
-    else g.reason="速度がブレーキ値を上回り、滑走路内で止まれなかった。";
+    else g.reason="最終速度がブレーキ上限を超え、滑走路内で止まれなかった。";
     ev.push(all?"着陸成功。":"着陸に失敗した。");
+    g.phase="over";
+  }else if(g.round===6&&g.pos<g.dist){
+    /* 最終ラウンド開始前に空港へ着いていないと、その時点で失敗 */
+    g.over=true;g.win=false;
+    g.reason="高度が尽きたのに、まだ滑走路に届いていなかった。最終ラウンドの前に空港へ到達する必要がある。";
+    ev.push("滑走路に届かないまま高度が尽きた。");
     g.phase="over";
   }else{
     g.phase="roundEnd";
@@ -317,7 +366,9 @@ function finishRound(g,ev){
 function startRound(g){
   g.round++;
   g.placed=[{axis:null,engine:null},{axis:null,engine:null}];
-  g.radioUsed=[0,0];g.coffeeUsed=[0,0];g.dice=[[],[]];
+  g.radioUsed=[0,0];g.concUsed=0;g.dice=[[],[]];g.brakeAtEngine=null;g.rerollFlow=null;
+  /* 高度トラックの振り直しアイコン: 6,000ft（ラウンド1）と2,000ft（ラウンド5） */
+  if(g.round===5)g.reroll++;
   g.starter=(g.round-1)%2;g.current=g.starter;
   g.rollQueue=[0,1];g.phase="handoffRoll";
 }
@@ -360,39 +411,84 @@ function cpuChoose(g,p){
       }else if(slot==="engine"){
         if(g.placed[other].engine!==null){
           var speed=die+g.placed[other].engine,mv=speedMove(g,speed);
-          var remain=g.dist-g.pos,roundsLeft=7-g.round+1;
-          var hit=false;
-          for(var i=1;i<=mv;i++)if(g.traffic.indexOf(g.pos+i)>=0)hit=true;
-          if(hit||g.pos+mv>g.dist)score-=100;
+          var remain=g.dist-g.pos;
+          /* 到達期限はラウンド6終了まで */
+          var moveRounds=Math.max(1,6-g.round+1);
           if(g.round>=7){
-            score+=(speed<g.brake?26:-30)+(mv===0?10:-20);
+            score+=(g.brake>0&&speed<=g.brake?26:-34);
           }else{
-            var want=remain<=0?0:Math.min(2,Math.max(remain>roundsLeft?1:0,Math.ceil(remain/Math.max(1,roundsLeft-1))));
-            if(remain>0&&roundsLeft<=2)want=Math.min(2,remain);
+            /* 他機のマスから出る／滑走路から出ると衝突・オーバーラン */
+            var simPos=g.pos,crash=false;
+            for(var step=0;step<mv;step++){
+              if(trafficCount(g,simPos)>0||simPos>=g.dist){crash=true;break;}
+              simPos++;
+            }
+            if(crash)score-=100;
+            var want=remain<=0?0:Math.min(2,Math.ceil(remain/moveRounds));
             score+=16-Math.abs(mv-want)*11;
             if(mv===0&&remain>0)score-=4;
+            if(g.round===6&&remain>mv)score-=40;
           }
         }else{
           var remain2=g.dist-g.pos;
           var etarget;
-          if(g.round>=7||remain2<=0)etarget=1.5;
-          else if(remain2>=(7-g.round+1))etarget=5;
-          else etarget=(blueMarker(g)+orangeMarker(g))/2-3.5;
+          if(g.round>=7)etarget=Math.max(1,(g.brake||2)-2);
+          else if(remain2<=0)etarget=Math.max(1,stopMax(g)-3);
+          else if(remain2>=(6-g.round+1)*1.5)etarget=5;
+          else etarget=(stopMax(g)+oneMax(g))/2-3;
           score+=13-Math.abs(die-etarget)*2.6;
         }
-      }else if(slot==="gear"||slot==="flap"){
+      }else if(slot.indexOf("gear")===0){
+        score+=g.gearDone[+slot.slice(4)]?-6:11+(g.round>=5?5:0);
+      }else if(slot==="flap"){
         score+=11+(g.round>=5?5:0);
       }else if(slot==="brake"){
         score+=11+g.round*1.8;
+        /* 最終ラウンドはエンジン2個目より前にブレーキを上げる必要がある */
+        if(g.round>=7&&g.placed[0].engine===null||g.round>=7&&g.placed[1].engine===null)score+=16;
       }else if(slot==="radio"){
-        score+=g.traffic.indexOf(g.pos+die)>=0?17:-9;
+        score+=g.traffic.indexOf(g.pos+die-1)>=0?17:-9;
       }else if(slot==="coffee"){
-        score+=g.coffee<3&&g.coffeeUsed[p]===0?5.5:-6;
+        score+=g.coffee<3?5.5:-6;
       }
       if(score>bestScore){bestScore=score;best={dieIdx:di,slot:slot};}
     }
   }
   return best;
+}
+/* CPUが振り直すダイスの番号を選ぶ（役に立ちそうな目は残す） */
+function cpuRerollPick(g,p){
+  var other=1-p,out=[];
+  for(var i=0;i<g.dice[p].length;i++){
+    var die=g.dice[p][i],keep=false;
+    if(g.placed[p].axis===null&&g.placed[other].axis!==null){
+      var need=p===1?g.placed[other].axis-g.tilt:g.placed[other].axis+g.tilt;
+      if(die===need)keep=true;
+    }
+    if(g.placed[p].engine===null&&die<=3)keep=true;
+    if(slotAccepts(g,p,"gear0",die)&&!g.gearDone[0])keep=true;
+    if(slotAccepts(g,p,"gear1",die)&&!g.gearDone[1])keep=true;
+    if(slotAccepts(g,p,"gear2",die)&&!g.gearDone[2])keep=true;
+    if(slotAccepts(g,p,"flap",die))keep=true;
+    if(slotAccepts(g,p,"brake",die))keep=true;
+    if(g.traffic.indexOf(g.pos+die-1)>=0&&g.radioUsed[p]<(p===0?1:2))keep=true;
+    if(!keep)out.push(i);
+  }
+  return out;
+}
+/* どの置き方でも即失敗になるか（CPUが振り直しを使う判断） */
+function allMovesCrash(g,p){
+  var any=false;
+  for(var di=0;di<g.dice[p].length;di++){
+    var slots=validSlots(g,p,g.dice[p][di]);
+    for(var si=0;si<slots.length;si++){
+      any=true;
+      var c=clone(g);
+      placeDie(c,p,di,slots[si],null);
+      if(!c.over||c.win)return false;
+    }
+  }
+  return any;
 }
 function rollDice(){var a=[],i;for(i=0;i<4;i++)a.push(1+Math.floor(Math.random()*6));return a;}
 </script>
@@ -403,8 +499,19 @@ function rollDice(){var a=[],i;for(i=0;i<4;i++)a.push(1+Math.floor(Math.random()
 var SAVE_KEY="bgc_save_sukaitimu";
 var S={
   names:["機長","副操縦士"],mode:"cpu",humanRole:0,airport:"yul",
-  game:null,screen:"title",selDie:-1,showLog:false
+  game:null,screen:"title",selDie:-1,showLog:false,rerollSel:{}
 };
+/* 旧版のセーブを新仕様の形にそろえる */
+function normalizeGame(g){
+  if(!g)return g;
+  if(!g.gearDone){g.gearDone=[false,false,false];for(var i=0;i<g.gear&&i<3;i++)g.gearDone[i]=true;}
+  if(typeof g.concUsed!=="number")g.concUsed=0;
+  if(typeof g.reroll!=="number")g.reroll=g.round>=5?1:1;
+  if(!("rerollFlow" in g))g.rerollFlow=null;
+  if(!("brakeAtEngine" in g))g.brakeAtEngine=null;
+  delete g.coffeeUsed;
+  return g;
+}
 function $(id){return document.getElementById(id);}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function roleName(p){return p===0?"機長":"副操縦士";}
@@ -495,7 +602,7 @@ function renderTitle(){
   $("btnStart").onclick=function(){
     readNames();
     S.game=newGame(S.airport);S.screen="game";S.selDie=-1;
-    pushLog("フライト開始。行き先は"+airportById(S.airport).name+"。");
+    pushLog("フライト開始。行き先は"+airportById(S.airport).name+"。振り直しトークンを1個得た。");
     save();advance();render();
   };
   $("btnRules").onclick=showRules;
@@ -503,10 +610,11 @@ function renderTitle(){
     var d=loadSave();
     if(!d||!d.game)return;
     S.names=d.names||S.names;S.mode=d.mode||"cpu";S.humanRole=d.humanRole||0;S.airport=d.airport||"yul";
-    S.game=d.game;S.screen="game";S.selDie=-1;
+    S.game=normalizeGame(d.game);S.screen="game";S.selDie=-1;S.rerollSel={};
     /* 秘密画面で閉じていた場合は受け渡し画面から再開 */
     if(S.game.phase==="roll")S.game.phase="handoffRoll";
     if(S.game.phase==="place"&&S.mode==="2p")S.game.phase="handoffPlace";
+    if(S.game.phase==="rerollPick"&&S.mode==="2p")S.game.phase="rerollHandoff";
     save();advance();render();
   };
 }
@@ -531,16 +639,18 @@ function topbarHTML(){
     +'<div class="stat"><small>高度</small><b>'+(g.round>=7?"着陸":((7-g.round)*1000)+" ft")+'</b></div>'
     +'<div class="stat"><small>滑走路まで</small><b>'+Math.max(0,g.dist-g.pos)+' マス</b></div>'
     +'<div class="stat"><small>コーヒー</small><b>'+coffeeHTML(g.coffee)+'</b></div>'
+    +'<div class="stat"><small>振り直し</small><b>'+g.reroll+' 個</b></div>'
     +'</div>';
 }
 function boardHTML(){
   var g=S.game,i;
   var spaces="";
   for(i=0;i<=g.dist;i++){
-    var isRun=i===g.dist,isHere=g.pos===i,hasTraffic=g.traffic.indexOf(i)>=0;
+    var isRun=i===g.dist,isHere=g.pos===i,tc=trafficCount(g,i);
     spaces+='<div class="space'+(isRun?" runway":"")+(isHere?" here":"")+'">'
-      +(isHere?planeSVG("#f2c14e",28):hasTraffic?'<span class="traffic">'+planeSVG("#e0483e",24)+'</span>':"")
-      +'<span>'+(i===0?"現在地":isRun?"滑走路":i)+'</span></div>';
+      +(isHere?planeSVG("#f2c14e",26):tc>0?'<span class="traffic">'+planeSVG("#e0483e",22)+'</span>':"")
+      +(tc>0?'<span class="tcount">他機'+tc+'</span>':"")
+      +'<span>'+(isHere?"現在位置":isRun?"滑走路":i)+'</span></div>';
   }
   var tiltCells="";
   for(i=-3;i<=3;i++){
@@ -548,9 +658,13 @@ function boardHTML(){
   }
   var speedCells="";
   for(i=2;i<=12;i++){
-    speedCells+='<div class="speedcell'+(g.lastSpeed===i?" last":"")+'">'+i
-      +'<i class="'+(blueMarker(g)===i?"bm":orangeMarker(g)===i?"om":"")+'"></i></div>';
+    var zone=i<=stopMax(g)?"z0":i>oneMax(g)?"z2":"z1";
+    speedCells+='<div class="speedcell '+zone+(g.lastSpeed===i?" last":"")+'">'+i+'<i></i></div>';
   }
+  var zoneLabel=g.round>=7
+    ?"最終ラウンドは前進せず、速度がブレーキ上限"+(g.brake>0?"（"+g.brake+"以下）":"（未強化）")+"かで判定"
+    :"青い範囲（"+stopMax(g)+"以下）で停止／緑の範囲で1マス／"
+      +(oneMax(g)>=12?"2マスはもう進めない":"橙の範囲（"+(oneMax(g)+1)+"以上）で2マス");
   function meter(label,n,max,cls){
     var p="";for(var j=0;j<max;j++)p+='<span class="pip '+cls+(j<n?" on":"")+'"></span>';
     return '<div class="meter"><small>'+label+'</small><div class="pips">'+p+'</div></div>';
@@ -558,12 +672,13 @@ function boardHTML(){
   return '<div class="panel"><h3>進入コース（赤い機体は他機）</h3><div class="track">'+spaces+'</div>'
     +'<div class="gauges">'
     +'<div><h3>傾き（±3できりもみ）</h3><div class="tiltbar">'+tiltCells+'</div></div>'
-    +'<div><h3>速度（青マーカー未満は停止／橙マーカー超は2マス）</h3><div class="speedbar">'+speedCells+'</div></div>'
+    +'<div><h3>速度（エンジン2個の合計）</h3><div class="speedbar">'+speedCells+'</div>'
+    +'<div class="zonelabel">'+zoneLabel+'</div></div>'
     +'</div>'
     +'<div class="meters">'
     +meter("着陸ギア "+g.gear+"/3",g.gear,3,"")
     +meter("フラップ "+g.flap+"/4",g.flap,4,"")
-    +meter("ブレーキ値 "+g.brake,g.brakeIdx,3,"brake")
+    +meter("ブレーキ上限 "+(g.brake>0?g.brake+"以下":"なし"),g.brakeIdx,3,"brake")
     +'</div></div>';
 }
 function slotsHTML(interactive){
@@ -581,7 +696,7 @@ function slotsHTML(interactive){
       }
       var dis=!(interactive&&p===g.current&&avail);
       btns+='<button type="button" class="slot'+(avail?" avail":"")+(filled!==null?" filled":"")+(d.must?" must":"")+'" data-slot="'+d.id+'" data-player="'+p+'" '+(dis?"disabled":"")+'>'
-        +(filled!==null?'<span class="dieval">'+filled+'</span>':"")
+        +(filled!==null?'<span class="dieval">'+filled+'</span>':d.badge?'<span class="dieval">'+d.badge+'</span>':"")
         +'<b>'+d.label+'</b><span>'+d.req+'</span></button>';
     }
     cols+='<div class="slotcol p'+p+'"><h3>'+esc(dispName(p))+(isCpu(p)?"（CPU）":"")+' の操作盤</h3>'+btns+'</div>';
@@ -631,14 +746,54 @@ function renderGame(){
     };
     return;
   }
+  if(g.phase==="rerollHandoff"&&g.rerollFlow){
+    var hp=g.rerollFlow.player;
+    html+='<div class="card center">'+planeSVG(hp===0?"#2f8fe0":"#f08a24",90)
+      +'<div class="who">'+esc(dispName(hp))+' へ渡してください</div>'
+      +'<p>'+(g.rerollFlow.stage===1
+          ?"振り直しトークンが使われました。あなたの未配置ダイスも好きなだけ振り直せます。"
+          :"振り直しが終わりました。配置の続きです。")
+      +'</p><button class="bigbtn primary" id="btnRerollHandoff">受け取った</button></div>';
+    $("app").innerHTML=html;bindTopbar();
+    $("btnRerollHandoff").onclick=function(){
+      g.phase=g.rerollFlow.stage===1?"rerollPick":"place";
+      if(g.phase==="place")g.rerollFlow=null;
+      S.rerollSel={};S.selDie=-1;save();render();
+    };
+    return;
+  }
+  if(g.phase==="rerollPick"&&g.rerollFlow){
+    var pp=g.rerollFlow.player;
+    html+='<div class="card center"><div class="who">'+esc(dispName(pp))+' の振り直し</div>'
+      +'<p>振り直したい未配置ダイスを選んでください（選ばなくても可）。<br>相手も同じように振り直せます。</p>'
+      +'<div class="dice" style="justify-content:center">'
+      +g.dice[pp].map(function(v,i){return dieHTML(v,pp,i,!!S.rerollSel[i]);}).join("")+'</div>'
+      +'<button class="bigbtn primary" id="btnRerollConfirm">選んだダイスを振り直す</button></div>';
+    $("app").innerHTML=html;bindTopbar();
+    var rels=document.querySelectorAll("[data-die]");
+    for(var ri=0;ri<rels.length;ri++)rels[ri].onclick=function(){
+      var idx=+this.getAttribute("data-die");
+      if(S.rerollSel[idx])delete S.rerollSel[idx];else S.rerollSel[idx]=true;
+      render();
+    };
+    $("btnRerollConfirm").onclick=confirmRerollPick;
+    return;
+  }
   if(g.phase==="roundEnd"){
     html+='<div class="card center"><div class="who">ラウンド'+g.round+' 終了</div>'
-      +'<p>高度 '+(7-g.round)*1000+' ft。滑走路まであと '+Math.max(0,g.dist-g.pos)+' マス。<br>'
-      +'次のラウンドの前に、少しだけ作戦を相談できます。</p>'
+      +'<p>高度 '+(7-g.round)*1000+' ft。'
+      +(g.pos>=g.dist?"滑走路の上空で待機中です。進まない速度を保ってください。"
+        :"滑走路まであと "+(g.dist-g.pos)+" マス。ラウンド6終了までに到達が必要です。")
+      +'<br>次のラウンドの前に、少しだけ作戦を相談できます。</p>'
       +logHTML()
       +'<button class="bigbtn primary" id="btnNextRound">ラウンド'+(g.round+1)+' へ</button></div>';
     $("app").innerHTML=html;bindTopbar();
-    $("btnNextRound").onclick=function(){startRound(g);S.selDie=-1;save();advance();render();};
+    $("btnNextRound").onclick=function(){
+      startRound(g);S.selDie=-1;
+      if(g.round===5)pushLog("高度2,000ft。振り直しトークンを1個得た（所持 "+g.reroll+"）。");
+      if(g.round===7)pushLog("最終ラウンド。エンジンは前進ではなくブレーキ判定になる。");
+      save();advance();render();
+    };
     return;
   }
   if(g.phase==="over"||g.over){
@@ -654,19 +809,21 @@ function renderGame(){
     $("app").innerHTML=html;bindTopbar();
     $("btnAgain").onclick=function(){
       S.game=newGame(g.airport);S.selDie=-1;
-      pushLog("フライト開始。行き先は"+airportById(S.game.airport).name+"。");
+      pushLog("フライト開始。行き先は"+airportById(S.game.airport).name+"。振り直しトークンを1個得た。");
       save();advance();render();
     };
     $("btnTitle").onclick=function(){S.game=null;S.screen="title";save();render();};
     return;
   }
   /* place フェーズ */
-  $("app").style.paddingBottom="250px";
+  $("app").style.paddingBottom="330px";
   var cur=g.current;
   var mustNote=mandatoryLeft(g,cur)>0&&g.dice[cur].length<=mandatoryLeft(g,cur)
     ?"<br>残りのダイスは必須スロット（軸・エンジン）に置く必要があります。":"";
+  var finalNote=g.round>=7
+    ?"<br>最終ラウンド：エンジンは前進しません。ブレーキはエンジン2個目を置く前に強化してください（あとからでは判定に間に合いません）。":"";
   html+='<div class="turnbanner"><b>'+esc(dispName(cur))+(isCpu(cur)?"（CPU）":"")+' の番</b>'
-    +(isCpu(cur)?"<br>CPUが考えています…":"<br>ダイスを1つ選んで、光っているスロットに置いてください。"+mustNote)
+    +(isCpu(cur)?"<br>CPUが考えています…":"<br>ダイスを1つ選んで、光っているスロットに置いてください。"+mustNote+finalNote)
     +'</div>'
     +slotsHTML(!isCpu(cur))
     +logHTML();
@@ -676,7 +833,9 @@ function renderGame(){
       +'<div class="coffeerow"><span>'+coffeeHTML(g.coffee)+'</span>'
       +'<button type="button" id="btnCoffeeMinus" '+(S.selDie<0||g.coffee<=0||g.dice[cur][S.selDie]<=1?"disabled":"")+'>−1</button>'
       +'<button type="button" id="btnCoffeePlus" '+(S.selDie<0||g.coffee<=0||g.dice[cur][S.selDie]>=6?"disabled":"")+'>＋1</button>'
-      +'<span>コーヒー1つで選んだダイスの目を±1</span></div></div>';
+      +'<span>コーヒー1つで選んだダイスの目を±1</span></div>'
+      +'<button type="button" class="rerollbtn" id="btnReroll" '+(g.reroll<=0?"disabled":"")+'>振り直しトークンを使う（残り'+g.reroll+'個）</button>'
+      +'<div class="rerollnote">使うと2人とも未配置ダイスを好きなだけ振り直せます。高度6,000ftと2,000ftで1個ずつ得ます。</div></div>';
   }
   $("app").innerHTML=html;bindTopbar();
   var i,els=document.querySelectorAll("[data-die]");
@@ -691,6 +850,8 @@ function renderGame(){
   var bm=$("btnCoffeeMinus"),bp=$("btnCoffeePlus");
   if(bm)bm.onclick=function(){useCoffee(cur,-1);};
   if(bp)bp.onclick=function(){useCoffee(cur,1);};
+  var br=$("btnReroll");
+  if(br)br.onclick=function(){startReroll(cur);};
 }
 function bindTopbar(){
   var r=$("btnRules2"),s=$("btnSettings"),q=$("btnQuit");
@@ -705,6 +866,50 @@ function useCoffee(p,delta){
   if(v<1||v>6)return;
   g.dice[p][S.selDie]=v;g.coffee--;
   pushLog(dispName(p)+"がコーヒーを飲んでダイスを "+v+" に調整した。");
+  save();render();
+}
+function rerollDiceAt(p,indices){
+  var g=S.game;
+  indices.forEach(function(i){g.dice[p][i]=1+Math.floor(Math.random()*6);});
+  pushLog(dispName(p)+"がダイスを"+indices.length+"個振り直した。");
+}
+function startReroll(cur){
+  var g=S.game;
+  if(g.reroll<=0||g.phase!=="place")return;
+  g.reroll--;
+  pushLog(dispName(cur)+"が振り直しトークンを使った（残り "+g.reroll+"）。");
+  g.rerollFlow={player:cur,stage:0,returnTo:cur};
+  g.phase="rerollPick";S.rerollSel={};S.selDie=-1;
+  save();render();
+}
+function confirmRerollPick(){
+  var g=S.game,flow=g.rerollFlow;
+  if(!flow)return;
+  var p=flow.player,indices=[];
+  for(var k in S.rerollSel)if(S.rerollSel[k])indices.push(+k);
+  rerollDiceAt(p,indices);
+  S.rerollSel={};S.selDie=-1;
+  if(flow.stage===0){
+    var other=1-p;
+    if(isCpu(other)){
+      rerollDiceAt(other,cpuRerollPick(g,other));
+      g.rerollFlow=null;g.phase="place";
+      save();advance();render();return;
+    }
+    if(g.dice[other].length>0){
+      g.rerollFlow={player:other,stage:1,returnTo:flow.returnTo};
+      g.phase="rerollHandoff";
+    }else{
+      g.rerollFlow=null;g.phase="place";
+    }
+  }else{
+    if(isCpu(flow.returnTo)){
+      g.rerollFlow=null;g.phase="place";
+      save();advance();render();return;
+    }
+    g.rerollFlow={player:flow.returnTo,stage:2,returnTo:flow.returnTo};
+    g.phase="rerollHandoff";
+  }
   save();render();
 }
 function doPlace(p,dieIdx,slot){
@@ -733,8 +938,22 @@ function advance(){
     if(cpuTimer)clearTimeout(cpuTimer);
     cpuTimer=setTimeout(function(){
       if(!S.game||S.game.phase!=="place"||!isCpu(S.game.current))return;
-      var mv=cpuChoose(S.game,S.game.current);
-      if(mv)doPlace(S.game.current,mv.dieIdx,mv.slot);
+      var g2=S.game,cp=g2.current;
+      /* どう置いても即失敗なら、CPUが振り直しトークンを使う */
+      if(g2.reroll>0&&allMovesCrash(g2,cp)){
+        g2.reroll--;
+        pushLog(dispName(cp)+"（CPU）が振り直しトークンを使った（残り "+g2.reroll+"）。");
+        rerollDiceAt(cp,cpuRerollPick(g2,cp));
+        var human=1-cp;
+        if(g2.dice[human].length>0){
+          g2.rerollFlow={player:human,stage:1,returnTo:cp};
+          g2.phase="rerollPick";S.rerollSel={};S.selDie=-1;
+          save();render();return;
+        }
+        save();advance();render();return;
+      }
+      var mv=cpuChoose(g2,cp);
+      if(mv)doPlace(cp,mv.dieIdx,mv.slot);
     },850);
   }
 }
@@ -750,24 +969,30 @@ function showRules(){
   +'<h3>操作盤のスロット</h3>'
   +'<table><tr><th>スロット</th><th>誰が</th><th>効果</th></tr>'
   +'<tr><td>軸（必須）</td><td>両方</td><td>2人の出目の差だけ機体が傾く。副操縦士が大きいと右、機長が大きいと左。傾きが±3に達するときりもみで失敗。着陸時は傾き0が必要。</td></tr>'
-  +'<tr><td>エンジン（必須）</td><td>両方</td><td>2人の出目の合計が速度。青マーカー未満なら進まず、青〜橙マーカーなら1マス、橙マーカーを超えると2マス進む。</td></tr>'
-  +'<tr><td>着陸ギア</td><td>機長</td><td>指定の出目（1/2→3/4→5/6の順）で1つずつ出す。出すたび青マーカーが右へ動き、低速では進みにくくなる。着陸時は3つ全部必要。</td></tr>'
-  +'<tr><td>フラップ</td><td>副操縦士</td><td>指定の出目（1/2→2/3→4/5→5/6の順）で1つずつ出す。出すたび橙マーカーが右へ動き、2マス進みにくくなる。着陸時は4つ全部必要。</td></tr>'
-  +'<tr><td>ブレーキ</td><td>機長</td><td>ちょうど2→4→6の順で強化。最終ラウンドの速度がブレーキ値未満でないと止まれない。</td></tr>'
-  +'<tr><td>無線</td><td>両方（機長1回・副操縦士2回）</td><td>出目の数だけ先のマスにいる他機をどかす。進路上に他機がいるまま進むと衝突で失敗。</td></tr>'
-  +'<tr><td>集中</td><td>両方</td><td>コーヒーを1つ得る（上限3）。コーヒーは自分のダイスの目を±1するのに使える。</td></tr></table>'
-  +'<h3>勝ち・負け</h3>'
-  +'<ul><li>7ラウンド終了時に、滑走路に到達し、傾き0、ギア3つ、フラップ4つ、最終速度がブレーキ値未満なら着陸成功。</li>'
-  +'<li>傾き±3、他機との衝突、滑走路の通り過ぎ（オーバーラン）はその場で失敗。</li>'
-  +'<li>滑走路に早く着いたら、その後のラウンドは進まない速度（青マーカー未満）を保つこと。</li></ul>'
+  +'<tr><td>エンジン（必須）</td><td>両方</td><td>2人の出目の合計が速度。最初は速度2〜4で進まず、5〜8で1マス、9〜12で2マス進む。ギアを出すほど「止まれる速度の上限」が上がり、フラップを出すほど「1マスで済む速度の上限」が上がる。</td></tr>'
+  +'<tr><td>着陸ギア</td><td>機長</td><td>1/2・3/4・5/6の3スイッチを任意の順で出せる。出ているギアへダイスを捨て置くこともできる。着陸時は3つ全部必要。</td></tr>'
+  +'<tr><td>フラップ</td><td>副操縦士</td><td>指定の出目（1/2→2/3→4/5→5/6）を上から順に出す。出すたび2マス進みにくくなり、全部出すと2マスは進めなくなる。着陸時は4つ全部必要。</td></tr>'
+  +'<tr><td>ブレーキ</td><td>機長</td><td>ちょうど2→4→6の順で強化。強化するたび、止まれる最終速度の上限が2以下→4以下→6以下になる。</td></tr>'
+  +'<tr><td>無線</td><td>両方（機長1回・副操縦士2回）</td><td>出目1は現在位置、2は次のマス、という数え方で、そのマスの他機を1機どかす。1マスに複数機いることもある。</td></tr>'
+  +'<tr><td>集中</td><td>両方（共有3マス）</td><td>2人で共有する3マス。置くたびコーヒーを1つ得る（所持上限3、開始時は0個）。コーヒーはダイスの目を±1するのに使える。</td></tr></table>'
+  +'<h3>他機と衝突</h3>'
+  +'<ul><li>他機のいるマスへ入ること自体は大丈夫。ただし、そのマスからさらに進むと衝突して失敗。進む前に無線でどかしておくこと。</li>'
+  +'<li>着陸成功には、進入コース上の他機を全部どかしておく必要がある。</li></ul>'
+  +'<h3>振り直しトークン</h3>'
+  +'<ul><li>高度6,000ft（ラウンド1）と2,000ft（ラウンド5）で1個ずつ得る。取っておいて後で使ってもよい。</li>'
+  +'<li>配置中に使うと、2人とも未配置ダイスを好きなだけ振り直せる（1回だけ）。</li></ul>'
+  +'<h3>最終ラウンドと勝ち・負け</h3>'
+  +'<ul><li>最終ラウンド（7ラウンド目）の開始前に空港へ到達していないと、その時点で失敗。ラウンド6終了までに着くこと。</li>'
+  +'<li>最終ラウンドはエンジンで前進しない。2個目のエンジンを置いた時点のブレーキ上限と最終速度を比べるので、ブレーキの強化はそれより前に済ませること。</li>'
+  +'<li>7ラウンド終了時に、滑走路に到達し、他機が全部いなくなり、傾き0、ギア3つ、フラップ4つ、最終速度がブレーキ上限以下なら着陸成功。</li>'
+  +'<li>傾き±3、他機のマスから進む衝突、滑走路の通り過ぎ（オーバーラン）はその場で失敗。</li>'
+  +'<li>滑走路に早く着いたら、その後のラウンドは進まない速度を保って上空待機すること。</li></ul>'
   +'<h3>コツ</h3>'
   +'<ul><li>軸は相手と近い目を。エンジンは合計で考える。序盤は2マス進んで距離を稼ぎ、終盤はギアとフラップで減速の準備を。</li>'
-  +'<li>無線は「今の位置から何マス先か」で当てる。近づく前に早めにどかしておくと楽。</li>'
+  +'<li>無線は1が現在位置。入ってしまった他機のマスは、次に進む前に1でどかせる。</li>'
   +'<li>余ったダイスは集中でコーヒーに。最終ラウンドの微調整に効く。</li></ul>'
   +'<h3>スマホ版の簡略化点</h3>'
-  +'<ul><li>空港の距離・他機の配置はスマホ版オリジナルの編成です。</li>'
-  +'<li>ブレーキ判定は最終ラウンド終了時点のブレーキ値で行います。</li>'
-  +'<li>集中スロットは1ラウンドに何度でも置けますが、コーヒーが増えるのは各人1回までです。</li>'
+  +'<ul><li>空港は4つで、距離・他機の配置はスマホ版オリジナルの編成です（実物は11空港・21シナリオと追加モジュールがあります）。</li>'
   +'<li>1人プレイ用にCPU相方モードがあります。2人プレイはスマホを受け渡して遊びます。</li></ul>'
   +'<button class="bigbtn primary closebtn" id="btnCloseModal">閉じる</button>'
   +'</div></div>';
@@ -825,5 +1050,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="sukaitimu";window.__PAGE_VER__="20261219-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="sukaitimu";window.__PAGE_VER__="20261220-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

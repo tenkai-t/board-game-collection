@@ -94,7 +94,7 @@ th:first-child,td:first-child{text-align:left}
     </div>
     <div class="card">
       <h2>遊びかた（かんたん）</h2>
-      <p class="note" style="font-size:13px;color:#33454f">手番に引いたタイル（食料農場・エネルギー農場・集落）を、合うマスに1枚置きます。農場は自分の連結グループの大きさ分の得点。集落はマスを埋め切ったとき多数派が得点。城の周りを多く占めれば終了時に5点、大聖堂の隣に置くと秘密ミッションがもらえます。全員のタイルが尽きたら最終得点を計算します。</p>
+      <p class="note" style="font-size:13px;color:#33454f">手番に引いたタイル（食料農場・エネルギー農場・集落）を、合うマスに1枚置きます。農場は自分の連結グループの大きさ分の得点。集落はマスを埋め切ったとき多数派が得点。城の周りを多く占めれば終了時に5点、大聖堂の隣に置くと秘密ミッションがもらえます。タイルは1人36枚から2枚を除いて配置します（2〜3人は34枚、4人は25枚）。全員のタイルが尽きたら最終得点を計算します。</p>
     </div>
   </section>
 
@@ -122,6 +122,7 @@ th:first-child,td:first-child{text-align:left}
       <span><i class="sw" style="background:#e8a7bf"></i>城</span>
       <span><i class="sw" style="background:#c9b3e6"></i>大聖堂</span>
       <span>「+1」は港</span>
+      <span><i class="sw" style="background:#8d8577"></i>中立タイル（2人戦）</span>
     </div>
     <div class="card"><h2>記録</h2><div id="log"></div></div>
   </section>
@@ -145,35 +146,40 @@ th:first-child,td:first-child{text-align:left}
 
 <script>
 "use strict";
-/* ============ map (original hex map inspired by Scotland) ============
+/* ============ map (original hex map inspired by Scotland; 108 playable spaces: farm 72, settlement 36) ============
    F food, E energy, B blank(either farm), s small settlement(1),
    m medium settlement, l large settlement, p port in medium, q port in large,
    C castle, H cathedral, . water */
 var MAP_ROWS=[
-"...F.E.B....",
-"..FBCEH.....",
-"..E.FB.s....",
-".s.BE.CBF...",
-".FB.mm.EH...",
-"..EFB.C.s...",
-".B.lll.FBE..",
-".EF.HB.m.B..",
-"..BFC.EBp...",
-".s.EB.HFlll.",
-".FB.mm.CEB..",
-"..EFBH.sF...",
-".B.CFEBmmH..",
-".EF.sB.Cqll.",
-"..FBElllHB..",
-".s.EBFCBEs..",
-"..HFEB.mm..."
+"....EBFE..",
+"...sFEClE.",
+"..pFBHFlq.",
+"..mEFECBFE",
+".EBFHBFql.",
+".BEsFsCEl.",
+".mmHECEs..",
+"..BFmpHEF.",
+"..FECBEFB.",
+".lHmmFBE..",
+".llFECEF..",
+"..EBBFqEF.",
+"..FmHllF..",
+".EmBFCB...",
+".sFHBEF...",
+"..ElFCEs..",
+"..llEpm...",
+"...FHFEs..",
+"...EsEs...",
+"....FBF..."
 ];
+/* 2-player neutral tiles: 32 designated spaces (settlement 12, farm 20) */
+var BLOCKER_KEYS=["5,0","6,0","3,1","8,2","4,3","9,3","1,4","2,4","3,4","8,4","1,6","4,6","7,6","3,8","5,8","6,8","1,9","4,9","6,9","7,9","4,11","6,11","8,11","3,12","2,14","4,14","6,14","2,16","4,16","6,16","4,18","6,19"];
 var CASTLE_NAMES=["インヴァネス城","ブレア城","グラミス城","スターリング城","エディンバラ城","ネイドパス城","カーラヴァロック城","ダンフリース城"];
 var CATH_NAMES=["エルギン大聖堂","ダンブレーン大聖堂","セントアンドルーズ大聖堂","グラスゴー大聖堂","パース大聖堂","アバディーン大聖堂","インヴァネス大聖堂","エディンバラ大聖堂"];
 var COLORS=["#c0392b","#2471a3","#b7950b","#6c3483"];
 var COLOR_NAMES=["赤","青","黄","紫"];
 var DEFAULT_NAMES=["プレイヤー1","プレイヤー2","プレイヤー3","プレイヤー4"];
-var SAVE_KEY="bgc_save_rebirth";
+var SAVE_KEY="bgc_save_rebirth_v2";
 
 function key(c,r){return c+","+r;}
 function neighbors(c,r){
@@ -231,17 +237,44 @@ function largestCluster(st,pi,type){
   return best;
 }
 function countTiles(st,pi,fn){var n=0;GEO.list.forEach(function(cell){var s=st.cells[key(cell.c,cell.r)];if(s&&s.owner===pi&&s.tile&&fn(cell,s))n++;});return n;}
-function castleController(st,castle){
+function castleCounts(st,castle){
   var counts={},farms={};
   neighbors(castle.c,castle.r).forEach(function(p){var s=st.cells[key(p[0],p[1])];
     if(s&&s.owner>=0&&s.tile){counts[s.owner]=(counts[s.owner]||0)+1;
       if(s.tile.type!=="settlement")farms[s.owner]=(farms[s.owner]||0)+1;}});
-  var best=-1,bestN=0,bestF=-1,tie=false;
-  Object.keys(counts).forEach(function(k){var pi=+k;
-    if(counts[pi]>bestN||(counts[pi]===bestN&&(farms[pi]||0)>bestF)){best=pi;bestN=counts[pi];bestF=farms[pi]||0;tie=false;}
-    else if(counts[pi]===bestN&&(farms[pi]||0)===bestF){tie=true;}
+  return {counts:counts,farms:farms};
+}
+function castleController(st,castle){
+  if(st.castleOwners&&castle.name in st.castleOwners)return st.castleOwners[castle.name];
+  var cc=castleCounts(st,castle),best=-1,bestN=0,bestF=-1,tie=false;
+  Object.keys(cc.counts).forEach(function(k){var pi=+k;
+    if(cc.counts[pi]>bestN||(cc.counts[pi]===bestN&&(cc.farms[pi]||0)>bestF)){best=pi;bestN=cc.counts[pi];bestF=cc.farms[pi]||0;tie=false;}
+    else if(cc.counts[pi]===bestN&&(cc.farms[pi]||0)===bestF){tie=true;}
   });
   return tie?-1:best;
+}
+/* After a placement next to a castle: most adjacent tiles, then most farms.
+   On a full tie the player who just placed loses, so the previous controller keeps it. */
+function updateCastleOwner(st,castle,placer){
+  if(!st.castleOwners)st.castleOwners={};
+  var prev=(castle.name in st.castleOwners)?st.castleOwners[castle.name]:-1;
+  var cc=castleCounts(st,castle);
+  var owners=Object.keys(cc.counts).map(Number);
+  if(!owners.length){st.castleOwners[castle.name]=prev;return prev;}
+  var bestN=Math.max.apply(null,owners.map(function(pi){return cc.counts[pi];}));
+  var tied=owners.filter(function(pi){return cc.counts[pi]===bestN;});
+  var bestF=Math.max.apply(null,tied.map(function(pi){return cc.farms[pi]||0;}));
+  tied=tied.filter(function(pi){return (cc.farms[pi]||0)===bestF;});
+  var owner;
+  if(tied.length===1)owner=tied[0];
+  else if(tied.indexOf(prev)>=0)owner=prev;
+  else if(tied.indexOf(placer)>=0){
+    var n=st.players.length;
+    owner=tied.filter(function(pi){return pi!==placer;})
+      .sort(function(a,b){return ((a-placer+n)%n)-((b-placer+n)%n);})[0];
+  }else owner=prev;
+  st.castleOwners[castle.name]=owner;
+  return owner;
 }
 function controlledCastles(st,pi){return GEO.list.filter(function(c){return c.kind==="castle"&&castleController(st,c)===pi;});}
 function adjacentToNamed(st,pi,name){
@@ -282,31 +315,42 @@ function missionById(id){return MISSIONS.filter(function(m){return m.id===id;})[
 /* ============ game state ============ */
 var state=null, selected=null, cpuTimer=null;
 function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}return a;}
-function makeSupply(){
-  var s=[],i;
-  for(i=0;i<7;i++)s.push({type:"food"});
-  for(i=0;i<7;i++)s.push({type:"energy"});
-  [1,2,3,4,2,3].forEach(function(v){s.push({type:"settlement",inf:v});});
-  shuffle(s);s.splice(0,2); // 2 tiles set aside unused
-  return s;
+function makeSupply(playerCount){
+  var s=[],i,v;
+  for(i=0;i<12;i++)s.push({type:"food"});
+  for(i=0;i<12;i++)s.push({type:"energy"});
+  for(v=1;v<=4;v++)for(i=0;i<3;i++)s.push({type:"settlement",inf:v});
+  if(playerCount===4){
+    // return 3 food, 3 energy, and one settlement each of influence 2/3/4 to the box
+    var removed={food:0,energy:0};
+    s=s.filter(function(t){
+      if(t.type!=="settlement"&&removed[t.type]<3){removed[t.type]++;return false;}
+      return true;
+    });
+    [2,3,4].forEach(function(inf){
+      var idx=s.findIndex(function(t){return t.type==="settlement"&&t.inf===inf;});
+      if(idx>=0)s.splice(idx,1);
+    });
+  }
+  shuffle(s);
+  var aside=s.splice(0,2); // 2 tiles set aside unused (may be checked anytime)
+  return {aside:aside,supply:s};
 }
 function newGame(cfgs){
   var cells={};
   GEO.list.forEach(function(c){cells[key(c.c,c.r)]={owner:-1,tile:null,blocked:false};});
-  // block some farm spaces with fewer players to keep the map contested
-  var blockN=cfgs.length===2?18:(cfgs.length===3?8:0);
-  var farmCells=shuffle(GEO.list.filter(function(c){return c.kind==="food"||c.kind==="energy"||c.kind==="blank";}).slice());
-  for(var i=0;i<blockN&&i<farmCells.length;i++)cells[key(farmCells[i].c,farmCells[i].r)].blocked=true;
+  // 2 players only: neutral tiles on the 32 designated spaces. 3-4 players: none.
+  if(cfgs.length===2)BLOCKER_KEYS.forEach(function(k){if(cells[k])cells[k].blocked=true;});
   var deck=shuffle(MISSIONS.map(function(m){return m.id;}).concat(["cathedralBonus","mostPorts","foodCluster","energyCluster","coast","cathedrals3"]));
   state={
     players:cfgs.map(function(cfg,i){
-      var supply=makeSupply();
-      return {name:cfg.name,human:cfg.human,color:i,score:0,supply:supply,hand:supply.pop()||null,
+      var made=makeSupply(cfgs.length);
+      return {name:cfg.name,human:cfg.human,color:i,score:0,supply:made.supply,aside:made.aside,hand:made.supply.pop()||null,
               missions:[],cathedrals:[],ports:0,castlesFinal:0,missionPts:0,incompletePts:0};
     }),
-    cells:cells,deck:deck,turn:0,phase:"play",log:[],winner:-1,turnCount:1
+    cells:cells,castleOwners:{},deck:deck,turn:0,phase:"play",log:[],winner:-1,turnCount:1
   };
-  log(state.players[0].name+"から開始します。");
+  log(state.players[0].name+"から開始します。"+(cfgs.length===2?"中立タイル32枚を指定のマスに置きました。":""));
   save();showGame();beginTurn(true);
 }
 function cur(){return state.players[state.turn];}
@@ -332,6 +376,7 @@ function clusterSizeAfter(st,pi,cell,type){
 }
 function settlementAwards(st,groupId,completer){
   var members=GEO.list.filter(function(c){return c.kind==="settlement"&&c.group===groupId;});
+  if(!members.length)return {};
   var size=members[0].size;
   var inf={};
   members.forEach(function(c){var s=st.cells[key(c.c,c.r)];if(s.owner>=0&&s.tile)inf[s.owner]=(inf[s.owner]||0)+s.tile.inf;});
@@ -358,7 +403,7 @@ function placeTile(st,pi,cell){
   if(tile.type==="settlement"){
     if(cell.port){gained+=1;p.ports++;msgs.push("港で+1点");}
     var members=GEO.list.filter(function(c){return c.kind==="settlement"&&c.group===cell.group;});
-    var complete=members.every(function(c){return st.cells[key(c.c,c.r)].owner>=0;});
+    var complete=members.length>0&&members.every(function(c){return st.cells[key(c.c,c.r)].owner>=0;});
     if(complete){
       var awards=settlementAwards(st,cell.group,pi);
       Object.keys(awards).forEach(function(k){
@@ -374,6 +419,15 @@ function placeTile(st,pi,cell){
   }
   if(cell.port&&tile.type!=="settlement"){gained+=1;p.ports++;msgs.push("港で+1点");}
   p.score+= (tile.type==="settlement"?(cell.port?1:0):gained);
+  // castles: update control; full tie keeps the previous controller (placer loses)
+  neighbors(cell.c,cell.r).forEach(function(pt){
+    var nc=GEO.cells[key(pt[0],pt[1])];
+    if(nc&&nc.kind==="castle"){
+      var before=(st.castleOwners&&nc.name in st.castleOwners)?st.castleOwners[nc.name]:-1;
+      var after=updateCastleOwner(st,nc,pi);
+      if(after===pi&&before!==pi)msgs.push(nc.name+"を支配した");
+    }
+  });
   // cathedrals: first adjacent tile per cathedral per player
   neighbors(cell.c,cell.r).forEach(function(pt){
     var nc=GEO.cells[key(pt[0],pt[1])];
@@ -495,7 +549,7 @@ function renderBoard(){
     maxX=Math.max(maxX,x+30);maxY=Math.max(maxY,y+30);
     var s=state.cells[key(cell.c,cell.r)];
     var fill={food:"#b7dd9a",energy:"#f7dc8a",blank:"#e9e4d2",settlement:"#f2c9a0",castle:"#e8a7bf",cathedral:"#c9b3e6"}[cell.kind];
-    if(s.blocked)fill="#9db4bd";
+    if(s.blocked)fill="#8d8577";
     if(s.owner>=0)fill=COLORS[s.owner];
     var cls="cell"+(legalSet[key(cell.c,cell.r)]?" legal":"")+(selected&&selected.c===cell.c&&selected.r===cell.r?" sel":"");
     html+='<g class="'+cls+'" data-c="'+cell.c+'" data-r="'+cell.r+'">';
@@ -516,7 +570,8 @@ function renderBoard(){
       else if(cell.kind==="energy")html+='<path d="M'+(x+2)+' '+(y-10)+'L'+(x-6)+' '+(y+1)+'h4l-2 9 9-12h-5z" fill="#d99a16" opacity=".85"/>';
       else if(cell.kind==="settlement")html+='<path d="M'+(x-8)+' '+(y-1)+'L'+x+' '+(y-10)+'l8 9v9h-5v-5h-6v5h-5z" fill="#b5763e" opacity=".8"/>';
     }
-    if(cell.port&&s.owner<0)html+='<text x="'+(x+13)+'" y="'+(y-11)+'" font-size="10" font-weight="800" fill="#1d5f7a">+1</text>';
+    if(s.blocked)html+='<path d="M'+(x-7)+' '+(y-7)+'L'+(x+7)+' '+(y+7)+'M'+(x+7)+' '+(y-7)+'L'+(x-7)+' '+(y+7)+'" stroke="#e8e2d4" stroke-width="2.4"/>';
+    if(cell.port&&s.owner<0&&!s.blocked)html+='<text x="'+(x+13)+'" y="'+(y-11)+'" font-size="10" font-weight="800" fill="#1d5f7a">+1</text>';
     html+="</g>";
   });
   var svg=$("board");
@@ -621,6 +676,10 @@ function showRules(){
   openModal(
   "<h2>ルール</h2>"+
   "<p>スコットランド風の六角マップにタイルを置いて大地をよみがえらせる、2〜4人のタイル配置ゲームです。得点が最も高い人が勝ちます。</p>"+
+  "<h3>準備</h3><ul>"+
+  "<li>タイルは1色36枚（食料農場12枚・エネルギー農場12枚・集落12枚〔影響力1〜4が各3枚〕）です。</li>"+
+  "<li>2〜3人では36枚から2枚を除外して34枚を配置します。4人では食料3枚・エネルギー3枚・影響力2/3/4の集落各1枚（計9枚）を箱に戻し、さらに2枚を除外して25枚を配置します。除外した2枚はこのゲームでは使いません（「ミッション」画面でいつでも確認できます）。</li>"+
+  "<li>2人戦では、指定された32か所に中立タイルを置いてふさぎます。3人・4人ではふさぎません。</li></ul>"+
   "<h3>手番の流れ</h3><ul>"+
   "<li>自分の山札から引いたタイル1枚を、手札として持っています。</li>"+
   "<li>置けるマス（金色の枠）を選んで「ここに置く」を押します。</li>"+
@@ -635,15 +694,14 @@ function showRules(){
   "<li><b>農場</b>：置いたタイルを含む、自分の同じ種類の農場の連結グループのマス数だけ得点します。グループを大きくするほど、置くたびに大きく稼げます。</li>"+
   "<li><b>集落</b>：集落のマス（小1マス・中2マス・大3マス）を全て埋め切った瞬間に得点します。影響力の合計で順位を決め、中は1位5点・2位3点、大は1位8点・2位5点・3位0点。1人で埋め切れば中8点・大13点。小は置いたタイルの影響力そのままです。同点なら、完成させた人が負けになります。</li>"+
   "<li><b>港</b>：「+1」と書かれた集落マスに置くと、その場で+1点。</li>"+
-  "<li><b>城</b>：城の周りのマスに最も多くタイルを置いている人がその城を支配します（同数なら農場タイルの数で比較、それでも同数なら誰のものでもありません）。支配した城1つにつき、ゲーム終了時に5点。</li>"+
+  "<li><b>城</b>：城の周りのマスに最も多くタイルを置いている人がその城を支配します。同数なら農場タイルの数で比較し、それでも同数なら置いた人が負けて、それまでの支配者がそのまま支配を続けます。支配した城1つにつき、ゲーム終了時に5点。</li>"+
   "<li><b>大聖堂</b>：大聖堂に隣接するマスに初めてタイルを置くと、大聖堂コマをもらい、秘密ミッションカードを1枚引けます。ミッションは終了時に条件を満たしていれば得点になります（「ミッション」ボタンで自分の分だけ確認できます）。</li></ul>"+
   "<h3>ゲーム終了と勝敗</h3><ul>"+
   "<li>全員のタイルが尽きたら終了。未完成の集落に置いたタイルは影響力分の得点が入ります。</li>"+
   "<li>城の得点とミッションの得点を加えて合計を比べます。</li>"+
   "<li>同点ならエディンバラ城の支配者が勝ち。それでも決まらなければスターリング城の支配者が勝ちます（同点でない第三者が勝つこともある、ちょっと意地悪なルールです）。</li></ul>"+
   "<h3>スマホ版の簡略化</h3><ul>"+
-  "<li>マップはオリジナルの六角マップで、タイル枚数も1人18枚に減らして短時間で遊べるようにしています（元のゲームはスコットランド／アイルランドの両面マップで、タイルも多めです）。</li>"+
-  "<li>2〜3人では一部の農場マスを最初からふさいで、盤面の競り合いを保っています。</li>"+
+  "<li>マップはオリジナルの六角マップです（配置できるマスは農場72・集落36の計108マス。元のゲームはスコットランド／アイルランドの両面マップです）。タイル枚数と人数による調整は実物どおりです。</li>"+
   "<li>ミッションの種類と文言はスマホ版オリジナルです。アイルランド面の上級ルールは入れていません。</li>"+
   "<li>城・大聖堂の名前はタイルを長押し（またはマウスを乗せる）と表示されます。支配中の城は支配者の色で表示されます。</li></ul>"+
   '<button class="primary" style="width:100%;padding:12px;margin-top:10px" onclick="closeModal()">閉じる</button>');
@@ -654,7 +712,9 @@ function showMissions(){
   var body=p.missions.length?p.missions.map(function(id){var m=missionById(id);
     return '<div class="mission">'+esc(m.text)+'（<b>'+m.pts+'点</b>）</div>';}).join("")
     :"<p>まだミッションを持っていません。大聖堂の隣にタイルを置くと引けます。</p>";
+  var aside=(p.aside||[]).map(function(t){return tileLabel(t);}).join("、");
   openModal("<h2>"+esc(p.name)+"の秘密ミッション</h2>"+body+
+    (aside?"<p class='note'>除外タイル（このゲームでは使いません）："+esc(aside)+"</p>":"")+
     "<p class='note'>終了時に条件を満たしていれば得点になります。他の人に見せないでください。</p>"+
     "<button class='primary' style='width:100%;padding:12px;margin-top:8px' onclick='closeModal()'>閉じる</button>");
 }
@@ -727,12 +787,22 @@ function runTests(){
   function blankState(n){
     var cells={};GEO.list.forEach(function(c){cells[key(c.c,c.r)]={owner:-1,tile:null,blocked:false};});
     var players=[];for(var i=0;i<n;i++)players.push({name:"P"+i,human:true,score:0,supply:[],hand:null,missions:[],cathedrals:[],ports:0});
-    return {players:players,cells:cells,deck:["cathedralBonus"],turn:0,phase:"play",log:[]};
+    return {players:players,cells:cells,castleOwners:{},deck:["cathedralBonus"],turn:0,phase:"play",log:[]};
   }
   function put(st,cell,pi,tile){var s=st.cells[key(cell.c,cell.r)];s.owner=pi;s.tile=tile;}
   // map sanity
   eq("castles",GEO.list.filter(function(c){return c.kind==="castle";}).length,8);
   eq("cathedrals",GEO.list.filter(function(c){return c.kind==="cathedral";}).length,8);
+  eq("food spaces",GEO.list.filter(function(c){return c.kind==="food";}).length,28);
+  eq("energy spaces",GEO.list.filter(function(c){return c.kind==="energy";}).length,28);
+  eq("blank spaces",GEO.list.filter(function(c){return c.kind==="blank";}).length,16);
+  eq("settlement spaces",GEO.list.filter(function(c){return c.kind==="settlement";}).length,36);
+  eq("playable spaces",GEO.list.filter(function(c){return c.kind!=="castle"&&c.kind!=="cathedral";}).length,108);
+  eq("blockers 32",BLOCKER_KEYS.length,32);
+  eq("blockers unique",new Set(BLOCKER_KEYS).size,32);
+  ok("blockers on playable spaces",BLOCKER_KEYS.every(function(k){var c=GEO.cells[k];return c&&c.kind!=="castle"&&c.kind!=="cathedral";}));
+  eq("blockers on settlement",BLOCKER_KEYS.filter(function(k){return GEO.cells[k].kind==="settlement";}).length,12);
+  eq("blockers on farm",BLOCKER_KEYS.filter(function(k){return GEO.cells[k].kind!=="settlement";}).length,20);
   ok("edinburgh exists",GEO.list.some(function(c){return c.name==="エディンバラ城";}));
   ok("stirling exists",GEO.list.some(function(c){return c.name==="スターリング城";}));
   var groups={};GEO.list.forEach(function(c){if(c.kind==="settlement")groups[c.group]=c;});
@@ -793,18 +863,25 @@ function runTests(){
   if(port){var st9=blankState(2);st9.players[0].hand={type:"settlement",inf:1};
     var before=st9.players[0].score;placeTile(st9,0,port);
     ok("port counted",st9.players[0].ports===1&&st9.players[0].score>=before+1);}
-  // castle control + farm tiebreak
+  // castle control: majority, farm tiebreak, full tie keeps previous controller
   var castle=GEO.list.filter(function(c){return c.kind==="castle";})[0];
   var around=neighbors(castle.c,castle.r).map(function(p){return GEO.cells[key(p[0],p[1])];}).filter(Boolean);
+  eq("castle has 6 neighbors",around.length,6);
   var stA=blankState(2);
-  put(stA,around[0],0,{type:"settlement",inf:1});
-  put(stA,around[1],1,{type:"food"});
-  eq("castle tie broken by farms",castleController(stA,castle),1);
-  put(stA,around[2],0,{type:"food"});
-  eq("castle majority",castleController(stA,castle),0);
+  stA.players[0].hand={type:"food"};placeTile(stA,0,around[0]);
+  eq("castle first adjacent controls",castleController(stA,castle),0);
+  stA.players[1].hand={type:"food"};placeTile(stA,1,around[1]);
+  eq("castle full tie: placer loses, previous keeps",castleController(stA,castle),0);
+  stA.players[1].hand={type:"energy"};placeTile(stA,1,around[2]);
+  eq("castle majority takes over",castleController(stA,castle),1);
+  stA.players[0].hand={type:"energy"};placeTile(stA,0,around[3]);
+  eq("castle full tie again: previous keeps",castleController(stA,castle),1);
   var stB=blankState(2);
-  put(stB,around[0],0,{type:"food"});put(stB,around[1],1,{type:"food"});
-  eq("castle full tie = nobody",castleController(stB,castle),-1);
+  put(stB,around[0],0,{type:"settlement",inf:1});updateCastleOwner(stB,castle,0);
+  put(stB,around[1],1,{type:"food"});updateCastleOwner(stB,castle,1);
+  eq("castle tie broken by farms",castleController(stB,castle),1);
+  stB.players[0].hand={type:"food"};placeTile(stB,0,around[2]);
+  eq("castle majority after farm tiebreak",castleController(stB,castle),0);
   // cathedral mission draw
   var cath=GEO.list.filter(function(c){return c.kind==="cathedral";})[0];
   var cathAdj=neighbors(cath.c,cath.r).map(function(p){return GEO.cells[key(p[0],p[1])];})
@@ -820,8 +897,24 @@ function runTests(){
   stD.players[1].ports=4;
   eq("most ports beaten",missionById("mostPorts").test(stD,0),false);
   eq("cathedral bonus unconditional",missionById("cathedralBonus").test(stD,1),true);
-  // supply size
-  eq("supply 18 tiles",makeSupply().length,18);
+  // supply: 36 tiles per color; 2-3p place 34, 4p place 25 (9 returned, 2 set aside)
+  function comp(made){
+    var all=made.aside.concat(made.supply),c={food:0,energy:0,settlement:0,inf:{1:0,2:0,3:0,4:0}};
+    all.forEach(function(t){c[t.type]++;if(t.type==="settlement")c.inf[t.inf]++;});
+    return c;
+  }
+  [2,3].forEach(function(n){
+    var made=makeSupply(n),c=comp(made);
+    eq(n+"p aside 2",made.aside.length,2);
+    eq(n+"p places 34",made.supply.length,34);
+    eq(n+"p food 12",c.food,12);eq(n+"p energy 12",c.energy,12);eq(n+"p settlement 12",c.settlement,12);
+    eq(n+"p influence each 3",[1,2,3,4].every(function(v){return c.inf[v]===3;}),true);
+  });
+  var made4=makeSupply(4),c4=comp(made4);
+  eq("4p aside 2",made4.aside.length,2);
+  eq("4p places 25",made4.supply.length,25);
+  eq("4p food 9",c4.food,9);eq("4p energy 9",c4.energy,9);eq("4p settlement 9",c4.settlement,9);
+  eq("4p influence counts",[c4.inf[1],c4.inf[2],c4.inf[3],c4.inf[4]].join(","),"3,2,2,2");
   window.__rebirthTests={pass:pass,fail:fail,msgs:msgs};
   if(fail)console.error("Rebirth tests failed:",msgs);
   else console.log("Rebirth tests passed:",pass);
@@ -846,5 +939,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="rebirth";window.__PAGE_VER__="20261219-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="rebirth";window.__PAGE_VER__="20261220-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

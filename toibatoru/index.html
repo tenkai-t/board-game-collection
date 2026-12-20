@@ -236,7 +236,7 @@
 <style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
 <body>
 <header class="topbar">
-  <div class="tag">おもちゃ部隊の陣取り<span>星7個か司令部制圧で勝利</span></div>
+  <div class="tag">おもちゃ部隊の陣取り<span>メダル目標か司令部制圧で勝利</span></div>
   <button class="btn small" id="rulesBtnTop" type="button">ルール</button>
 </header>
 
@@ -246,7 +246,7 @@
     <div class="setup-grid">
       <div class="panel setup-main">
         <h1>部隊を置いて、エリアを制圧しよう</h1>
-        <p class="lead">手札のおもちゃ部隊を盤面に配置して陣地を広げる2人対戦ゲームです。色のまとまり「エリア」をすべて自分の部隊で埋めると星がもらえます。星を7個集めるか、相手の司令部に部隊を置けば勝ちです。</p>
+        <p class="lead">手札のおもちゃ部隊を盤面に配置して陣地を広げる2人対戦ゲームです。自分の司令部から自分の部隊だけを通ってつながる基地に置き、色のまとまり「エリア」を囲む基地をすべて占めると中央のメダルがもらえます。マップごとのメダル目標に届くか、相手の司令部に部隊を置けば勝ちです。</p>
         <div class="chips">
           <span class="chip">2人対戦</span><span class="chip">CPU対戦あり</span>
           <span class="chip">マップ4種</span><span class="chip">1台で受け渡し</span>
@@ -301,9 +301,9 @@
         <p class="pdesc" id="previewDesc"></p>
         <div id="previewBoard"></div>
         <ul class="win-list">
-          <li><span class="ic" style="background:var(--gold); color:#3a2a05;">星</span><span><strong>星を7個集める。</strong>エリアのマスをすべて自分の部隊で埋めると、そのエリアの星がもらえます。</span></li>
-          <li><span class="ic" style="background:var(--p1);">司</span><span><strong>相手の司令部を制圧する。</strong>自分の部隊をつないで進み、相手の司令部マスに部隊を置けば即勝利です。</span></li>
-          <li><span class="ic" style="background:var(--p0);">数</span><span><strong>数字が大きい部隊は強い。</strong>相手の部隊の上には、より大きい数字の部隊を重ねて奪えます。</span></li>
+          <li><span class="ic" style="background:var(--gold); color:#3a2a05;">メ</span><span><strong>メダル目標に届く。</strong>エリアを囲む基地をすべて自分の部隊で占めると、中央のメダルがもらえます。目標数はマップごとに違います。</span></li>
+          <li><span class="ic" style="background:var(--p1);">司</span><span><strong>相手の司令部を制圧する。</strong>自分の司令部から自分の部隊だけを通ってつながっていれば、強さに関係なく相手の司令部に置いて即勝利です。</span></li>
+          <li><span class="ic" style="background:var(--p0);">数</span><span><strong>数字が大きい部隊は強い。</strong>相手の部隊の上には、より大きい数字の部隊を重ねて奪えます。ジョーカーXは誰にでも重ねられますが、誰にでも重ね返されます。</span></li>
         </ul>
       </aside>
     </div>
@@ -331,14 +331,15 @@
         </div>
         <div class="action-row">
           <button class="btn blue" id="drawBtn" type="button">山札から2枚引く</button>
-          <button class="btn" id="passBtn" type="button" style="display:none">パス</button>
+          <button class="btn gold" id="effectBtn" type="button" style="display:none">効果を使う</button>
+          <button class="btn" id="skipBtn" type="button" style="display:none">効果を使わない</button>
           <button class="btn" id="hideBtn" type="button" style="display:none">画面を隠す</button>
         </div>
         <div>
           <p class="hand-title" id="handTitle">手札</p>
           <div class="hand" id="handArea" style="margin-top:8px;"></div>
         </div>
-        <p class="legend">同じ色のマスのまとまりが「エリア」です。エリアの端にある星の数が、制圧でもらえる星の数です。金色の枠が付いたエリアは制圧済みです。</p>
+        <p class="legend">同じ色の基地のまとまりが「エリア」です。エリアの端にあるメダルの数が、制圧でもらえるメダルの数です。自分の色の枠が付いたエリアは制圧済みです。配置は原則、自分の司令部から自分の部隊が一番上にある基地だけを通ってつながる場所に限ります。</p>
         <div class="log-box">
           <h3>対戦の記録</h3>
           <ul class="log" id="logArea"></ul>
@@ -402,44 +403,43 @@
 <script>
 'use strict';
 /* ================= data ================= */
-var STAR_GOAL = 7;
 var HAND_LIMIT = 8;
-var START_HAND = 4;
+var REMOVED_COUNT = 4;
 var SAVE_KEY = 'bgc_save_toibatoru';
 var PLAYER_COLORS = ['#1477c9', '#e04a3a'];
 var REGION_COLORS = ['#f6c453','#8ecae6','#a7c957','#f497b6','#c3a6e8','#ffb703','#7fc8bc','#f4845f','#90be6d','#e0aaff','#ffd6a5','#9bf6ff'];
 
 var UNITS = [
-  {value:0, name:'偵察ドローン', short:'空きマスならどこでも置ける',
-   desc:'自分の部隊に隣接していなくても、空いているマスならどこにでも置けます。ただし司令部マスには置けません。数字が0なので相手の部隊は奪えません。'},
-  {value:1, name:'ねじまき兵', short:'同じ1の部隊にも重ねられる',
-   desc:'通常は相手より大きい数字でないと奪えませんが、ねじまき兵は相手の「1」の部隊の上にも重ねて奪えます。'},
-  {value:2, name:'ロボ犬', short:'置いたら1枚引く',
-   desc:'配置したあと、山札から1枚引けます。手札を切らさずに攻め続けられます。'},
-  {value:3, name:'ミニ戦車', short:'2マス先まで置ける',
-   desc:'自分の司令部や部隊から、線をたどって2マス先までのマスに置けます。遠くへ一気に進出できます。'},
-  {value:4, name:'ひこうき', short:'奪うときは隣接しなくてよい',
-   desc:'相手の部隊を奪うときだけ、自分の部隊に隣接していなくても置けます。空きマスに置くときは通常通り隣接が必要です。'},
-  {value:5, name:'ガードロボ', short:'奪われても手札に戻る',
-   desc:'相手に奪われたとき、捨てられずに持ち主の手札に戻ります（手札が8枚のときは戻れません）。何度でも守りに使えます。'},
-  {value:6, name:'恐竜', short:'奪ったらもう1回行動できる',
-   desc:'相手の部隊を奪って配置したとき、続けてもう1回行動できます（引く・置く・パスのどれでも可）。'},
-  {value:7, name:'将軍ロボ', short:'置いたら2枚引く',
-   desc:'最も強い部隊です。配置したあと、山札から2枚引けます。数字7の部隊は相手に奪われません。'}
+  {value:0, name:'クワック', short:'ジョーカーX：誰にでも重ねられる',
+   desc:'強さはジョーカー「X」です。接続のルールを守れば、相手のどの部隊の上にも重ねて奪えます。ただし、相手のどの部隊にも重ね返されます。効果はありません。'},
+  {value:1, name:'スカリー', short:'置いたら2枚引ける',
+   desc:'配置したあと、山札から2枚引けます（手札上限8枚まで。引くかどうかは選べます）。'},
+  {value:2, name:'キャプテン', short:'もう1枚配置できる',
+   desc:'配置したあと、通常の配置ルールでもう1枚部隊を配置できます。追加で置いた部隊の効果も使えます。置かないことも選べます。'},
+  {value:3, name:'ジャンボ', short:'隣の相手部隊を捨てさせる',
+   desc:'配置したあと、ジャンボと線でつながった隣の基地にある、相手の一番上の部隊を1枚選んで捨てさせることができます。下に部隊があれば、それが一番上になります。'},
+  {value:4, name:'フック', short:'接続を無視して基地に置ける',
+   desc:'自分の司令部との接続を無視して、どの基地にも置けます。ただし相手の司令部は基地ではないので、司令部に置くときは通常どおり接続が必要です。'},
+  {value:5, name:'XB-42', short:'相手の手札を捨てさせる',
+   desc:'配置したあと、相手の手札からランダムに1枚選んで捨てさせることができます（使うかどうかは選べます）。'},
+  {value:6, name:'スター', short:'置いたら1枚引ける',
+   desc:'配置したあと、山札から1枚引けます（手札上限8枚まで。引くかどうかは選べます）。'},
+  {value:7, name:'ロキシー', short:'効果なし・最強の7',
+   desc:'最も強い部隊です。効果はありません。数字の部隊には奪われませんが、ジョーカーXには重ねられます。'}
 ];
-var DECK_COMP = {0:2, 1:5, 2:5, 3:4, 4:4, 5:3, 6:2, 7:2};
+var DECK_COMP = {0:3, 1:3, 2:3, 3:3, 4:3, 5:3, 6:3, 7:3}; /* 各色24枚：Xと1〜7が各3枚 */
 
 var MAP_SPECS = [
-  {id:'room', name:'おもちゃ部屋', desc:'左右対称の基本マップ。中央の大きなエリア2つが星の争奪戦になります。',
+  {id:'room', name:'おもちゃ部屋', medalGoal:7, desc:'左右対称の基本マップ。中央の大きなエリア2つがメダルの争奪戦になります。',
    rows:['aabbcc','addeec','gdffeh','ggffhh'],
    diagonals:[[[1,1],[2,2]],[[4,1],[3,2]]]},
-  {id:'sandbox', name:'すなばの城', desc:'中央の城エリアは星2個。上下の細いエリアを先に押さえると有利です。',
+  {id:'sandbox', name:'すなばの城', medalGoal:7, desc:'中央の城エリアはメダル2個。上下の細いエリアを先に押さえると有利です。',
    rows:['.abbc.','aaddcc','eeddff','egghhf','.giih.'],
    diagonals:[[[1,0],[2,1]],[[4,0],[3,1]],[[1,4],[2,3]],[[4,4],[3,3]]]},
-  {id:'bookshelf', name:'ほんだな迷路', desc:'中央に穴のある本棚。上下に分かれたエリアをつなぐ一手が鍵です。',
+  {id:'bookshelf', name:'ほんだな迷路', medalGoal:8, desc:'中央に穴のある本棚。上下に分かれたエリアをつなぐ一手が鍵です。',
    rows:['aab.cdd','aebbcdd','gee.hhi','ggjjjii'],
    diagonals:[[[3,1],[2,2]],[[3,1],[4,2]]]},
-  {id:'desk', name:'つくえの上', desc:'斜めの近道が多い机の上。大きなエリアが3つあり、星の逆転が起きやすいマップです。',
+  {id:'desk', name:'つくえの上', medalGoal:8, desc:'斜めの近道が多い机の上。大きなエリアが3つあり、メダルの逆転が起きやすいマップです。',
    rows:['aa.b.cc','a.dbe.c','ffdbegg','f.hbi.g','hhh.iii'],
    diagonals:[[[0,1],[1,2]],[[6,1],[5,2]],[[2,1],[3,2]],[[4,1],[3,2]]]}
 ];
@@ -506,7 +506,7 @@ function buildMap(spec){
   });
   return {id:spec.id, name:spec.name, desc:spec.desc, nodes:nodes, nodeList:nodeList,
           edges:edges, adjacency:adjacency, regions:regions, regionOrder:regionOrder,
-          totalStars:totalStars, fieldCount:nodeList.length-2, distToHQ:distToHQ};
+          totalStars:totalStars, medalGoal:spec.medalGoal, fieldCount:nodeList.length-2, distToHQ:distToHQ};
 }
 var MAPS = {};
 MAP_SPECS.forEach(function(s){ MAPS[s.id] = buildMap(s); });
@@ -514,17 +514,18 @@ MAP_SPECS.forEach(function(s){ MAPS[s.id] = buildMap(s); });
 /* ================= icons (original line art) ================= */
 function unitIconInner(v){
   switch(v){
-    case 0: return '<circle cx="12" cy="12" r="3.2"/><path d="M9.5 9.5 5 5M14.5 9.5 19 5M9.5 14.5 5 19M14.5 14.5 19 19"/><circle cx="4.4" cy="4.4" r="2.2"/><circle cx="19.6" cy="4.4" r="2.2"/><circle cx="4.4" cy="19.6" r="2.2"/><circle cx="19.6" cy="19.6" r="2.2"/>';
-    case 1: return '<path d="M6 10a6 6 0 0 1 12 0Z"/><path d="M4.5 10h15"/><circle cx="12" cy="13" r="2.4"/><path d="M8 21v-4.5h8V21M12 16.5V21"/>';
-    case 2: return '<ellipse cx="10" cy="14" rx="6" ry="4"/><circle cx="17.5" cy="9.5" r="3.4"/><path d="M15.5 6.8 14 3.8M4.5 11.5 2 8M7 17.5V21M13 17.5V21"/><circle cx="18.6" cy="9" r=".6" fill="currentColor"/>';
-    case 3: return '<path d="M3 16h15l2.5 3.5H5.5Z"/><path d="M8 16v-3.5h6V16M14 13.8h7"/><circle cx="7" cy="20" r="1.6"/><circle cx="12" cy="20" r="1.6"/><circle cx="17" cy="20" r="1.6"/>';
-    case 4: return '<path d="M3 13.5 21 5l-4.5 8L21 19l-7-2.5-2 4h-2.5l1-4.8Z"/><path d="M3 13.5 12 12"/>';
-    case 5: return '<rect x="6" y="7" width="12" height="9" rx="2"/><path d="M12 7V3.5M9.5 3.5h5"/><circle cx="9.5" cy="11" r="1.1" fill="currentColor"/><circle cx="14.5" cy="11" r="1.1" fill="currentColor"/><path d="M9.5 14h5M8 16v4.5M16 16v4.5M6 20.5h12"/>';
-    case 6: return '<path d="M4 19c-1-5 1-9 5-10l2-4.5c.4-1 2-1.2 2.6-.3L15 6.5c2.8.6 4.8 2.7 5.4 5.5l.6 3-3.2-.8c-.6 2-1.8 3.8-3.8 4.8V21h-3v-2.2c-1.2.3-2.5.4-3.8.2V21H4.6Z"/><path d="M9 9l1.2-2.4M12 8.6l1.4-2.2"/><circle cx="16.8" cy="9.6" r=".7" fill="currentColor"/>';
-    case 7: return '<path d="M5 9l3.5 3L12 5.5 15.5 12 19 9l-1.2 6H6.2Z"/><circle cx="12" cy="16.8" r="3.4"/><circle cx="10.8" cy="16.4" r=".6" fill="currentColor"/><circle cx="13.2" cy="16.4" r=".6" fill="currentColor"/><path d="M10.6 18.6a2 2 0 0 0 2.8 0"/>';
+    case 0: return '<circle cx="10" cy="9" r="4.5"/><path d="M13.8 8.2 19 9.8l-4.8 1.8"/><circle cx="9" cy="8" r=".7" fill="currentColor"/><path d="M4 20c1-4 4-6.5 8-6.5 3.4 0 6 1.8 7 4.5-2.5 1.6-5.5 2.4-8.5 2.4C7.6 20.4 5.4 20.2 4 20Z"/><path d="M8 15.5c1.5 1.6 4 1.8 5.8.6"/>';
+    case 1: return '<path d="M6 11a6 6 0 0 1 12 0c0 2.5-1 4-2.5 5v3.5h-7V16C7 15 6 13.5 6 11Z"/><circle cx="9.3" cy="11.5" r="1.5" fill="currentColor"/><circle cx="14.7" cy="11.5" r="1.5" fill="currentColor"/><path d="M12 13.8 11 16h2Z" fill="currentColor"/><path d="M10 19.5v-2M14 19.5v-2"/>';
+    case 2: return '<path d="M4 10c2.5-3.5 5.5-5 8-5s5.5 1.5 8 5c-2.7 1.2-5.3 1.8-8 1.8S6.7 11.2 4 10Z"/><circle cx="12" cy="8.6" r="1.6"/><circle cx="12" cy="16.5" r="3.6"/><circle cx="10.8" cy="16.1" r=".6" fill="currentColor"/><circle cx="13.2" cy="16.1" r=".6" fill="currentColor"/><path d="M10.6 18.4a2 2 0 0 0 2.8 0"/>';
+    case 3: return '<ellipse cx="10" cy="13" rx="6.5" ry="5"/><circle cx="16.5" cy="10" r="3.6"/><path d="M19.2 11.5c.8 2.6.2 5-1.4 6.8M13.5 7.5c-1.8.6-3 2.2-3.2 4.2M7 17.5V21M12.5 17.8V21"/><circle cx="17.4" cy="9.4" r=".6" fill="currentColor"/>';
+    case 4: return '<path d="M15 3v9.5a5 5 0 1 1-5-5"/><path d="M15 3l-2.2 2.6M15 3l2.4 2.4"/><circle cx="15" cy="3" r="1.4"/><path d="M5.5 12.5 3 10M5.5 12.5 8 10.2"/>';
+    case 5: return '<path d="M3 13.5 21 5l-4.5 8L21 19l-7-2.5-2 4h-2.5l1-4.8Z"/><path d="M3 13.5 12 12"/><circle cx="15.5" cy="9.5" r="1.3"/>';
+    case 6: return '<path d="M12 3l2 4.5 4.9.6-3.6 3.4.9 4.8L12 14l-4.2 2.3.9-4.8L5.1 8.1 10 7.5Z"/><path d="M8.5 20.5c1-1.8 2.2-2.7 3.5-2.7s2.5.9 3.5 2.7"/>';
+    case 7: return '<path d="M4 19c-1-5 1-9 5-10l2-4.5c.4-1 2-1.2 2.6-.3L15 6.5c2.8.6 4.8 2.7 5.4 5.5l.6 3-3.2-.8c-.6 2-1.8 3.8-3.8 4.8V21h-3v-2.2c-1.2.3-2.5.4-3.8.2V21H4.6Z"/><path d="M9 9l1.2-2.4M12 8.6l1.4-2.2"/><circle cx="16.8" cy="9.6" r=".7" fill="currentColor"/>';
   }
   return '';
 }
+function valueLabel(v){ return v === 0 ? 'X' : String(v); }
 function unitIconSVG(v, color, cls){
   return '<svg class="'+(cls||'uicon')+'" viewBox="0 0 24 24" fill="none" stroke="'+color+'" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+unitIconInner(v)+'</svg>';
 }
@@ -571,23 +572,27 @@ function normalizeNames(raw, mode){
   return [a,b];
 }
 function createGame(opts){
+  var map = MAPS[opts.mapId];
   var state = {
-    version:1, mapId:opts.mapId, mode:opts.mode, difficulty:opts.difficulty||'normal',
+    version:2, mapId:opts.mapId, mode:opts.mode, difficulty:opts.difficulty||'normal',
     names:normalizeNames(opts.names||['',''], opts.mode),
     turn:0, phase:'playing', hands:[[],[]], decks:[[],[]], board:{},
-    claimedRegions:{}, stars:[0,0], log:[], winner:null, winReason:'',
-    consecutivePasses:0, moveCount:0, lastMove:null, extraAction:false,
+    claimedRegions:{}, stars:[0,0], medalGoal:map.medalGoal, log:[], winner:null, winReason:'',
+    moveCount:0, lastMove:null, extraAction:false, pendingEffect:null,
+    discards:[[],[]], removedCount:REMOVED_COUNT,
     rngState:(opts.seed>>>0) || 1
   };
-  var map = MAPS[state.mapId];
   map.nodeList.forEach(function(n){ state.board[n.id] = []; });
-  [0,1].forEach(function(p){
-    state.decks[p] = shuffle(state, buildDeck());
-    for(var i=0;i<START_HAND;i++) state.hands[p].push(state.decks[p].pop());
-  });
   state.turn = (opts.firstPlayer===0 || opts.firstPlayer===1) ? opts.firstPlayer : (nextRandom(state) < 0.5 ? 0 : 1);
+  [0,1].forEach(function(pl){
+    state.decks[pl] = shuffle(state, buildDeck()); /* 24枚 */
+    state.decks[pl].splice(0, REMOVED_COUNT); /* 見ずに4枚除外（中身は記録しない） */
+  });
+  /* 先手3枚・後手4枚 */
+  for(var i=0;i<3;i++) state.hands[state.turn].push(state.decks[state.turn].pop());
+  for(var j=0;j<4;j++) state.hands[1-state.turn].push(state.decks[1-state.turn].pop());
   state.phase = state.mode === '2p' ? 'handover' : 'playing';
-  pushLog(state, null, '{p'+state.turn+'}が先手です。星'+STAR_GOAL+'個か、相手の司令部制圧で勝利します。');
+  pushLog(state, null, '{p'+state.turn+'}が先手です（先手3枚・後手4枚、各山札から見ずに4枚除外済み）。メダル'+state.medalGoal+'個か、相手の司令部制圧で勝利します。');
   return state;
 }
 function cloneState(state){ return JSON.parse(JSON.stringify(state)); }
@@ -614,79 +619,54 @@ function boardValue(state, player){
   });
   return n;
 }
-function sourceNodes(state, player){
-  var map = MAPS[state.mapId], src = ['HQ'+player];
-  map.nodeList.forEach(function(node){
-    if(node.isHQ) return;
-    var t = topTile(state, node.id);
-    if(t && t.owner === player) src.push(node.id);
-  });
-  return src;
-}
-function reachableSet(state, player, maxDist){
-  var map = MAPS[state.mapId], dist = {}, q = [];
-  sourceNodes(state, player).forEach(function(id){ dist[id]=0; q.push(id); });
+/* 自司令部から「自分の部隊が一番上にある基地」だけを通って届く基地の集合 */
+function connectedOwn(state, player){
+  var map = MAPS[state.mapId], seen = {}, q = ['HQ'+player];
   while(q.length){
     var cur = q.shift();
-    if(dist[cur] >= maxDist) continue;
     map.adjacency[cur].forEach(function(nb){
-      if(dist[nb] === undefined){ dist[nb] = dist[cur]+1; q.push(nb); }
+      if(seen[nb] || nb === 'HQ'+player) return;
+      var node = map.nodes[nb];
+      if(node.isHQ) return;
+      var t = topTile(state, nb);
+      if(t && t.owner === player){ seen[nb] = true; q.push(nb); }
     });
   }
-  return dist;
+  return seen;
+}
+/* 接続ルールを満たす配置先（自司令部・接続した自基地の隣） */
+function connectedDestinations(state, player, conn){
+  var map = MAPS[state.mapId], dest = {};
+  var sources = ['HQ'+player].concat(Object.keys(conn || connectedOwn(state, player)));
+  sources.forEach(function(id){
+    map.adjacency[id].forEach(function(nb){
+      if(nb === 'HQ'+player) return;
+      dest[nb] = true;
+    });
+  });
+  return dest;
 }
 function canCapture(value, target){
   if(!target) return false;
-  if(value > target.value) return true;
-  if(value === 1 && target.value === 1) return true;
-  return false;
+  if(value === 0) return true;        /* ジョーカーXは誰にでも重ねられる */
+  if(target.value === 0) return true; /* Xは誰にでも重ね返される */
+  return value > target.value;
 }
 function legalPlacements(state, player, value){
   var map = MAPS[state.mapId], out = [];
   if(state.hands[player].indexOf(value) < 0) return out;
-  var reach1 = reachableSet(state, player, 1);
-  var reach2 = value === 3 ? reachableSet(state, player, 2) : reach1;
-  /* supply line: nodes connected back to own HQ through own tiles */
-  var supplied = {}; supplied['HQ'+player] = true;
-  var sq = ['HQ'+player];
-  while(sq.length){
-    var scur = sq.shift();
-    map.adjacency[scur].forEach(function(nb){
-      if(supplied[nb]) return;
-      var nt = topTile(state, nb);
-      if(nt && nt.owner === player){ supplied[nb] = true; sq.push(nb); }
-    });
-  }
-  var suppliedReach = {};
-  Object.keys(supplied).forEach(function(id){
-    suppliedReach[id] = 0;
-    map.adjacency[id].forEach(function(nb){
-      if(suppliedReach[nb] === undefined) suppliedReach[nb] = 1;
-      if(value === 3){
-        map.adjacency[nb].forEach(function(nb2){
-          if(suppliedReach[nb2] === undefined) suppliedReach[nb2] = 2;
-        });
-      }
-    });
-  });
+  var dest = connectedDestinations(state, player);
   map.nodeList.forEach(function(node){
     if(node.isHQ){
       if(node.hqOwner === player) return;
-      /* opponent HQ: value 3+, and a supply line of own tiles back to own HQ */
-      if(value >= 3 && suppliedReach[node.id] !== undefined && suppliedReach[node.id] > 0) out.push(node.id);
+      /* 相手司令部：接続していれば強さ不問（フックでも接続が必要） */
+      if(dest[node.id]) out.push(node.id);
       return;
     }
     var t = topTile(state, node.id);
-    if(t && t.owner === player) return;
-    var adjacent = reach1[node.id] !== undefined && reach1[node.id] > 0;
-    var inRange = reach2[node.id] !== undefined && reach2[node.id] > 0;
-    if(!t){
-      if(value === 0 || inRange) out.push(node.id);
-    }else{
-      if(!canCapture(value, t)) return;
-      if(value === 4 || inRange) out.push(node.id);
-      else if(adjacent) out.push(node.id);
-    }
+    var slotOk = !t || t.owner === player || canCapture(value, t);
+    if(!slotOk) return;
+    if(value === 4 || dest[node.id]) out.push(node.id); /* フックは接続無視（基地のみ） */
   });
   return out;
 }
@@ -715,116 +695,177 @@ function finishGame(state, winner, reason){
   state.winner = winner;
   state.winReason = reason;
   state.phase = 'over';
+  state.pendingEffect = null;
+  state.extraAction = false;
   if(winner === -1) pushLog(state, null, '引き分けです。'+reason);
   else pushLog(state, winner, '{p'+winner+'}の勝利。'+reason);
 }
-function finishByScore(state){
+/* 引くことも置くこともできない人が出た時点で終了。同数なら終了させた側（行動できない側）の負け */
+function finishByMedals(state, trigger){
   var s0 = state.stars[0], s1 = state.stars[1];
-  if(s0 !== s1){ finishGame(state, s0>s1?0:1, '星の数（'+s0+'対'+s1+'）で決着しました。'); return; }
-  var c0 = controlledCount(state,0), c1 = controlledCount(state,1);
-  if(c0 !== c1){ finishGame(state, c0>c1?0:1, '星は同数で、制圧マスの数（'+c0+'対'+c1+'）で決着しました。'); return; }
-  var v0 = boardValue(state,0), v1 = boardValue(state,1);
-  if(v0 !== v1){ finishGame(state, v0>v1?0:1, '制圧マスも同数で、盤面の部隊の数字の合計（'+v0+'対'+v1+'）で決着しました。'); return; }
-  finishGame(state, -1, '星・制圧マス・部隊の数字まですべて同数でした。');
+  if(s0 !== s1){
+    finishGame(state, s0>s1?0:1, '{p'+trigger+'}は引くことも置くこともできなくなりました。メダルの数（'+s0+'対'+s1+'）で決着しました。');
+  }else{
+    finishGame(state, 1-trigger, '{p'+trigger+'}は引くことも置くこともできなくなりました。メダルは同数（'+s0+'対'+s1+'）のため、終了させた{p'+trigger+'}の負けです。');
+  }
 }
-function bothExhausted(state){
-  return state.hands[0].length===0 && state.decks[0].length===0 &&
-         state.hands[1].length===0 && state.decks[1].length===0;
+function checkRegionClaims(state){
+  var map = MAPS[state.mapId];
+  for(var i=0;i<map.regionOrder.length;i++){
+    var rid = map.regionOrder[i];
+    if(state.claimedRegions[rid] !== undefined) continue;
+    var region = map.regions[rid], owner = null, complete = true;
+    for(var k=0;k<region.nodes.length;k++){
+      var t = topTile(state, region.nodes[k]);
+      if(!t){ complete = false; break; }
+      if(owner === null) owner = t.owner;
+      else if(t.owner !== owner){ complete = false; break; }
+    }
+    if(complete && owner !== null){
+      state.claimedRegions[rid] = owner;
+      state.stars[owner] += region.stars;
+      pushLog(state, owner, '{p'+owner+'}はエリア'+region.label+'を制圧し、メダルを'+region.stars+'個獲得した（合計'+state.stars[owner]+'個／目標'+state.medalGoal+'個）。');
+      if(state.stars[owner] >= state.medalGoal){
+        finishGame(state, owner, 'メダルを'+state.stars[owner]+'個集めて目標'+state.medalGoal+'個に届きました。');
+        return true;
+      }
+    }
+  }
+  return state.phase === 'over';
 }
-function endTurn(state, extra){
+function endTurn(state){
   if(state.phase === 'over') return;
-  if(bothExhausted(state)){ finishByScore(state); return; }
-  if(extra){
-    state.extraAction = true;
-    state.phase = 'playing';
+  state.extraAction = false;
+  state.pendingEffect = null;
+  state.turn = 1 - state.turn;
+  if(!canDraw(state, state.turn) && !hasAnyPlacement(state, state.turn)){
+    finishByMedals(state, state.turn);
     return;
   }
-  state.extraAction = false;
-  state.turn = 1 - state.turn;
   state.phase = state.mode === '2p' ? 'handover' : 'playing';
 }
 function applyDraw(state){
   if(state.phase !== 'playing' || state.winner !== null) throw new Error('not playing');
+  if(state.pendingEffect || state.extraAction) throw new Error('effect pending');
   var p = state.turn;
   if(!canDraw(state, p)) throw new Error('cannot draw');
   var n = drawCards(state, p, 2);
   state.moveCount++;
-  state.consecutivePasses = 0;
   state.lastMove = null;
   pushLog(state, p, '{p'+p+'}は山札から'+n+'枚引いた。');
-  endTurn(state, false);
+  endTurn(state);
   return state;
 }
-function applyPass(state){
-  if(state.phase !== 'playing' || state.winner !== null) throw new Error('not playing');
-  var p = state.turn;
-  if(hasAnyPlacement(state, p) || canDraw(state, p)) throw new Error('cannot pass');
-  state.moveCount++;
-  state.consecutivePasses++;
-  state.lastMove = null;
-  pushLog(state, p, '{p'+p+'}は置ける部隊がなくパスした。');
-  if(state.consecutivePasses >= 2){ finishByScore(state); return state; }
-  endTurn(state, false);
-  return state;
+function jumboTargets(state, player, nodeId){
+  var map = MAPS[state.mapId];
+  return map.adjacency[nodeId].filter(function(nb){
+    if(map.nodes[nb].isHQ) return false;
+    var t = topTile(state, nb);
+    return t && t.owner !== player;
+  });
 }
 function applyPlace(state, value, nodeId){
   if(state.phase !== 'playing' || state.winner !== null) throw new Error('not playing');
+  if(state.pendingEffect) throw new Error('effect pending');
   var p = state.turn, map = MAPS[state.mapId], node = map.nodes[nodeId];
   if(!node) throw new Error('bad node');
   if(legalPlacements(state, p, value).indexOf(nodeId) < 0) throw new Error('illegal placement');
+  var wasExtra = state.extraAction;
+  state.extraAction = false;
   var hi = state.hands[p].indexOf(value);
   state.hands[p].splice(hi, 1);
   var captured = topTile(state, nodeId);
-  var capturedValue = captured ? captured.value : null;
-  if(captured && captured.value === 5 && state.hands[captured.owner].length < HAND_LIMIT){
-    state.board[nodeId].pop();
-    state.hands[captured.owner].push(5);
-  }
   state.board[nodeId].push({owner:p, value:value});
   state.moveCount++;
-  state.consecutivePasses = 0;
   state.lastMove = {nodeId:nodeId, player:p, value:value};
   var unit = UNITS[value];
   if(node.isHQ){
-    pushLog(state, p, '{p'+p+'}は'+unit.name+'（'+value+'）で相手の司令部を制圧した。');
+    pushLog(state, p, '{p'+p+'}は'+unit.name+'（'+valueLabel(value)+'）で相手の司令部を制圧した。');
     finishGame(state, p, '相手の司令部を制圧しました。');
     return state;
   }
   var region = map.regions[node.region];
-  if(captured){
-    pushLog(state, p, '{p'+p+'}は'+unit.name+'（'+value+'）でエリア'+region.label+'の'+UNITS[capturedValue].name+'（'+capturedValue+'）を奪った。'+
-      (capturedValue===5 ? 'ガードロボは持ち主の手札に戻った。' : ''));
+  if(captured && captured.owner !== p){
+    pushLog(state, p, '{p'+p+'}は'+unit.name+'（'+valueLabel(value)+'）でエリア'+region.label+'の'+UNITS[captured.value].name+'（'+valueLabel(captured.value)+'）に重ねて奪った。');
+  }else if(captured){
+    pushLog(state, p, '{p'+p+'}は'+unit.name+'（'+valueLabel(value)+'）をエリア'+region.label+'の自分の'+UNITS[captured.value].name+'（'+valueLabel(captured.value)+'）の上に重ねた。');
   }else{
-    pushLog(state, p, '{p'+p+'}は'+unit.name+'（'+value+'）をエリア'+region.label+'に置いた。');
+    pushLog(state, p, '{p'+p+'}は'+unit.name+'（'+valueLabel(value)+'）をエリア'+region.label+'に置いた。');
   }
-  /* region claim */
-  if(state.claimedRegions[node.region] === undefined){
-    var complete = region.nodes.every(function(id){
-      var t = topTile(state, id);
-      return t && t.owner === p;
-    });
-    if(complete){
-      state.claimedRegions[node.region] = p;
-      state.stars[p] += region.stars;
-      pushLog(state, p, '{p'+p+'}はエリア'+region.label+'を制圧し、星を'+region.stars+'個獲得した（合計'+state.stars[p]+'個）。');
-      if(state.stars[p] >= STAR_GOAL){
-        finishGame(state, p, '星を'+state.stars[p]+'個集めました。');
-        return state;
-      }
+  if(checkRegionClaims(state)) return state;
+  /* 効果（任意。使うかどうか選べる） */
+  if(value === 1 && canDraw(state, p)){
+    state.pendingEffect = {type:'draw2', player:p, nodeId:nodeId};
+    return state;
+  }
+  if(value === 6 && canDraw(state, p)){
+    state.pendingEffect = {type:'draw1', player:p, nodeId:nodeId};
+    return state;
+  }
+  if(value === 5 && state.hands[1-p].length){
+    state.pendingEffect = {type:'discardHand', player:p, nodeId:nodeId};
+    return state;
+  }
+  if(value === 3 && jumboTargets(state, p, nodeId).length){
+    state.pendingEffect = {type:'jumbo', player:p, nodeId:nodeId};
+    return state;
+  }
+  if(value === 2){
+    if(state.hands[p].length && hasAnyPlacement(state, p)){
+      state.extraAction = true;
+      pushLog(state, p, 'キャプテンの効果で{p'+p+'}はもう1枚配置できる。');
+      return state;
+    }
+    pushLog(state, p, 'キャプテンの効果で追加配置できる部隊がなかった。');
+  }
+  endTurn(state);
+  return state;
+}
+/* 効果を使う／使わない（ジャンボは対象選択が別） */
+function resolveEffect(state, use, targetNodeId){
+  if(state.phase !== 'playing' || !state.pendingEffect) throw new Error('no pending effect');
+  var eff = state.pendingEffect, p = state.turn, map = MAPS[state.mapId];
+  if(eff.type === 'jumbo'){
+    if(use){
+      if(jumboTargets(state, p, eff.nodeId).indexOf(targetNodeId) < 0) throw new Error('bad jumbo target');
+      var t = state.board[targetNodeId].pop();
+      state.discards[t.owner].push(t.value);
+      pushLog(state, p, 'ジャンボの効果で、エリア'+map.regions[map.nodes[targetNodeId].region].label+'の相手の'+UNITS[t.value].name+'（'+valueLabel(t.value)+'）を捨てさせた。');
+      state.pendingEffect = null;
+      if(checkRegionClaims(state)) return state;
+    }else{
+      pushLog(state, p, '{p'+p+'}はジャンボの効果を使わなかった。');
+      state.pendingEffect = null;
+    }
+    endTurn(state);
+    return state;
+  }
+  state.pendingEffect = null;
+  if(!use){
+    pushLog(state, p, '{p'+p+'}は'+UNITS[eff.type==='draw2'?1:eff.type==='draw1'?6:5].name+'の効果を使わなかった。');
+    endTurn(state);
+    return state;
+  }
+  if(eff.type === 'draw2' || eff.type === 'draw1'){
+    var want = eff.type === 'draw2' ? 2 : 1;
+    var got = drawCards(state, p, want);
+    pushLog(state, p, (eff.type==='draw2'?'スカリー':'スター')+'の効果で{p'+p+'}は'+got+'枚引いた。');
+  }else if(eff.type === 'discardHand'){
+    var opp = 1-p;
+    if(state.hands[opp].length){
+      var idx = Math.floor(nextRandom(state) * state.hands[opp].length);
+      var dv = state.hands[opp].splice(idx, 1)[0];
+      state.discards[opp].push(dv);
+      pushLog(state, p, 'XB-42の効果で、相手の手札の'+UNITS[dv].name+'（'+valueLabel(dv)+'）を捨てさせた。');
     }
   }
-  /* abilities */
-  var extra = false;
-  if(value === 2 || value === 7){
-    var want = value === 2 ? 1 : 2;
-    var got = drawCards(state, p, want);
-    if(got) pushLog(state, p, unit.name+'の能力で{p'+p+'}は'+got+'枚引いた。');
-  }
-  if(value === 6 && captured){
-    extra = true;
-    pushLog(state, p, '恐竜の能力で{p'+p+'}はもう1回行動できる。');
-  }
-  endTurn(state, extra);
+  endTurn(state);
+  return state;
+}
+function declineExtra(state){
+  if(state.phase !== 'playing' || !state.extraAction) throw new Error('no extra action');
+  pushLog(state, state.turn, '{p'+state.turn+'}は追加配置をしなかった。');
+  endTurn(state);
   return state;
 }
 
@@ -843,16 +884,27 @@ function scorePlacement(state, player, value, nodeId){
   var starsBefore = clone.stars[player];
   try{ applyPlace(clone, value, nodeId); }catch(e){ return -99999; }
   if(clone.winner === player) return 10000 + (node.isHQ ? 500 : 0);
+  if(clone.winner !== null && clone.winner !== player) return -9000;
   var score = 0;
   var starGain = clone.stars[player] - starsBefore;
   score += starGain * 290;
-  if(captured){
+  var isCapture = captured && captured.owner !== player;
+  var isOwnStack = captured && captured.owner === player;
+  if(isCapture){
     score += 34 + captured.value * 13;
-    if(captured.value === 5) score -= 22; /* it returns to opponent hand */
+    if(captured.value === 0) score += 10;
+    if(value === 0) score += captured.value * 6; /* Xで強い部隊を奪う価値 */
+  }
+  if(isOwnStack){
+    /* 自分の上への重ね置き：弱い部隊の強化と効果狙いだけ評価 */
+    score += Math.max(0, value - captured.value) * 5;
+    if(value <= captured.value) score -= 18;
+    var ownDist = map.distToHQ[player][nodeId];
+    if(ownDist <= 2 && value > captured.value) score += 26; /* 接続の要を守る */
   }
   if(!node.isHQ){
     var region = map.regions[node.region];
-    if(state.claimedRegions[node.region] === undefined){
+    if(state.claimedRegions[node.region] === undefined && !isOwnStack){
       var own = 0;
       region.nodes.forEach(function(id){
         var t = topTile(clone, id);
@@ -860,7 +912,6 @@ function scorePlacement(state, player, value, nodeId){
       });
       var frac = own / region.nodes.length;
       score += frac*frac * 135 * region.stars;
-      /* blocking: opponent was close to completing */
       var oppCount = 0;
       region.nodes.forEach(function(id){
         var t = topTile(state, id);
@@ -868,38 +919,55 @@ function scorePlacement(state, player, value, nodeId){
       });
       if(oppCount >= region.nodes.length-1) score += 85 * region.stars;
     }
-    /* advance toward opponent HQ */
     var dist = map.distToHQ[1-player][nodeId];
-    score += Math.max(0, 9-dist) * 4;
+    if(!isOwnStack) score += Math.max(0, 9-dist) * 4;
+    var connBefore = connectedOwn(state, player), connAfter = connectedOwn(clone, player);
     var frontierBefore = 99, frontierAfter = 99;
-    map.nodeList.forEach(function(n){
-      if(n.isHQ) return;
-      var tb = topTile(state, n.id), ta = topTile(clone, n.id);
-      if(tb && tb.owner===player) frontierBefore = Math.min(frontierBefore, map.distToHQ[1-player][n.id]);
-      if(ta && ta.owner===player) frontierAfter = Math.min(frontierAfter, map.distToHQ[1-player][n.id]);
-    });
-    if(frontierAfter < frontierBefore) score += (frontierBefore-frontierAfter) * 13;
-    /* defend own HQ approaches */
+    Object.keys(connBefore).forEach(function(id){ frontierBefore = Math.min(frontierBefore, map.distToHQ[1-player][id]); });
+    Object.keys(connAfter).forEach(function(id){ frontierAfter = Math.min(frontierAfter, map.distToHQ[1-player][id]); });
+    if(frontierAfter < frontierBefore) score += (frontierBefore-frontierAfter) * 16;
+    /* 相手の司令部に接続が届く手は高評価 */
+    if(connectedDestinations(clone, player, connAfter)['HQ'+(1-player)] && !connectedDestinations(state, player, connBefore)['HQ'+(1-player)]) score += 150;
     var distOwn = map.distToHQ[player][nodeId];
     var oppFrontier = 99;
+    var oppConn = connectedOwn(state, 1-player);
     map.nodeList.forEach(function(n){
       if(n.isHQ) return;
-      var t = topTile(state, n.id);
-      if(t && t.owner === 1-player) oppFrontier = Math.min(oppFrontier, map.distToHQ[player][n.id]);
+      if(oppConn[n.id]) oppFrontier = Math.min(oppFrontier, map.distToHQ[player][n.id]);
     });
-    if(captured && distOwn <= 2) score += 120;
-    else if(captured && distOwn === 3) score += 55;
+    if(isCapture && distOwn <= 2) score += 120;
+    else if(isCapture && distOwn === 3) score += 55;
     if(!captured && distOwn <= 1 && oppFrontier <= 3) score += 65;
     if(!captured && distOwn === 2 && oppFrontier <= 3) score += 35;
+    /* 相手の接続を切る奪取 */
+    if(isCapture){
+      var oppDestBefore = Object.keys(connectedDestinations(state, 1-player)).length;
+      var oppDestAfter = Object.keys(connectedDestinations(clone, 1-player)).length;
+      score += Math.max(0, oppDestBefore - oppDestAfter) * 9;
+    }
     score += map.adjacency[nodeId].length * 2;
-    /* vulnerability: adjacent to opponent sources */
-    var oppReach = reachableSet(state, 1-player, 1);
-    if(oppReach[nodeId] !== undefined) score -= (7-value) * 3.5;
+    /* 奪われやすさ：相手の接続先に入っていて弱い／X */
+    var oppDest = connectedDestinations(clone, 1-player);
+    if(oppDest[nodeId]){
+      if(value === 0) score -= 30;
+      else score -= (7-value) * 3.5;
+    }
+    /* フックの遠隔配置は接続の足場になる */
+    if(value === 4 && !connectedDestinations(state, player)[nodeId]) score += 18;
   }
-  score -= value * 6.5; /* save strong tiles */
-  if(value === 0) score += 6;
-  if(value === 2 || value === 7) score += 14;
-  if(value === 6 && captured) score += 42;
+  score -= value * 6.5; /* 強い部隊は温存 */
+  /* 効果の価値 */
+  if(value === 1) score += canDraw(state, player) ? 34 : 0;
+  if(value === 6) score += canDraw(state, player) ? 18 : 0;
+  if(value === 2) score += 36;
+  if(value === 5) score += state.hands[1-player].length ? 26 : 0;
+  if(value === 3){
+    var targets = jumboTargets(clone, player, nodeId);
+    if(targets.length){
+      var bestT = Math.max.apply(null, targets.map(function(id){ return topTile(clone, id).value; }));
+      score += 22 + bestT * 7;
+    }
+  }
   return score;
 }
 function allCandidates(state, player){
@@ -916,11 +984,38 @@ function allCandidates(state, player){
 }
 function chooseCpuAction(state){
   var p = state.turn, diff = state.difficulty;
+  /* 効果の選択 */
+  if(state.pendingEffect){
+    var eff = state.pendingEffect;
+    if(eff.type === 'jumbo'){
+      var targets = jumboTargets(state, p, eff.nodeId);
+      if(!targets.length) return {type:'effect', use:false};
+      var map = MAPS[state.mapId];
+      targets.sort(function(a,b){
+        var ta = topTile(state,a), tb = topTile(state,b);
+        var sa = ta.value*10 + (state.claimedRegions[map.nodes[a].region]===undefined?6:0);
+        var sb = tb.value*10 + (state.claimedRegions[map.nodes[b].region]===undefined?6:0);
+        return sb-sa;
+      });
+      if(diff === 'easy' && nextRandom(state) < 0.25) return {type:'effect', use:true, target:targets[targets.length-1]};
+      return {type:'effect', use:true, target:targets[0]};
+    }
+    return {type:'effect', use:true};
+  }
   var candidates = allCandidates(state, p);
+  if(state.extraAction){
+    if(!candidates.length) return {type:'skipExtra'};
+    if(diff === 'easy'){
+      var poolE = candidates.slice(0, Math.max(3, Math.floor(candidates.length*0.6)));
+      var pickE = poolE[Math.floor(nextRandom(state)*poolE.length)];
+      return pickE.score < -30 ? {type:'skipExtra'} : pickE;
+    }
+    return candidates[0].score < -10 ? {type:'skipExtra'} : candidates[0];
+  }
   var drawOk = canDraw(state, p);
   if(!candidates.length){
     if(drawOk) return {type:'draw'};
-    return {type:'pass'};
+    return {type:'none'}; /* 通常は到達しない（手番開始時に終了判定） */
   }
   var best = candidates[0];
   if(diff === 'easy'){
@@ -936,6 +1031,16 @@ function chooseCpuAction(state){
       clone.phase = 'playing'; clone.mode = 'cpu'; clone.turn = p;
       try{ applyPlace(clone, cand.value, cand.nodeId); }catch(e){ cand.finalScore = -99999; return; }
       if(clone.winner === p){ cand.finalScore = 20000; return; }
+      if(clone.winner !== null){ cand.finalScore = -20000; return; }
+      /* 効果・追加配置は概算で済ませ、相手の最善の返しを見る */
+      var guard = 0;
+      while((clone.pendingEffect || clone.extraAction) && clone.turn === p && guard++ < 4){
+        var act = chooseCpuAction(clone);
+        try{ applyCpuAction(clone, act); }catch(e){ break; }
+        if(clone.phase === 'over') break;
+      }
+      if(clone.winner === p){ cand.finalScore = 19000; return; }
+      if(clone.winner !== null){ cand.finalScore = -19000; return; }
       var reply = 30;
       if(clone.turn === 1-p){
         var oppCands = allCandidates(clone, 1-p);
@@ -957,6 +1062,13 @@ function chooseCpuAction(state){
   }
   return best;
 }
+function applyCpuAction(state, action){
+  if(action.type === 'draw') return applyDraw(state);
+  if(action.type === 'effect') return resolveEffect(state, action.use, action.target);
+  if(action.type === 'skipExtra') return declineExtra(state);
+  if(action.type === 'place') return applyPlace(state, action.value, action.nodeId);
+  throw new Error('no cpu action');
+}
 
 /* ================= persistence ================= */
 function loadStore(){
@@ -972,6 +1084,7 @@ function loadStore(){
 var store = loadStore();
 if(!store.settings) store.settings = {mode:'cpu', difficulty:'normal', mapId:'room'};
 if(!store.names) store.names = ['',''];
+if(store.game && store.game.version !== 2) store.game = null; /* 旧ルールの保存は使わない */
 function saveStore(){
   try{ localStorage.setItem(SAVE_KEY, JSON.stringify(store)); }catch(e){}
 }
@@ -1055,8 +1168,8 @@ function boardSVG(map, opts){
     var isLegal = legal.indexOf(n.id) >= 0;
     var label;
     if(n.isHQ) label = (st ? st.names[n.hqOwner] : 'プレイヤー'+(n.hqOwner+1)) + 'の司令部';
-    else if(t) label = 'エリア'+map.regions[n.region].label+'、'+st.names[t.owner]+'の'+UNITS[t.value].name+'（'+t.value+'）';
-    else label = 'エリア'+map.regions[n.region].label+'の空きマス';
+    else if(t) label = 'エリア'+map.regions[n.region].label+'、'+st.names[t.owner]+'の'+UNITS[t.value].name+'（'+valueLabel(t.value)+'）';
+    else label = 'エリア'+map.regions[n.region].label+'の空き基地';
     s += opts.preview ? '<g>' : '<g class="node" data-node="'+n.id+'" tabindex="0" role="button" aria-label="'+esc(label)+'">';
     s += '<circle class="focus-ring" cx="'+n.x+'" cy="'+n.y+'" r="46" fill="none" stroke="transparent" stroke-width="0"/>';
     if(isLegal){
@@ -1100,7 +1213,7 @@ function tileSVG(x, y, t, stackCount, pop){
   s += '<circle cx="'+x+'" cy="'+y+'" r="36" fill="none" stroke="rgba(0,0,0,0.22)" stroke-width="1.5"/>';
   s += '<g transform="translate('+(x-17)+','+(y-20)+') scale(1.42)" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" color="#ffffff">'+unitIconInner(t.value)+'</g>';
   s += '<circle cx="'+(x+27)+'" cy="'+(y+27)+'" r="14.5" fill="#ffffff" stroke="'+col+'" stroke-width="3"/>';
-  s += '<text x="'+(x+27)+'" y="'+(y+33)+'" text-anchor="middle" font-size="17" font-weight="900" fill="#17323b">'+t.value+'</text>';
+  s += '<text x="'+(x+27)+'" y="'+(y+33)+'" text-anchor="middle" font-size="17" font-weight="900" fill="#17323b">'+valueLabel(t.value)+'</text>';
   if(stackCount > 1){
     s += '<circle cx="'+(x-28)+'" cy="'+(y-28)+'" r="11" fill="#17323b" stroke="#ffffff" stroke-width="2.5"/>';
     s += '<text x="'+(x-28)+'" y="'+(y-23.5)+'" text-anchor="middle" font-size="12" font-weight="900" fill="#ffffff">'+stackCount+'</text>';
@@ -1126,11 +1239,11 @@ function renderSetup(){
     return '<button type="button" class="map-card" data-map="'+spec.id+'" aria-pressed="'+(settings.mapId===spec.id)+'">'+
       boardSVG(map, {suffix:'-card-'+spec.id, preview:true})+
       '<div class="mname">'+esc(map.name)+'</div>'+
-      '<div class="mmeta">'+map.fieldCount+'マス・エリア'+map.regionOrder.length+'個・星'+map.totalStars+'個</div></button>';
+      '<div class="mmeta">'+map.fieldCount+'基地・エリア'+map.regionOrder.length+'個・メダル目標'+map.medalGoal+'個</div></button>';
   }).join('');
   var map = MAPS[settings.mapId];
   $('previewName').textContent = map.name;
-  $('previewDesc').textContent = map.desc + '（'+map.fieldCount+'マス、星は全部で'+map.totalStars+'個）';
+  $('previewDesc').textContent = map.desc + '（'+map.fieldCount+'基地、メダルは全部で'+map.totalStars+'個、目標は'+map.medalGoal+'個）';
   $('previewBoard').innerHTML = boardSVG(map, {suffix:'-preview', preview:true});
   /* continue */
   var saved = store.game;
@@ -1139,7 +1252,7 @@ function renderSetup(){
     $('continueBtn').style.display = '';
     $('continueBtn').textContent = 'つづきから（'+sm.name+'）';
     $('continueNote').style.display = '';
-    $('continueNote').textContent = saved.names[0]+' 星'+saved.stars[0]+'個 ／ '+saved.names[1]+' 星'+saved.stars[1]+'個、'+saved.names[saved.turn]+'の番から再開します。名前を変えてから押すと新しい名前で再開します。';
+    $('continueNote').textContent = saved.names[0]+' メダル'+saved.stars[0]+'個 ／ '+saved.names[1]+' メダル'+saved.stars[1]+'個（目標'+saved.medalGoal+'個）、'+saved.names[saved.turn]+'の番から再開します。名前を変えてから押すと新しい名前で再開します。';
   }else{
     $('continueBtn').style.display = 'none';
     $('continueNote').style.display = 'none';
@@ -1147,10 +1260,11 @@ function renderSetup(){
 }
 
 /* ---------- game rendering ---------- */
-function starsHTML(count){
+function starsHTML(count, goal){
+  goal = goal || (state ? state.medalGoal : 7);
   var s = '';
-  for(var i=0;i<STAR_GOAL;i++) s += starSVG(i < count);
-  if(count > STAR_GOAL) s += '<span style="font-weight:900; font-size:13px;">+'+(count-STAR_GOAL)+'</span>';
+  for(var i=0;i<goal;i++) s += starSVG(i < count);
+  if(count > goal) s += '<span style="font-weight:900; font-size:13px;">+'+(count-goal)+'</span>';
   return s;
 }
 function renderGame(){
@@ -1162,14 +1276,15 @@ function renderGame(){
     card.innerHTML =
       '<div class="pname"><span class="dot" style="background:'+PLAYER_COLORS[p]+'"></span>'+esc(state.names[p])+
         (state.mode==='cpu' && p===1 ? '（CPU）' : '')+'</div>'+
-      '<div class="stars" aria-label="星'+state.stars[p]+'個">'+starsHTML(state.stars[p])+'</div>'+
-      '<div class="pstats">手札'+state.hands[p].length+'枚・山札'+state.decks[p].length+'枚・制圧'+controlledCount(state,p)+'マス</div>';
+      '<div class="stars" aria-label="メダル'+state.stars[p]+'個、目標'+state.medalGoal+'個">'+starsHTML(state.stars[p], state.medalGoal)+'</div>'+
+      '<div class="pstats">メダル'+state.stars[p]+'／'+state.medalGoal+'・手札'+state.hands[p].length+'枚・山札'+state.decks[p].length+'枚・制圧'+controlledCount(state,p)+'基地</div>';
   });
   $('turnLabel').innerHTML = state.phase === 'over'
     ? '対戦終了'
-    : esc(state.names[state.turn]) + 'の番' + (state.extraAction ? '<br>もう1回行動' : '');
+    : esc(state.names[state.turn]) + 'の番' + (state.extraAction ? '<br>追加配置' : state.pendingEffect ? '<br>効果の選択' : '');
   var legal = [];
-  if(isHumanTurn() && selectedValue !== null) legal = legalPlacements(state, state.turn, selectedValue);
+  if(isHumanTurn() && state.pendingEffect && state.pendingEffect.type === 'jumbo') legal = jumboTargets(state, state.turn, state.pendingEffect.nodeId);
+  else if(isHumanTurn() && selectedValue !== null) legal = legalPlacements(state, state.turn, selectedValue);
   $('boardPanel').innerHTML = boardSVG(map, {state:state, legal:legal, pendingNode:pendingNode, pendingValue:selectedValue, suffix:'-game'});
   renderMessage(legal);
   renderHand();
@@ -1177,21 +1292,37 @@ function renderGame(){
   /* action buttons */
   var human = isHumanTurn();
   var drawBtn = $('drawBtn');
-  drawBtn.disabled = !human || !canDraw(state, state.turn);
-  drawBtn.textContent = state.decks[state.turn].length === 0 ? '山札がありません'
+  drawBtn.disabled = !human || !!state.pendingEffect || state.extraAction || !canDraw(state, state.turn);
+  drawBtn.textContent = state.pendingEffect ? '効果を選んでください'
+    : state.extraAction ? '追加配置中'
+    : state.decks[state.turn].length === 0 ? '山札がありません'
     : state.hands[state.turn].length >= HAND_LIMIT ? '手札がいっぱいです'
     : '山札から'+Math.min(2, state.decks[state.turn].length, HAND_LIMIT-state.hands[state.turn].length)+'枚引く';
-  var showPass = human && !hasAnyPlacement(state, state.turn) && !canDraw(state, state.turn);
-  $('passBtn').style.display = showPass ? '' : 'none';
+  var eff = state.pendingEffect;
+  $('effectBtn').style.display = (human && eff && eff.type !== 'jumbo') ? '' : 'none';
+  if(eff && eff.type !== 'jumbo'){
+    $('effectBtn').textContent = eff.type === 'draw2' ? 'スカリーの効果：2枚引く'
+      : eff.type === 'draw1' ? 'スターの効果：1枚引く' : 'XB-42の効果：相手の手札を捨てさせる';
+  }
+  $('skipBtn').style.display = (human && (eff || state.extraAction)) ? '' : 'none';
+  $('skipBtn').textContent = eff ? '効果を使わない' : '追加配置をしない';
   $('hideBtn').style.display = (state.mode==='2p' && state.phase==='playing') ? '' : 'none';
   var cb = $('confirmBar');
-  if(human && pendingNode && selectedValue !== null){
+  if(human && pendingNode && state.pendingEffect && state.pendingEffect.type === 'jumbo'){
+    cb.classList.add('show');
+    var jt = topTile(state, pendingNode);
+    $('confirmPlaceBtn').textContent = '捨てさせる';
+    $('confirmText').textContent = 'ジャンボの効果で、相手の'+UNITS[jt.value].name+'（'+valueLabel(jt.value)+'）を捨てさせますか？下の部隊があれば一番上になります。';
+  }else if(human && pendingNode && selectedValue !== null){
     cb.classList.add('show');
     var node = map.nodes[pendingNode];
     var target = topTile(state, pendingNode);
     var where = node.isHQ ? '相手の司令部' : 'エリア'+map.regions[node.region].label;
-    $('confirmText').textContent = UNITS[selectedValue].name+'（'+selectedValue+'）を'+where+'に置きますか？'+
-      (target && !node.isHQ ? '相手の'+UNITS[target.value].name+'（'+target.value+'）を奪います。' : '');
+    $('confirmPlaceBtn').textContent = 'ここに置く';
+    $('confirmText').textContent = UNITS[selectedValue].name+'（'+valueLabel(selectedValue)+'）を'+where+'に置きますか？'+
+      (target && !node.isHQ ? (target.owner === state.turn
+        ? '自分の'+UNITS[target.value].name+'（'+valueLabel(target.value)+'）の上に重ねます。'
+        : '相手の'+UNITS[target.value].name+'（'+valueLabel(target.value)+'）に重ねて奪います。') : '');
   }else{
     cb.classList.remove('show');
   }
@@ -1202,7 +1333,7 @@ function renderGame(){
     $('handoverFlag').style.background = PLAYER_COLORS[state.turn];
     $('handoverFlag').innerHTML = unitIconSVG(7, '#ffffff', '');
     $('handoverTitle').textContent = state.names[state.turn]+'さんの番です';
-    $('handoverText').textContent = '端末を'+state.names[state.turn]+'さんに渡してください。準備ができたらボタンを押すと手札が表示されます。星は '+state.names[0]+' '+state.stars[0]+'個 ／ '+state.names[1]+' '+state.stars[1]+'個です。';
+    $('handoverText').textContent = '端末を'+state.names[state.turn]+'さんに渡してください。準備ができたらボタンを押すと手札が表示されます。メダルは '+state.names[0]+' '+state.stars[0]+'個 ／ '+state.names[1]+' '+state.stars[1]+'個（目標'+state.medalGoal+'個）です。';
   }else{
     ho.classList.remove('show');
   }
@@ -1219,16 +1350,22 @@ function renderMessage(legal){
     return;
   }
   var name = esc(state.names[state.turn]);
-  if(pendingNode && selectedValue !== null){
-    msg.innerHTML = '置く場所を確認してください。<span class="sub">別の光るマスを押すと場所を変えられます。</span>';
+  if(state.pendingEffect){
+    var eff = state.pendingEffect;
+    if(eff.type === 'jumbo') msg.innerHTML = 'ジャンボの効果：捨てさせる相手の部隊を選んでください。<span class="sub">緑色に光る隣の部隊を押すか、「効果を使わない」を選んでください。</span>';
+    else if(eff.type === 'draw2') msg.innerHTML = 'スカリーの効果で2枚引けます。<span class="sub">「効果を使う」か「効果を使わない」を選んでください。</span>';
+    else if(eff.type === 'draw1') msg.innerHTML = 'スターの効果で1枚引けます。<span class="sub">「効果を使う」か「効果を使わない」を選んでください。</span>';
+    else msg.innerHTML = 'XB-42の効果で相手の手札をランダムに1枚捨てさせられます。<span class="sub">「効果を使う」か「効果を使わない」を選んでください。</span>';
+  }else if(pendingNode && selectedValue !== null){
+    msg.innerHTML = '置く場所を確認してください。<span class="sub">別の光る基地を押すと場所を変えられます。</span>';
   }else if(selectedValue !== null){
-    msg.innerHTML = UNITS[selectedValue].name+'（'+selectedValue+'）を置くマスを選んでください。<span class="sub">'+esc(UNITS[selectedValue].short)+'。置けるマスは緑色に光ります（'+legal.length+'か所）。</span>';
+    msg.innerHTML = UNITS[selectedValue].name+'（'+valueLabel(selectedValue)+'）を置く基地を選んでください。<span class="sub">'+esc(UNITS[selectedValue].short)+'。置ける場所は緑色に光ります（'+legal.length+'か所）。</span>';
+  }else if(state.extraAction){
+    msg.innerHTML = 'キャプテンの効果でもう1枚配置できます。<span class="sub">手札の部隊を選ぶか、「追加配置をしない」を選んでください。</span>';
   }else if(!hasAnyPlacement(state, state.turn)){
-    if(canDraw(state, state.turn)) msg.innerHTML = name+'の番です。置ける部隊がないので、山札から引いてください。';
-    else msg.innerHTML = name+'の番です。置ける部隊も引ける山札もないので、パスしてください。';
+    msg.innerHTML = name+'の番です。置ける部隊がないので、山札から引いてください。';
   }else{
-    msg.innerHTML = name+'の番です。手札の部隊を選んで置くか、山札から2枚引くか選んでください。'+
-      (state.extraAction ? '<span class="sub">恐竜の能力でもう1回行動できます。</span>' : '<span class="sub">エリアをすべて自分の部隊で埋めると星がもらえます。</span>');
+    msg.innerHTML = name+'の番です。手札の部隊を選んで置くか、山札から2枚引くか選んでください。<span class="sub">配置は自分の司令部から自分の部隊だけを通ってつながる場所に限ります（フックを除く）。</span>';
   }
 }
 function renderHand(){
@@ -1241,16 +1378,16 @@ function renderHand(){
   state.hands[viewer].slice().sort(function(a,b){return a-b;}).forEach(function(v){ counts[v]=(counts[v]||0)+1; });
   var values = Object.keys(counts).map(Number).sort(function(a,b){return a-b;});
   if(!values.length){
-    area.innerHTML = '<div class="hand-empty">手札がありません。山札から引いてください。</div>';
+    area.innerHTML = '<div class="hand-empty">手札がありません。'+(state.extraAction ? '追加配置はできません。' : '山札から引いてください。')+'</div>';
     return;
   }
-  var human = isHumanTurn();
+  var human = isHumanTurn() && !state.pendingEffect;
   area.innerHTML = values.map(function(v){
     var legalCount = human ? legalPlacements(state, state.turn, v).length : 0;
     var cls = 'hand-card' + (selectedValue===v ? ' selected' : '') + (human && legalCount===0 ? ' no-move' : '');
     return '<button type="button" class="'+cls+'" data-value="'+v+'" '+(human?'':'disabled')+
-      ' aria-label="'+UNITS[v].name+'、数字'+v+'、'+counts[v]+'枚。'+esc(UNITS[v].short)+'">'+
-      '<span class="uvalue" style="background:'+PLAYER_COLORS[viewer]+'">'+v+'</span>'+
+      ' aria-label="'+UNITS[v].name+'、強さ'+valueLabel(v)+'、'+counts[v]+'枚。'+esc(UNITS[v].short)+'">'+
+      '<span class="uvalue" style="background:'+PLAYER_COLORS[viewer]+'">'+valueLabel(v)+'</span>'+
       (counts[v]>1 ? '<span class="ucount">×'+counts[v]+'</span>' : '')+
       unitIconSVG(v, PLAYER_COLORS[viewer])+
       '<span class="uname">'+UNITS[v].name+'</span>'+
@@ -1270,8 +1407,8 @@ function showResult(){
   if(!state || state.phase !== 'over') return;
   var title = state.winner === -1 ? '引き分け' : state.names[state.winner]+'の勝利';
   $('resultTitle').textContent = title;
-  $('resultStars').innerHTML = starsHTML(state.winner === -1 ? Math.max(state.stars[0], state.stars[1]) : state.stars[state.winner]);
-  $('resultText').textContent = state.winReason + ' 星は '+state.names[0]+' '+state.stars[0]+'個 ／ '+state.names[1]+' '+state.stars[1]+'個、'+state.moveCount+'手で決着しました。';
+  $('resultStars').innerHTML = starsHTML(state.winner === -1 ? Math.max(state.stars[0], state.stars[1]) : state.stars[state.winner], state.medalGoal);
+  $('resultText').textContent = state.winReason.replace(/\{p0\}/g, state.names[0]).replace(/\{p1\}/g, state.names[1]) + ' メダルは '+state.names[0]+' '+state.stars[0]+'個 ／ '+state.names[1]+' '+state.stars[1]+'個（目標'+state.medalGoal+'個）、'+state.moveCount+'手で決着しました。';
   $('resultOverlay').classList.add('show');
 }
 function afterAction(){
@@ -1292,12 +1429,14 @@ function maybeCpuTurn(){
     if(!state || state.mode!=='cpu' || state.turn!==1 || state.phase!=='playing') return;
     var action = chooseCpuAction(state);
     try{
-      if(action.type === 'draw') applyDraw(state);
-      else if(action.type === 'pass') applyPass(state);
-      else applyPlace(state, action.value, action.nodeId);
+      applyCpuAction(state, action);
     }catch(e){
-      /* fallback: draw or pass */
-      try{ if(canDraw(state,1)) applyDraw(state); else applyPass(state); }catch(e2){}
+      /* fallback */
+      try{
+        if(state.pendingEffect) resolveEffect(state, false);
+        else if(state.extraAction) declineExtra(state);
+        else if(canDraw(state,1)) applyDraw(state);
+      }catch(e2){}
     }
     afterAction();
   }, 780);
@@ -1343,43 +1482,48 @@ function backToSetup(){
 /* ---------- rules ---------- */
 function rulesHTML(){
   var units = UNITS.map(function(u){
-    return '<div class="unit-row"><span class="uvalue">'+u.value+'</span>'+unitIconSVG(u.value, '#1477c9')+
-      '<span><span class="uname">'+u.name+'</span><br><span class="udesc">'+esc(u.desc)+'</span></span></div>';
+    return '<div class="unit-row"><span class="uvalue">'+valueLabel(u.value)+'</span>'+unitIconSVG(u.value, '#1477c9')+
+      '<span><span class="uname">'+u.name+'（'+valueLabel(u.value)+'）</span><br><span class="udesc">'+esc(u.desc)+'</span></span></div>';
+  }).join('');
+  var goals = MAP_SPECS.map(function(spec){
+    return '<li>'+esc(spec.name)+'：メダル目標'+spec.medalGoal+'個</li>';
   }).join('');
   return ''+
   '<h3>勝ち方</h3>'+
-  '<p>次のどちらかを先に達成したプレイヤーの勝ちです。</p>'+
-  '<ul><li><strong>星を7個集める</strong>（エリア制圧で獲得）</li>'+
-  '<li><strong>相手の司令部マスに自分の部隊を置く</strong></li></ul>'+
-  '<p>両者とも部隊を出せなくなった場合は、星の数、制圧マスの数、盤面の部隊の数字の合計の順に比べて勝敗を決めます。すべて同じなら引き分けです。</p>'+
+  '<p>次のどちらかを先に達成したプレイヤーの即勝利です。</p>'+
+  '<ul><li><strong>マップごとのメダル目標に届く</strong>（エリア制圧で獲得）</li>'+
+  '<li><strong>相手の司令部に自分の部隊を置く</strong>（接続していれば強さは関係ありません）</li></ul>'+
+  '<p>自分の番に<strong>引くことも置くこともできない</strong>プレイヤーが出たら、その時点でゲーム終了です。メダルが多い方の勝ちで、同数なら終了させた側（行動できない側）の負けです。パスはできません。</p>'+
   '<h3>準備</h3>'+
-  '<p>各プレイヤーは自分の色の部隊タイル27枚を山札にし、手札を4枚持ちます。先手はランダムに決まります。手札の上限は8枚です。</p>'+
+  '<p>各プレイヤーの部隊は24枚（ジョーカーXと強さ1〜7が各3枚）です。山札を混ぜ、<strong>中身を見ずに4枚を除外</strong>してから、先手は3枚、後手は4枚を手札にします。手札の上限は8枚です。除外された4枚は最後まで分かりません。</p>'+
   '<h3>手番にできること</h3>'+
   '<p>自分の番では、次のどちらか<strong>1つ</strong>を行います。</p>'+
-  '<ul><li><strong>補充する</strong>：山札から2枚引く（手札上限8枚まで）。</li>'+
-  '<li><strong>配置する</strong>：手札の部隊を1枚、盤面に置く。</li></ul>'+
-  '<p>置ける部隊がなく、山札からも引けないときだけパスできます。</p>'+
-  '<h3>配置のルール</h3>'+
+  '<ul><li><strong>補充する</strong>：山札から2枚引く（手札上限8枚まで。1枚しか引けないときは1枚）。</li>'+
+  '<li><strong>配置する</strong>：手札の部隊を1枚、盤面に置き、その部隊の効果を使うかどうか選びます。</li></ul>'+
+  '<h3>配置のルール（接続）</h3>'+
   '<ul>'+
-  '<li>部隊は、自分の司令部か自分の部隊があるマスに<strong>線でつながった隣のマス</strong>に置けます。</li>'+
-  '<li>相手の部隊があるマスには、相手より<strong>大きい数字</strong>の部隊を重ねて置き、そのマスを奪えます。奪われた部隊は下に埋もれて使えなくなります（ガードロボを除く）。</li>'+
-  '<li>自分の部隊の上には重ねられません。</li>'+
-  '<li>相手の司令部マスには、<strong>数字3以上の部隊</strong>で、しかも<strong>自分の司令部から自分の部隊が線でつながっている</strong>ときだけ置けます。置いた時点で即勝利です。自分の司令部には置けません。進路の途中の部隊を奪われるとつながりが切れるので、守る側は進路を切ることが大切です。</li>'+
+  '<li>置けるのは、<strong>空き基地</strong>、<strong>自分の部隊がある基地</strong>（自分の部隊の上への重ね置きも可）、<strong>相手より強い部隊で重ねられる相手の基地</strong>、<strong>相手の司令部</strong>です。自分の司令部には置けません。</li>'+
+  '<li>原則として、置く場所は<strong>自分の司令部から、自分の部隊が一番上にある基地だけを通ってつながっている</strong>必要があります。空き基地や相手の基地は接続を切ります。途中の基地を奪われると、その先には置けなくなります。</li>'+
+  '<li>相手の部隊には、相手より<strong>大きい数字</strong>でないと重ねられません（同数は不可）。ジョーカーXだけは誰にでも重ねられ、誰にでも重ね返されます。重ねられた部隊は下に残り、一番上の部隊だけがその基地を占めます。</li>'+
+  '<li>相手の司令部には、接続していれば<strong>どの強さでも</strong>置けて即勝利です。フック（4）でも司令部には接続が必要です。</li>'+
   '</ul>'+
-  '<h3>エリアと星</h3>'+
-  '<p>盤面は色のまとまり「エリア」に分かれています。エリアのマスを<strong>すべて自分の部隊で埋める</strong>と、そのエリアを制圧して星がもらえます。星の数はエリアの端に表示されています（3マス以上のエリアは2個、2マスのエリアは1個）。</p>'+
-  '<p>一度もらった星は、あとでエリアのマスを奪われても減りません。同じエリアで星がもらえるのは最初の1回だけです。</p>'+
-  '<h3>部隊の能力</h3>'+
+  '<h3>エリアとメダル</h3>'+
+  '<p>盤面は色のまとまり「エリア」に分かれています。エリアを囲む基地を<strong>すべて自分の部隊で占める</strong>と、中央のメダルを獲得します。メダルの数はエリアの端に表示されています（3基地以上のエリアは2個、2基地のエリアは1個）。</p>'+
+  '<p>一度もらったメダルは、あとで基地を奪われても減りません。メダルが取られたエリアを再び制圧しても、メダルはもらえません。</p>'+
+  '<ul>'+goals+'</ul>'+
+  '<h3>部隊の効果</h3>'+
+  '<p>効果はすべて任意です。配置したあと、使うかどうかを選べます。</p>'+
   '<div class="unit-table">'+units+'</div>'+
-  '<p>山札の中身は両者共通で、0が2枚、1が5枚、2が5枚、3が4枚、4が4枚、5が3枚、6が2枚、7が2枚の合計27枚です。</p>'+
+  '<p>部隊は両者とも、X・1・2・3・4・5・6・7が各3枚の合計24枚です（開始前に4枚除外）。</p>'+
   '<h3>遊び方のコツ</h3>'+
   '<ul>'+
-  '<li>小さい数字でエリアを埋めて星を稼ぎ、大きい数字は奪い返し用に温存するのが基本です。</li>'+
-  '<li>相手がエリア制圧まであと1マスのときは、そのマスを先に押さえるか、相手の部隊を奪って止めましょう。</li>'+
-  '<li>司令部への道がつながりそうなときは、相手の進路の部隊を奪って道を切ることが大切です。</li>'+
+  '<li>小さい数字でエリアを囲んでメダルを稼ぎ、大きい数字は奪い返し用に温存するのが基本です。</li>'+
+  '<li>相手の接続の要になっている基地を奪うと、相手はその先に置けなくなります。自分の要は強い部隊を重ねて守りましょう。</li>'+
+  '<li>クワック（X）は最強の7も奪えますが、次に誰にでも奪い返されるので、エリア完成や接続切りの決め手に使いましょう。</li>'+
   '</ul>'+
-  '<h3>スマホ版について</h3>'+
-  '<p>この版はスマホ1台で遊べるよう、オリジナルのマップ4種と部隊イラストで再現しています。2人対戦では手札が見えないよう、交代のたびに受け渡し画面をはさみます。対戦は自動で保存され、途中で閉じても「つづきから」で再開できます（2人対戦では受け渡し画面から再開します）。</p>';
+  '<h3>スマホ版について（実物との違い）</h3>'+
+  '<p>部隊の構成・効果、接続ルール、司令部制圧、初期手札、終了条件は実物どおりです。マップは実物の8地形ではなくオリジナル4種で、メダル目標数はマップごとに設定しています（上記）。実物にある<strong>特殊基地の効果はありません</strong>。部隊イラストもオリジナルです。2人対戦では手札が見えないよう交代のたびに受け渡し画面をはさみ、対戦は自動保存されて「つづきから」で再開できます。</p>'+
+  '<p>ルール出典：<a href="https://en.doc.boardgamearena.com/Gamehelptoybattle" target="_blank" rel="noopener">Board Game Arena「Toy Battle」ヘルプ</a></p>';
 }
 
 /* ---------- events ---------- */
@@ -1430,14 +1574,14 @@ $('continueBtn').addEventListener('click', function(){ startGame(true); });
 
 $('handArea').addEventListener('click', function(e){
   var b = e.target.closest('button[data-value]');
-  if(!b || !isHumanTurn()) return;
+  if(!b || !isHumanTurn() || state.pendingEffect) return;
   var v = Number(b.dataset.value);
   if(selectedValue === v){ selectedValue = null; pendingNode = null; }
   else{
     selectedValue = v;
     pendingNode = null;
     if(legalPlacements(state, state.turn, v).length === 0){
-      $('message').innerHTML = UNITS[v].name+'（'+v+'）は今置けるマスがありません。<span class="sub">別の部隊を選ぶか、山札から引いてください。</span>';
+      $('message').innerHTML = UNITS[v].name+'（'+valueLabel(v)+'）は今置ける場所がありません。<span class="sub">接続が切れていないか確認するか、別の部隊を選んでください。</span>';
       selectedValue = null;
       renderHand();
       return;
@@ -1460,30 +1604,44 @@ $('boardPanel').addEventListener('keydown', function(e){
 function handleNodeTap(nodeId){
   if(!isHumanTurn()) return;
   var map = MAPS[state.mapId], node = map.nodes[nodeId];
+  if(state.pendingEffect && state.pendingEffect.type === 'jumbo'){
+    if(jumboTargets(state, state.turn, state.pendingEffect.nodeId).indexOf(nodeId) < 0){
+      $('message').innerHTML = 'その部隊はジャンボの隣ではありません。<span class="sub">緑色に光る部隊から選んでください。</span>';
+      return;
+    }
+    pendingNode = nodeId;
+    renderGame();
+    return;
+  }
+  if(state.pendingEffect) return;
   if(selectedValue === null){
     var t = topTile(state, nodeId);
     if(node.isHQ){
-      $('message').innerHTML = esc(state.names[node.hqOwner])+'の司令部です。<span class="sub">'+(node.hqOwner===state.turn ? '守りましょう。相手に部隊を置かれると負けです。' : '自分の司令部から部隊をつないで、数字3以上の部隊を置けば勝利です。')+'</span>';
+      $('message').innerHTML = esc(state.names[node.hqOwner])+'の司令部です。<span class="sub">'+(node.hqOwner===state.turn ? '守りましょう。相手に部隊を置かれると負けです。' : '自分の司令部から自分の部隊だけを通って接続すれば、どの強さでも置いて勝利できます。')+'</span>';
     }else{
       var region = map.regions[node.region];
       var claimed = state.claimedRegions[node.region];
-      $('message').innerHTML = 'エリア'+region.label+'（'+region.nodes.length+'マス、星'+region.stars+'個）'+
+      $('message').innerHTML = 'エリア'+region.label+'（'+region.nodes.length+'基地、メダル'+region.stars+'個）'+
         (claimed !== undefined ? '。'+esc(state.names[claimed])+'が制圧済みです。' : '。まだ誰も制圧していません。')+
-        '<span class="sub">'+(t ? esc(state.names[t.owner])+'の'+UNITS[t.value].name+'（'+t.value+'）がいます。' : '空きマスです。')+'手札の部隊を選ぶと置けるマスが光ります。</span>';
+        '<span class="sub">'+(t ? esc(state.names[t.owner])+'の'+UNITS[t.value].name+'（'+valueLabel(t.value)+'）が一番上にいます。' : '空き基地です。')+'手札の部隊を選ぶと置ける場所が光ります。</span>';
     }
     return;
   }
   var legal = legalPlacements(state, state.turn, selectedValue);
   if(legal.indexOf(nodeId) < 0){
-    $('message').innerHTML = 'そこには置けません。<span class="sub">緑色に光っているマスから選んでください。</span>';
+    $('message').innerHTML = 'そこには置けません。<span class="sub">接続が切れているか、相手の方が強い可能性があります。緑色に光る場所から選んでください。</span>';
     return;
   }
   pendingNode = nodeId;
   renderGame();
 }
 $('confirmPlaceBtn').addEventListener('click', function(){
-  if(!isHumanTurn() || pendingNode === null || selectedValue === null) return;
-  try{ applyPlace(state, selectedValue, pendingNode); }catch(e){ return; }
+  if(!isHumanTurn() || pendingNode === null) return;
+  try{
+    if(state.pendingEffect && state.pendingEffect.type === 'jumbo') resolveEffect(state, true, pendingNode);
+    else if(selectedValue !== null) applyPlace(state, selectedValue, pendingNode);
+    else return;
+  }catch(e){ return; }
   afterAction();
 });
 $('cancelPlaceBtn').addEventListener('click', function(){
@@ -1495,9 +1653,18 @@ $('drawBtn').addEventListener('click', function(){
   try{ applyDraw(state); }catch(e){ return; }
   afterAction();
 });
-$('passBtn').addEventListener('click', function(){
+$('effectBtn').addEventListener('click', function(){
+  if(!isHumanTurn() || !state.pendingEffect) return;
+  try{ resolveEffect(state, true); }catch(e){ return; }
+  afterAction();
+});
+$('skipBtn').addEventListener('click', function(){
   if(!isHumanTurn()) return;
-  try{ applyPass(state); }catch(e){ return; }
+  try{
+    if(state.pendingEffect) resolveEffect(state, false);
+    else if(state.extraAction) declineExtra(state);
+    else return;
+  }catch(e){ return; }
   afterAction();
 });
 $('hideBtn').addEventListener('click', function(){
@@ -1561,16 +1728,14 @@ function runTests(){
   MAP_SPECS.forEach(function(spec){
     var map = MAPS[spec.id];
     assert(map.fieldCount >= 22, spec.id+' field count');
-    assert(map.totalStars >= 10, spec.id+' total stars >=10 ('+map.totalStars+')');
+    assert(map.medalGoal >= 7 && map.medalGoal < map.totalStars, spec.id+' medal goal '+map.medalGoal+'/'+map.totalStars);
     assert(map.regionOrder.length >= 7, spec.id+' regions');
-    /* connectivity from HQ0 */
     var seen = {'HQ0':true}, q = ['HQ0'];
     while(q.length){
       var cur = q.shift();
       map.adjacency[cur].forEach(function(nb){ if(!seen[nb]){ seen[nb]=true; q.push(nb); } });
     }
     assert(map.nodeList.every(function(n){ return seen[n.id]; }), spec.id+' connected');
-    /* region contiguity + size */
     map.regionOrder.forEach(function(rid){
       var region = map.regions[rid];
       assert(region.nodes.length >= 2, spec.id+' region '+rid+' size>=2');
@@ -1586,121 +1751,152 @@ function runTests(){
       }
       assert(region.nodes.every(function(id){ return seenR[id]; }), spec.id+' region '+rid+' contiguous');
     });
-    /* HQ links */
     assert(map.adjacency['HQ0'].length >= 2, spec.id+' HQ0 links');
     assert(map.adjacency['HQ1'].length >= 2, spec.id+' HQ1 links');
   });
-  /* deck + deal */
+  /* deck: 24枚（X,1-7各3）から4枚除外、先手3枚・後手4枚 */
   var s = fresh();
-  [0,1].forEach(function(p){
-    assert(s.hands[p].length === START_HAND, 'start hand p'+p);
-    var all = s.hands[p].concat(s.decks[p]);
-    assert(all.length === 27, 'deck total p'+p);
+  assert(s.hands[0].length === 3 && s.hands[1].length === 4, 'first 3 / second 4');
+  [0,1].forEach(function(pl){
+    var all = s.hands[pl].concat(s.decks[pl]);
+    assert(all.length === 20, '20 troops in play p'+pl+' (24-4 removed)');
     Object.keys(DECK_COMP).forEach(function(v){
-      assert(all.filter(function(x){return x===Number(v);}).length === DECK_COMP[v], 'deck comp '+v+' p'+p);
+      assert(all.filter(function(x){return x===Number(v);}).length <= 3, 'at most 3 of '+v+' p'+pl);
     });
   });
-  /* draw */
-  s = fresh();
+  s = createGame({mapId:'room', mode:'cpu', names:['A','B'], seed:5, firstPlayer:1});
+  assert(s.hands[1].length === 3 && s.hands[0].length === 4, 'first player 3 when p1 starts');
+  /* draw action */
+  s = fresh(); s.hands[0] = [7,7,7];
   applyDraw(s);
-  assert(s.hands[0].length === START_HAND+2, 'draw +2');
+  assert(s.hands[0].length === 5, 'draw +2');
   assert(s.turn === 1, 'draw switches turn');
-  /* adjacency placement */
+  /* connection rule */
   s = fresh(); s.hands[0] = [2];
   assert(legalPlacements(s,0,2).indexOf('0,1') >= 0, 'adjacent to HQ legal');
-  assert(legalPlacements(s,0,2).indexOf('3,1') < 0, 'far empty illegal');
+  assert(legalPlacements(s,0,2).indexOf('3,1') < 0, 'far empty illegal (no connection)');
   assert(legalPlacements(s,0,2).indexOf('HQ0') < 0, 'own HQ illegal');
-  /* capture rules */
+  /* disconnected own troop does not extend connection */
+  s = fresh(); s.hands[0] = [2]; s.board['3,1'] = [{owner:0,value:3}];
+  assert(legalPlacements(s,0,2).indexOf('4,1') < 0, 'disconnected own troop gives no connection');
+  assert(legalPlacements(s,0,2).indexOf('3,1') < 0, 'cannot stack on disconnected own troop');
+  /* connected chain extends; empty/enemy cuts */
+  s = fresh(); s.hands[0] = [2];
+  s.board['0,1'] = [{owner:0,value:2}]; s.board['1,1'] = [{owner:0,value:2}];
+  assert(legalPlacements(s,0,2).indexOf('2,1') >= 0, 'connected chain extends');
+  assert(legalPlacements(s,0,2).indexOf('0,1') >= 0, 'stacking on connected own troop legal');
+  s.board['1,1'] = [{owner:1,value:2}];
+  assert(legalPlacements(s,0,2).indexOf('2,1') < 0, 'enemy troop cuts connection');
+  s.board['1,1'] = [];
+  assert(legalPlacements(s,0,2).indexOf('2,1') < 0, 'empty base cuts connection');
+  /* capture strength */
   s = fresh(); s.hands[0] = [2]; s.board['0,1'] = [{owner:1,value:1}];
   assert(legalPlacements(s,0,2).indexOf('0,1') >= 0, 'higher captures');
   s.board['0,1'] = [{owner:1,value:2}];
   assert(legalPlacements(s,0,2).indexOf('0,1') < 0, 'equal cannot capture');
-  s.hands[0] = [1]; s.board['0,1'] = [{owner:1,value:1}];
-  assert(legalPlacements(s,0,1).indexOf('0,1') >= 0, 'unit1 equal capture');
+  s.hands[0] = [0]; s.board['0,1'] = [{owner:1,value:7}];
+  assert(legalPlacements(s,0,0).indexOf('0,1') >= 0, 'joker X captures 7');
+  s.hands[0] = [1]; s.board['0,1'] = [{owner:1,value:0}];
+  assert(legalPlacements(s,0,1).indexOf('0,1') >= 0, 'any troop captures X');
   s.hands[0] = [7]; s.board['0,1'] = [{owner:1,value:7}];
-  assert(legalPlacements(s,0,7).indexOf('0,1') < 0, '7 cannot be captured');
-  /* drone */
-  s = fresh(); s.hands[0] = [0];
-  assert(legalPlacements(s,0,0).indexOf('5,0') >= 0, 'drone anywhere empty');
-  assert(legalPlacements(s,0,0).indexOf('HQ1') < 0, 'drone cannot take HQ');
-  s.board['5,0'] = [{owner:1,value:0}];
-  assert(legalPlacements(s,0,0).indexOf('5,0') < 0, 'drone cannot capture');
-  /* plane */
-  s = fresh(); s.hands[0] = [4]; s.board['5,0'] = [{owner:1,value:2}];
-  assert(legalPlacements(s,0,4).indexOf('5,0') >= 0, 'plane captures anywhere');
-  assert(legalPlacements(s,0,4).indexOf('5,3') < 0, 'plane empty needs adjacency');
-  /* tank */
-  s = fresh(); s.hands[0] = [3];
-  assert(legalPlacements(s,0,3).indexOf('1,1') >= 0, 'tank range 2');
-  s.hands[0] = [2];
-  assert(legalPlacements(s,0,2).indexOf('1,1') < 0, 'normal range 1');
-  /* unit abilities: draw */
-  s = fresh(); s.hands[0] = [2]; s.decks[0] = [1,1,1];
-  applyPlace(s, 2, '0,1');
-  assert(s.hands[0].length === 1, 'robo-dog draws 1');
-  assert(s.turn === 1, 'place switches turn');
-  s = fresh(); s.hands[0] = [7]; s.decks[0] = [1,1,1];
-  applyPlace(s, 7, '0,1');
-  assert(s.hands[0].length === 2, 'general draws 2');
-  /* guard robot returns + dinosaur extra action */
-  s = fresh(); s.hands[0] = [6,3]; s.hands[1] = []; s.board['0,1'] = [{owner:1,value:5}];
-  applyPlace(s, 6, '0,1');
-  assert(s.hands[1].indexOf(5) >= 0, 'guard robot returns to hand');
-  assert(s.turn === 0 && s.extraAction, 'dinosaur extra action');
-  /* region claim once */
-  s = fresh(); s.hands[0] = [2,2]; s.board['2,0'] = [{owner:0,value:2}];
-  applyPlace(s, 2, '3,0');
-  assert(s.stars[0] === 1, 'small region gives 1 star');
-  assert(s.claimedRegions['b'] === 0, 'region b claimed');
-  s.turn = 0; s.phase = 'playing'; s.board['3,0'] = [];
-  applyPlace(s, 2, '3,0');
-  assert(s.stars[0] === 1, 'region star only once');
-  /* 3-node region gives 2 */
-  s = fresh(); s.hands[0] = [2];
-  ['0,0','1,0'].forEach(function(id){ s.board[id] = [{owner:0,value:2}]; });
-  applyPlace(s, 2, '0,1');
-  assert(s.stars[0] === 2, '3-node region gives 2 stars');
-  /* HQ win: needs value 3+ and a supply line back to own HQ */
+  assert(legalPlacements(s,0,7).indexOf('0,1') < 0, '7 cannot capture 7');
+  /* Hook (4): ignores connection on bases, not HQ */
   s = fresh(); s.hands[0] = [4];
+  assert(legalPlacements(s,0,4).indexOf('5,0') >= 0, 'hook anywhere on base');
+  assert(legalPlacements(s,0,4).indexOf('HQ1') < 0, 'hook HQ still needs connection');
+  s.board['5,0'] = [{owner:1,value:5}];
+  assert(legalPlacements(s,0,4).indexOf('5,0') < 0, 'hook still needs strength to capture');
+  s.board['5,0'] = [{owner:1,value:3}];
+  assert(legalPlacements(s,0,4).indexOf('5,0') >= 0, 'hook captures weaker anywhere');
+  /* HQ capture: any strength if connected */
+  s = fresh(); s.hands[0] = [1];
   ['0,1','1,1','2,1','3,1','4,1','5,1'].forEach(function(id){ s.board[id] = [{owner:0,value:3}]; });
-  applyPlace(s, 4, 'HQ1');
+  assert(legalPlacements(s,0,1).indexOf('HQ1') >= 0, 'HQ any strength when connected');
+  applyPlace(s, 1, 'HQ1');
   assert(s.winner === 0 && s.phase === 'over', 'HQ capture wins');
-  s = fresh(); s.hands[0] = [2];
-  ['0,1','1,1','2,1','3,1','4,1','5,1'].forEach(function(id){ s.board[id] = [{owner:0,value:3}]; });
-  assert(legalPlacements(s,0,2).indexOf('HQ1') < 0, 'HQ needs value 3+');
-  s = fresh(); s.hands[0] = [4]; s.board['5,1'] = [{owner:0,value:3}];
-  assert(legalPlacements(s,0,4).indexOf('HQ1') < 0, 'HQ needs supply line');
-  /* star win */
-  s = fresh(); s.stars[0] = 6; s.hands[0] = [2]; s.board['2,0'] = [{owner:0,value:2}];
+  s = fresh(); s.hands[0] = [0]; s.board['5,1'] = [{owner:0,value:3}];
+  assert(legalPlacements(s,0,0).indexOf('HQ1') < 0, 'HQ needs connection even for X');
+  /* Skully 1: draw 2 (optional) */
+  s = fresh(); s.hands[0] = [1]; s.decks[0] = [7,7,7];
+  applyPlace(s, 1, '0,1');
+  assert(s.pendingEffect && s.pendingEffect.type === 'draw2' && s.turn === 0, 'skully pending effect');
+  resolveEffect(s, true);
+  assert(s.hands[0].length === 2 && s.turn === 1, 'skully draws 2');
+  s = fresh(); s.hands[0] = [1]; s.decks[0] = [7,7,7];
+  applyPlace(s, 1, '0,1'); resolveEffect(s, false);
+  assert(s.hands[0].length === 0 && s.turn === 1, 'skully effect optional');
+  /* Star 6: draw 1 */
+  s = fresh(); s.hands[0] = [6]; s.decks[0] = [7,7,7];
+  applyPlace(s, 6, '0,1');
+  assert(s.pendingEffect && s.pendingEffect.type === 'draw1', 'star pending');
+  resolveEffect(s, true);
+  assert(s.hands[0].length === 1 && s.turn === 1, 'star draws 1');
+  /* Capn 2: extra placement, chain, decline */
+  s = fresh(); s.hands[0] = [2,3];
+  applyPlace(s, 2, '0,1');
+  assert(s.extraAction && s.turn === 0, 'capn extra placement');
+  applyPlace(s, 3, '1,1');
+  assert(s.turn === 1 && !s.extraAction, 'extra placement ends turn');
+  s = fresh(); s.hands[0] = [2,2,3];
+  applyPlace(s, 2, '0,1'); applyPlace(s, 2, '1,1');
+  assert(s.extraAction && s.turn === 0, 'capn chains');
+  declineExtra(s);
+  assert(s.turn === 1, 'decline extra ends turn');
+  /* Jumbo 3: discard adjacent enemy, reveals below */
+  s = fresh(); s.hands[0] = [3];
+  s.board['0,1'] = [{owner:0,value:2}];
+  s.board['1,1'] = [{owner:0,value:2},{owner:1,value:6}];
+  s.board['1,2'] = [{owner:1,value:4}];
+  applyPlace(s, 3, '0,2');
+  assert(s.pendingEffect && s.pendingEffect.type === 'jumbo', 'jumbo pending');
+  assert(jumboTargets(s,0,'0,2').indexOf('1,1') < 0, 'jumbo only adjacent (path) targets');
+  s = fresh(); s.hands[0] = [3];
+  s.board['0,1'] = [{owner:0,value:2},{owner:1,value:6}];
+  applyPlace(s, 3, '0,2');
+  assert(jumboTargets(s,0,'0,2').indexOf('0,1') >= 0, 'jumbo adjacent target');
+  resolveEffect(s, true, '0,1');
+  assert(topTile(s,'0,1').owner === 0 && s.discards[1].indexOf(6) >= 0 && s.turn === 1, 'jumbo discards, below revealed');
+  /* XB-42 5: random opponent hand discard */
+  s = fresh(); s.hands[0] = [5]; s.hands[1] = [7,7];
+  applyPlace(s, 5, '0,1');
+  assert(s.pendingEffect && s.pendingEffect.type === 'discardHand', 'xb42 pending');
+  resolveEffect(s, true);
+  assert(s.hands[1].length === 1 && s.discards[1].length === 1 && s.turn === 1, 'xb42 discards opp hand');
+  /* region medals once + goal win */
+  s = fresh(); s.hands[0] = [2]; s.board['2,0'] = [{owner:0,value:2}]; s.board['0,1'] = [{owner:0,value:2}]; s.board['1,1'] = [{owner:0,value:2}]; s.board['2,1'] = [{owner:0,value:2}];
   applyPlace(s, 2, '3,0');
-  assert(s.winner === 0, '7 stars wins');
-  /* pass + score finish: both exhausted finishes immediately */
-  s = fresh(); s.hands = [[],[]]; s.decks = [[],[]]; s.stars = [3,2];
-  applyPass(s);
-  assert(s.winner === 0 && s.phase === 'over', 'score finish by stars when both exhausted');
-  /* both pass with full hands and no placement */
-  s = fresh(); s.hands = [[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]; s.decks = [[1],[1]]; s.stars = [2,4];
-  MAPS[s.mapId].nodeList.forEach(function(n){ if(!n.isHQ) s.board[n.id] = [{owner:1,value:7}]; });
-  applyPass(s);
-  assert(s.turn === 1 && s.phase === 'playing', 'first pass switches');
-  s.board = {}; MAPS[s.mapId].nodeList.forEach(function(n){ s.board[n.id] = n.isHQ ? [] : [{owner:0,value:7}]; });
-  applyPass(s);
-  assert(s.winner === 1 && s.phase === 'over', 'both pass finishes by stars');
-  /* pass illegal when moves exist */
-  s = fresh();
-  var threw = false;
-  try{ applyPass(s); }catch(e){ threw = true; }
-  assert(threw, 'pass illegal with moves');
+  assert(s.stars[0] === 1, 'small region gives 1 medal');
+  assert(s.claimedRegions['b'] === 0, 'region b claimed');
+  s = fresh(); s.hands[0] = [7];
+  ['0,0','1,0'].forEach(function(id){ s.board[id] = [{owner:0,value:2}]; });
+  applyPlace(s, 7, '0,1');
+  assert(s.stars[0] === 2, '3-base region gives 2 medals');
+  s = fresh(); s.stars[0] = s.medalGoal - 1; s.hands[0] = [7];
+  s.board['2,0'] = [{owner:0,value:2}]; s.board['0,1'] = [{owner:0,value:2}]; s.board['1,1'] = [{owner:0,value:2}]; s.board['2,1'] = [{owner:0,value:2}];
+  applyPlace(s, 7, '3,0');
+  assert(s.winner === 0 && s.phase === 'over', 'medal goal wins');
+  /* end: cannot draw nor place -> medals, tie trigger loses, no pass */
+  s = fresh(); s.hands[0] = [7]; s.hands[1] = []; s.decks[1] = []; s.stars = [3,2];
+  applyPlace(s, 7, '0,1');
+  assert(s.phase === 'over' && s.winner === 0, 'no-action end: more medals wins');
+  s = fresh(); s.hands[0] = [7]; s.hands[1] = []; s.decks[1] = []; s.stars = [2,2];
+  applyPlace(s, 7, '0,1');
+  assert(s.phase === 'over' && s.winner === 0, 'no-action end: tie, trigger (p1) loses');
+  s = fresh(); s.hands[0] = [7]; s.hands[1] = [1,1,1,1,1,1,1,1]; s.decks[1] = [7]; s.stars = [5,1];
+  MAPS[s.mapId].nodeList.forEach(function(n){ if(!n.isHQ) s.board[n.id] = [{owner:0,value:7}]; });
+  s.board['0,1'] = [{owner:0,value:7}];
+  applyDraw(s);
+  assert(s.phase === 'over' && s.winner === 0, 'full hand + no placement ends game');
   /* illegal placement throws */
   s = fresh(); s.hands[0] = [2];
-  threw = false;
+  var threw = false;
   try{ applyPlace(s, 2, '3,1'); }catch(e){ threw = true; }
   assert(threw, 'illegal placement throws');
-  /* hand limit on draw */
+  /* hand limit */
   s = fresh(); s.hands[0] = [1,1,1,1,1,1,1];
   applyDraw(s);
   assert(s.hands[0].length === HAND_LIMIT, 'draw capped at hand limit');
-  /* 2p handover phase */
+  /* 2p handover */
   s = createGame({mapId:'room', mode:'2p', names:['A','B'], seed:99, firstPlayer:0});
   assert(s.phase === 'handover', '2p starts at handover');
   s.phase = 'playing';
@@ -1710,41 +1906,39 @@ function runTests(){
   assert(normalizeNames(['',''], 'cpu')[1] === 'CPU', 'cpu default name');
   assert(normalizeNames(['',''], '2p')[0] === 'プレイヤー1', 'p1 default name');
   assert(normalizeNames(['  たろう  ','はな'], '2p')[0] === 'たろう', 'name trimmed');
-  /* serialization roundtrip */
+  /* serialization */
   s = fresh(); applyDraw(s);
   var rt = JSON.parse(JSON.stringify(s));
-  assert(rt.hands[0].length === s.hands[0].length && rt.turn === s.turn && rt.mapId === s.mapId, 'save roundtrip');
-  /* CPU takes winning HQ move */
+  assert(rt.version === 2 && rt.medalGoal === s.medalGoal && rt.turn === s.turn, 'save roundtrip v2');
+  /* CPU takes winning HQ move with weak troop */
   ['normal','hard'].forEach(function(diff){
-    s = fresh(); s.difficulty = diff; s.hands[0] = [4,1];
+    s = fresh(); s.difficulty = diff; s.hands[0] = [1,7];
     ['0,1','1,1','2,1','3,1','4,1','5,1'].forEach(function(id){ s.board[id] = [{owner:0,value:3}]; });
     var act = chooseCpuAction(s);
     assert(act.type === 'place' && act.nodeId === 'HQ1', 'cpu '+diff+' takes HQ win');
   });
-  /* CPU action always legal across difficulties */
   ['easy','normal','hard'].forEach(function(diff){
     s = fresh('desk'); s.difficulty = diff;
     var a2 = chooseCpuAction(s);
     var ok = a2.type === 'draw' ? canDraw(s,0)
-      : a2.type === 'pass' ? (!hasAnyPlacement(s,0) && !canDraw(s,0))
-      : legalPlacements(s,0,a2.value).indexOf(a2.nodeId) >= 0;
+      : a2.type === 'place' ? legalPlacements(s,0,a2.value).indexOf(a2.nodeId) >= 0
+      : false;
     assert(ok, 'cpu '+diff+' legal action');
   });
-  /* full CPU vs CPU simulations terminate on every map */
+  /* full CPU vs CPU simulations terminate on every map/difficulty */
   MAP_SPECS.forEach(function(spec){
-    var sim = createGame({mapId:spec.id, mode:'cpu', difficulty:'normal', names:['A','B'], seed:777, firstPlayer:0});
-    sim.phase = 'playing';
-    var steps = 0, simOk = true;
-    while(sim.phase !== 'over' && steps < 400){
-      var act3 = chooseCpuAction(sim);
-      try{
-        if(act3.type === 'draw') applyDraw(sim);
-        else if(act3.type === 'pass') applyPass(sim);
-        else applyPlace(sim, act3.value, act3.nodeId);
-      }catch(e){ simOk = false; break; }
-      steps++;
-    }
-    assert(simOk && sim.phase === 'over' && sim.winner !== null, 'simulation ends: '+spec.id+' ('+steps+' steps, winner '+sim.winner+', stars '+sim.stars.join('-')+')');
+    ['easy','normal','hard'].forEach(function(diff){
+      var sim = createGame({mapId:spec.id, mode:'cpu', difficulty:diff, names:['A','B'], seed:777, firstPlayer:0});
+      sim.phase = 'playing';
+      var steps = 0, simOk = true;
+      while(sim.phase !== 'over' && steps < 500){
+        var act3 = chooseCpuAction(sim);
+        try{ applyCpuAction(sim, act3); }catch(e){ simOk = false; break; }
+        steps++;
+      }
+      assert(simOk && sim.phase === 'over' && sim.winner !== null && sim.winner !== -1,
+        'simulation ends: '+spec.id+'/'+diff+' ('+steps+' steps, winner '+sim.winner+', medals '+sim.stars.join('-')+')');
+    });
   });
   return {passed:passed, failed:failures.length, failures:failures};
 }
@@ -1767,5 +1961,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="toibatoru";window.__PAGE_VER__="20261219-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="toibatoru";window.__PAGE_VER__="20261220-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

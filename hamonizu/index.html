@@ -135,7 +135,7 @@ function tokIcon(t){
  return '<svg viewBox="0 0 24 24"><path '+w+' d="M4 11L12 4l8 7M6.5 10v9h11v-9M10 19v-5h4v5"/></svg>';
 }
 /* ボード: 段ごとのマス数(odd-r) */
-var ROWS=[4,5,4,5,4];
+var ROWS=[4,5,5,5,4]; /* A面23マス */
 var CELLS=[]; /* {row,col,q,r} */
 (function(){for(var row=0;row<ROWS.length;row++)for(var col=0;col<ROWS[row];col++){
  var q=col-((row-(row&1))/2);CELLS.push({row:row,col:col,q:q,r:row});}})();
@@ -153,7 +153,7 @@ function canPlace(cell,tok){
  if(tok==="brown")return h===0||(top==="brown"&&h<2);
  if(tok==="green")return h===0||top==="brown";
  if(tok==="gray")return h===0||top==="gray";
- if(tok==="red")return top==="brown"||top==="gray"||top==="red";
+ if(tok==="red")return h===0||(h===1&&(top==="brown"||top==="gray"||top==="red"));
  return false;
 }
 /* ===== 得点計算 ===== */
@@ -193,7 +193,7 @@ function terrainScore(board){
    var adj=neighbors(i).some(function(nb){return topOf(board[nb])==="gray";});
    if(adj)mountains+=[0,1,3,7][h]||7;
   }
-  if(top==="red"){
+  if(top==="red"&&h===2){
    var types={};
    neighbors(i).forEach(function(nb){var t=topOf(board[nb]);if(t)types[t]=1;});
    if(Object.keys(types).length>=3)buildings+=5;
@@ -303,6 +303,14 @@ function playerScore(p){
  return{terrain:t,animal:a,total:t.total+a};
 }
 function emptyCount(board){return board.filter(function(c){return c.stack.length===0;}).length;}
+var BAG_COUNTS=[["blue",23],["gray",23],["brown",21],["green",19],["yellow",19],["red",15]];
+function cubeCount(p){var n=0;p.hand.concat(p.done).forEach(function(i){n+=i.placed;});return n;}
+function sunPoints(score){ /* ソロ: 得点表+A面1+精霊なし2 */
+ var marks=[[160,8],[150,7],[140,6],[130,5],[110,4],[90,3],[70,2],[40,1]],base=0;
+ for(var i=0;i<marks.length;i++)if(score>=marks[i][0]){base=marks[i][1];break;}
+ return{base:base,adjust:3,total:base+3};
+}
+function tokensDone(){return G&&G.selPile>=0&&G.tray.every(function(t){return !t;});}
 /* ===== 状態 ===== */
 var G=null;
 var setup={count:2,types:["human","cpu","cpu","cpu"],names:["","","",""]};
@@ -326,16 +334,15 @@ function newGame(){
   players.push({name:type==="cpu"?def:(nm||def),type:type,board:emptyBoard(),hand:[],done:[]});
  }
  var bag=[];
- [["blue",24],["yellow",22],["green",20],["brown",22],["gray",22],["red",16]].forEach(function(x){
-  for(var k=0;k<x[1];k++)bag.push(x[0]);});
+ BAG_COUNTS.forEach(function(x){for(var k=0;k<x[1];k++)bag.push(x[0]);});
  shuffle(bag);
  var deck=shuffle(CARDS.map(function(_,i){return i;}));
- players.forEach(function(p){p.hand.push({cid:deck.pop(),placed:0});});
- var market=[];for(var m=0;m<5;m++)market.push(deck.pop());
- var piles=[];for(var q=0;q<5;q++)piles.push([bag.pop(),bag.pop(),bag.pop()]);
- G={players:players,bag:bag,deck:deck,market:market,piles:piles,turn:0,round:1,
-    phase:"choose",tray:[],selPile:-1,selTray:-1,snapshot:null,cubeUsed:false,cardTaken:false,
-    finalLeft:null,finished:false,log:["ゲーム開始。最初の動物カードを1枚ずつ受け取りました。"],handoff:false};
+ var solo=players.length===1;
+ var market=[];for(var m=0;m<(solo?3:5);m++)market.push(deck.pop());
+ var piles=[];for(var q=0;q<(solo?3:5);q++)piles.push([bag.pop(),bag.pop(),bag.pop()]);
+ G={v:2,solo:solo,players:players,bag:bag,deck:deck,market:market,piles:piles,turn:0,round:1,
+    phase:"turn",tray:[],selPile:-1,selTray:-1,snapshot:null,cardTaken:false,cubesThisTurn:0,
+    finalLeft:null,finished:false,log:["ゲーム開始。動物カードは持たずに始めます。"],handoff:false};
  viewPlayer=0;tab="hand";cubeMode=null;
  if(players.filter(function(p){return p.type==="human";}).length>1)G.handoff=true;
  save();render();
@@ -345,11 +352,11 @@ function cur(){return G.players[G.turn];}
 function log(msg){G.log.unshift(msg);if(G.log.length>30)G.log.pop();}
 /* ===== ターン進行 ===== */
 function choosePile(idx){
- if(!G||G.phase!=="choose"||cur().type!=="human")return;
+ if(!G||G.selPile>=0||cur().type!=="human")return;
  if(!G.piles[idx]||G.piles[idx].length===0)return;
  G.selPile=idx;G.tray=G.piles[idx].slice();G.piles[idx]=[];
  G.snapshot=JSON.stringify(cur().board);
- G.selTray=0;G.phase="place";
+ G.selTray=0;
  log(cur().name+" が置き場"+(idx+1)+"の3個を取りました。");
  save();render();
 }
@@ -357,7 +364,7 @@ function validCellsFor(tok){
  var out=[];cur().board.forEach(function(c,i){if(canPlace(c,tok))out.push(i);});return out;
 }
 function placeToken(cellIdx){
- if(G.phase!=="place"||cur().type!=="human")return;
+ if(cur().type!=="human"||G.selPile<0)return;
  var tok=G.tray[G.selTray];if(!tok)return;
  if(!canPlace(cur().board[cellIdx],tok))return;
  cur().board[cellIdx].stack.push(tok);
@@ -368,7 +375,7 @@ function placeToken(cellIdx){
  save();render();
 }
 function discardToken(){
- if(G.phase!=="place")return;
+ if(G.selPile<0)return;
  var tok=G.tray[G.selTray];if(!tok)return;
  if(validCellsFor(tok).length>0)return;
  log(cur().name+" は置ける場所がなく「"+TOKENS[tok].name+"」を捨てました。");
@@ -378,14 +385,14 @@ function discardToken(){
  save();render();
 }
 function undoPlacement(){
- if(G.phase!=="place"||!G.snapshot)return;
+ if(G.selPile<0||!G.snapshot)return;
  cur().board=JSON.parse(G.snapshot);
  G.tray=G.piles[G.selPile].length?G.tray:G.tray; /* tray復元は下で */
  /* 元の3個は snapshot 時点の tray 全体を保持していないため、置いた分を数えて戻す */
  render();
 }
 function resetPlacement(){
- if(G.phase!=="place"||!G.snapshot)return;
+ if(G.selPile<0||!G.snapshot)return;
  var before=JSON.parse(G.snapshot);
  var placed=[];
  cur().board.forEach(function(c,i){
@@ -398,10 +405,10 @@ function resetPlacement(){
  save();render();
 }
 function backToChoose(){
- if(G.phase!=="place")return;
+ if(G.selPile<0)return;
  resetPlacementSilent();
  G.piles[G.selPile]=G.tray.filter(Boolean);
- G.tray=[];G.selPile=-1;G.phase="choose";G.snapshot=null;
+ G.tray=[];G.selPile=-1;G.selTray=-1;G.snapshot=null;
  save();render();
 }
 function resetPlacementSilent(){
@@ -412,27 +419,23 @@ function resetPlacementSilent(){
  cur().board=before;
  placed.forEach(function(tok){var s=G.tray.indexOf(null);if(s>=0)G.tray[s]=tok;});
 }
-function finishPlacement(){
- /* 置き場へ補充 */
- if(G.bag.length>=3&&G.selPile>=0){
-  G.piles[G.selPile]=[G.bag.pop(),G.bag.pop(),G.bag.pop()];
- }
- G.phase="card";G.snapshot=null;
+function finishPlacement(){ /* 補充は手番終了時(実物どおり) */
+ G.selTray=-1;
 }
 function takeCard(marketIdx){
- if(G.phase!=="card"||G.cardTaken||cur().hand.length>=4)return;
+ if(G.cardTaken||cur().hand.length>=4)return;
  var cid=G.market[marketIdx];if(cid===undefined||cid===null)return;
  cur().hand.push({cid:cid,placed:0});
- G.market[marketIdx]=G.deck.length?G.deck.pop():null;
+ G.market[marketIdx]=null; /* 補充は手番終了時 */
  G.cardTaken=true;
  log(cur().name+" が動物カード「"+CARDS[cid].name+"」を取りました。");
  save();render();
 }
 function placeCube(handIdx,cellIdx){
- var p=cur(),inst=p.hand[handIdx];if(!inst||G.cubeUsed)return false;
+ var p=cur(),inst=p.hand[handIdx];if(!inst)return false;
  var card=CARDS[inst.cid];
  if(cubeTargets(p.board,card).indexOf(cellIdx)<0)return false;
- p.board[cellIdx].cube=true;inst.placed++;G.cubeUsed=true;cubeMode=null;
+ p.board[cellIdx].cube=true;inst.placed++;G.cubesThisTurn=(G.cubesThisTurn||0)+1;cubeMode=null;
  log(p.name+" が「"+card.name+"」のキューブを置きました("+inst.placed+"/"+card.pts.length+")。");
  if(inst.placed>=card.pts.length){
   p.done.push(inst);p.hand.splice(handIdx,1);
@@ -441,22 +444,45 @@ function placeCube(handIdx,cellIdx){
  save();render();
  return true;
 }
-function endTurn(){
- if(!G||G.phase!=="card")return;
- var p=cur();
- /* 終了判定 */
- var trigger=G.players.some(function(pl){return emptyCount(pl.board)<=2;})||G.bag.length<3;
- if(trigger&&G.finalLeft===null){
-  G.finalLeft=G.players.length-1-G.turn;
-  log("終了条件を満たしました。このラウンドで最後です。");
+function endTurn(soloCycleIdx){
+ if(!G||!tokensDone())return;
+ var p=cur(),trigger=false;
+ /* 中央・カードの補充は手番終了時 */
+ if(G.solo){
+  if(G.cardTaken){
+   for(var i=0;i<G.market.length;i++)if(G.market[i]===null&&G.deck.length)G.market[i]=G.deck.pop();
+  }else if(soloCycleIdx!==undefined&&soloCycleIdx>=0&&G.deck.length){
+   log("場の動物カードを1枚入れ替えました。");
+   G.market[soloCycleIdx]=G.deck.pop();
+  }
+  /* 選ばなかった6個を箱へ戻し、3か所すべて補充。途中で尽きたら終了 */
+  G.piles=[[],[],[]];
+  var need=9;
+  for(var q=0;q<3;q++)for(var k=0;k<3;k++){
+   if(G.bag.length){G.piles[q].push(G.bag.pop());need--;}
+  }
+  if(need>0)trigger=true;
+ }else{
+  for(var i2=0;i2<G.market.length;i2++)if(G.market[i2]===null&&G.deck.length)G.market[i2]=G.deck.pop();
+  if(G.bag.length>=3){G.piles[G.selPile]=[G.bag.pop(),G.bag.pop(),G.bag.pop()];}
+  else{trigger=true;log("袋が空で補充できません。終了が確定しました。");}
  }
- if(G.finalLeft!==null){
-  if(G.finalLeft<=0){finishGame();return;}
-  G.finalLeft--;
+ if(emptyCount(p.board)<=2)trigger=true;
+ if(G.solo){
+  if(trigger){finishGame();return;}
+ }else{
+  if(trigger&&G.finalLeft===null){
+   G.finalLeft=G.players.length-1-G.turn;
+   log("終了条件を満たしました。このラウンドで最後です。");
+  }
+  if(G.finalLeft!==null){
+   if(G.finalLeft<=0){finishGame();return;}
+   G.finalLeft--;
+  }
  }
  G.turn++;
  if(G.turn>=G.players.length){G.turn=0;G.round++;}
- G.phase="choose";G.tray=[];G.selPile=-1;G.selTray=-1;G.cubeUsed=false;G.cardTaken=false;cubeMode=null;
+ G.phase="turn";G.tray=[];G.selPile=-1;G.selTray=-1;G.cardTaken=false;G.cubesThisTurn=0;G.snapshot=null;cubeMode=null;
  viewPlayer=G.turn;tab="hand";
  var humans=G.players.filter(function(pl){return pl.type==="human";}).length;
  if(cur().type==="human"&&humans>1)G.handoff=true;
@@ -529,11 +555,11 @@ function cpuTurn(){
   var plan=cpuPlan(p,pile);
   if(!bestPlan||plan.val>bestPlan.val){bestPlan=plan;bestPile=i;}
  });
- if(bestPile<0){ /* 置き場が空: 終了へ */
-  G.phase="card";cpuBusy=false;endTurn();return;
+ if(bestPile<0){ /* 置き場が空(通常起きない) */
+  cpuBusy=false;return;
  }
  G.selPile=bestPile;G.tray=G.piles[bestPile].slice();G.piles[bestPile]=[];
- G.phase="place";G.snapshot=JSON.stringify(p.board);
+ G.snapshot=JSON.stringify(p.board);
  log(p.name+" が置き場"+(bestPile+1)+"を取りました。");
  save();render();
  var moves=bestPlan.moves.slice(),step=0;
@@ -550,10 +576,14 @@ function cpuTurn(){
     });
     if(bi>=0)takeCardSilent(bi);
    }
-   /* キューブ */
-   for(var hi=0;hi<p.hand.length;hi++){
-    var tg=cubeTargets(p.board,CARDS[p.hand[hi].cid]);
-    if(tg.length){placeCube(hi,tg[0]);break;}
+   /* キューブは何個でも */
+   var guard=0,placedAny=true;
+   while(placedAny&&guard++<20){
+    placedAny=false;
+    for(var hi=0;hi<p.hand.length;hi++){
+     var tg=cubeTargets(p.board,CARDS[p.hand[hi].cid]);
+     if(tg.length){placeCube(hi,tg[0]);placedAny=true;break;}
+    }
    }
    save();render();
    cpuBusy=false;
@@ -576,7 +606,7 @@ function cpuTurn(){
 function takeCardSilent(marketIdx){
  var cid=G.market[marketIdx];if(cid===null||cid===undefined)return;
  cur().hand.push({cid:cid,placed:0});
- G.market[marketIdx]=G.deck.length?G.deck.pop():null;
+ G.market[marketIdx]=null;
  G.cardTaken=true;
  log(cur().name+" が動物カード「"+CARDS[cid].name+"」を取りました。");
 }
@@ -598,7 +628,7 @@ function render(){
 }
 function dismissHandoff(){G.handoff=false;save();render();}
 function renderSetup(){
- var saved=loadSave();
+ var saved=loadSave();if(saved&&saved.v!==2)saved=null;
  var html='<div class="topbar"><div class="logo">ハーモニーズ<small>HARMONIES</small></div><div class="sp"></div>'+
   '<button class="btn-ghost" onclick="showRules()">ルール</button></div>';
  html+='<div class="setup-grid"><div class="panel"><h2>ゲーム設定</h2>';
@@ -619,17 +649,17 @@ function renderSetup(){
   html+='</div>';
  }
  html+='<button class="btn-main mt" style="width:100%;min-height:54px;font-size:18px" onclick="startGame()">ゲームスタート</button>';
- html+='<p style="font-size:12.5px;color:#8a7a55">1人でも遊べます。人間同士はスマホを受け渡して対戦します。名前は空欄だと「プレイヤー1」などになります。</p>';
+ html+='<p style="font-size:12.5px;color:#8a7a55">1人はソロモード(置き場3か所・場のカード3枚・太陽換算)です。人間同士はスマホを受け渡して対戦します。名前は空欄だと「プレイヤー1」などになります。</p>';
  html+='</div>';
  html+='<div class="panel"><h2>地形トークン</h2><div class="legend">';
  Object.keys(TOKENS).forEach(function(t){
   html+='<div>'+disc(t,30)+TOKENS[t].name+'</div>';
  });
  html+='</div><h3>遊び方ざっくり</h3><ul style="margin:0;padding-left:20px">'+
-  '<li>中央の5つの置き場から、3個1組のトークンを選んで自分のボードに置きます。</li>'+
+  '<li>中央の置き場(2〜4人は5か所、ソロは3か所)から3個1組のトークンを選んで、23マスの自分のボードに全部置きます。</li>'+
   '<li>動物カードの配置パターンを作るとキューブを置いて得点になります。</li>'+
   '<li>川・畑・木・山・建物もそれぞれ得点になります。</li>'+
-  '<li>誰かのボードの空きが2マス以下になったら最終ラウンドです。</li></ul>'+
+  '<li>動物カードは持たずに始め、手番中いつでも1枚取れます。キューブは何個でも置けます。</li><li>誰かのボードの空きが2マス以下になるか、袋が空で補充できなくなったら最終ラウンドです。</li></ul>'+
   '<button class="btn-sub mt" onclick="showRules()">くわしいルールを見る</button></div></div>';
  app.innerHTML=html;
 }
@@ -646,16 +676,16 @@ function startGame(){
  newGame();
 }
 function continueGame(){
- var s=loadSave();if(!s)return;
+ var s=loadSave();if(!s||s.v!==2)return;
  G=s;viewPlayer=G.turn;tab="hand";cubeMode=null;
  render();maybeCpu();
 }
 function boardHTML(pIdx,interactive){
  var p=G.players[pIdx];
- var size=Math.min(58,Math.max(30,(Math.min(window.innerWidth,640)-64)/8.9));
- var w=size*1.732*5.1,h=size*1.5*4+size*1.15;
+ var size=Math.min(54,Math.max(28,(Math.min(window.innerWidth,640)-64)/9.6));
+ var w=size*9.55,h=size*7.95;
  var valid={},cubeT={};
- if(interactive&&G.phase==="place"&&G.selTray>=0&&G.tray[G.selTray]){
+ if(interactive&&G.selTray>=0&&G.tray[G.selTray]){
   validCellsFor(G.tray[G.selTray]).forEach(function(i){valid[i]=1;});
  }
  if(interactive&&cubeMode!==null&&p.hand[cubeMode]){
@@ -663,8 +693,8 @@ function boardHTML(pIdx,interactive){
  }
  var html='<div id="board" style="width:'+w+'px;height:'+h+'px">';
  CELLS.forEach(function(c,i){
-  var x=size*1.732*(c.col+0.5*(c.row&1))+size*0.95;
-  var y=size*1.5*c.row+size*0.62;
+  var x=size*1.732*(c.col+0.5*(c.row&1))+size*0.87;
+  var y=size*1.5*c.row+size*0.96;
   var cell=p.board[i];
   var cls="cell"+(valid[i]?" valid":"")+(cubeT[i]?" cubetarget":"");
   html+='<button class="'+cls+'" style="left:'+x+'px;top:'+y+'px;width:'+(size*1.66)+'px;height:'+(size*1.92)+'px" '+
@@ -687,7 +717,7 @@ function boardHTML(pIdx,interactive){
 function cellTap(i){
  if(cur().type!=="human"||viewPlayer!==G.turn)return;
  if(cubeMode!==null){placeCube(cubeMode,i);return;}
- if(G.phase==="place")placeToken(i);
+ placeToken(i);
 }
 function cardHTML(inst,opts){
  opts=opts||{};
@@ -737,16 +767,16 @@ function renderGame(){
  var msg="",sub="ラウンド"+G.round+" / 袋の残り"+G.bag.length+"個";
  if(G.finalLeft!==null)sub+=" / 最終ラウンド";
  if(p.type==="cpu")msg=esc(p.name)+" の番です…";
- else if(G.phase==="choose")msg=esc(p.name)+" さん: 置き場を1つ選んでください";
- else if(G.phase==="place")msg=esc(p.name)+" さん: トークンを選んでボードに置いてください";
- else if(G.phase==="card")msg=esc(p.name)+" さん: 動物カードを取る・キューブを置く(どちらも任意)";
+ else if(G.selPile<0)msg=esc(p.name)+" さん: 置き場を1つ選んで3個置いてください(カード取得・キューブは任意の順でOK)";
+ else if(!tokensDone())msg=esc(p.name)+" さん: トークンを全部置いてください(カード・キューブは合間でもOK)";
+ else msg=esc(p.name)+" さん: カードを取る・キューブを置く(どちらも任意、キューブは何個でも)";
  if(cubeMode!==null)msg="キューブを置くマス(光っているマス)をタップしてください";
  html+='<div class="status">'+msg+'<span class="sub">'+sub+'</span></div>';
  html+='<div class="game-grid"><div>';
  /* 中央の置き場 */
  html+='<div class="piles">';
  G.piles.forEach(function(pile,i){
-  var dis=!(G.phase==="choose"&&p.type==="human"&&pile.length);
+  var dis=!(G.selPile<0&&p.type==="human"&&pile.length);
   html+='<button class="pile'+(G.selPile===i?" sel":"")+'" '+(dis?"disabled":"")+' onclick="choosePile('+i+')"><span class="toks">';
   if(pile.length)pile.forEach(function(t){html+=disc(t,30);});
   else html+='<span style="color:#5f8a74;font-size:12px;padding:6px 0;display:block">空</span>';
@@ -754,7 +784,7 @@ function renderGame(){
  });
  html+='</div>';
  /* トレイ */
- if(G.phase==="place"&&viewPlayer===G.turn){
+ if(G.selPile>=0&&viewPlayer===G.turn){
   html+='<div class="tray mt">';
   G.tray.forEach(function(t,i){
    if(!t){html+='<span class="traytok placed" style="background:#ffffff33"></span>';return;}
@@ -779,7 +809,7 @@ function renderGame(){
   html+='<div class="cards">';
   vp.hand.forEach(function(inst,hi){
    var action="";
-   if(viewPlayer===G.turn&&p.type==="human"&&G.phase==="card"&&!G.cubeUsed){
+   if(viewPlayer===G.turn&&p.type==="human"){
     var tg=cubeTargets(vp.board,CARDS[inst.cid]);
     if(tg.length)action='<button class="btn-main act" onclick="startCube('+hi+')">キューブを置く</button>';
     else action='<div style="font-size:12px;color:#a08c5a;margin-top:6px">パターン未完成</div>';
@@ -794,34 +824,36 @@ function renderGame(){
   html+='<div class="cards">';
   G.market.forEach(function(cid,i){
    if(cid===null||cid===undefined){
-    html+='<div class="acard center" style="color:#a08c5a">山札がありません</div>';return;
+    html+='<div class="acard center" style="color:#a08c5a">手番終了時に補充されます</div>';return;
    }
    var action="";
-   if(p.type==="human"&&G.phase==="card"&&!G.cardTaken){
+   if(p.type==="human"&&!G.cardTaken){
     if(p.hand.length<4)action='<button class="btn-sub act" onclick="takeCard('+i+')">このカードを取る</button>';
     else action='<div style="font-size:12px;color:#a08c5a;margin-top:6px">手札が4枚で満杯です</div>';
+    if(G.solo&&tokensDone())action+='<button class="btn-ghost act" style="color:#5b4a26;border-color:#d8c9a3" onclick="endTurn('+i+')">このカードを替えてターン終了</button>';
    }
    html+=cardHTML(null,{cid:cid,action:action});
   });
   html+='</div>';
-  if(G.phase==="card"&&p.type==="human"&&!G.cardTaken)
-   html+='<p style="color:#cfe8d8;font-size:13px">動物カードは1ターンに1枚まで取れます(取らなくてもOK)。</p>';
+  if(p.type==="human"&&!G.cardTaken)
+   html+='<p style="color:#cfe8d8;font-size:13px">動物カードは1ターンに1枚まで、トークンを置く前・合間・後いつでも取れます(取らなくてもOK)。'+(G.solo?'ソロでは取らなかった場合、手番終了時に場の1枚を入れ替えられます。':'')+'</p>';
  }
  html+='<h3 style="color:#ffe9a8">記録</h3><div class="log">'+G.log.map(esc).join("<br>")+'</div>';
  html+='</div></div>';
  /* アクションバー */
  html+='<div class="actionbar">';
  if(p.type==="human"){
-  if(G.phase==="place"){
+  if(G.selPile>=0&&!tokensDone()){
    var selTok=G.selTray>=0?G.tray[G.selTray]:null;
    if(selTok&&validCellsFor(selTok).length===0)
     html+='<button class="btn-danger" onclick="discardToken()">置けないので捨てる</button>';
-   html+='<button class="btn-ghost" onclick="resetPlacement()">配置をやり直す</button>';
-   html+='<button class="btn-ghost" onclick="backToChoose()">置き場を選び直す</button>';
-  }else if(G.phase==="card"){
-   if(cubeMode!==null)html+='<button class="btn-ghost" onclick="cubeMode=null;render()">キューブをやめる</button>';
-   html+='<button class="btn-main" onclick="endTurn()">ターン終了</button>';
+   if(!G.cubesThisTurn){
+    html+='<button class="btn-ghost" onclick="resetPlacement()">配置をやり直す</button>';
+    html+='<button class="btn-ghost" onclick="backToChoose()">置き場を選び直す</button>';
+   }
   }
+  if(cubeMode!==null)html+='<button class="btn-ghost" onclick="cubeMode=null;render()">キューブをやめる</button>';
+  html+='<button class="btn-main" '+(tokensDone()?'':'disabled')+' onclick="endTurn()">ターン終了</button>';
  }else{
   html+='<span style="color:#cfe8d8;font-weight:700;padding:12px 0">'+esc(p.name)+' が考えています…</span>';
  }
@@ -840,20 +872,24 @@ function confirmQuit(){
 }
 function renderResult(){
  var rows=G.players.map(function(p,i){
-  var s=playerScore(p);return{name:p.name,type:p.type,s:s,idx:i};
- }).sort(function(a,b){return b.s.total-a.s.total;});
- var top=rows[0].s.total;
- var winners=rows.filter(function(r){return r.s.total===top;});
+  var s=playerScore(p);return{name:p.name,type:p.type,s:s,idx:i,cubes:cubeCount(p)};
+ }).sort(function(a,b){return b.s.total-a.s.total||b.cubes-a.cubes;});
+ var top=rows[0].s.total,topCubes=rows[0].cubes;
+ var winners=rows.filter(function(r){return r.s.total===top&&r.cubes===topCubes;});
  var html='<div class="topbar"><div class="logo">ハーモニーズ<small>HARMONIES</small></div><div class="sp"></div>'+
   '<button class="btn-ghost" onclick="showRules()">ルール</button></div>';
  html+='<div class="panel"><div class="bigmsg">'+
-  (G.players.length===1?("あなたの得点は "+top+"点でした"):
+  (G.solo?("あなたの得点は "+top+"点 = 太陽 "+sunPoints(top).total+"個でした"):
    winners.map(function(r){return esc(r.name);}).join(" と ")+" の勝ち!")+'</div>';
- html+='<table class="score"><tr><th>プレイヤー</th><th>川</th><th>畑</th><th>木</th><th>山</th><th>建物</th><th>動物</th><th>合計</th></tr>';
+ if(G.solo){var sp=sunPoints(top);
+  html+='<p class="center">太陽換算: 得点表で'+sp.base+'個 + A面ボーナス1個 + 精霊カードなし2個 = <b>'+sp.total+'個</b><br><span style="font-size:12.5px;color:#8a7a55">得点表 40点=1 / 70=2 / 90=3 / 110=4 / 130=5 / 140=6 / 150=7 / 160=8</span></p>';}
+ else if(rows.length>1&&rows[1].s.total===top)
+  html+='<p class="center" style="font-size:13px;color:#8a7a55">同点のため、置いた動物キューブの数で判定しました。</p>';
+ html+='<table class="score"><tr><th>プレイヤー</th><th>川</th><th>畑</th><th>木</th><th>山</th><th>建物</th><th>動物</th><th>キューブ</th><th>合計</th></tr>';
  rows.forEach(function(r){
   var t=r.s.terrain;
-  html+='<tr'+(r.s.total===top?' style="background:#fdf0c8;font-weight:800"':'')+'><td>'+esc(r.name)+(r.type==="cpu"?" (CPU)":"")+'</td>'+
-   '<td>'+t.river+'</td><td>'+t.fields+'</td><td>'+t.trees+'</td><td>'+t.mountains+'</td><td>'+t.buildings+'</td><td>'+r.s.animal+'</td><td>'+r.s.total+'</td></tr>';
+  html+='<tr'+((r.s.total===top&&r.cubes===topCubes)?' style="background:#fdf0c8;font-weight:800"':'')+'><td>'+esc(r.name)+(r.type==="cpu"?" (CPU)":"")+'</td>'+
+   '<td>'+t.river+'</td><td>'+t.fields+'</td><td>'+t.trees+'</td><td>'+t.mountains+'</td><td>'+t.buildings+'</td><td>'+r.s.animal+'</td><td>'+r.cubes+'</td><td>'+r.s.total+'</td></tr>';
  });
  html+='</table>';
  /* 各ボード */
@@ -870,33 +906,34 @@ function showRules(){
  overlay.innerHTML='<div class="overlay"><div class="sheet">'+
  '<h2>ハーモニーズのルール</h2>'+
  '<p>地形トークンを集めて自分の風景を作り、動物たちが住める場所を用意するゲームです。1〜4人で遊べます。</p>'+
- '<h3>ターンの流れ</h3><ol style="padding-left:20px;margin:0">'+
- '<li><b>置き場を選ぶ</b>: 中央の5つの置き場から1つ選び、3個のトークンを全部取ります。</li>'+
- '<li><b>置く</b>: 3個すべてを自分の六角ボードに置きます(積み重ねルールは下)。置き場には袋から3個補充されます。</li>'+
- '<li><b>動物カード(任意)</b>: 場の5枚から1枚取れます。手札は最大4枚です。</li>'+
- '<li><b>キューブ(任意・1ターンに1個)</b>: 手札の動物カードの配置パターンがボード上にできていたら、枠のあるマスにキューブを置けます。パターンは回転してもOKです。</li></ol>'+
+ '<p>トークンは全120個(青23・灰23・茶21・緑19・黄19・赤15)、個人ボードはA面23マスです。動物カードは持たずに始めます。</p>'+
+ '<h3>ターンの流れ(任意の順でOK)</h3><ol style="padding-left:20px;margin:0">'+
+ '<li><b>トークンを取る・置く(必須・1回)</b>: 中央の置き場(2〜4人は5か所)から1つ選び、3個すべてを自分のボードに置きます。</li>'+
+ '<li><b>動物カードを取る(任意・1ターンに1枚)</b>: 場の5枚から1枚取れます。手札は最大4枚です。</li>'+
+ '<li><b>キューブを置く(任意・何個でも)</b>: 手札の動物カードの配置パターンができていたら、枠のあるマスにキューブを置けます。同じカードに続けて置くこともできます。パターンは回転してもOKです。</li></ol>'+
+ '<p>3つの行動は順序自由で、トークンを置く合間にカードを取ったりキューブを置いたりできます。置き場と場のカードの補充は手番終了時に行われます。</p>'+
  '<h3>積み重ねルール</h3><ul style="padding-left:20px;margin:0">'+
  '<li><b>水(青)・畑(黄)</b>: 空きマスにだけ置けます。上には何も置けません。</li>'+
  '<li><b>幹(茶)</b>: 空きマスか幹の上に置けます(幹は最大2段)。</li>'+
  '<li><b>木(緑)</b>: 空きマスか幹の上に置けます。幹を重ねるほど高い木になります。</li>'+
  '<li><b>山(灰)</b>: 空きマスか山の上に置けます(最大3段)。</li>'+
- '<li><b>建物(赤)</b>: 幹・山・建物の上にだけ置けます(土台が必要です)。</li>'+
+ '<li><b>建物(赤)</b>: 空きマスにも置けます(その場合は土台扱いで得点なし)。幹・山・赤の上に置くと、ちょうど2段の建物になります。3段にはできません。</li>'+
  '<li>キューブが乗ったマスには、もう何も置けません。高さは最大3段です。</li></ul>'+
  '<h3>得点</h3><ul style="padding-left:20px;margin:0">'+
  '<li><b>川(水)</b>: いちばん長い川の長さで得点。長さ1=0点、2=2点、3=5点、4=8点、5=11点、6=15点、7以上は1マスごとに+4点。分かれ道や輪がある場合は「最短経路がいちばん長くなる2マス」で数えます。</li>'+
  '<li><b>畑(黄)</b>: 2マス以上つながったグループごとに5点。大きくても1グループ5点なので、小さく分けるのがコツです。</li>'+
  '<li><b>木(緑)</b>: 高さ1=1点、高さ2=3点、高さ3=7点(1本ごと)。</li>'+
  '<li><b>山(灰)</b>: 隣に別の山がある山だけ、高さ1=1点、2=3点、3=7点。孤立した山は0点です。</li>'+
- '<li><b>建物(赤)</b>: 周りのマスに3種類以上の地形(一番上の色)がある建物は5点。</li>'+
+ '<li><b>建物(赤)</b>: ちょうど2段の建物は、周りのマスに3種類以上の地形(一番上の色。土台だけの幹・赤も数えます)があると5点。1段の赤だけでは得点になりません。</li>'+
  '<li><b>動物カード</b>: 置いたキューブの数に応じた得点表のうち、いちばん大きいものが得点です(合計ではありません)。キューブを全部置くとカード完成で、手札の枠が空きます。</li></ul>'+
  '<h3>ゲームの終わり</h3>'+
- '<p>誰かのボードの空きマスが2マス以下になるか、袋のトークンが補充できなくなったら、そのラウンドで最後です。全員が同じ回数だけ手番を行ってから得点計算をします。同点の場合は引き分けです。</p>'+
+ '<p>手番終了時に、自分のボードの空きマスが2マス以下になっているか、袋が空で置き場を補充できなかったら終了が確定し、そのラウンドを最後まで行って全員同じ回数の手番で終えます(最後の人の手番で確定したら即終了)。同点の場合は置いた動物キューブが多い人の勝ち、それも同じなら引き分けです。</p>'+
+ '<h3>ソロモード(1人)</h3>'+
+ '<p>置き場は3か所、場の動物カードは3枚です。手番終了時に選ばなかった6個は箱へ戻し、3か所すべてに袋から補充します(途中で袋が尽きたらその時点で終了)。動物カードを取らなかった手番は、終了時に場の1枚を入れ替えられます。得点は太陽に換算します: 40点=1個、70=2、90=3、110=4、130=5、140=6、150=7、160=8。これにA面ボーナス+1個、精霊カードなし+2個が加わります。</p>'+
  '<h3>スマホ版の簡略化</h3><ul style="padding-left:20px;margin:0">'+
- '<li>ボードは川面(A面)のみ、精霊カードはなしです。</li>'+
- '<li>最初の動物カードは選ばずに1枚配られます。</li>'+
- '<li>手番の順序は「トークンを置く→カードを取る/キューブを置く」で固定です。</li>'+
- '<li>どうしても置けないトークンは捨てられます。</li>'+
- '<li>動物カードはスマホ版オリジナルの構成です。得点は画面に常時表示されます。</li></ul>'+
+ '<li>ボードは川面(A面・23マス)のみで、B面(島面)はありません。精霊カードもありません。</li>'+
+ '<li>動物カードはスマホ版オリジナルの28種です(実物は32種)。得点は画面に常時表示されます。</li>'+
+ '<li>取った3個はすべて置くのが原則です。空きマスがなく、どこにも積めない場合だけ捨てられます(実物のルールブックにその場合の手順の記載がないための扱いです)。</li></ul>'+
  '<button class="btn-main mt" style="width:100%;min-height:50px" onclick="overlay.innerHTML=\'\'">閉じる</button>'+
  '</div></div>';
 }
@@ -911,7 +948,7 @@ window.__tests=function(){
  function eq(name,got,want){results.push({name:name,pass:got===want,got:got,want:want});}
  function boardWith(list){var b=emptyBoard();list.forEach(function(x){b[x[0]].stack=x[1].slice();if(x[2])b[x[0]].cube=true;});return b;}
  /* セル配置確認用: neighbors */
- eq("cells=22",CELLS.length,22);
+ eq("cells=23",CELLS.length,23);
  /* 川: 一列3マス(隣接するセルを探す) */
  var chain=[4,5,6,7,8]; /* 2段目の横一列 */
  eq("river len3=5",riverPoints(boardWith(chain.slice(0,3).map(function(i){return[i,["blue"]];}))),5);
@@ -935,7 +972,7 @@ window.__tests=function(){
  var bb2=boardWith([[center,["brown","red"]],[nbs[0],["blue"]],[nbs[1],["blue"]]]);
  eq("building 1type=0",terrainScore(bb2).buildings,0);
  /* 積み重ね */
- eq("red on empty NG",canPlace({stack:[],cube:false},"red"),false);
+ eq("red on empty OK(base)",canPlace({stack:[],cube:false},"red"),true);
  eq("red on brown OK",canPlace({stack:["brown"],cube:false},"red"),true);
  eq("green on brown OK",canPlace({stack:["brown"],cube:false},"green"),true);
  eq("blue on blue NG",canPlace({stack:["blue"],cube:false},"blue"),false);
@@ -952,7 +989,21 @@ window.__tests=function(){
  eq("card score placed2",cardScore({cid:0,placed:2}),7);
  eq("card score placed0",cardScore({cid:0,placed:0}),0);
  /* 空き数 */
- eq("empty count",emptyCount(boardWith([[0,["blue"]],[1,["yellow"]]])),20);
+ eq("empty count",emptyCount(boardWith([[0,["blue"]],[1,["yellow"]]])),21);
+ eq("red on red h2 OK",canPlace({stack:["red"],cube:false},"red"),true);
+ eq("red on h2 NG(no 3rd)",canPlace({stack:["brown","red"],cube:false},"red"),false);
+ eq("bag total 120",BAG_COUNTS.reduce(function(a,x){return a+x[1];},0),120);
+ eq("bag blue23",BAG_COUNTS[0][1],23);eq("bag red15",BAG_COUNTS[5][1],15);
+ /* 建物はちょうど2段のみ: 1段赤=0、3段(到達不可)=0 */
+ var bn=neighbors(center);
+ eq("lone red building=0",terrainScore(boardWith([[center,["red"]],[bn[0],["blue"]],[bn[1],["yellow"]],[bn[2],["green"]]])).buildings,0);
+ eq("h3 red building=0",terrainScore(boardWith([[center,["brown","red","red"]],[bn[0],["blue"]],[bn[1],["yellow"]],[bn[2],["green"]]])).buildings,0);
+ /* 太陽換算 */
+ eq("sun 39=0+3",sunPoints(39).total,3);
+ eq("sun 40=1+3",sunPoints(40).total,4);
+ eq("sun 130=5+3",sunPoints(130).total,8);
+ eq("sun 160=8+3",sunPoints(160).total,11);
+ eq("cubeCount",cubeCount({hand:[{cid:0,placed:2}],done:[{cid:1,placed:3}]}),5);
  var passed=results.filter(function(r){return r.pass;}).length;
  return{passed:passed,total:results.length,results:results};
 };
@@ -974,5 +1025,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="hamonizu";window.__PAGE_VER__="20261219-1";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="hamonizu";window.__PAGE_VER__="20261220-3";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
