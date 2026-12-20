@@ -435,7 +435,7 @@
       { id: 'quarantine', name: '検疫官', en: 'QUARANTINE SPECIALIST',
         text: '自分がいる都市と、それに隣接するすべての都市には、感染キューブが一切置かれない（アウトブレイクの飛び火も防ぐ）。' },
       { id: 'researcher', name: '研究員', en: 'RESEARCHER',
-        text: '知識の共有をするとき、今いる都市のカードでなくても、自分の手札のどのカードでも渡せる（相手のターンに自分が渡す場合も同じ）。' },
+        text: '知識の共有で自分が渡す側のとき、今いる都市のカードでなくても、自分の手札の都市カードならどれでも渡せる（相手のターンに相手が自分から受け取る場合も同じ）。ただしイベントカードは渡せない。自分が受け取る側のときは通常どおり、今いる都市のカードしか受け取れない。' },
       { id: 'scientist', name: '科学者', en: 'SCIENTIST',
         text: '治療薬の発見に必要なカードが、同じ色5枚ではなく4枚でよい。' },
       { id: 'medic', name: '衛生兵', en: 'MEDIC',
@@ -529,6 +529,7 @@
         if (!Array.isArray(g.players) || g.players.length < 2 || g.players.length > 4) return null;
         for (const pl of g.players) {
           if (!pl || typeof pl.name !== 'string' || !ROLES.some(r => r.id === pl.role)) return null;
+          pl.name = pl.name.replace(/[<>&"']/g, '').slice(0, 10) || 'プレイヤー';
           if (!CITIES[pl.city] || !Array.isArray(pl.hand) || !pl.hand.every(c => validCard(c, false))) return null;
           if (!(pl.stored === null || EVENTS[pl.stored])) return null;
         }
@@ -822,17 +823,26 @@
       if (COLORS.every(c => G.cured[c])) win();
     }
     function shareEligible(giver, receiver, cardId) {
+      // 知識の共有で渡せるのは都市カードのみ（イベントカードは譲渡不可）。
+      // 通常は今いる都市のカードだけ。研究員が「渡す側」の場合に限り、どの都市カードでもよい。
+      // 研究員が受け取る側の場合は通常どおり、今いる都市のカードしか受け取れない。
+      if (!CITIES[cardId]) return false;
       const cityId = giver.city;
       if (receiver.city !== cityId) return false;
       if (cardId === cityId) return true;
-      if (giver.role === 'researcher' || receiver.role === 'researcher') return true;
+      if (giver.role === 'researcher') return true;
       return false;
     }
     function actShare(giverIdx, receiverIdx, cardId) {
       const g = G.players[giverIdx], r = G.players[receiverIdx];
+      if (!g || !r || giverIdx === receiverIdx) return;
+      // 知識の共有は手番プレイヤーのアクション（渡す／受け取るのどちらか一方が手番）
+      if (G.phase !== 'action' || G.actionsLeft <= 0) return;
+      if (giverIdx !== G.current && receiverIdx !== G.current) return;
+      if (!shareEligible(g, r, cardId)) return;
       const i = g.hand.indexOf(cardId); if (i < 0) return;
       g.hand.splice(i, 1); r.hand.push(cardId);
-      log('<b>' + g.name + '</b> が <b>' + r.name + '</b> に「' + (CITIES[cardId] ? CITIES[cardId].name : EVENTS[cardId].name) + '」を渡した。');
+      log('<b>' + g.name + '</b> が <b>' + r.name + '</b> に「' + CITIES[cardId].name + '」を渡した。');
       spendAction();
       checkLimit(receiverIdx);
     }
@@ -1382,7 +1392,7 @@
       '<tr><th>シャトル便</th><td>研究所から研究所へ移動する</td></tr>' +
       '<tr><th>研究所の建設</th><td>今いる都市のカードを捨て、その都市に研究所を建てる（全部で6か所まで）</td></tr>' +
       '<tr><th>治療</th><td>今いる都市のキューブ1個を取り除く。治療薬が完成した色は1アクションで全部取り除ける</td></tr>' +
-      '<tr><th>知識の共有</th><td>同じ都市にいるプレイヤーと、その都市のカードを渡す／受け取る</td></tr>' +
+      '<tr><th>知識の共有</th><td>同じ都市にいるプレイヤーと、その都市の都市カードを渡す／受け取る（1枚につき1アクション）。渡せるのは都市カードのみで、イベントカードは譲渡できない。例外として、研究員が渡す側のときだけ、自分の手札のどの都市カードでも渡せる（相手のターンに相手が研究員から受け取る場合も同じ）。研究員が受け取る側のときは通常どおり、その都市のカードしか受け取れない。受け取った側の手札が7枚を超えたら、すぐに7枚になるよう捨てるかイベントを使う</td></tr>' +
       '<tr><th>治療薬の発見</th><td>研究所で同じ色の都市カード5枚を捨て、その色の治療薬を完成させる</td></tr></table>' +
       '<h3>治療薬と根絶</h3>' +
       '<p>治療薬が完成した色のキューブは、治療アクションで全部まとめて取り除けます。その色のキューブが盤上からすべて無くなると<b>根絶</b>となり、その後は感染カードをめくってもキューブは置かれません。</p>' +
@@ -1394,7 +1404,7 @@
       ROLES.map(r => '<p><b>' + r.name + '</b>：' + r.text + '</p>').join('') +
       '<h3>イベントカード</h3>' +
       EVENT_IDS.map(id => '<p><b>' + EVENTS[id].name + '</b>：' + EVENTS[id].text + '</p>').join('') +
-      '<p>イベントカードはアクションを使わずに使えます。この再現では、誰かの行動フェイズ中と手札調整中に、手札のイベントボタンから使用できます。</p>' +
+      '<p>イベントカードはアクションを使わずに使えますが、知識の共有で他のプレイヤーへ渡すことはできません。この再現では、誰かの行動フェイズ中と手札調整中に、手札のイベントボタンから使用できます。</p>' +
       '<h3>この再現での簡略化</h3>' +
       '<ul><li>手札は全員に公開（協力ゲームのため。端末を回しながら相談して遊んでください）</li>' +
       '<li>スタートプレイヤーはランダム（本家は人口の多い都市カードを持つ人）</li>' +
@@ -1503,7 +1513,7 @@
     renderNameInputs();
     refreshContinue();
     // テスト用フック（状態と主要関数の公開）
-    window.__PAN = { state: () => G, placeCube, resolveEpidemic, drawPlayerCards, startInfect, actCure, actTreat, newGame, saveGame, loadSave, resumeGame, clearSave, SAVE_KEY };
+    window.__PAN = { state: () => G, placeCube, resolveEpidemic, drawPlayerCards, startInfect, actCure, actTreat, shareEligible, actShare, newGame, saveGame, loadSave, resumeGame, clearSave, SAVE_KEY };
     </script>
   <style id="bgc-topband">body{padding-top:52px !important}</style>
 <a href="../" id="to-collection" style="position:fixed;top:8px;left:8px;z-index:99999;display:inline-block;padding:7px 13px;border-radius:999px;background:rgba(84,54,32,.92);color:#ffe9bd;font:700 13px/1 sans-serif;text-decoration:none;border:2px solid #d9a45b;box-shadow:0 2px 6px rgba(0,0,0,.35)">&#8592; コレクションへもどる</a><script id="bgc-sound">
@@ -1522,5 +1532,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="pandemituku";window.__PAGE_VER__="20261210-7";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="pandemituku";window.__PAGE_VER__="20261220-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>

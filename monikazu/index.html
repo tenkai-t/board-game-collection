@@ -417,6 +417,14 @@
       .modal-box ol,.modal-box ul{ margin:6px 0; padding-left:1.4em; }
       .modal-box li{ margin:4px 0; }
       .modal-box .close-row{ margin-top:22px; }
+      .pick-grid{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:14px; }
+      @media (max-width:420px){ .pick-grid{ grid-template-columns:minmax(0,1fr); } }
+      .pick-card{ text-align:left; border:2.5px solid var(--line); border-radius:12px; background:var(--card); color:var(--card-ink); padding:10px 12px; cursor:pointer; font-family:inherit; box-shadow:3px 3px 0 rgba(28,26,23,.85); }
+      .pick-card .pk-cat{ display:block; font-size:11px; font-weight:900; letter-spacing:.12em; }
+      .pick-card .pk-name{ display:block; font-family:"M PLUS Rounded 1c",sans-serif; font-weight:800; font-size:19px; margin:2px 0; }
+      .pick-card .pk-desc{ display:block; font-size:12.5px; font-weight:700; color:#45403a; line-height:1.45; }
+      .pick-card .pk-pt{ display:block; font-size:11.5px; font-weight:900; color:#6b6455; margin-top:4px; }
+      .pick-card.on{ outline:4px solid var(--yellow); background:var(--yellow-soft); }
       .hidden{ display:none !important; }
     </style>
   <style id="bgc-nozoom">html,body{touch-action:manipulation}*:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style></head>
@@ -436,14 +444,14 @@
         <div class="cover">
           <span class="cover-tag">名前カード当てゲーム</span>
           <h1><span class="c1">モ</span><span class="c2">ニ</span><span class="c3">カ</span><span class="c4">ー</span><span class="c5">ズ</span></h1>
-          <p class="cover-sub">カードに書かれた人物やキャラクターの名前を、チームメイトに当ててもらうチーム戦。同じカードで<b>3ラウンド</b>戦います。第1ラウンドは言葉で、第2ラウンドは一言だけで、第3ラウンドはジェスチャーだけで伝えます。</p>
+          <p class="cover-sub">全員で選んだ名前カードを、チームメイト（協力プレイではみんな）に当ててもらうゲーム。同じカードで<b>3ラウンド</b>戦います。第1ラウンドは何を言ってもOK、第2ラウンドは一言だけ、第3ラウンドはジェスチャーだけで伝えます。</p>
           <div class="fan" aria-hidden="true">
             <div class="mini-card"><span class="mc-cat" style="background:#e8871e;"></span><span class="mc-name">織田信長</span><span class="mc-pt">1点カード</span></div>
             <div class="mini-card"><span class="mc-cat" style="background:#d64570;"></span><span class="mc-name">桃太郎</span><span class="mc-pt">1点カード</span></div>
             <div class="mini-card"><span class="mc-cat" style="background:#2273b8;"></span><span class="mc-name">ドラえもん</span><span class="mc-pt">1点カード</span></div>
           </div>
           <div class="cover-meta">
-            <span>4〜10人</span><span>・</span><span>2チーム対抗</span><span>・</span><span>1台を回して遊ぶ</span><span>・</span><span>名前カード <span id="coverCount"></span> 枚</span>
+            <span>3〜16人</span><span>・</span><span>チーム戦／協力プレイ</span><span>・</span><span>1台を回して遊ぶ</span><span>・</span><span>名前カード <span id="coverCount"></span> 枚</span>
           </div>
         </div>
 
@@ -462,7 +470,7 @@
               <button type="button" id="cntMinus" aria-label="人数を減らす">−</button>
               <div class="step-val" id="cntVal">6</div>
               <button type="button" id="cntPlus" aria-label="人数を増やす">＋</button>
-              <span class="step-unit">人（4〜10人）</span>
+              <span class="step-unit" id="cntUnit">人（チーム戦は4〜16人）</span>
             </div>
           </div>
           <div class="field">
@@ -479,27 +487,66 @@
         <div class="panel">
           <h2><span class="h-badge">設定 2</span>進め方の設定</h2>
           <div class="field">
+            <div class="field-label">遊び方</div>
+            <div class="seg" id="segMode">
+              <button type="button" data-v="0" class="on">チーム戦（4〜16人）</button>
+              <button type="button" data-v="1">協力プレイ（3〜5人）</button>
+            </div>
+            <p class="note">5人以下、または競わずに遊びたいときは協力プレイがおすすめです。全員で同じ山を3ラウンド回し、かかったターン数で結果が決まります。</p>
+          </div>
+          <div class="field">
             <div class="field-label">制限時間（1ターン）</div>
             <div class="seg" id="segTime">
               <button type="button" data-v="30">30秒</button>
-              <button type="button" data-v="60" class="on">60秒</button>
-              <button type="button" data-v="90">90秒</button>
+              <button type="button" data-v="45">45秒</button>
+              <button type="button" data-v="60" class="on">60秒（標準）</button>
             </div>
+            <p class="note">標準は60秒です。10人以上の大人数では30〜45秒に短くすると全員に順番が回りやすくなります。</p>
+          </div>
+          <div class="field" id="startField">
+            <div class="field-label">先攻チーム（チーム戦）</div>
+            <div class="seg" id="segStart">
+              <button type="button" data-v="-1" class="on">ランダム</button>
+              <button type="button" data-v="0">Aチーム</button>
+              <button type="button" data-v="1">Bチーム</button>
+            </div>
+            <p class="note">実物では「一番有名人に会ったことがある人」のチームが先攻です。決めにくいときはランダムでどうぞ。</p>
           </div>
           <div class="field">
-            <div class="field-label">使うカードの枚数（3ラウンドとも同じカード）</div>
-            <div class="seg" id="segDeck">
-              <button type="button" data-v="12">12枚</button>
-              <button type="button" data-v="20" class="on">20枚</button>
-              <button type="button" data-v="28">28枚</button>
-            </div>
+            <div class="field-label">カードの選び方</div>
+            <p class="note" id="deckInfo" style="margin-top:0;"></p>
           </div>
-          <p class="note">カードには1〜3点の点数がついています。正解すると、その点数がそのままチームの得点になります。詳しくはルールをご覧ください。</p>
         </div>
 
         <div class="actions">
           <button type="button" class="btn" id="btnStart">ゲームをはじめる</button>
           <button type="button" class="btn ghost" id="btnRulesSetup">ルールを見る</button>
+        </div>
+      </section>
+
+      <!-- ============ card selection pass ============ -->
+      <section id="scr-selpass" class="hidden">
+        <div class="pass-wrap">
+          <p class="pass-round" id="selPassRound"></p>
+          <p class="pass-name"><span id="selPassName"></span>さん</p>
+          <p class="pass-role">あなたのカード選択です</p>
+          <div class="pass-rule" id="selPassRule"></div>
+          <p class="pass-note">この端末を本人に渡してください。配られたカードは本人だけが見て、こっそり選びます。選ばなかったカードは使いません。</p>
+          <div class="actions">
+            <button type="button" class="btn" id="btnToSelect">配られたカードを見る</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ card selection ============ -->
+      <section id="scr-select" class="hidden">
+        <div class="panel">
+          <h2><span class="h-badge">カード選択</span><span id="selTitle"></span></h2>
+          <p class="note" id="selInfo" style="margin-top:0;"></p>
+          <div class="pick-grid" id="pickGrid"></div>
+          <div class="actions">
+            <button type="button" class="btn yellow" id="btnConfirmPick" disabled>このカードで決定する</button>
+          </div>
         </div>
       </section>
 
@@ -563,7 +610,8 @@
         </div>
         <div class="play-actions">
           <button type="button" class="btn yellow" id="btnCorrect">正解！（次のカードへ）</button>
-          <button type="button" class="btn ghost" id="btnPassCard">パスする</button>
+          <button type="button" class="btn ghost" id="btnPassCard">パスする（山の底へ）</button>
+          <button type="button" class="btn ghost" id="btnSpoil">ルール違反した（このカードは脇へ）</button>
         </div>
         <p class="pass-hint" id="passHint"></p>
         <p class="play-people" id="playPeople"></p>
@@ -596,7 +644,7 @@
         <div class="panel">
           <h2><span class="h-badge">得点</span>ラウンドごとの得点</h2>
           <table class="round-table">
-            <thead><tr><th>ラウンド</th><th>Aチーム</th><th>Bチーム</th></tr></thead>
+            <thead><tr><th>ラウンド</th><th id="rtA1">Aチーム</th><th id="rtB1">Bチーム</th></tr></thead>
             <tbody id="roundTableBody"></tbody>
           </table>
         </div>
@@ -616,12 +664,12 @@
         <div class="panel">
           <h2><span class="h-badge">得点</span>ラウンドごとの得点</h2>
           <table class="round-table">
-            <thead><tr><th>ラウンド</th><th>Aチーム</th><th>Bチーム</th></tr></thead>
+            <thead><tr><th>ラウンド</th><th id="rtA2">Aチーム</th><th id="rtB2">Bチーム</th></tr></thead>
             <tbody id="finalTableBody"></tbody>
           </table>
         </div>
         <div class="panel">
-          <h2><span class="h-badge">結果</span>チームの最終得点</h2>
+          <h2><span class="h-badge">結果</span><span id="finalTeamsTitle">チームの最終得点</span></h2>
           <div class="teams" id="finalTeams"></div>
         </div>
         <div class="panel">
@@ -643,46 +691,38 @@
     <div class="modal-back hidden" id="modalRules">
       <div class="modal-box">
         <h2>ルール</h2>
-        <p>モニカーズは、カードに書かれた人物やキャラクターの名前を、ヒントを出す人がチームメイトに当ててもらうチーム戦です。同じカードの山を3ラウンド使い回し、ラウンドごとにヒントの出し方が厳しくなっていくのが一番の特徴です。</p>
+        <p>モニカーズは、カードに書かれた名前を、ヒントを出す人がチームメイト（協力プレイでは全員）に当ててもらうゲームです。全員で選んだ同じカードの山を3ラウンド使い回し、ラウンドごとにヒントの出し方が厳しくなっていくのが一番の特徴です。</p>
+
+        <h3>準備：カードを選ぶ</h3>
+        <ol>
+          <li>人数に応じて全員にカードが配られます（チーム戦：6人なら14枚配って7枚、7人は12枚から6枚、8〜9人は10枚から5枚、10人以上は8枚から4枚）。</li>
+          <li>各自、配られたカードをこっそり見て、面白そう・分かりそうなカードを決められた枚数だけ選びます。選ばなかったカードは使いません。</li>
+          <li>全員が選んだカードを集めてシャッフルし、1つの山にします。この山を両チームで、3ラウンド通して使います。</li>
+          <li>チーム戦では人数と経験がだいたい同じになるよう2チームに分かれます（1人多くてもかまいません）。先攻は「一番有名人に会ったことがある人」のチーム、決めにくければランダムです。</li>
+          <li>協力プレイ（3〜5人）では、選んだカードに、誰も見ていないカードを足して30枚の山にします（3人：15枚から8枚＋6枚、4人：12枚から6枚＋6枚、5人：10枚から5枚＋5枚）。</li>
+        </ol>
 
         <h3>遊び方</h3>
         <ol>
-          <li>2チームに分かれます。チームが交互にターンを進めます。</li>
+          <li>チームが交互にターンを進めます（協力プレイでは交代でヒント係になります）。1ターンは60秒です（大人数では30〜45秒に短くしてもかまいません）。</li>
           <li>ターンの最初に、ヒントを出す人へ端末を渡します。カードを見られるのは出す人だけです。</li>
-          <li>タイマーが動いている間、出す人はそのラウンドの決まりに沿ってヒントを出し、チームメイトは分かったら声に出して答えます。何度答えてもかまいません。</li>
-          <li>正解が出たら「正解！」を押して次のカードへ進みます。制限時間内に、できるだけ多くのカードを当てさせるのが目的です。</li>
-          <li>制限時間が終わったら相手チームのターンです。出す人は、自分のチームの中で順番に交代します。</li>
-          <li>カードの山が全部当たったらラウンド終了です。同じカードをシャッフルし直して、次のラウンドに進みます。</li>
+          <li>制限時間内にできるだけ多くのカードを当てさせます。答える側は何度答えてもかまいません。名前の一部だけ言えた・少し言い間違えた程度なら正解にしてかまいません（「だいたい合っていればOK」が実物の考え方です）。</li>
+          <li>正解したら「正解！」を押して次のカードへ。難しいカードは「パスする」で山の底に戻して先へ進みましょう。パスは推奨されています。</li>
+          <li>うっかり名前の一部を言うなどルール違反をしたら、そのカードは脇に置き（「ルール違反した」ボタン）、相手チームの次のターンから山に戻ります。</li>
+          <li>出す人はチームの中で順番に交代し、全員が1回ずつ出すまでは同じ人が繰り返しません。</li>
+          <li>山のカードが全部当たったらラウンド終了です。同じカードをシャッフルし直して次のラウンドへ進みます。次のラウンドは、その時点で得点の低いチームから始めます（直前に出したチームでもかまいません）。</li>
         </ol>
 
-        <h3>3ラウンドのルール</h3>
-        <p><b>第1ラウンド「言葉で説明」</b>：言葉で自由に説明できます。ただし、名前そのもの（名前の一部や読み方、頭文字も含みます）を言うのは禁止です。身振りも使ってかまいません。</p>
-        <p><b>第2ラウンド「一言だけ」</b>：言えるのは、たった一言（1つの単語）だけです。それ以外は言葉を発してはいけません。身振りは使ってかまいません。第1ラウンドで出たカードなので、チームの記憶が頼りです。</p>
-        <p><b>第3ラウンド「ジェスチャーだけ」</b>：言葉も音も一切禁止です。身振り手振りと表情だけで伝えます。口を動かして言葉の形を作るのも禁止です。</p>
-        <ul>
-          <li>どのラウンドでも、答える側（チームメイト）は何度答えてもかまいません。</li>
-          <li>どのラウンドでも、カードに書かれた名前そのものを言ったり、文字を書いたりするのは禁止です。</li>
-        </ul>
+        <h3 class="h-r2">3ラウンドのルール</h3>
+        <p><b>第1ラウンド「何を言ってもOK」</b>：名前そのもの以外なら、言葉・音・身振りの何を使ってもかまいません。カードの説明文を読み上げてもかまいません（少し恥ずかしいですが）。名前の一部、略称、頭文字、綴りを言うのは禁止です。</p>
+        <p><b>第2ラウンド「一言だけ」</b>：使えるのは1つの単語だけです（名前そのものは不可）。同じ言葉を何度繰り返しても、言い方を変えてもかまいませんが、それ以外の音や身振りは禁止です。同じターンでパスしたカードがまた出てきたら、最初に使ったのと同じ一言を使わなければなりません。</p>
+        <p><b>第3ラウンド「ジェスチャーだけ」</b>：言葉は一切禁止で、身振り手振りだけです。ただし効果音はほどほどならOKです。</p>
 
-        <h3>パスと時間切れ</h3>
+        <h3 class="h-r3">得点と勝敗</h3>
         <ul>
-          <li>分からないカードは「パスする」で山の最後尾に戻せます。パスに点数の増減はありません。そのカードは、このラウンドの後半でまた出てきます。</li>
-          <li>ただし、そのラウンドで残り1枚になったカードはパスできません。</li>
-          <li>時間切れになったときに出ていたカードは、得点にならず、山の最後尾に戻ります。</li>
-        </ul>
-
-        <h3>得点</h3>
-        <ul>
-          <li>カードには1〜3点の点数がついています（有名で当てやすい名前ほど低く、難しい名前ほど高い点数です）。</li>
-          <li>正解したカードの点数が、そのまま当てたチームの得点になります。</li>
-          <li>得点は3ラウンド分を合計します。ラウンドごとの得点は、ラウンド終了画面と最終結果で確認できます。</li>
-        </ul>
-
-        <h3>勝敗</h3>
-        <ul>
-          <li>第3ラウンドが終わった時点でゲーム終了です。</li>
-          <li>3ラウンドの合計得点が多いチームの勝ちです。同点の場合は引き分けです。</li>
-          <li>人数が奇数のときはチームの人数が1人違います。その分、出す人の順番の進み方に差が出ます。</li>
+          <li>カードには1〜3点の点数がついています。正解したカードの点数が、そのまま当てたチームの得点になります。得点はラウンド終了時に集計し、3ラウンド分を合計します。</li>
+          <li>第3ラウンド終了時点で合計得点が多いチームの勝ちです。同点の場合は引き分けです（実物では、変わり種の第4ラウンドで決着をつける遊び方も紹介されています）。</li>
+          <li>協力プレイでは得点を競わず、3ラウンドすべてを終えるまでにかかったターン数で結果が決まります。6ターン以下が最高評価です。</li>
         </ul>
 
         <div class="close-row">
@@ -770,17 +810,81 @@
         { n: "鉄腕アトム", c: "anime", p: 2, d: "手塚治虫の漫画の主人公である少年ロボット。10万馬力のパワーを持ち、空を飛べる。心優しいヒーロー。" },
         { n: "トトロ", c: "anime", p: 1, d: "映画「となりのトトロ」に登場する森の大きな生き物。雨のバス停で傘を貸してもらう場面が有名。" },
         { n: "マリオ", c: "anime", p: 1, d: "赤い帽子とオーバーオールの配管工。ゲームでキノコを取って大きくなり、ピーチ姫を助けに行く。任天堂の看板キャラクター。" },
-        { n: "ソニック", c: "anime", p: 2, d: "音速で走る青いハリネズミのゲームキャラクター。リングを集めながらコースを駆け抜ける。セガの看板キャラクター。" }
+        { n: "ソニック", c: "anime", p: 2, d: "音速で走る青いハリネズミのゲームキャラクター。リングを集めながらコースを駆け抜ける。セガの看板キャラクター。" },
+        { n: "源頼朝", c: "rekishi", p: 2, d: "鎌倉幕府を開いた初代将軍。平氏を滅ぼし、武士の世を作った。" },
+        { n: "武田信玄", c: "rekishi", p: 2, d: "甲斐の戦国大名。「風林火山」の旗印と騎馬隊で知られ、上杉謙信と川中島で戦った。" },
+        { n: "上杉謙信", c: "rekishi", p: 2, d: "越後の戦国大名。「軍神」と呼ばれ、武田信玄と川中島で何度も戦った。" },
+        { n: "伊達政宗", c: "rekishi", p: 2, d: "仙台藩の初代藩主。片目が見えなかったことから「独眼竜」と呼ばれた。" },
+        { n: "真田幸村", c: "rekishi", p: 2, d: "大坂の陣で徳川軍を苦しめた武将。赤備えの甲冑と真田丸の砦で知られる。" },
+        { n: "宮本武蔵", c: "rekishi", p: 2, d: "二刀流の剣豪。巌流島で佐々木小次郎と決闘し、「五輪書」を残した。" },
+        { n: "伊藤博文", c: "rekishi", p: 3, d: "初代内閣総理大臣。大日本帝国憲法の制定に中心的な役割を果たした。" },
+        { n: "ジャンヌ・ダルク", c: "rekishi", p: 2, d: "百年戦争でフランス軍を率いた少女。神の声を聞いたとされ、最後は火刑に処された。" },
+        { n: "カエサル", c: "rekishi", p: 2, d: "古代ローマの将軍・政治家。「賽は投げられた」の言葉で知られ、最後は暗殺された。" },
+        { n: "コロンブス", c: "rekishi", p: 1, d: "大西洋を渡ってアメリカ大陸に到達した探検家。インドを目指して西へ航海した。" },
+        { n: "ガンジー", c: "rekishi", p: 2, d: "非暴力・不服従の運動でインド独立を導いた指導者。「マハトマ」と呼ばれる。" },
+        { n: "キュリー夫人", c: "rekishi", p: 3, d: "ラジウムを発見し、ノーベル賞を2度受賞した科学者。放射線の研究で知られる。" },
+        { n: "ダーウィン", c: "rekishi", p: 2, d: "「種の起源」で進化論を発表したイギリスの博物学者。ガラパゴス諸島の調査が有名。" },
+        { n: "マザー・テレサ", c: "rekishi", p: 2, d: "インドで貧しい人々のために生涯をささげた修道女。ノーベル平和賞を受賞した。" },
+        { n: "ピーターパン", c: "monogatari", p: 1, d: "大人にならない少年。ネバーランドに住み、ティンカーベルと一緒に空を飛ぶ。" },
+        { n: "人魚姫", c: "monogatari", p: 1, d: "人間の王子に恋をして、声と引き換えに人間の脚を得るアンデルセン童話の主人公。" },
+        { n: "アラジン", c: "monogatari", p: 1, d: "魔法のランプをこすると魔人が現れる物語の主人公。空飛ぶ絨毯にも乗る。" },
+        { n: "ラプンツェル", c: "monogatari", p: 2, d: "塔に閉じ込められ、長い髪を垂らして王子を登らせるグリム童話の姫。" },
+        { n: "ロビン・フッド", c: "monogatari", p: 3, d: "シャーウッドの森に住む義賊。弓の名手で、金持ちから奪って貧しい人に分け与える。" },
+        { n: "ドン・キホーテ", c: "monogatari", p: 3, d: "騎士物語に夢中になり、風車を巨人と思って突撃するスペイン文学の主人公。" },
+        { n: "フランケンシュタイン", c: "monogatari", p: 2, d: "死体をつなぎ合わせて作られた怪物と、その生みの親の科学者を描く小説。" },
+        { n: "弁慶", c: "monogatari", p: 2, d: "源義経の家来の僧兵。五条大橋で牛若丸と出会い、立ったまま死んだ「弁慶の立ち往生」で知られる。" },
+        { n: "みにくいアヒルの子", c: "monogatari", p: 2, d: "仲間外れにされたひなが、やがて美しい白鳥に育つアンデルセン童話。" },
+        { n: "ジャックと豆の木", c: "monogatari", p: 2, d: "魔法の豆から伸びた巨大な木を登り、雲の上の巨人の城へ行く少年の物語。" },
+        { n: "ヘンゼルとグレーテル", c: "monogatari", p: 2, d: "森で迷い、お菓子の家に住む魔女につかまる兄妹のグリム童話。" },
+        { n: "ピカソ", c: "bunka", p: 1, d: "「ゲルニカ」を描いたスペインの画家。キュビスムを生み出した20世紀美術の巨匠。" },
+        { n: "ゴッホ", c: "bunka", p: 2, d: "「ひまわり」や「星月夜」を描いたオランダの画家。生前はほとんど評価されなかった。" },
+        { n: "シェイクスピア", c: "bunka", p: 2, d: "「ハムレット」「ロミオとジュリエット」を書いたイギリスの劇作家。" },
+        { n: "宮沢賢治", c: "bunka", p: 2, d: "「銀河鉄道の夜」「注文の多い料理店」を書いた岩手の作家・詩人。" },
+        { n: "太宰治", c: "bunka", p: 3, d: "「人間失格」「走れメロス」を書いた作家。無頼派と呼ばれる。" },
+        { n: "葛飾北斎", c: "bunka", p: 2, d: "「富嶽三十六景」の浮世絵師。大きな波の絵「神奈川沖浪裏」が世界的に有名。" },
+        { n: "千利休", c: "bunka", p: 3, d: "侘び茶を大成した茶人。豊臣秀吉に仕えたが、最後は切腹を命じられた。" },
+        { n: "岡本太郎", c: "bunka", p: 2, d: "大阪万博の「太陽の塔」を作った芸術家。「芸術は爆発だ」の言葉で知られる。" },
+        { n: "川端康成", c: "bunka", p: 3, d: "「雪国」を書いた作家。日本人初のノーベル文学賞受賞者。" },
+        { n: "アンデルセン", c: "bunka", p: 3, d: "「人魚姫」「みにくいアヒルの子」を書いたデンマークの童話作家。" },
+        { n: "ベーブ・ルース", c: "sports", p: 2, d: "アメリカ大リーグの伝説のホームランバッター。「野球の神様」と呼ばれる。" },
+        { n: "ペレ", c: "sports", p: 2, d: "ブラジルのサッカー選手。ワールドカップで3度優勝した「サッカーの王様」。" },
+        { n: "メッシ", c: "sports", p: 1, d: "アルゼンチンのサッカー選手。ドリブルと左足のシュートで世界最高と称される。" },
+        { n: "ウサイン・ボルト", c: "sports", p: 2, d: "100m走の世界記録保持者。ジャマイカの短距離選手で「稲妻」と呼ばれた。" },
+        { n: "マイケル・ジョーダン", c: "sports", p: 1, d: "NBAの伝説のバスケットボール選手。エア・ジョーダンのシューズでも有名。" },
+        { n: "モハメド・アリ", c: "sports", p: 3, d: "「蝶のように舞い、蜂のように刺す」で知られるボクシングの元世界ヘビー級王者。" },
+        { n: "浅田真央", c: "sports", p: 2, d: "トリプルアクセルを武器にしたフィギュアスケート選手。バンクーバー五輪銀メダリスト。" },
+        { n: "野茂英雄", c: "sports", p: 3, d: "トルネード投法で大リーグに挑戦し、日本人投手の道を開いた野球選手。" },
+        { n: "松井秀喜", c: "sports", p: 2, d: "巨人からヤンキースへ渡り、ワールドシリーズMVPになった野球選手。「ゴジラ」の愛称。" },
+        { n: "三浦知良", c: "sports", p: 2, d: "「キングカズ」と呼ばれるサッカー選手。50歳を過ぎても現役を続けた。" },
+        { n: "大坂なおみ", c: "sports", p: 2, d: "全米・全豪オープンを制したテニス選手。日本人初の四大大会シングルス優勝者。" },
+        { n: "高橋尚子", c: "sports", p: 3, d: "シドニー五輪女子マラソン金メダリスト。「サングラスを外した笑顔」で知られる。" },
+        { n: "キティちゃん", c: "anime", p: 1, d: "赤いリボンがトレードマークの白い猫のキャラクター。サンリオの看板キャラ。" },
+        { n: "スヌーピー", c: "anime", p: 1, d: "「ピーナッツ」に登場するビーグル犬。赤い犬小屋の上で寝るのが好き。" },
+        { n: "ミッキーマウス", c: "anime", p: 1, d: "丸い耳が特徴のディズニーの看板キャラクター。白い手袋と赤いズボンが定番。" },
+        { n: "くまのプーさん", c: "anime", p: 1, d: "はちみつが大好きな黄色いクマ。100エーカーの森でピグレットたちと暮らす。" },
+        { n: "ちびまる子ちゃん", c: "anime", p: 1, d: "さくらももこ原作の小学3年生の女の子。おじいちゃんの友蔵との掛け合いが人気。" },
+        { n: "クレヨンしんちゃん", c: "anime", p: 1, d: "春日部に住む5歳の幼稚園児。お尻を振るダンスと「オラ」の一人称が有名。" },
+        { n: "怪盗キッド", c: "anime", p: 2, d: "白いシルクハットとマントの怪盗。予告状を出して宝石を盗み、コナンと対決する。" },
+        { n: "フリーザ", c: "anime", p: 2, d: "「ドラゴンボール」の宇宙の帝王。変身するたびに姿が変わり、最終形態は白い体。" },
+        { n: "セーラームーン", c: "anime", p: 1, d: "「月に代わっておしおきよ！」が決め台詞の美少女戦士。うさぎが変身する。" },
+        { n: "竈門炭治郎", c: "anime", p: 1, d: "「鬼滅の刃」の主人公。鬼になった妹を人間に戻すため、鬼殺隊で戦う。水の呼吸の使い手。" },
+        { n: "ゴジラ", c: "anime", p: 1, d: "放射熱線を吐く巨大怪獣。1954年の映画から続く日本を代表する怪獣王。" },
+        { n: "ウルトラマン", c: "anime", p: 1, d: "M78星雲から来た銀色の巨人。スペシウム光線で怪獣を倒し、カラータイマーが点滅する。" },
+        { n: "仮面ライダー", c: "anime", p: 1, d: "バイクに乗る変身ヒーロー。ライダーキックが必殺技で、ショッカーと戦う。" },
+        { n: "スーパーマン", c: "anime", p: 1, d: "青いスーツと赤いマントのアメリカのヒーロー。空を飛び、胸に「S」のマークがある。" },
+        { n: "スパイダーマン", c: "anime", p: 1, d: "クモの能力を持つヒーロー。糸を出してビルの間を飛び回り、壁を登れる。" },
+        { n: "名探偵ホームズ（犬）", c: "anime", p: 3, d: "犬の姿の探偵が活躍するアニメの主人公。宮崎駿が演出に関わった作品。" },
+        { n: "バットマン", c: "anime", p: 2, d: "コウモリのマスクとマントのヒーロー。ゴッサムシティでジョーカーなどと戦う。" },
       ];
 
       var ROUND_INFO = [
         null,
-        { tag: "ROUND 1", name: "言葉で説明", short: "名前は言わずに、言葉で自由に説明しよう（身振りOK）",
-          desc: "名前そのものは言えませんが、それ以外は言葉で自由に説明できます。身振りも使ってかまいません。まずはカードの顔ぶれをチームで覚えるラウンドです。" },
-        { tag: "ROUND 2", name: "一言だけ", short: "言えるのは、たった一言（1つの単語）だけ",
-          desc: "言えるのは1つの単語だけ。それ以外の言葉は発してはいけません。身振りは使えます。第1ラウンドで出たカードばかりなので、チームの記憶が勝負です。" },
-        { tag: "ROUND 3", name: "ジェスチャーだけ", short: "言葉も音も禁止。身振りと表情だけで伝えよう",
-          desc: "言葉も音も一切禁止。身振り手振りと表情だけで伝えます。口を動かして言葉の形を作るのも禁止です。同じカード3回目、チームの呼吸が試されます。" }
+        { tag: "ROUND 1", name: "何を言ってもOK", short: "名前以外なら何でもOK（言葉・音・身振り、説明文の読み上げも可）",
+          desc: "名前そのもの（その一部・略称・頭文字も）以外なら、言葉・音・身振りの何を使ってもかまいません。カードの説明文を読み上げてもOKです。まずはカードの顔ぶれを覚えるラウンドです。" },
+        { tag: "ROUND 2", name: "一言だけ", short: "使えるのは1つの単語だけ（繰り返しOK、音・身振りは禁止）",
+          desc: "使えるのは1つの単語だけです。同じ言葉を繰り返したり言い方を変えたりはできますが、それ以外の音や身振りは禁止です。同じターンでパスしたカードがまた出たら、同じ一言を使います。" },
+        { tag: "ROUND 3", name: "ジェスチャーだけ", short: "言葉は禁止。身振りだけ（効果音はほどほどにOK）",
+          desc: "言葉は一切禁止で、身振り手振りだけで伝えます。効果音はほどほどならOKです。同じカード3回目、チームの呼吸が試されます。" }
       ];
 
       /* ================= 状態 ================= */
@@ -789,7 +893,16 @@
         playerCount: 6,
         names: [],
         timeLimit: 60,
-        deckSize: 20,
+        mode: "team",           // team | coop
+        startChoice: -1,        // -1 random, 0 A, 1 B
+        dealHands: [],          // カード選択で配られた手札
+        selectedDeck: [],       // 選択済みカード
+        selectIdx: 0,
+        selectChosen: [],       // 選択中の手札インデックス
+        aside: [],              // ルール違反で脇に置いたカード
+        turnSkippedNames: [],
+        coopTurns: 0,
+        roundStartTeam: 0,
         players: [],            // {name, team:0|1, okCount, okPoints}
         totalScores: [0, 0],
         roundScores: [[0, 0], [0, 0], [0, 0]],
@@ -810,7 +923,7 @@
         busy: false,
         resumePlay: false,      // プレイ途中で閉じた場合、受け渡し画面からターンを引き継ぐ
         lastSavedSec: -1,
-        phase: "setup"          // setup | round | pass | play | turnend | roundend | final
+        phase: "setup"          // setup | selpass | select | round | pass | play | turnend | roundend | final
       };
 
       function $(id){ return document.getElementById(id); }
@@ -833,16 +946,48 @@
         return a;
       }
 
+      function dealRule(){
+        var n = S.playerCount;
+        if (S.mode === "coop"){
+          if (n <= 3) return { deal: 15, pick: 8, add: 6 };
+          if (n === 4) return { deal: 12, pick: 6, add: 6 };
+          return { deal: 10, pick: 5, add: 5 };
+        }
+        if (n <= 6) return { deal: 14, pick: 7, add: 0 };
+        if (n === 7) return { deal: 12, pick: 6, add: 0 };
+        if (n <= 9) return { deal: 10, pick: 5, add: 0 };
+        return { deal: 8, pick: 4, add: 0 };
+      }
+      function deckTotal(){
+        var r = dealRule();
+        return r.pick * S.playerCount + r.add;
+      }
+      function updateDeckInfo(){
+        var el = $("deckInfo");
+        if (!el) return;
+        var r = dealRule();
+        el.textContent = (S.mode === "coop" ? "協力プレイ" : "チーム戦") + "・" + S.playerCount +
+          "人では、1人 " + r.deal + " 枚配られて " + r.pick + " 枚をこっそり選びます。" +
+          (r.add ? "選んだカードに誰も見ていない " + r.add + " 枚を足して、" : "全員の選んだカードを集めて、") +
+          "合計 " + deckTotal() + " 枚の山を3ラウンド通して使います。";
+        $("cntUnit").textContent = S.mode === "coop" ? "人（協力プレイは3〜5人）" : "人（チーム戦は4〜16人）";
+        $("startField").classList.toggle("hidden", S.mode === "coop");
+      }
+
       /* ================= 自動保存 ================= */
       var SAVE_KEY = "bgc_save_monikazu";
       function saveGame(){
         try {
           var phase = (S.phase === "pass" && S.resumePlay) ? "play" : S.phase;
-          if (["round", "pass", "play", "turnend", "roundend"].indexOf(phase) < 0) return;
+          if (["selpass", "select", "round", "pass", "play", "turnend", "roundend"].indexOf(phase) < 0) return;
           var data = {
-            v: 1, phase: phase,
+            v: 2, phase: phase,
             playerCount: S.playerCount, names: S.names,
-            timeLimit: S.timeLimit, deckSize: S.deckSize,
+            timeLimit: S.timeLimit, mode: S.mode, startChoice: S.startChoice,
+            dealHands: S.dealHands, selectedDeck: S.selectedDeck,
+            selectIdx: S.selectIdx, selectChosen: S.selectChosen,
+            aside: S.aside, turnSkippedNames: S.turnSkippedNames,
+            coopTurns: S.coopTurns, roundStartTeam: S.roundStartTeam,
             players: S.players, totalScores: S.totalScores, roundScores: S.roundScores,
             deckAll: S.deckAll, remaining: S.remaining,
             round: S.round, turnTeam: S.turnTeam, giverPtr: S.giverPtr, giverIdx: S.giverIdx,
@@ -881,9 +1026,9 @@
         if (!raw) return null;
         try {
           var d = JSON.parse(raw);
-          if (!d || d.v !== 1) return null;
-          if (["round", "pass", "play", "turnend", "roundend"].indexOf(d.phase) < 0) return null;
-          if (!Array.isArray(d.players) || d.players.length < 4 || d.players.length > 10) return null;
+          if (!d || (d.v !== 1 && d.v !== 2)) return null;
+          if (["selpass", "select", "round", "pass", "play", "turnend", "roundend"].indexOf(d.phase) < 0) return null;
+          if (!Array.isArray(d.players) || d.players.length < 3 || d.players.length > 16) return null;
           for (var i = 0; i < d.players.length; i++){
             var pl = d.players[i];
             if (!pl || typeof pl.name !== "string" || (pl.team !== 0 && pl.team !== 1) ||
@@ -894,13 +1039,26 @@
               !d.roundScores.every(function(r){ return isNumArray(r, 2); })) return null;
           if ([1, 2, 3].indexOf(d.round) < 0 || (d.turnTeam !== 0 && d.turnTeam !== 1)) return null;
           if (typeof d.giverIdx !== "number" || d.giverIdx < -1 || d.giverIdx >= d.players.length) return null;
-          if (d.phase !== "round" && d.giverIdx < 0) return null;
-          if ([30, 60, 90].indexOf(d.timeLimit) < 0) return null;
-          if ([12, 20, 28].indexOf(d.deckSize) < 0) return null;
-          d.deckAll = validCardList(d.deckAll);
+          if (["round", "selpass", "select"].indexOf(d.phase) < 0 && d.giverIdx < 0) return null;
+          if ([30, 45, 60, 90].indexOf(d.timeLimit) < 0) return null;
+          if (d.timeLimit === 90) d.timeLimit = 60;
+          d.mode = d.mode === "coop" ? "coop" : "team";
+          d.startChoice = [-1, 0, 1].indexOf(d.startChoice) >= 0 ? d.startChoice : -1;
+          d.deckAll = validCardList(d.deckAll) || [];
           d.remaining = validCardList(d.remaining);
           d.turnGuessed = validCardList(d.turnGuessed);
-          if (!d.deckAll || !d.deckAll.length || !d.remaining || !d.turnGuessed) return null;
+          d.aside = validCardList(d.aside) || [];
+          d.selectedDeck = validCardList(d.selectedDeck) || [];
+          d.dealHands = Array.isArray(d.dealHands) ? d.dealHands.map(function(h){ return validCardList(h) || []; }) : [];
+          if (!d.remaining || !d.turnGuessed) return null;
+          if (["selpass", "select"].indexOf(d.phase) >= 0){
+            if (d.dealHands.length !== d.players.length) return null;
+          } else if (!d.deckAll.length) return null;
+          d.selectIdx = typeof d.selectIdx === "number" ? d.selectIdx : 0;
+          d.selectChosen = Array.isArray(d.selectChosen) ? d.selectChosen.filter(function(x){ return typeof x === "number"; }) : [];
+          d.turnSkippedNames = Array.isArray(d.turnSkippedNames) ? d.turnSkippedNames.filter(function(x){ return typeof x === "string"; }) : [];
+          d.coopTurns = typeof d.coopTurns === "number" ? d.coopTurns : 0;
+          d.roundStartTeam = d.roundStartTeam === 1 ? 1 : 0;
           d.card = d.card ? validCard(d.card) : null;
           if (typeof d.turnPasses !== "number" || typeof d.turnPoints !== "number" ||
               typeof d.timeLeft !== "number") return null;
@@ -914,13 +1072,15 @@
         if (!box) return;
         var d = loadSaveData();
         if (!d){ box.classList.add("hidden"); return; }
-        var phaseLabel = { round: "ラウンド" + d.round + " の開始前",
+        var phaseLabel = { selpass: "カード選択の途中", select: "カード選択の途中",
+          round: "ラウンド" + d.round + " の開始前",
           pass: "ラウンド" + d.round + " ・ " + (d.turnTeam === 0 ? "A" : "B") + "チームのターン開始前",
           play: "ラウンド" + d.round + " ・ " + (d.turnTeam === 0 ? "A" : "B") + "チームのターン途中",
           turnend: "ラウンド" + d.round + " ・ ターン終了後",
           roundend: "ラウンド" + d.round + " 終了後" }[d.phase];
-        $("continueInfo").textContent = phaseLabel + "／ Aチーム " + d.totalScores[0] +
-          "点 ― Bチーム " + d.totalScores[1] + "点／ " + d.players.length + "人でプレイ中";
+        $("continueInfo").textContent = phaseLabel + "／ " +
+          (d.mode === "coop" ? "協力プレイ" : "Aチーム " + d.totalScores[0] + "点 ― Bチーム " + d.totalScores[1] + "点") +
+          "／ " + d.players.length + "人でプレイ中";
         box.classList.remove("hidden");
       }
       function syncSeg(id, v){
@@ -934,7 +1094,11 @@
         if (!d){ refreshContinue(); return; }
         stopTimer(); clearStamp();
         S.playerCount = d.playerCount; S.names = d.names.slice();
-        S.timeLimit = d.timeLimit; S.deckSize = d.deckSize;
+        S.timeLimit = d.timeLimit; S.mode = d.mode; S.startChoice = d.startChoice;
+        S.dealHands = d.dealHands; S.selectedDeck = d.selectedDeck;
+        S.selectIdx = d.selectIdx; S.selectChosen = d.selectChosen;
+        S.aside = d.aside; S.turnSkippedNames = d.turnSkippedNames;
+        S.coopTurns = d.coopTurns; S.roundStartTeam = d.roundStartTeam;
         S.players = d.players; S.totalScores = d.totalScores; S.roundScores = d.roundScores;
         S.deckAll = d.deckAll; S.remaining = d.remaining;
         S.round = d.round; S.turnTeam = d.turnTeam; S.giverPtr = d.giverPtr;
@@ -944,8 +1108,13 @@
         S.resumePlay = false; S.busy = false; S.paused = false;
         $("cntVal").textContent = S.playerCount;
         renderNameGrid();
-        syncSeg("segTime", S.timeLimit); syncSeg("segDeck", S.deckSize);
-        if (d.phase === "round") goRoundIntro(true);
+        syncSeg("segTime", S.timeLimit);
+        syncSeg("segMode", S.mode === "coop" ? 1 : 0);
+        syncSeg("segStart", S.startChoice);
+        updateDeckInfo();
+        if (d.phase === "selpass") goSelPass(true);
+        else if (d.phase === "select") goSelect(true);
+        else if (d.phase === "round") goRoundIntro(true);
         else if (d.phase === "pass") goPass(false);
         else if (d.phase === "play"){ S.resumePlay = true; goPass(false, true); }
         else if (d.phase === "turnend") goTurnEnd();
@@ -953,7 +1122,7 @@
       }
 
       /* ================= 画面遷移 ================= */
-      var SCREENS = ["setup", "round", "pass", "play", "turnend", "roundend", "final"];
+      var SCREENS = ["setup", "selpass", "select", "round", "pass", "play", "turnend", "roundend", "final"];
       function show(name){
         S.screen = name;
         for (var i = 0; i < SCREENS.length; i++){
@@ -961,14 +1130,16 @@
         }
         $("topbar").classList.toggle("hidden", name === "setup");
         if (name !== "setup"){
-          $("tbProgress").textContent = "ラウンド " + S.round + " / 3 ・ " +
-            (S.turnTeam === 0 ? "A" : "B") + "チームのターン";
+          $("tbProgress").textContent = (name === "selpass" || name === "select")
+            ? "カード選択 " + (S.selectIdx + 1) + " / " + S.players.length + " 人目"
+            : "ラウンド " + S.round + " / 3 ・ " +
+              (S.mode === "coop" ? "協力プレイ" : (S.turnTeam === 0 ? "A" : "B") + "チームのターン");
         }
         window.scrollTo(0, 0);
       }
 
       function teamBoxHtml(t, highlightIdx){
-        var label = t === 0 ? "Aチーム" : "Bチーム";
+        var label = S.mode === "coop" ? "みんな" : (t === 0 ? "Aチーム" : "Bチーム");
         var members = "";
         S.players.forEach(function(p, i){
           if (p.team !== t) return;
@@ -981,12 +1152,24 @@
           "<ul>" + members + "</ul></div>";
       }
       function renderTeams(el, highlightIdx){
-        el.innerHTML = teamBoxHtml(0, highlightIdx) + teamBoxHtml(1, highlightIdx);
+        el.innerHTML = S.mode === "coop" ? teamBoxHtml(0, highlightIdx)
+          : teamBoxHtml(0, highlightIdx) + teamBoxHtml(1, highlightIdx);
       }
       function renderScoreStrip(el){
+        if (S.mode === "coop"){
+          el.innerHTML = '<div class="mini ta"><span>みんな</span><span class="ms">' + S.totalScores[0] + "点</span></div>" +
+            '<div class="mini"><span>ターン数</span><span class="ms">' + S.coopTurns + "</span></div>";
+          return;
+        }
         el.innerHTML =
           '<div class="mini ta"><span>Aチーム</span><span class="ms">' + S.totalScores[0] + "点</span></div>" +
           '<div class="mini tb"><span>Bチーム</span><span class="ms">' + S.totalScores[1] + "点</span></div>";
+      }
+      function updateRoundHeaders(){
+        var coop = S.mode === "coop";
+        ["rtA1", "rtA2"].forEach(function(id){ $(id).textContent = coop ? "みんな" : "Aチーム"; });
+        ["rtB1", "rtB2"].forEach(function(id){ $(id).textContent = coop ? "―" : "Bチーム"; });
+        $("finalTeamsTitle").textContent = coop ? "みんなの最終得点" : "チームの最終得点";
       }
       function roundTableHtml(){
         var html = "";
@@ -1030,15 +1213,110 @@
         S.players = [];
         for (var i = 0; i < S.playerCount; i++){
           var v = (S.names[i] || "").trim();
-          S.players.push({ name: v || ("プレイヤー" + (i + 1)), team: i % 2, okCount: 0, okPoints: 0 });
+          S.players.push({ name: v || ("プレイヤー" + (i + 1)),
+            team: S.mode === "coop" ? 0 : i % 2, okCount: 0, okPoints: 0 });
         }
         S.totalScores = [0, 0];
         S.roundScores = [[0, 0], [0, 0], [0, 0]];
-        S.deckAll = shuffle(CARDS.slice()).slice(0, S.deckSize);
         S.round = 1;
-        S.turnTeam = 0;
+        S.turnTeam = S.mode === "coop" ? 0
+          : (S.startChoice >= 0 ? S.startChoice : Math.floor(Math.random() * 2));
+        S.roundStartTeam = S.turnTeam;
         S.giverPtr = [0, 0];
+        S.giverIdx = -1;
+        S.card = null;
+        S.aside = [];
+        S.coopTurns = 0;
         S.resumePlay = false;
+        // カード選択：全員に配り、各自こっそり選ぶ
+        var rule = dealRule();
+        var pool = shuffle(CARDS.slice());
+        S.dealHands = [];
+        for (var k = 0; k < S.playerCount; k++){
+          S.dealHands.push(pool.slice(k * rule.deal, (k + 1) * rule.deal));
+        }
+        S.undealt = pool.slice(S.playerCount * rule.deal);
+        S.selectedDeck = [];
+        S.deckAll = [];
+        S.remaining = [];
+        S.selectIdx = 0;
+        S.selectChosen = [];
+        goSelPass();
+      }
+      function goSelPass(preserve){
+        S.phase = "selpass";
+        stopTimer(); clearStamp();
+        if (!preserve) S.selectChosen = [];
+        var rule = dealRule();
+        var pl = S.players[S.selectIdx];
+        $("selPassRound").textContent = "カード選択 " + (S.selectIdx + 1) + " / " + S.players.length + " 人目";
+        $("selPassName").textContent = pl.name;
+        $("selPassRule").innerHTML = "配られた <b>" + rule.deal + " 枚</b>から、山に入れたいカードを <b>" +
+          rule.pick + " 枚</b>こっそり選んでください。面白そう・当てやすそうなものがおすすめです。選ばなかったカードは使いません。";
+        show("selpass");
+        saveGame();
+      }
+      function goSelect(preserve){
+        S.phase = "select";
+        if (!preserve) S.selectChosen = [];
+        var rule = dealRule();
+        var pl = S.players[S.selectIdx];
+        $("selTitle").textContent = pl.name + "さんの選択";
+        renderPickGrid();
+        show("select");
+        saveGame();
+      }
+      function renderPickGrid(){
+        var rule = dealRule();
+        var hand = S.dealHands[S.selectIdx] || [];
+        $("selInfo").textContent = rule.deal + " 枚から " + rule.pick + " 枚選んでください（現在 " +
+          S.selectChosen.length + " / " + rule.pick + " 枚）。タップで選ぶ・外すができます。";
+        var html = "";
+        hand.forEach(function(c, i){
+          var cat = CATS[c.c];
+          html += '<button type="button" class="pick-card' + (S.selectChosen.indexOf(i) >= 0 ? " on" : "") +
+            '" data-i="' + i + '" aria-pressed="' + (S.selectChosen.indexOf(i) >= 0) + '">' +
+            '<span class="pk-cat" style="color:' + cat.color + ';">' + escapeHtml(cat.label) + "</span>" +
+            '<span class="pk-name">' + escapeHtml(c.n) + "</span>" +
+            '<span class="pk-desc">' + escapeHtml(c.d) + "</span>" +
+            '<span class="pk-pt">' + c.p + "点カード</span></button>";
+        });
+        $("pickGrid").innerHTML = html;
+        var btns = $("pickGrid").querySelectorAll(".pick-card");
+        for (var k = 0; k < btns.length; k++){
+          btns[k].addEventListener("click", function(ev){
+            var idx = parseInt(ev.currentTarget.getAttribute("data-i"), 10);
+            var pos = S.selectChosen.indexOf(idx);
+            if (pos >= 0) S.selectChosen.splice(pos, 1);
+            else if (S.selectChosen.length < dealRule().pick) S.selectChosen.push(idx);
+            renderPickGrid();
+            saveGame();
+          });
+        }
+        $("btnConfirmPick").disabled = S.selectChosen.length !== rule.pick;
+        $("btnConfirmPick").textContent = S.selectIdx + 1 < S.players.length
+          ? "この " + rule.pick + " 枚で決定する（次の人へ）" : "この " + rule.pick + " 枚で決定する（山を作る）";
+      }
+      function confirmPick(){
+        if (S.phase !== "select") return;
+        var rule = dealRule();
+        if (S.selectChosen.length !== rule.pick) return;
+        var hand = S.dealHands[S.selectIdx] || [];
+        S.selectChosen.forEach(function(i){ if (hand[i]) S.selectedDeck.push(hand[i]); });
+        S.selectChosen = [];
+        S.selectIdx += 1;
+        if (S.selectIdx < S.players.length){ goSelPass(); return; }
+        // 全員選択済み：協力プレイでは誰も見ていないカードを足して30枚に
+        var deck = S.selectedDeck.slice();
+        if (rule.add > 0){
+          var chosenNames = {};
+          S.dealHands.forEach(function(h){ h.forEach(function(c){ chosenNames[c.n] = true; }); });
+          var unseen = shuffle(CARDS.filter(function(c){ return !chosenNames[c.n]; }));
+          deck = deck.concat(unseen.slice(0, rule.add));
+        }
+        S.deckAll = shuffle(deck);
+        S.dealHands = [];
+        S.selectedDeck = [];
         goRoundIntro();
       }
       function goRoundIntro(preserve){
@@ -1075,10 +1353,10 @@
         if (pick !== false) pickGiver();
         var g = giver();
         var info = ROUND_INFO[S.round];
-        var leftCount = S.remaining.length + (S.resumePlay && S.card ? 1 : 0);
+        var leftCount = S.remaining.length + S.aside.length + (S.resumePlay && S.card ? 1 : 0);
         $("passRound").textContent = "ラウンド " + S.round + " ― " + info.name + " ／ 残りカード " + leftCount + " 枚";
         var badge = $("passTeam");
-        badge.textContent = (S.turnTeam === 0 ? "Aチーム" : "Bチーム") + "のターン";
+        badge.textContent = S.mode === "coop" ? "協力プレイ" : (S.turnTeam === 0 ? "Aチーム" : "Bチーム") + "のターン";
         badge.className = "pass-team " + (S.turnTeam === 0 ? "ta" : "tb");
         $("passName").textContent = g.name;
         $("passRule").innerHTML = "このラウンドの決まり：<b>" + escapeHtml(info.short) + "</b><br>" +
@@ -1098,7 +1376,9 @@
           S.turnGuessed = [];
           S.turnPasses = 0;
           S.turnPoints = 0;
+          S.turnSkippedNames = [];
           S.timeLeft = S.timeLimit;
+          if (S.mode === "coop") S.coopTurns += 1;
         }
         S.lastSavedSec = Math.ceil(S.timeLeft);
         var info = ROUND_INFO[S.round];
@@ -1108,11 +1388,15 @@
         $("rbText").textContent = info.short;
         var g = giver();
         $("timerSide").innerHTML = "ヒント係<br>" + escapeHtml(g.name) + "さん";
-        $("playPeople").textContent = "ヒント係：" + g.name + "さん（" + (S.turnTeam === 0 ? "A" : "B") + "チーム）／ 答えるのは同じチームのメンバーです";
+        $("playPeople").textContent = S.mode === "coop"
+          ? "ヒント係：" + g.name + "さん／ 答えるのは他のみんなです"
+          : "ヒント係：" + g.name + "さん（" + (S.turnTeam === 0 ? "A" : "B") + "チーム）／ 答えるのは同じチームのメンバーです";
+        $("btnSpoil").textContent = S.round === 1 ? "名前を言ってしまった（脇へ置く）"
+          : S.round === 2 ? "2語目・音・身振りをした（脇へ置く）" : "言葉を言ってしまった（脇へ置く）";
         renderScoreStrip($("playScores"));
         if (resuming && S.card){
           renderCard(); renderTally();
-        } else if (resuming && S.remaining.length === 0){
+        } else if (resuming && S.remaining.length === 0 && S.aside.length === 0){
           finishRound();
           return;
         } else {
@@ -1124,6 +1408,11 @@
         startTimer();
       }
       function drawNext(){
+        if (S.remaining.length === 0){
+          // 山は尽きたがルール違反カードが脇にある：このターンはここまで
+          if (S.aside.length > 0){ onTimeout(); return; }
+          finishRound(); return;
+        }
         S.card = S.remaining.shift() || null;
         renderCard();
         renderTally();
@@ -1145,13 +1434,15 @@
         nm.className = nameClass(S.card.n);
         $("ncDesc").textContent = S.card.d;
         $("ncFoot").textContent = ROUND_INFO[S.round].short;
-        $("passHint").textContent = "";
+        $("passHint").textContent = (S.round === 2 && S.turnSkippedNames.indexOf(S.card.n) >= 0)
+          ? "このターンでパスしたカードです。一言は最初に使ったのと同じ言葉で！"
+          : "";
         $("btnPassCard").disabled = false;
       }
       function renderTally(){
         $("tallyOk").textContent = S.turnGuessed.length;
         $("tallyPt").textContent = S.turnPoints;
-        $("tallyLeft").textContent = S.remaining.length + (S.card ? 1 : 0);
+        $("tallyLeft").textContent = S.remaining.length + S.aside.length + (S.card ? 1 : 0);
       }
       function clearStamp(){
         if (S.stampId !== null){ clearTimeout(S.stampId); S.stampId = null; }
@@ -1185,7 +1476,7 @@
         renderTally();
         renderScoreStrip($("playScores"));
         showStamp("正解！", "ok", function(){
-          if (S.remaining.length === 0){
+          if (S.remaining.length === 0 && S.aside.length === 0){
             finishRound();
           } else {
             drawNext();
@@ -1194,16 +1485,25 @@
       }
       function onPass(){
         if (S.phase !== "play" || S.busy || !S.card) return;
-        if (S.remaining.length === 0){
-          $("passHint").textContent = "このラウンド最後の1枚はパスできません。当たるまで頑張りましょう。";
-          return;
-        }
         var card = S.card;
         S.turnPasses += 1;
-        S.remaining.push(card);
+        if (S.turnSkippedNames.indexOf(card.n) < 0) S.turnSkippedNames.push(card.n);
+        S.remaining.push(card); // パスしたカードは山の底へ
         S.card = null;
         saveGame();
+        renderTally();
         showStamp("パス", "pass", function(){
+          drawNext();
+        });
+      }
+      function onSpoil(){
+        if (S.phase !== "play" || S.busy || !S.card) return;
+        var card = S.card;
+        S.aside.push(card); // ルール違反カードは脇に置き、次のターンから戻る
+        S.card = null;
+        saveGame();
+        renderTally();
+        showStamp("脇へ", "pass", function(){
           drawNext();
         });
       }
@@ -1213,6 +1513,11 @@
         if (S.card){
           S.remaining.push(S.card);
           S.card = null;
+        }
+        if (S.aside.length > 0){
+          // 脇に置いたカードは次のターンから山に戻る
+          S.remaining = shuffle(S.remaining.concat(S.aside));
+          S.aside = [];
         }
         goTurnEnd();
       }
@@ -1224,7 +1529,8 @@
         stamp.className = "stamp-result " + (S.turnTeam === 0 ? "ta" : "tb");
         stamp.innerHTML = "時間<br>切れ";
         $("turnendDetail").innerHTML =
-          "<span class='who'>" + escapeHtml(g.name) + "さん</span>（" + (S.turnTeam === 0 ? "A" : "B") + "チーム）のターン終了。" +
+          "<span class='who'>" + escapeHtml(g.name) + "さん</span>" +
+          (S.mode === "coop" ? "" : "（" + (S.turnTeam === 0 ? "A" : "B") + "チーム）") + "のターン終了。" +
           "このターンは " + S.turnGuessed.length + " 枚当てて " + S.turnPoints + " 点獲得しました。";
         var html = "";
         if (S.turnGuessed.length === 0){
@@ -1236,11 +1542,12 @@
         }
         $("logList").innerHTML = html;
         var notes = [];
-        if (S.turnPasses > 0) notes.push("パスしたカード：" + S.turnPasses + " 枚（山の最後尾に戻りました）");
-        notes.push("時間切れのときに出ていたカードは、得点にならず山の最後尾に戻りました。");
+        if (S.turnPasses > 0) notes.push("パスしたカード：" + S.turnPasses + " 回（山の底に戻りました）");
+        notes.push("当てられなかったカードとルール違反で脇に置いたカードは山に戻りました。");
         notes.push("このラウンドの残りカード：" + S.remaining.length + " 枚");
         $("turnendNote").textContent = notes.join(" ／ ");
         renderTeams($("endTeams"), -1);
+        $("btnNextTurn").textContent = S.mode === "coop" ? "次のヒント係へ" : "次のチームへ";
         show("turnend");
         saveGame();
       }
@@ -1253,11 +1560,18 @@
         $("reNum").textContent = S.round;
         var rs = S.roundScores[S.round - 1];
         $("reRule").textContent = "ラウンド" + S.round + " 終了";
+        var nextStarter = S.totalScores[0] === S.totalScores[1]
+          ? 1 - S.roundStartTeam
+          : (S.totalScores[0] < S.totalScores[1] ? 0 : 1);
         $("reDesc").textContent =
-          "このラウンドは Aチーム " + rs[0] + " 点、Bチーム " + rs[1] + " 点でした。" +
+          (S.mode === "coop"
+            ? "ここまで " + S.coopTurns + " ターンかかりました。"
+            : "このラウンドは Aチーム " + rs[0] + " 点、Bチーム " + rs[1] + " 点でした。") +
           (S.round < 3
-            ? "次はラウンド" + (S.round + 1) + "「" + ROUND_INFO[S.round + 1].name + "」です。同じカードをシャッフルし直して使います。"
+            ? "次はラウンド" + (S.round + 1) + "「" + ROUND_INFO[S.round + 1].name + "」です。同じカードをシャッフルし直して使います。" +
+              (S.mode === "coop" ? "" : "得点の低い" + (nextStarter === 0 ? "A" : "B") + "チームから始めます。")
             : "3ラウンドすべてが終わりました。最終結果を見ましょう。");
+        updateRoundHeaders();
         $("roundTableBody").innerHTML = roundTableHtml();
         renderTeams($("reTeams"), -1);
         $("btnNextRound").textContent = S.round < 3 ? "ラウンド" + (S.round + 1) + " へ" : "最終結果を見る";
@@ -1270,6 +1584,19 @@
         stopTimer();
         clearSave();
         var a = S.totalScores[0], b = S.totalScores[1];
+        if (S.mode === "coop"){
+          var t = S.coopTurns;
+          var fortune = t <= 6 ? "最高評価！ 息ぴったりです"
+            : t <= 8 ? "大吉レベルです"
+            : t <= 10 ? "なかなかの連携です"
+            : t <= 12 ? "まずまずです"
+            : "次はもっと短くできるはず";
+          var cb = $("winnerBanner");
+          cb.className = "winner-banner ta";
+          $("wbLabel").textContent = "協力プレイ結果";
+          $("winnerName").textContent = t + " ターンで全ラウンド完了";
+          $("winnerScore").textContent = fortune + "（6ターン以下が最高評価です）";
+        } else {
         var banner = $("winnerBanner");
         if (a === b){
           banner.className = "winner-banner draw";
@@ -1283,6 +1610,8 @@
           $("winnerName").textContent = (winTeam === 0 ? "Aチーム" : "Bチーム");
           $("winnerScore").textContent = "Aチーム " + a + " 点 ― Bチーム " + b + " 点（" + Math.abs(a - b) + " 点差）";
         }
+        }
+        updateRoundHeaders();
         $("finalTableBody").innerHTML = roundTableHtml();
         renderTeams($("finalTeams"), -1);
         var rec = S.players.slice().sort(function(x, y){
@@ -1291,7 +1620,7 @@
         var html = "";
         rec.forEach(function(p){
           html += "<tr><td>" + escapeHtml(p.name) + "</td>" +
-            "<td class='r-team " + (p.team === 0 ? "ta" : "tb") + "'>" + (p.team === 0 ? "A" : "B") + "チーム</td>" +
+            "<td class='r-team " + (p.team === 0 ? "ta" : "tb") + "'>" + (S.mode === "coop" ? "みんな" : (p.team === 0 ? "A" : "B") + "チーム") + "</td>" +
             "<td class='r-pt'>" + p.okCount + "枚</td><td class='r-pt'>" + p.okPoints + "点</td></tr>";
         });
         $("recordBody").innerHTML = html;
@@ -1303,7 +1632,7 @@
         var html = "";
         for (var i = 0; i < S.playerCount; i++){
           var v = S.names[i] || "";
-          html += '<label><span class="n-num ' + (i % 2 === 0 ? "ta" : "tb") + '">' + (i + 1) + "</span>" +
+          html += '<label><span class="n-num ' + (S.mode === "coop" || i % 2 === 0 ? "ta" : "tb") + '">' + (i + 1) + "</span>" +
             '<input type="text" data-i="' + i + '" maxlength="10" placeholder="プレイヤー' + (i + 1) + '" value="' + escapeHtml(v) + '"></label>';
         }
         $("nameGrid").innerHTML = html;
@@ -1321,17 +1650,20 @@
         var tmp = [];
         for (var i = 0; i < S.playerCount; i++){
           var v = (S.names[i] || "").trim();
-          tmp.push({ name: v || ("プレイヤー" + (i + 1)), team: i % 2 });
+          tmp.push({ name: v || ("プレイヤー" + (i + 1)), team: S.mode === "coop" ? 0 : i % 2 });
         }
         var savedPlayers = S.players, savedScores = S.totalScores;
         S.players = tmp; S.totalScores = [0, 0];
-        $("setupTeams").innerHTML = teamBoxHtml(0, -1) + teamBoxHtml(1, -1);
+        renderTeams($("setupTeams"), -1);
         S.players = savedPlayers; S.totalScores = savedScores;
       }
       function setCount(n){
-        S.playerCount = Math.max(4, Math.min(10, n));
+        var lo = S.mode === "coop" ? 3 : 4;
+        var hi = S.mode === "coop" ? 5 : 16;
+        S.playerCount = Math.max(lo, Math.min(hi, n));
         $("cntVal").textContent = S.playerCount;
         renderNameGrid();
+        updateDeckInfo();
       }
       function segWire(id, fn){
         var seg = $(id);
@@ -1362,7 +1694,11 @@
         $("cntMinus").addEventListener("click", function(){ setCount(S.playerCount - 1); });
         $("cntPlus").addEventListener("click", function(){ setCount(S.playerCount + 1); });
         segWire("segTime", function(v){ S.timeLimit = v; });
-        segWire("segDeck", function(v){ S.deckSize = v; });
+        segWire("segMode", function(v){
+          S.mode = v === 1 ? "coop" : "team";
+          setCount(S.playerCount);
+        });
+        segWire("segStart", function(v){ S.startChoice = v; });
         $("btnStart").addEventListener("click", startGame);
         $("btnContinue").addEventListener("click", resumeGame);
         $("btnDiscardSave").addEventListener("click", clearSave);
@@ -1370,18 +1706,25 @@
           if (document.visibilityState === "hidden") saveGame();
         });
         window.addEventListener("pagehide", saveGame);
+        $("btnToSelect").addEventListener("click", function(){ goSelect(); });
+        $("btnConfirmPick").addEventListener("click", confirmPick);
         $("btnRoundGo").addEventListener("click", goPass);
         $("btnToCard").addEventListener("click", goPlay);
         $("btnCorrect").addEventListener("click", onCorrect);
         $("btnPassCard").addEventListener("click", onPass);
+        $("btnSpoil").addEventListener("click", onSpoil);
         $("btnNextTurn").addEventListener("click", function(){
-          S.turnTeam = 1 - S.turnTeam;
+          if (S.mode !== "coop") S.turnTeam = 1 - S.turnTeam;
           goPass();
         });
         $("btnNextRound").addEventListener("click", function(){
           if (S.round < 3){
             S.round += 1;
-            S.turnTeam = 1 - S.turnTeam;
+            // 次のラウンドは得点の低いチームから（同点なら前ラウンドの先攻と反対）
+            S.turnTeam = S.mode === "coop" ? 0
+              : (S.totalScores[0] === S.totalScores[1] ? 1 - S.roundStartTeam
+                 : (S.totalScores[0] < S.totalScores[1] ? 0 : 1));
+            S.roundStartTeam = S.turnTeam;
             goRoundIntro();
           } else {
             goFinal();
@@ -1423,5 +1766,5 @@ var btn=document.createElement("button");btn.id="bgc-sound-btn";btn.textContent=
 btn.addEventListener("click",function(){var v=!on();try{localStorage.setItem(KEY,v?"1":"0")}catch(e){}btn.textContent=v?"♪ 音あり":"♪ 音なし";if(v){ac();startBgm();blip(660,0,0.07,"sine",0.05)}else if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;started=false}});
 document.body.appendChild(btn);
 })();
-</script><script>window.__PAGE_KEY__="monikazu";window.__PAGE_VER__="20261210-7";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
+</script><script>window.__PAGE_KEY__="monikazu";window.__PAGE_VER__="20261220-5";(function(){try{var base=(window.__PAGE_KEY__==="index")?"./":"../";fetch(base+"version.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(v){var nv=v[window.__PAGE_KEY__];if(nv&&nv!==window.__PAGE_VER__){var k="upd_"+window.__PAGE_KEY__;if(sessionStorage.getItem(k)!==nv){sessionStorage.setItem(k,nv);var u=new URL(location.href);u.searchParams.set("v",nv);location.replace(u.toString());}}}).catch(function(){});}catch(e){}})();</script></body>
 </html>
